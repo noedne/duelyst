@@ -311,8 +311,8 @@
   {
    "name": "consume general",
    "file": "actions.ts",
-   "from": "      r.applyModifier(generalOf(r.state, ownerOf(unit)), {\n        type: 'PlayerModifierEnd",
-   "to": "      r.applyModifier(generalOf(r.state, player), {\n        type: 'PlayerModifierEnd",
+   "from": "    r.applyModifier(generalOf(r.state, ownerOf(unit)), {\n      type: 'PlayerModifierEnd",
+   "to": "    r.applyModifier(generalOf(r.state, player), {\n      type: 'PlayerModifierEnd",
    "known": true
   },
   {
@@ -330,8 +330,8 @@
   {
    "name": "swap auras",
    "file": "actions.ts",
-   "from": "statsOf(r.ctx, unit, false);\n      r.apply",
-   "to": "statsOf(r.ctx, unit);\n      r.apply"
+   "from": "statsOf(r.ctx, unit, false);\n    r.apply",
+   "to": "statsOf(r.ctx, unit);\n    r.apply"
   },
   {
    "name": "swap removable",
@@ -360,15 +360,15 @@
   {
    "name": "revive removed",
    "file": "actions.ts",
-   "from": "cardAt(r.state, i)).filter((card) => card.removed);\n      for",
-   "to": "cardAt(r.state, i));\n      for",
+   "from": "cardAt(r.state, i)).filter((card) => card.removed);\n    for",
+   "to": "cardAt(r.state, i));\n    for",
    "known": true
   },
   {
    "name": "nova blocked",
    "file": "actions.ts",
-   "from": " && definitionOf(r.ctx, effect.card).kind !== 'tile') break;",
-   "to": ") break;"
+   "from": " && definitionOf(r.ctx, effect.card).kind !== 'tile') return;",
+   "to": ") return;"
   },
   {
    "name": "become owner",
