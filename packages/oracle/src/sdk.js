@@ -1,4 +1,5 @@
 // Loads the original CoffeeScript engine, unmodified, into this process.
+// Its types are hand-written in original.d.ts.
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', 'vendor', 'duelyst');
@@ -7,6 +8,7 @@ require('coffeescript/register');
 
 const quiet = console.log;
 console.log = () => {}; // the engine's config module prints on load
+/** @type {import('./original').SDK} */
 let SDK;
 try {
   require('app/common/logger.coffee').enabled = false;

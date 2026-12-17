@@ -7,7 +7,7 @@ import {
 import {
   ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS,
 } from '../../cards/src/index.ts';
-import { Oracle, SeededRng, type OracleGame, type View } from './oracle.ts';
+import { Oracle, SeededRng, type ActionEntry, type OracleGame, type View } from './oracle.ts';
 import { THEMES } from './themes.ts';
 import { comparable, viewOf } from './view.ts';
 
@@ -110,12 +110,13 @@ export class Pair {
 
     const trace = this.oracle.trace.slice(this.seen.trace);
     this.seen.trace = this.oracle.trace.length;
-    const actions = trace.filter((e) => e.type !== 'CommandSettled');
+    const actions = trace.filter((e): e is ActionEntry => e.type !== 'CommandSettled');
     this.check('action order', actions.map((e) => e.type), this.steps.map((s) => s.event.type));
     actions.forEach(({ command: _, state, ...event }, i) => {
       const step = this.steps[i];
       const label = `action ${i + 1} (${event.type})`;
       this.check(label, { ...event, started: event.started - this.seen.started }, step?.event);
+      if (!state) throw new Error('The oracle was told not to record state');
       this.check(`state after ${label}`, comparable(state), step && comparable(step.view));
       this.coverage.types[event.type] = (this.coverage.types[event.type] ?? 0) + 1;
     });

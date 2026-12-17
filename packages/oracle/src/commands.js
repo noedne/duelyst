@@ -6,19 +6,37 @@
 //   { type: 'followup', at }                { type: 'cancelFollowup' }
 //   { type: 'replace', hand }               { type: 'endTurn' }
 
+/**
+ * @typedef {import('./original').Session} Session
+ * @typedef {import('./original').Action} Action
+ * @typedef {import('./original').Position} Position
+ * @typedef {import('./views').Command} Command
+ */
+
+/**
+ * @param {Position} at
+ * @returns {Position}
+ */
 const xy = ({ x, y }) => ({ x, y });
 
+/** @param {Session} session */
 function pendingFollowup(session) {
   const card = session.getValidatorFollowup().getCardWaitingForFollowups();
   return card ? card.getCurrentFollowupCard() : null;
 }
 
+/**
+ * The engine's action for a command, or a falsy value if there is nothing to act on.
+ * @param {Session} session
+ * @param {Command} cmd
+ * @returns {Action | null | undefined | false}
+ */
 function toAction(session, cmd) {
   const board = session.getBoard();
   const player = session.getCurrentPlayer();
   switch (cmd.type) {
     case 'mulligan':
-      return session.players[cmd.player - 1].actionDrawStartingHand(cmd.indices);
+      return session.players[cmd.player === 1 ? 0 : 1].actionDrawStartingHand(cmd.indices);
     case 'move': {
       const unit = board.getUnitAtPosition(cmd.from);
       return unit && unit.actionMove(xy(cmd.to));
@@ -37,10 +55,14 @@ function toAction(session, cmd) {
     case 'cancelFollowup': return session.actionRollbackSnapshot();
     case 'replace': return player.actionReplaceCardFromHand(cmd.hand);
     case 'endTurn': return session.actionEndTurn();
-    default: throw new Error(`Unknown command: ${cmd.type}`);
+    default: throw new Error(`Unknown command: ${/** @type {{ type: string }} */ (cmd).type}`);
   }
 }
 
+/**
+ * @param {Session} session
+ * @param {Command} cmd
+ */
 function isLegal(session, cmd) {
   const action = toAction(session, cmd);
   if (!action) return false;
@@ -48,20 +70,28 @@ function isLegal(session, cmd) {
   return !!action.getIsValid();
 }
 
-/** Every legal command for the current player (mulligans are handled separately). */
+/**
+ * Every legal command for the current player (mulligans are handled separately).
+ * @param {Session} session
+ * @returns {Command[]}
+ */
 function legalCommands(session) {
   if (!session.isActive()) return [];
   const followup = pendingFollowup(session);
   if (followup) {
-    return [
-      ...followup.getValidTargetPositions().map((p) => ({ type: 'followup', at: xy(p) })),
+    /** @type {Command[]} */
+    const choices = [
+      ...followup.getValidTargetPositions().map((p) => (/** @type {const} */ ({ type: 'followup', at: xy(p) }))),
       { type: 'cancelFollowup' },
       { type: 'endTurn' },
-    ].filter((c) => isLegal(session, c));
+    ];
+    return choices.filter((c) => isLegal(session, c));
   }
 
+  /** @type {Command[]} */
   const out = [];
   const seen = new Set(); // the engine can list a tile twice, once for its unit and once for its tile card
+  /** @param {Command} cmd */
   const add = (cmd) => {
     const key = JSON.stringify(cmd);
     if (!seen.has(key) && isLegal(session, cmd)) out.push(cmd);
@@ -75,7 +105,8 @@ function legalCommands(session) {
     const from = xy(unit.getPosition());
     // Asking about every tile is slow, so skip what the engine's own validator is sure to refuse.
     if (unit.getCanMove()) {
-      const inRange = new Set(unit.getMovementRange().getValidPositions(board, unit).map((path) => `${path.at(-1).x},${path.at(-1).y}`));
+      const ends = unit.getMovementRange().getValidPositions(board, unit).map((path) => /** @type {Position} */ (path.at(-1)));
+      const inRange = new Set(ends.map((end) => `${end.x},${end.y}`));
       for (const to of board.getPositions()) if (inRange.has(`${to.x},${to.y}`)) add({ type: 'move', from, to });
     }
     if (unit.getCanAttack()) for (const target of units) {

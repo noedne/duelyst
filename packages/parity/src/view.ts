@@ -19,7 +19,7 @@ const modifierView = (m: Modifier) => ({
   ...(m.durationEndTurn ? { endTurnsLeft: m.durationEndTurn - m.endTurnsElapsed } : {}),
   ...(m.durationStartTurn ? { startTurnsLeft: m.durationStartTurn - m.startTurnsElapsed } : {}),
   ...(m.type === 'PlayerModifierManaModifier' ? { bonusMana: m.bonusMana } : {}),
-  ...(m.fromAura ? { fromAura: true } : {}),
+  ...(m.fromAura ? { fromAura: true as const } : {}),
 });
 
 const heldView = (ctx: Context, card: Card) => ({
@@ -27,7 +27,7 @@ const heldView = (ctx: Context, card: Card) => ({
 });
 
 function cardView(ctx: Context, card: Card) {
-  const place = { id: card.id, kind: card.kind, owner: card.owner === null ? null : card.owner + 1, x: card.x, y: card.y };
+  const place = { id: card.id, kind: card.kind, owner: card.owner === null ? null : card.owner === 0 ? 1 as const : 2 as const, x: card.x, y: card.y };
   const modifiers = card.modifiers.length ? { modifiers: card.modifiers.map(modifierView) } : {};
   if (card.kind === 'spell' || card.kind === 'artifact') return { ...place, ...modifiers };
   const { atk, hp, maxHp, speed, reach, attacks, moves } = statsOf(ctx, card);
@@ -37,7 +37,7 @@ function cardView(ctx: Context, card: Card) {
     exhausted: card.exhausted,
     movesMade: card.movesMade,
     attacksMade: card.attacksMade,
-    ...(card.general ? { general: true } : {}),
+    ...(card.general ? { general: true as const } : {}),
     ...modifiers,
   };
 }
@@ -69,9 +69,9 @@ export function viewOf(ctx: Context, state: GameState): View {
 /**
  * When a game ends, the original dismantles it: modifiers go, stats change with them,
  * and event order is lost. That is housekeeping rather than rules, so finished games are
- * compared without any of those.
+ * compared without any of those. The result is only for comparing.
  */
-export function comparable(view: View): View {
+export function comparable(view: View): unknown {
   if (view.status !== 'over') return view;
   const place = (c: { kind: string; x: number; y: number }) => `${c.kind}${c.x}${c.y}`;
   const bare = (held: HeldView | null) => {
@@ -85,6 +85,6 @@ export function comparable(view: View): View {
     board: view.board.map(({
       modifiers: _, atk: _a, hp: _h, maxHp: _m, speed: _s, reach: _r, attacks: _t, moves: _v, ...card
     }) => card)
-      .sort((a, b) => place(a).localeCompare(place(b))) as View['board'],
+      .sort((a, b) => place(a).localeCompare(place(b))),
   };
 }

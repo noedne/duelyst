@@ -60,7 +60,9 @@ seeds that haven't been used, on the exact code being committed.
   `spells.ts` what a spell's effects do. `watchers.ts` and `modifiers.ts` are abilities, `legality.ts`
   decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped.
-- `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`.
+- `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`. It is
+  JavaScript that `tsc` checks through JSDoc. `views.d.ts` is what it gives the parity package, and
+  `original.d.ts` types the parts of the original it touches: add a member there after reading it in the original.
 - `packages/parity` compares the two. Its `corpus` holds shrunk games from fixed bugs.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 

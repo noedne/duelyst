@@ -6,16 +6,7 @@ listed here: README.md says what is ported and what is not.
 Remove an item in the pull request that finishes it. Git keeps the record. When an item also
 appears under "Known debt" in CLAUDE.md, remove it there too.
 
-## Next, in order
-
-Each is one pull request. D and E touch different files and can be done side by side.
-
-### D. Type-check the oracle
-
-- `tsc` checks `packages/oracle/src` too, with JSDoc types for what the wrapper exposes. A bug
-  there would spoil both sides of every comparison. The wrapper is plain JavaScript, so this
-  needs `allowJs` and `checkJs`, and a decision on how to type what it reads from the original,
-  which has no types: probably a few hand-written declarations for the parts it touches.
+## Next
 
 ### E. Resolver structure
 
