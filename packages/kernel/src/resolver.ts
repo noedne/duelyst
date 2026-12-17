@@ -9,10 +9,14 @@
 // Buffering: while a player is choosing a target, or a hidden card is being revealed,
 // actions still execute but the events that abilities react to are stored. They are
 // delivered, in order, once buffering stops. Only `prepare` and `modify` ignore this.
+//
+// The resolver is split into modules whose functions take it as `r`: lifecycle.ts for modifiers,
+// board.ts for cards and the board, events.ts for phases and buffering, rollback.ts for
+// cancelling a choice. The methods below that only pass on a call are what other files use.
 
 import type {
   Action, ActionType, Card, CardRef, Casting, Exhaustion, GameEvent, GameState, Modifier, ModifierSpec,
-  Observer, Phase, PhaseEvent, PlayerIndex, Position, SharedList,
+  Observer, PlayerIndex, Position, SharedList,
 } from './types.ts';
 import {
   canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, unitDefinition, type Context,
@@ -20,9 +24,10 @@ import {
 import { BEHAVIOURS } from './modifiers.ts';
 import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
 import * as board from './board.ts';
-import { cleanUp } from './board.ts';
+import * as events from './events.ts';
+import { emit } from './events.ts';
 import * as lifecycle from './lifecycle.ts';
-import { age, growAura, refreshActive, shrinkAura, sync } from './lifecycle.ts';
+import { sync } from './lifecycle.ts';
 import { restoreSnapshot } from './rollback.ts';
 import { letPetsAct } from './pets.ts';
 import { nextRandom } from './rng.ts';
@@ -71,15 +76,15 @@ export class Resolver {
   private triggering: { card: Card; modifier: Modifier }[] = [];
 
   // Where the resolver has got to. The modules it is split into read and change these, and
-  // nothing else should: lifecycle.ts and board.ts.
+  // nothing else should: lifecycle.ts, board.ts and events.ts.
   running = false;
   queue: Action[] = [];
   executing: Action | null = null;
+  /** The action whose consequences are being worked out. */
+  resolving: Action | null = null;
   /** Cards currently arriving on the board, innermost last. */
   readonly arriving: Card[] = [];
   private rollbackRequested = false;
-  /** The action whose consequences are being worked out. */
-  private resolving: Action | null = null;
   /** The action the current one interrupted. */
   private interrupted: Action | null = null;
   private depth = 0;
@@ -184,7 +189,7 @@ export class Resolver {
       }
       if (!done.aged && this.onlyOneLeft()) {
         done.aged = true;
-        this.emit('endTurnAging', this.executing!);
+        emit(this, 'endTurnAging', this.executing!);
       }
     } else if (root === 'StartTurnAction') {
       const { current, turn, players } = state;
@@ -196,7 +201,7 @@ export class Resolver {
       }
       if (!done.aged && this.onlyOneLeft()) {
         done.aged = true;
-        this.emit('startTurnAging', this.executing!);
+        emit(this, 'startTurnAging', this.executing!);
       }
     }
   }
@@ -310,12 +315,12 @@ export class Resolver {
       if (modifier.active) this.trigger(card, modifier, () => BEHAVIOURS[modifier.type].modify?.(this, card, modifier, action));
     });
     if (action.type === 'RevealHiddenCardAction') state.buffering = true;
-    this.emit('overwatch', action);
-    this.emit('before', action);
+    emit(this, 'overwatch', action);
+    emit(this, 'before', action);
     state.players[action.player].mana -= action.cost ?? 0;
     EXECUTE[action.type](this, action);
-    this.emit('action', action);
-    this.emit('after', action);
+    emit(this, 'action', action);
+    emit(this, 'after', action);
     this.record(action, started);
 
     if (depthFirst) {
@@ -361,11 +366,11 @@ export class Resolver {
     if (actions[0]?.type === 'EndTurnAction' || actions[0]?.type === 'StartTurnAction') actions.shift();
     if (actions.length > 0) {
       const last = this.executing!;
-      for (const action of actions) this.emit('cleanup', action);
-      for (const action of actions) this.emit('afterCleanup', action);
-      this.emit('active', last);
-      this.emit('removeAura', last);
-      this.emit('addAura', last);
+      for (const action of actions) emit(this, 'cleanup', action);
+      for (const action of actions) emit(this, 'afterCleanup', action);
+      emit(this, 'active', last);
+      emit(this, 'removeAura', last);
+      emit(this, 'addAura', last);
     }
 
     if (state.status === 'new' && this.onlyOneLeft() && state.players.every((p) => p.hasStartingHand)) {
@@ -376,7 +381,7 @@ export class Resolver {
     }
   }
 
-  private checkGameOver(): void {
+  checkGameOver(): void {
     const { state } = this;
     if (state.buffering || state.status === 'over') return;
     const survivors = () => ([0, 1] as const).filter((p) => !generalOf(state, p).removed);
@@ -388,51 +393,14 @@ export class Resolver {
     state.status = 'over';
   }
 
-  // ---- Events ----
+  // ---- Events: see events.ts ----
 
-  /** Tells every ability about a phase, or stores the event if the game is buffering. */
-  private emit(phase: Phase, action: Action): void {
-    if (this.state.buffering) this.state.buffer.push({ phase, action });
-    else this.emitNow({ phase, action });
-  }
-
-  private emitNow(event: PhaseEvent): void {
-    const { resolving } = this;
-    this.resolving = event.action;
-    this.deliver((card, modifier) => this.react(event, card, modifier), (card) => {
-      if (event.phase === 'cleanup') cleanUp(this, card, event.action.index);
-    });
-    this.resolving = resolving;
-    // Something started buffering in response, so everyone hears this again afterwards.
-    if (this.state.buffering) this.state.buffer.push(event);
-  }
-
-  private react({ phase, action }: PhaseEvent, card: Card, modifier: Modifier): void {
-    const behaviour = BEHAVIOURS[modifier.type];
-    if (phase === 'action' && action.target === card.index && action.damage && modifier.durability) {
-      modifier.durability -= 1; // however much damage it was
-    }
-    switch (phase) {
-      case 'overwatch':
-        if (modifier.active) this.trigger(card, modifier, () => behaviour.overwatch?.(this, card, modifier, action));
-        break;
-      case 'before':
-      case 'action':
-      case 'afterCleanup':
-        if (modifier.active && !action.causes.includes(modifier.index)) this.trigger(card, modifier, () => behaviour[phase]?.(this, card, modifier, action));
-        break;
-      case 'active': refreshActive(this, card, modifier); break;
-      case 'removeAura': shrinkAura(this, card, modifier); break;
-      case 'addAura': growAura(this, card, modifier); break;
-      case 'endTurnAging': age(this, card, modifier, 'end'); break;
-      case 'startTurnAging': age(this, card, modifier, 'start'); break;
-      case 'after': behaviour.after?.(this, card, modifier, action); break;
-      default: break;
-    }
-  }
+  announce(moment: 'startTurn' | 'endTurn'): void { events.announce(this, moment); }
+  startBuffering(): void { events.startBuffering(this); }
+  stopBuffering(): void { events.stopBuffering(this); }
 
   /** Visits cards in event order: current player, opponent, then neutral. */
-  private deliver(
+  deliver(
     visit: (card: Card, modifier: Modifier) => void, first?: (card: Card) => void,
   ): void {
     const { state } = this;
@@ -460,30 +428,6 @@ export class Resolver {
   trigger(card: Card, modifier: Modifier, run: () => void): void {
     this.triggering.push({ card, modifier });
     try { run(); } finally { this.triggering.pop(); }
-  }
-
-  /** Unlike other events, these are never held back. */
-  announce(moment: 'startTurn' | 'endTurn'): void {
-    this.deliver((card, modifier) => {
-      if (modifier.active) this.trigger(card, modifier, () => BEHAVIOURS[modifier.type][moment]?.(this, card, modifier));
-      if (moment === 'endTurn') BEHAVIOURS[modifier.type].turnEnded?.(this, card, modifier);
-    });
-  }
-
-  /** Delivers everything that was stored. A reaction can start buffering again partway. */
-  stopBuffering(): void {
-    const { state } = this;
-    const stored = state.buffer;
-    Object.assign(state, { followUp: null, buffering: false, buffer: [] });
-    if (state.status === 'over') return;
-    this.checkGameOver();
-    for (let i = 0; i < stored.length; i += 1) {
-      this.emitNow(stored[i]!);
-      if (state.buffering && i + 1 < stored.length) {
-        state.buffer.push(...stored.slice(i + 1));
-        break;
-      }
-    }
   }
 
   // ---- Cancelling a follow-up: see rollback.ts ----
@@ -550,8 +494,6 @@ export class Resolver {
     const action = executing?.type === 'ApplyModifierAction' && interrupted && PLAYED.has(interrupted.type) ? interrupted : executing;
     return action && PLAYED.has(action.type) && action.target !== null ? cardAt(this.state, action.target) : null;
   }
-
-  startBuffering(): void { this.state.buffering = true; }
 
   // ---- The rest ----
 
