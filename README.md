@@ -173,9 +173,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - a card played out of a deck or a hand that finds its tile taken; The Scientist's ability
   having no interest in spells that only aim at enemies, or that nobody chose to cast; and
   Araki Headhunter passing over a minion that was dispelled as it arrived
-- an uncontrollable general with Celerity acting twice, or keeping a leftover turn for later; one
-  whose planned attack becomes impossible before it lands; and what it has planned being dropped
-  when a choice is cancelled
+- an uncontrollable general with Celerity acting twice; one whose planned attack becomes
+  impossible before it lands; and what it has planned being dropped when a choice is cancelled
 - Night Watcher sparing a general with Rush; Prophet of the White Palm ignoring spell damage that
   comes from something other than the spell; Darkspine Elemental leaving alone any tile of
   yours that isn't creep; which of Abyssal Juggernaut's bonuses goes first, and its count

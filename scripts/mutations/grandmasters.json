@@ -156,8 +156,7 @@
    "name": "pet leftover",
    "file": "pets.ts",
    "from": "  } else if (manager.pets) act(r, manager.pets);",
-   "to": "  }",
-   "known": true
+   "to": "  }"
   },
   {
    "name": "defender former general",
