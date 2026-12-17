@@ -450,13 +450,13 @@
   },
   {
    "name": "fury again",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": " || minion.modifiers.some((m) => m.type === effect.modifier.type)) continue;",
    "to": ") continue;"
   },
   {
    "name": "fiend owner",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": " && c.owner === player).map",
    "to": ").map"
   },

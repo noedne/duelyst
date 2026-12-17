@@ -137,34 +137,34 @@
   },
   {
    "name": "clone blocked",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "if (source && !r.isBlocked(at)) r.submit",
    "to": "if (source) r.submit",
    "known": true
   },
   {
    "name": "ability any card",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "    if (unit?.id !== effect.from) return;\n",
    "to": "    if (!unit) return;\n",
    "known": true
   },
   {
    "name": "fury blocked",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "onBoard(ctx, tile) && !r.isBlocked(tile)",
    "to": "onBoard(ctx, tile)",
    "known": true
   },
   {
    "name": "fury onboard",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "onBoard(ctx, tile) && !r.isBlocked(tile)",
    "to": "!r.isBlocked(tile)"
   },
   {
    "name": "fury side",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "const step = player === 0 ? -1 : 1;",
    "to": "const step = player === 0 ? 1 : -1;"
   },

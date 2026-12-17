@@ -115,7 +115,7 @@ ModifierHealWatchBuffSelf: healing(buffSelf),                              // wa
 
 1. Add its ID to `packages/cards/scripts/extract.cjs` and run `npm run extract-cards`.
 2. Describe it in `packages/cards/src/minions.ts`, `spells.ts` or `artifacts.ts`. Random games then use it at once.
-3. If it needs new behaviour, add that to `watchers.ts` or `modifiers.ts`, and any new effect or action to `actions.ts`.
+3. If it needs new behaviour, add that to `watchers.ts` or `modifiers.ts`, any new spell effect to `spells.ts`, and any new action to `actions.ts`.
 4. Run `npm run parity`, then `npm run parity -- themes`. A difference is saved to `out/`, and
    reported as a short list of commands. If new cards share a mechanic, add a theme for them.
 5. Script rare situations in `packages/parity/test`, using `scenario.ts`. Random games miss

@@ -208,171 +208,171 @@
   },
   {
    "name": "half",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "      && (!half || isOnHalf(ctx, unit, half === 'mine' ? player : player === 0 ? 1 : 0))\n",
    "to": ""
   },
   {
    "name": "half middle",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "player === 0 ? x <= Math.floor(rules.board.columns / 2 - 1)",
    "to": "player === 0 ? x <= Math.floor(rules.board.columns / 2)"
   },
   {
    "name": "half middle 2",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": ": x >= Math.floor(rules.board.columns / 2 + 1)",
    "to": ": x >= Math.floor(rules.board.columns / 2)"
   },
   {
    "name": "away",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "\n      && (!awayFromGenerals || !generals.some((general) => isAdjacent(general, unit))));",
    "to": ");"
   },
   {
    "name": "by tile",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "return byTile ?",
    "to": "return false ?"
   },
   {
    "name": "both order",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "[place(generalOf(state, player === 0 ? 1 : 0)), place(general)]",
    "to": "[place(general), place(generalOf(state, player === 0 ? 1 : 0))]"
   },
   {
    "name": "twin general",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "r.units().filter((unit) => unit.owner !== player && !unit.general), area.randomEnemies",
    "to": "r.units().filter((unit) => unit.owner !== player), area.randomEnemies"
   },
   {
    "name": "once",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": " || (effect.type === 'applyToOwnGeneral' && effect.once === true)",
    "to": ""
   },
   {
    "name": "when minion",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "    && (!minion || !unit.general)\n",
    "to": ""
   },
   {
    "name": "when race",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "    && (race === undefined || raceOf(r.ctx, unit) === race)\n",
    "to": ""
   },
   {
    "name": "when not race",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "    && (notRace === undefined || raceOf(r.ctx, unit) !== notRace)\n",
    "to": ""
   },
   {
    "name": "when carrying",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "    && (!carrying || unit.modifiers.some((m) => m.type === carrying))",
    "to": ""
   },
   {
    "name": "occupied aim",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "('occupied' in targets || ('side' in targets && targets.side !== 'enemy'))",
    "to": "('side' in targets && targets.side !== 'enemy')"
   },
   {
    "name": "egg identity",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "[{ type: 'ModifierEgg', summon: unit.id, summonWith: r.identityOf(unit) }]",
    "to": "[{ type: 'ModifierEgg', summon: unit.id }]"
   },
   {
    "name": "meta identity",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "summon: unit.id, summonWith: r.identityOf(unit), durationEndTurn",
    "to": "summon: unit.id, durationEndTurn"
   },
   {
    "name": "egg trigger",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "r.trigger(unit, egg, () => hatch(r, unit, egg));",
    "to": "hatch(r, unit, egg);"
   },
   {
    "name": "consume identity",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "summonWith: [...r.identityOf(unit), effect.buff]",
    "to": "summonWith: [effect.buff]"
   },
   {
    "name": "consume general",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "    r.applyModifier(generalOf(r.state, ownerOf(unit)), {\n      type: 'PlayerModifierEnd",
    "to": "    r.applyModifier(generalOf(r.state, player), {\n      type: 'PlayerModifierEnd",
    "known": true
   },
   {
    "name": "martyr general",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "target: generalOf(r.state, ownerOf(unit)), amount: hp",
    "to": "target: generalOf(r.state, player), amount: hp"
   },
   {
    "name": "heal undamaged",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "if (unit && unit.damage > 0) r.submit",
    "to": "if (unit) r.submit"
   },
   {
    "name": "swap auras",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "statsOf(r.ctx, unit, false);\n    r.apply",
    "to": "statsOf(r.ctx, unit);\n    r.apply"
   },
   {
    "name": "swap removable",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "heals: true, removable: false });",
    "to": "heals: true });"
   },
   {
    "name": "no artifacts",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "if (worn > 0) r.apply",
    "to": "if (unit) r.apply"
   },
   {
    "name": "around generals",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": " && (effect.generals || !neighbour.general);",
    "to": ";"
   },
   {
    "name": "revive order",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "[...fallen[turn] ?? [], ...fallen[turn - 1] ?? []]",
    "to": "[...fallen[turn - 1] ?? [], ...fallen[turn] ?? []]"
   },
   {
    "name": "revive removed",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "cardAt(r.state, i)).filter((card) => card.removed);\n    for",
    "to": "cardAt(r.state, i));\n    for",
    "known": true
   },
   {
    "name": "nova blocked",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": " && definitionOf(r.ctx, effect.card).kind !== 'tile') return;",
    "to": ") return;"
   },
   {
    "name": "become owner",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "player: ownerOf(unit), to: { x: unit.x, y: unit.y }, summon: card, summonWith",
    "to": "player, to: { x: unit.x, y: unit.y }, summon: card, summonWith"
   }

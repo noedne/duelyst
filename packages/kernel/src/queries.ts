@@ -11,6 +11,12 @@ export interface Context {
   cards: ReadonlyMap<number, CardDefinition>;
 }
 
+/** For something an action can't do without. */
+export const must = <T>(value: T | null | undefined): T => {
+  if (value == null) throw new Error('Action is missing something it needs');
+  return value;
+};
+
 export const MECHAZ0R_PARTS = 5;
 export const EGG = 411;
 
