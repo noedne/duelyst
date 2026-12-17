@@ -78,6 +78,11 @@ seeds that haven't been used, on the exact code being committed.
 - Names as a player would say them, except for the type names above.
 - No suppressed type errors and no `any`.
 
+## Roadmap
+
+`ROADMAP.md` lists the work planned on tooling, tests and structure, in order. Remove an item in the
+pull request that finishes it, here too if it is listed below.
+
 ## Known debt
 
 - The resolver's working fields, such as `queue` and `executing`, are public so that the modules it is split
