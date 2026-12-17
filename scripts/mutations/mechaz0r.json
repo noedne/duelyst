@@ -145,8 +145,8 @@
   {
    "name": "ability any card",
    "file": "actions.ts",
-   "from": "      if (unit?.id !== effect.from) break;\n",
-   "to": "      if (!unit) break;\n",
+   "from": "    if (unit?.id !== effect.from) return;\n",
+   "to": "    if (!unit) return;\n",
    "known": true
   },
   {

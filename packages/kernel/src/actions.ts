@@ -214,238 +214,200 @@ function become(r: Resolver, player: PlayerIndex, unit: Card, card: number, summ
 const isOnHalf = ({ rules }: Context, { x }: Position, player: PlayerIndex): boolean => (
   player === 0 ? x <= Math.floor(rules.board.columns / 2 - 1) : x >= Math.floor(rules.board.columns / 2 + 1));
 
+/** Where an effect lands, and what it needs to act there. */
+interface Spot { r: Resolver; action: Action; player: PlayerIndex; at: Position; unit: Card | undefined }
+type EffectOf<T extends Effect['type']> = Extract<Effect, { type: T }>;
+type Effects = { [T in Effect['type']]: (spot: Spot, effect: EffectOf<T>) => void };
+
+const EFFECTS: Effects = {
+  damage({ r, player, unit }, effect) { if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: effect.amount }); },
+  damageOwnGeneral({ r, player }, effect) { r.submit({ type: 'DamageAction', player, target: generalOf(r.state, player), amount: effect.amount }); },
+  heal({ r, player, unit }, effect) { if (unit) r.submit({ type: 'HealAction', player, target: unit, amount: effect.amount }); },
+  healOwnGeneral({ r, player }, effect) { r.submit({ type: 'HealAction', player, target: generalOf(r.state, player), amount: effect.amount }); },
+  apply({ r, player, unit }, effect) {
+    if (!unit) return;
+    for (const spec of effect.modifiers) {
+      r.applyModifier(unit, spec.type === 'ModifierShadowScar' ? { ...spec, summonFor: player } : spec);
+    }
+  },
+  applyToOwnGeneral({ r, player }, effect) { for (const spec of effect.modifiers) r.applyModifier(generalOf(r.state, player), spec); },
+  removeAbility({ r, unit }, effect) {
+    if (unit?.id !== effect.from) return;
+    for (const modifier of unit.modifiers.filter((m) => m.type === effect.ability)) r.removeModifier(unit, modifier);
+  },
+  kill({ r, player, unit }) { if (unit) r.submit({ type: 'KillAction', player, target: unit }); },
+  dispel({ r, at, unit }) {
+    const tile = r.tileAt(at);
+    for (const card of [unit, tile]) if (card) r.applyModifier(card, { type: 'ModifierSilence' });
+  },
+  takeControl({ r, unit }) { if (unit) r.submit({ type: 'SwapUnitAllegianceAction', target: unit }); },
+  teleportSource({ r, action, player, at }) {
+    const source = r.unitAt(sourceOf(r, action));
+    if (source) r.submit({ type: 'TeleportAction', player, source, to: at });
+  },
+  cloneSource({ r, action, player, at }) {
+    const source = r.unitAt(sourceOf(r, action));
+    if (source && !r.isBlocked(at)) r.submit({ type: 'CloneEntityAction', player, source, to: at, target: r.cloneUnit(source, player) });
+  },
+  sourceBecomesCopy({ r, action, player, unit }) {
+    const source = r.unitAt(sourceOf(r, action));
+    if (!source || !unit) return;
+    const copy = r.cloneUnit(unit, player);
+    r.submit({ type: 'RemoveAction', player, target: source });
+    r.submit({ type: 'CloneEntityAsTransformAction', player, source: unit, to: { x: source.x, y: source.y }, target: copy });
+  },
+  transform({ r, player, unit }, effect) {
+    if (!unit) return;
+    become(r, player, unit, effect.card, [
+      ...(effect.justAsTired ? [{
+        type: 'ModifierTransformed', exhaustion: { exhausted: unit.exhausted, movesMade: unit.movesMade, attacksMade: unit.attacksMade },
+      } satisfies ModifierSpec] : []),
+      ...(effect.turns ? [{
+        type: 'ModifierRemoveAndReplaceEntity', summon: unit.id, summonWith: r.identityOf(unit), durationEndTurn: effect.turns,
+      } satisfies ModifierSpec] : []),
+    ]);
+  },
+  remove({ r, player, unit }) { if (unit) r.submit({ type: 'RemoveAction', player, target: unit }); },
+  egg({ r, player, unit }) {
+    if (!unit) return;
+    const egg = unit.modifiers.find((m) => m.type === 'ModifierEgg');
+    if (unit.id !== EGG) become(r, player, unit, EGG, [{ type: 'ModifierEgg', summon: unit.id, summonWith: r.identityOf(unit) }]);
+    else if (egg) r.trigger(unit, egg, () => hatch(r, unit, egg));
+  },
+  consume({ r, player, at, unit }, effect) {
+    if (!unit) return;
+    r.submit({ type: 'KillAction', player, target: unit });
+    r.applyModifier(generalOf(r.state, ownerOf(unit)), {
+      type: 'PlayerModifierEndTurnRespawnEntityWithBuff', durationEndTurn: 1, at, summon: unit.id, summonWith: [...r.identityOf(unit), effect.buff],
+    });
+  },
+  martyr({ r, player, unit }) {
+    if (!unit) return;
+    const { hp } = statsOf(r.ctx, unit);
+    r.submit({ type: 'KillAction', player, target: unit });
+    r.submit({ type: 'HealAction', player, target: generalOf(r.state, ownerOf(unit)), amount: hp });
+  },
+  ready({ r, player, unit }) { if (unit) r.submit({ type: 'RefreshExhaustionAction', player, target: unit }); },
+  healFully({ r, player, unit }) { if (unit && unit.damage > 0) r.submit({ type: 'HealAction', player, target: unit, amount: unit.damage }); },
+  damageByHand({ r, player, unit }) {
+    const held = r.state.players[player === 0 ? 1 : 0].hand.filter((i) => i !== null).length;
+    if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: held });
+  },
+  addHealthToAttack({ r, unit }) { if (unit) r.applyModifier(unit, { type: 'Modifier', buffs: { atk: statsOf(r.ctx, unit).hp } }); },
+  swapStats({ r, unit }) {
+    if (!unit) return;
+    const { atk, hp } = statsOf(r.ctx, unit, false);
+    r.applyModifier(unit, { type: 'Modifier', buffs: { atk: hp, maxHP: atk }, absolute: ['atk', 'maxHP'], heals: true, removable: false });
+  },
+  buffPerArtifact({ r, unit }, effect) {
+    const worn = unit ? wornArtifacts(r.state, unit).length : 0;
+    if (worn > 0) r.applyModifier(unit!, { type: 'Modifier', buffs: { atk: worn * effect.atk }, durationEndTurn: 1 });
+  },
+  toFrontOfGeneral({ r, player, unit }) {
+    if (unit) r.submit({ type: 'TeleportAction', player, source: unit, to: inFrontOf(generalOf(r.state, player)) });
+  },
+  around({ r, action, player, at }, effect) {
+    const near = allTiles(r.ctx).filter((tile) => isAdjacent(tile, at)).filter((tile) => {
+      const neighbour = r.unitAt(tile);
+      return neighbour && (neighbour.owner === player) === (effect.side === 'ally') && (effect.generals || !neighbour.general);
+    });
+    for (const tile of near) for (const inner of effect.effects) applyEffect(r, action, inner, tile);
+  },
+  reviveRecent({ r, player }, effect) {
+    const { fallen, turn } = r.state;
+    const dead = [...fallen[turn] ?? [], ...fallen[turn - 1] ?? []].map((i) => cardAt(r.state, i)).filter((card) => card.removed);
+    for (const to of pickSome(r, freeTilesAround(r, generalOf(r.state, player)), Math.min(effect.count, dead.length))) {
+      const { id } = dead.splice(r.randomInt(dead.length), 1)[0]!;
+      r.submit({ type: 'PlayCardSilentlyAction', player, to, summon: id });
+    }
+  },
+  swapWithSource({ r, action, player, unit }) {
+    const source = r.unitAt(sourceOf(r, action));
+    if (source && unit) r.submit({ type: 'SwapUnitsAction', player, source, target: unit });
+  },
+  teleportRandomly({ r, player, unit }) { if (unit) r.submit({ type: 'RandomTeleportAction', player, source: unit }); },
+  teleportOwnGeneral({ r, player, at }) { r.submit({ type: 'TeleportAction', player, source: generalOf(r.state, player), to: at }); },
+  revive({ r, player, at }) {
+    const fallen = fallenMinions(r.state, player);
+    if (fallen.length > 0) {
+      r.submit({ type: 'PlayCardSilentlyAction', player, to: at, summon: fallen[r.randomInt(fallen.length)]!.id });
+    }
+  },
+  applyToSource({ r, action }, effect) {
+    const source = r.unitAt(sourceOf(r, action));
+    if (source) for (const spec of effect.modifiers) r.applyModifier(source, spec);
+  },
+  summon({ r, player, at }, effect) {
+    if (r.isBlocked(at) && definitionOf(r.ctx, effect.card).kind !== 'tile') return; // something summoned in reaction to the spell may have claimed it
+    r.submit({
+      type: effect.silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
+      player, to: at, summon: effect.card, ...(effect.with ? { summonWith: effect.with } : {}),
+    });
+  },
+  breakInto({ r, player, at, unit }, effect) {
+    if (!unit) return;
+    const { atk } = statsOf(r.ctx, unit);
+    r.submit({ type: 'KillAction', player, target: unit });
+    for (const to of pickSome(r, freeTilesAround(r, at), atk)) r.submit({ type: 'PlayCardSilentlyAction', player, to, summon: effect.card });
+  },
+  applyToAllOf({ r, player }, effect) {
+    for (const minion of r.units()) {
+      if (minion.id !== effect.card || minion.owner !== player || minion.modifiers.some((m) => m.type === effect.modifier.type)) continue;
+      r.applyModifier(minion, effect.modifier);
+    }
+  },
+  buffThisTurnsSummons({ r, player }, effect) {
+    for (const summoned of r.units()) {
+      if (summoned.owner !== player || !summoned.summoned || !r.arrivedThisTurn(summoned)) continue;
+      for (const spec of effect.modifiers) r.applyModifier(summoned, spec);
+    }
+  },
+  removeRandomArtifact({ r, player }, effect) {
+    const enemy = generalOf(r.state, player === 0 ? 1 : 0);
+    if (!effect.ifCrowded || freeTilesAround(r, enemy).length === 0) r.submit({ type: 'RemoveRandomArtifactAction', target: enemy });
+  },
+  removeArtifacts({ r, unit }) { if (unit) r.submit({ type: 'RemoveArtifactsAction', target: unit }); },
+  returnToHand({ r, player, unit }) {
+    if (!unit) return;
+    r.submit({ type: 'RemoveAction', player, target: unit });
+    r.submit({ type: 'PutCardInHandAction', player: ownerOf(unit), summon: unit.id, summonWith: r.identityOf(unit) });
+  },
+  summonFromEnemyDeck({ r, player, at }) {
+    const [stolen] = pickFromDeck(r, player === 0 ? 1 : 0, 'unit', 1);
+    if (!stolen) return;
+    stolen.owner = player; // for now, even if it has to stay where it is
+    if (!r.isBlocked(at)) r.submit({ type: 'PlayCardSilentlyAction', player, to: at, target: stolen });
+  },
+  drawUntilFull({ r, player }) {
+    for (const slot of r.state.players[player].hand) if (slot === null) r.submit({ type: 'DrawCardAction', player });
+  },
+  drawPerMinion({ r, player }) {
+    for (const minion of r.units()) if (minion.owner === player && !minion.general) r.submit({ type: 'DrawCardAction', player });
+  },
+  drawKind({ r, player }, effect) {
+    for (const card of pickFromDeck(r, player, effect.kind, effect.count, effect.race)) r.submit({ type: 'DrawCardAction', player, target: card });
+  },
+  giveOpponent({ r, player }, effect) { r.submit({ type: 'PutCardInHandAction', player: player === 0 ? 1 : 0, summon: effect.card }); },
+  draw({ r, player }, effect) {
+    r.submit({ type: 'DrawCardAction', player });
+    if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: player === 0 ? 1 : 0 });
+  },
+  randomCard({ r, player }, effect) {
+    r.submit({
+      type: 'PutCardInHandAction', player, summon: effect.from[r.randomInt(effect.from.length)]!,
+      ...(effect.with ? { summonWith: effect.with } : {}),
+    });
+  },
+};
+
+/** Looks up the entry for this kind of effect, with the effect typed to match. */
+const run = <T extends Effect['type']>(type: T, spot: Spot, effect: EffectOf<T>): void => EFFECTS[type](spot, effect);
+
 function applyEffect(r: Resolver, action: Action, effect: Effect, at: Position): void {
   const { player } = action;
   const unit = r.unitAt(at);
   if (effect.when && !isFor(r, effect.when, at, player)) return;
-  switch (effect.type) {
-    case 'damage':
-      if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: effect.amount });
-      break;
-    case 'damageOwnGeneral':
-      r.submit({ type: 'DamageAction', player, target: generalOf(r.state, player), amount: effect.amount });
-      break;
-    case 'heal':
-      if (unit) r.submit({ type: 'HealAction', player, target: unit, amount: effect.amount });
-      break;
-    case 'healOwnGeneral':
-      r.submit({ type: 'HealAction', player, target: generalOf(r.state, player), amount: effect.amount });
-      break;
-    case 'apply':
-      if (unit) {
-        for (const spec of effect.modifiers) {
-          r.applyModifier(unit, spec.type === 'ModifierShadowScar' ? { ...spec, summonFor: player } : spec);
-        }
-      }
-      break;
-    case 'applyToOwnGeneral':
-      for (const spec of effect.modifiers) r.applyModifier(generalOf(r.state, player), spec);
-      break;
-    case 'removeAbility':
-      if (unit?.id !== effect.from) break;
-      for (const modifier of unit.modifiers.filter((m) => m.type === effect.ability)) r.removeModifier(unit, modifier);
-      break;
-    case 'kill':
-      if (unit) r.submit({ type: 'KillAction', player, target: unit });
-      break;
-    case 'dispel': {
-      const tile = r.tileAt(at);
-      for (const card of [unit, tile]) if (card) r.applyModifier(card, { type: 'ModifierSilence' });
-      break;
-    }
-    case 'takeControl':
-      if (unit) r.submit({ type: 'SwapUnitAllegianceAction', target: unit });
-      break;
-    case 'teleportSource': {
-      const source = r.unitAt(sourceOf(r, action));
-      if (source) r.submit({ type: 'TeleportAction', player, source, to: at });
-      break;
-    }
-    case 'cloneSource': {
-      const source = r.unitAt(sourceOf(r, action));
-      if (source && !r.isBlocked(at)) r.submit({ type: 'CloneEntityAction', player, source, to: at, target: r.cloneUnit(source, player) });
-      break;
-    }
-    case 'sourceBecomesCopy': {
-      const source = r.unitAt(sourceOf(r, action));
-      if (!source || !unit) break;
-      const copy = r.cloneUnit(unit, player);
-      r.submit({ type: 'RemoveAction', player, target: source });
-      r.submit({ type: 'CloneEntityAsTransformAction', player, source: unit, to: { x: source.x, y: source.y }, target: copy });
-      break;
-    }
-    case 'transform':
-      if (!unit) break;
-      become(r, player, unit, effect.card, [
-        ...(effect.justAsTired ? [{
-          type: 'ModifierTransformed', exhaustion: { exhausted: unit.exhausted, movesMade: unit.movesMade, attacksMade: unit.attacksMade },
-        } satisfies ModifierSpec] : []),
-        ...(effect.turns ? [{
-          type: 'ModifierRemoveAndReplaceEntity', summon: unit.id, summonWith: r.identityOf(unit), durationEndTurn: effect.turns,
-        } satisfies ModifierSpec] : []),
-      ]);
-      break;
-    case 'remove':
-      if (unit) r.submit({ type: 'RemoveAction', player, target: unit });
-      break;
-    case 'egg': {
-      if (!unit) break;
-      const egg = unit.modifiers.find((m) => m.type === 'ModifierEgg');
-      if (unit.id !== EGG) become(r, player, unit, EGG, [{ type: 'ModifierEgg', summon: unit.id, summonWith: r.identityOf(unit) }]);
-      else if (egg) r.trigger(unit, egg, () => hatch(r, unit, egg));
-      break;
-    }
-    case 'consume':
-      if (!unit) break;
-      r.submit({ type: 'KillAction', player, target: unit });
-      r.applyModifier(generalOf(r.state, ownerOf(unit)), {
-        type: 'PlayerModifierEndTurnRespawnEntityWithBuff', durationEndTurn: 1, at, summon: unit.id, summonWith: [...r.identityOf(unit), effect.buff],
-      });
-      break;
-    case 'martyr': {
-      if (!unit) break;
-      const { hp } = statsOf(r.ctx, unit);
-      r.submit({ type: 'KillAction', player, target: unit });
-      r.submit({ type: 'HealAction', player, target: generalOf(r.state, ownerOf(unit)), amount: hp });
-      break;
-    }
-    case 'ready':
-      if (unit) r.submit({ type: 'RefreshExhaustionAction', player, target: unit });
-      break;
-    case 'healFully':
-      if (unit && unit.damage > 0) r.submit({ type: 'HealAction', player, target: unit, amount: unit.damage });
-      break;
-    case 'damageByHand': {
-      const held = r.state.players[player === 0 ? 1 : 0].hand.filter((i) => i !== null).length;
-      if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: held });
-      break;
-    }
-    case 'addHealthToAttack':
-      if (unit) r.applyModifier(unit, { type: 'Modifier', buffs: { atk: statsOf(r.ctx, unit).hp } });
-      break;
-    case 'swapStats': {
-      if (!unit) break;
-      const { atk, hp } = statsOf(r.ctx, unit, false);
-      r.applyModifier(unit, { type: 'Modifier', buffs: { atk: hp, maxHP: atk }, absolute: ['atk', 'maxHP'], heals: true, removable: false });
-      break;
-    }
-    case 'buffPerArtifact': {
-      const worn = unit ? wornArtifacts(r.state, unit).length : 0;
-      if (worn > 0) r.applyModifier(unit!, { type: 'Modifier', buffs: { atk: worn * effect.atk }, durationEndTurn: 1 });
-      break;
-    }
-    case 'toFrontOfGeneral':
-      if (unit) r.submit({ type: 'TeleportAction', player, source: unit, to: inFrontOf(generalOf(r.state, player)) });
-      break;
-    case 'around': {
-      const near = allTiles(r.ctx).filter((tile) => isAdjacent(tile, at)).filter((tile) => {
-        const neighbour = r.unitAt(tile);
-        return neighbour && (neighbour.owner === player) === (effect.side === 'ally') && (effect.generals || !neighbour.general);
-      });
-      for (const tile of near) for (const inner of effect.effects) applyEffect(r, action, inner, tile);
-      break;
-    }
-    case 'reviveRecent': {
-      const { fallen, turn } = r.state;
-      const dead = [...fallen[turn] ?? [], ...fallen[turn - 1] ?? []].map((i) => cardAt(r.state, i)).filter((card) => card.removed);
-      for (const to of pickSome(r, freeTilesAround(r, generalOf(r.state, player)), Math.min(effect.count, dead.length))) {
-        const { id } = dead.splice(r.randomInt(dead.length), 1)[0]!;
-        r.submit({ type: 'PlayCardSilentlyAction', player, to, summon: id });
-      }
-      break;
-    }
-    case 'swapWithSource': {
-      const source = r.unitAt(sourceOf(r, action));
-      if (source && unit) r.submit({ type: 'SwapUnitsAction', player, source, target: unit });
-      break;
-    }
-    case 'teleportRandomly':
-      if (unit) r.submit({ type: 'RandomTeleportAction', player, source: unit });
-      break;
-    case 'teleportOwnGeneral':
-      r.submit({ type: 'TeleportAction', player, source: generalOf(r.state, player), to: at });
-      break;
-    case 'revive': {
-      const fallen = fallenMinions(r.state, player);
-      if (fallen.length > 0) {
-        r.submit({ type: 'PlayCardSilentlyAction', player, to: at, summon: fallen[r.randomInt(fallen.length)]!.id });
-      }
-      break;
-    }
-    case 'applyToSource': {
-      const source = r.unitAt(sourceOf(r, action));
-      if (source) for (const spec of effect.modifiers) r.applyModifier(source, spec);
-      break;
-    }
-    case 'summon':
-      if (r.isBlocked(at) && definitionOf(r.ctx, effect.card).kind !== 'tile') break; // something summoned in reaction to the spell may have claimed it
-      r.submit({
-        type: effect.silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
-        player, to: at, summon: effect.card, ...(effect.with ? { summonWith: effect.with } : {}),
-      });
-      break;
-    case 'breakInto': {
-      if (!unit) break;
-      const { atk } = statsOf(r.ctx, unit);
-      r.submit({ type: 'KillAction', player, target: unit });
-      for (const to of pickSome(r, freeTilesAround(r, at), atk)) r.submit({ type: 'PlayCardSilentlyAction', player, to, summon: effect.card });
-      break;
-    }
-    case 'applyToAllOf':
-      for (const minion of r.units()) {
-        if (minion.id !== effect.card || minion.owner !== player || minion.modifiers.some((m) => m.type === effect.modifier.type)) continue;
-        r.applyModifier(minion, effect.modifier);
-      }
-      break;
-    case 'buffThisTurnsSummons':
-      for (const summoned of r.units()) {
-        if (summoned.owner !== player || !summoned.summoned || !r.arrivedThisTurn(summoned)) continue;
-        for (const spec of effect.modifiers) r.applyModifier(summoned, spec);
-      }
-      break;
-    case 'removeRandomArtifact': {
-      const enemy = generalOf(r.state, player === 0 ? 1 : 0);
-      if (!effect.ifCrowded || freeTilesAround(r, enemy).length === 0) r.submit({ type: 'RemoveRandomArtifactAction', target: enemy });
-      break;
-    }
-    case 'removeArtifacts':
-      if (unit) r.submit({ type: 'RemoveArtifactsAction', target: unit });
-      break;
-    case 'returnToHand':
-      if (!unit) break;
-      r.submit({ type: 'RemoveAction', player, target: unit });
-      r.submit({ type: 'PutCardInHandAction', player: ownerOf(unit), summon: unit.id, summonWith: r.identityOf(unit) });
-      break;
-    case 'summonFromEnemyDeck': {
-      const [stolen] = pickFromDeck(r, player === 0 ? 1 : 0, 'unit', 1);
-      if (!stolen) break;
-      stolen.owner = player; // for now, even if it has to stay where it is
-      if (!r.isBlocked(at)) r.submit({ type: 'PlayCardSilentlyAction', player, to: at, target: stolen });
-      break;
-    }
-    case 'drawUntilFull':
-      for (const slot of r.state.players[player].hand) if (slot === null) r.submit({ type: 'DrawCardAction', player });
-      break;
-    case 'drawPerMinion':
-      for (const minion of r.units()) if (minion.owner === player && !minion.general) r.submit({ type: 'DrawCardAction', player });
-      break;
-    case 'drawKind':
-      for (const card of pickFromDeck(r, player, effect.kind, effect.count, effect.race)) r.submit({ type: 'DrawCardAction', player, target: card });
-      break;
-    case 'giveOpponent':
-      r.submit({ type: 'PutCardInHandAction', player: player === 0 ? 1 : 0, summon: effect.card });
-      break;
-    case 'draw':
-      r.submit({ type: 'DrawCardAction', player });
-      if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: player === 0 ? 1 : 0 });
-      break;
-    case 'randomCard':
-      r.submit({
-        type: 'PutCardInHandAction', player, summon: effect.from[r.randomInt(effect.from.length)]!,
-        ...(effect.with ? { summonWith: effect.with } : {}),
-      });
-      break;
-  }
+  run(effect.type, { r, action, player, at, unit }, effect);
 }
 
 export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> = {
