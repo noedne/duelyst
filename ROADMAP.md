@@ -23,8 +23,6 @@ No rules change. `npm test` is enough to check it.
   so it can end up showing a different bug.
 - No `any` in `packages/parity/src/view.ts`.
 - `scripts/test.ts` finds the quick test files itself, so that new ones are not left out.
-- A `LICENSE` file with the CC0 text. `package.json` names the licence, but GitHub only reads
-  the file.
 
 ### B. Saved games and CI
 
