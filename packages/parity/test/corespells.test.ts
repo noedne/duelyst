@@ -213,10 +213,10 @@ test('a consumed egg comes back as an egg, with the bonus', () => {
 });
 
 test('Curse of Agony hurts the dead minion\'s own side, and survives a dispel', () => {
-  scenario([20070, SUN_BLOOM, PHOENIX_FIRE], [FLYER, SQUIRE], (s) => {
-    s.end().play(FLYER, at(7, 2)).play(SQUIRE, at(7, 3)).end().play(20070, at(7, 2)).end(2);
+  scenario([20070, SUN_BLOOM, PHOENIX_FIRE, SCOUT], [FLYER, SQUIRE], (s) => {
+    s.end().play(FLYER, at(7, 2)).play(SQUIRE, at(7, 3)).end().play(SCOUT, at(6, 2)).play(20070, at(7, 2)).end(2);
     s.play(PHOENIX_FIRE, at(7, 2));
-    assert.deepEqual([s.unit(FOE)!.damage, s.unit(at(7, 3))!.damage], [3, 3]);
+    assert.deepEqual([s.unit(FOE)!.damage, s.unit(at(7, 3))!.damage, s.unit(at(6, 2))!.damage], [3, 3, 0]);
   });
 });
 

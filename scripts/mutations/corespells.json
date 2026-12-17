@@ -185,8 +185,8 @@
   {
    "name": "strikeback",
    "file": "watchers.ts",
-   "from": "action.noStrikeback = true; },",
-   "to": "},"
+   "from": "action.noStrikeback = true;",
+   "to": "{}"
   },
   {
    "name": "curse allies",
