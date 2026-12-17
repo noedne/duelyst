@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts"]
+  "include": ["scripts/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts"]
 }

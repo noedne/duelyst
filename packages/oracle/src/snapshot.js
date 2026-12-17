@@ -17,24 +17,24 @@ function observe(session, read) {
   const objects = [session, session.board, ...session.players,
     ...session.players.map((p) => p.deck),
     ...Object.values(session.cardsByIndex),
-    ...Object.values(session.modifiersByIndex)].filter((o) => o && o._private);
-  const saved = objects.map((o) => {
-    const priv = o._private;
-    const copy = { ...priv };
-    for (const key of Object.keys(priv)) {
-      if (key.startsWith('cached') && isPlain(priv[key])) {
-        priv[key] = Array.isArray(priv[key]) ? priv[key].slice() : { ...priv[key] };
+    // Removed modifiers take no part in anything, and by the end of a game they are most of them.
+    ...Object.values(session.modifiersByIndex).filter((m) => m && !m.isRemoved)].filter((o) => o && o._private);
+  // Each object works on a copy while we look, and gets its own private fields back afterwards.
+  const originals = objects.map((o) => o._private);
+  for (const o of objects) {
+    const copy = { ...o._private };
+    for (const key in copy) {
+      const value = copy[key];
+      if (value !== null && typeof value === 'object' && key.startsWith('cached') && isPlain(value)) {
+        copy[key] = Array.isArray(value) ? value.slice() : { ...value };
       }
     }
-    return [priv, copy];
-  });
+    o._private = copy;
+  }
   try {
     return read();
   } finally {
-    for (const [priv, copy] of saved) {
-      for (const key of Object.keys(priv)) if (!(key in copy)) delete priv[key];
-      Object.assign(priv, copy);
-    }
+    objects.forEach((o, i) => { o._private = originals[i]; });
   }
 }
 

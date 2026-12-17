@@ -1,0 +1,176 @@
+{
+ "themes": [
+  "copies",
+  "copies of odd things",
+  "moving others about",
+  "choosing targets",
+  "back from the dead",
+  "walls"
+ ],
+ "mutations": [
+  {
+   "name": "needs fallen",
+   "file": "resolver.ts",
+   "from": "if (needs === 'fallenMinion' && fallenMinions(this.state, this.state.current).length === 0) return false;",
+   "to": ""
+  },
+  {
+   "name": "near allies any",
+   "file": "queries.ts",
+   "from": "if (!isNextToAlly(state, player, at)) return false;",
+   "to": ""
+  },
+  {
+   "name": "from general",
+   "file": "queries.ts",
+   "from": "targets.from === 'general' ? generalOf(state, player) : source",
+   "to": "source"
+  },
+  {
+   "name": "carrying active only",
+   "file": "queries.ts",
+   "from": "unit.modifiers.some((m) => filter.carrying!.includes(m.type))",
+   "to": "unit.modifiers.some((m) => m.active && filter.carrying!.includes(m.type))"
+  },
+  {
+   "name": "fallen order turns",
+   "file": "queries.ts",
+   "from": "[...state.fallen].reverse().flat()",
+   "to": "state.fallen.flat()"
+  },
+  {
+   "name": "fallen owner",
+   "file": "queries.ts",
+   "from": "card.removed && card.owner === player",
+   "to": "card.removed"
+  },
+  {
+   "name": "times",
+   "file": "index.ts",
+   "from": "if (times > 1) pending.choice = { ...pending.choice, times: times - 1 };\n    else if",
+   "to": "if"
+  },
+  {
+   "name": "then card",
+   "file": "index.ts",
+   "from": "{ card: target.index, choice: then }",
+   "to": "{ choice: then }"
+  },
+  {
+   "name": "token revive",
+   "file": "resolver.ts",
+   "from": " || unitDefinition(this.ctx, card.id).token) return;",
+   "to": ") return;"
+  },
+  {
+   "name": "death order",
+   "file": "resolver.ts",
+   "from": "(action.immediate ? level : next).push",
+   "to": "next.push",
+   "known": true
+  },
+  {
+   "name": "death record by run order",
+   "file": "resolver.ts",
+   "from": "    let level = causedBy(submitted[0]!);",
+   "to": "    let level = submitted.filter((a) => a.type === 'DieAction').sort((a, b) => a.index - b.index);",
+   "known": true
+  },
+  {
+   "name": "deaths turn",
+   "file": "resolver.ts",
+   "from": "const { turn } = this.state;\n    this.queue",
+   "to": "const turn = 0;\n    this.queue"
+  },
+  {
+   "name": "source kept",
+   "file": "resolver.ts",
+   "from": "sourceCard: copyOf?.sourceCard ?? null",
+   "to": "sourceCard: null"
+  },
+  {
+   "name": "copy aura",
+   "file": "resolver.ts",
+   "from": "card.modifiers.filter((m) => !m.fromAura && (",
+   "to": "card.modifiers.filter((m) => ("
+  },
+  {
+   "name": "copy uncloneable",
+   "file": "resolver.ts",
+   "from": "(m.cloneable ?? BEHAVIOURS[m.type].cloneable ?? true)",
+   "to": "true"
+  },
+  {
+   "name": "copy elapsed",
+   "file": "resolver.ts",
+   "from": "ends: m.endTurnsElapsed, starts: m.startTurnsElapsed,",
+   "to": "ends: 0, starts: 0,"
+  },
+  {
+   "name": "copy damage",
+   "file": "resolver.ts",
+   "from": "    copy.damage = unit.damage;\n",
+   "to": ""
+  },
+  {
+   "name": "egg siblings",
+   "file": "modifiers.ts",
+   "from": "for (const sibling of siblings) if (!sibling.played) sibling.unattached.push({ type: 'ModifierSpawnedFromEgg' });",
+   "to": ""
+  },
+  {
+   "name": "transform summoned",
+   "file": "actions.ts",
+   "from": " && action.type !== 'CloneEntityAsTransformAction';",
+   "to": ";"
+  },
+  {
+   "name": "swap one way",
+   "file": "actions.ts",
+   "from": "    Object.assign(targetOf(r, action), must(action.from));\n",
+   "to": ""
+  },
+  {
+   "name": "kill null",
+   "file": "actions.ts",
+   "from": "    if (action.target === null) return; // after random damage with nobody to hit\n",
+   "to": ""
+  },
+  {
+   "name": "wall removing",
+   "file": "modifiers.ts",
+   "from": "      resolver.submit({ type: 'RemoveAction', player: card.owner!",
+   "to": "if (false) resolver.submit({ type: 'RemoveAction', player: card.owner!"
+  },
+  {
+   "name": "stun general",
+   "file": "modifiers.ts",
+   "from": " || !attacker || attacker.general) return;",
+   "to": " || !attacker) return;"
+  },
+  {
+   "name": "stun ranged",
+   "file": "modifiers.ts",
+   "from": "if (isAdjacent(card, attacker) && resolver.unitAt(attacker) === attacker) resolver.applyModifier(attacker, { type: 'ModifierStunnedVanar' });",
+   "to": "resolver.applyModifier(attacker, { type: 'ModifierStunnedVanar' });"
+  },
+  {
+   "name": "stun implicit",
+   "file": "modifiers.ts",
+   "from": "action.type !== 'AttackAction' || action.parent || action.target !== card.index || !attacker",
+   "to": "action.type !== 'AttackAction' || action.target !== card.index || !attacker"
+  },
+  {
+   "name": "wall fixed",
+   "file": "modifiers.ts",
+   "from": "{ speed: 0 }, absolute: ['speed'], fixed: ['speed'],",
+   "to": "{ speed: 0 }, absolute: ['speed'],"
+  },
+  {
+   "name": "aura self dead",
+   "file": "behaviour.ts",
+   "from": "  if (aura.self && !found.includes(card)) found.push(card); // even once it has left the board\n",
+   "to": ""
+  }
+ ]
+}

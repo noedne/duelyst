@@ -1,0 +1,178 @@
+{
+ "themes": [
+  "MECHAZ0R",
+  "MECHAZ0R under attack",
+  "Dervishes",
+  "obelysks in trouble"
+ ],
+ "mutations": [
+  {
+   "name": "parts four",
+   "file": "queries.ts",
+   "from": "MECHAZ0R_PARTS = 5",
+   "to": "MECHAZ0R_PARTS = 4"
+  },
+  {
+   "name": "summoned uncounted",
+   "file": "queries.ts",
+   "from": "    - (m.type === 'PlayerModifierMechazorSummoned' ? MECHAZ0R_PARTS : 0), 0);",
+   "to": "    , 0);"
+  },
+  {
+   "name": "counter active filter",
+   "file": "modifiers.ts",
+   "from": "mechaz0rProgress(card, (m) => m.active)",
+   "to": "mechaz0rProgress(card)"
+  },
+  {
+   "name": "second counter",
+   "file": "modifiers.ts",
+   "from": "      if (card.modifiers.some((m) => m.active && m.type === 'ModifierCounterMechazorBuildProgress')) return;\n",
+   "to": ""
+  },
+  {
+   "name": "progress removable",
+   "file": "modifiers.ts",
+   "from": "  PlayerModifierMechazorBuildProgress: {\n    activeIn: 'everywhere',\n    removable: false,",
+   "to": "  PlayerModifierMechazorBuildProgress: {\n    activeIn: 'everywhere',"
+  },
+  {
+   "name": "summoned removable",
+   "file": "modifiers.ts",
+   "from": "PlayerModifierMechazorSummoned: { activeIn: 'everywhere', removable: false }",
+   "to": "PlayerModifierMechazorSummoned: { activeIn: 'everywhere' }"
+  },
+  {
+   "name": "label limit",
+   "file": "modifiers.ts",
+   "from": "ModifierCounterMechazorBuildProgressDescription: { activeIn: 'everywhere', limit: 1 }",
+   "to": "ModifierCounterMechazorBuildProgressDescription: { activeIn: 'everywhere' }"
+  },
+  {
+   "name": "counter limit",
+   "file": "modifiers.ts",
+   "from": "  activeIn: 'everywhere',\n  removable: false,\n  limit: 1,\n  recount",
+   "to": "  activeIn: 'everywhere',\n  removable: false,\n  recount",
+   "known": true
+  },
+  {
+   "name": "portal hand",
+   "file": "modifiers.ts",
+   "from": "    activeIn: 'everywhere',\n    removable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat",
+   "to": "    removable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat"
+  },
+  {
+   "name": "portal removable",
+   "file": "modifiers.ts",
+   "from": "    activeIn: 'everywhere',\n    removable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat",
+   "to": "    activeIn: 'everywhere',\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat"
+  },
+  {
+   "name": "portal not fixed",
+   "file": "queries.ts",
+   "from": "const last = own.findIndex((m) => m.fixed?.includes(name));",
+   "to": "const last = -1;"
+  },
+  {
+   "name": "fixed excl",
+   "file": "queries.ts",
+   "from": "own.slice(0, last + 1)",
+   "to": "own.slice(0, last)"
+  },
+  {
+   "name": "ephemeral removable",
+   "file": "modifiers.ts",
+   "from": "  ModifierEphemeral: { // gone when either player's turn ends\n    removable: false,",
+   "to": "  ModifierEphemeral: {"
+  },
+  {
+   "name": "ephemeral own turn",
+   "file": "modifiers.ts",
+   "from": "endTurn(resolver, card) { resolver.submit({ type: 'RemoveAction'",
+   "to": "endTurn(resolver, card) { if (resolver.state.current === card.owner) resolver.submit({ type: 'RemoveAction'",
+   "known": true
+  },
+  {
+   "name": "ephemeral dies",
+   "file": "modifiers.ts",
+   "from": "endTurn(resolver, card) { resolver.submit({ type: 'RemoveAction'",
+   "to": "endTurn(resolver, card) { resolver.submit({ type: 'DieAction'"
+  },
+  {
+   "name": "ephemeral limit",
+   "file": "modifiers.ts",
+   "from": "    removable: false,\n    limit: 1,\n    endTurn(resolver, card)",
+   "to": "    removable: false,\n    endTurn(resolver, card)",
+   "known": true
+  },
+  {
+   "name": "rexx any player",
+   "file": "watchers.ts",
+   "from": "a.player === card.owner && a.type.startsWith('PlayCard')",
+   "to": "a.type.startsWith('PlayCard')"
+  },
+  {
+   "name": "rexx not from hand",
+   "file": "watchers.ts",
+   "from": " || (played === m.summon && a.type === 'PlayCardFromHandAction')",
+   "to": ""
+  },
+  {
+   "name": "rexx any summon",
+   "file": "watchers.ts",
+   "from": "(played === m.summon && a.type === 'PlayCardFromHandAction')",
+   "to": "(played === m.summon)"
+  },
+  {
+   "name": "dervish silent",
+   "file": "watchers.ts",
+   "from": "ModifierStartTurnWatchSummonDervish: startOfTurn(playNext)",
+   "to": "ModifierStartTurnWatchSummonDervish: startOfTurn(summonNext)"
+  },
+  {
+   "name": "clone not play",
+   "file": "behaviour.ts",
+   "from": "\n  || action.type === 'CloneEntityAction';",
+   "to": ";"
+  },
+  {
+   "name": "clone blocked",
+   "file": "actions.ts",
+   "from": "if (source && !r.isBlocked(at)) r.submit",
+   "to": "if (source) r.submit",
+   "known": true
+  },
+  {
+   "name": "ability any card",
+   "file": "actions.ts",
+   "from": "      if (unit?.id !== effect.from) break;\n",
+   "to": "      if (!unit) break;\n",
+   "known": true
+  },
+  {
+   "name": "fury blocked",
+   "file": "actions.ts",
+   "from": "onBoard(ctx, tile) && !r.isBlocked(tile)",
+   "to": "onBoard(ctx, tile)",
+   "known": true
+  },
+  {
+   "name": "fury onboard",
+   "file": "actions.ts",
+   "from": "onBoard(ctx, tile) && !r.isBlocked(tile)",
+   "to": "!r.isBlocked(tile)"
+  },
+  {
+   "name": "fury side",
+   "file": "actions.ts",
+   "from": "const step = player === 0 ? -1 : 1;",
+   "to": "const step = player === 0 ? 1 : -1;"
+  },
+  {
+   "name": "race filter",
+   "file": "queries.ts",
+   "from": "  && (filter.race === undefined || raceOf(ctx, unit) === filter.race)\n",
+   "to": ""
+  }
+ ]
+}

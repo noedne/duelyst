@@ -1,0 +1,200 @@
+{
+ "themes": [
+  "artifacts coming and going",
+  "decks and hands",
+  "remembering spells",
+  "minions with a nose for cards"
+ ],
+ "mutations": [
+  {
+   "name": "active again",
+   "file": "actions.ts",
+   "from": "  if (isActive(card)) return; // two abilities picked the same one\n",
+   "to": ""
+  },
+  {
+   "name": "blocked keeps place",
+   "file": "actions.ts",
+   "from": "    r.detach(card); // lost, even if it came from a deck or a hand\n",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "pointless existing",
+   "file": "resolver.ts",
+   "from": "    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && this.unitAt(to) !== undefined;\n",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "followup counts as cast",
+   "file": "actions.ts",
+   "from": "if (spell.followUpOf === undefined) r.state.spellsCast",
+   "to": "r.state.spellsCast"
+  },
+  {
+   "name": "damaging by ability",
+   "file": "resolver.ts",
+   "from": "action.causes.length === 0 && executing) executing.damaging",
+   "to": "executing) executing.damaging"
+  },
+  {
+   "name": "general aimed",
+   "file": "watchers.ts",
+   "from": "unit.owner === card.owner && !unit.general;",
+   "to": "unit.owner === card.owner;"
+  },
+  {
+   "name": "scientist root",
+   "file": "watchers.ts",
+   "from": "return root.kind === 'spell' && unit.owner",
+   "to": "return unit.owner"
+  },
+  {
+   "name": "scientist implicit",
+   "file": "watchers.ts",
+   "from": "if (a.parent || a.player !== card.owner || a.aimedAt",
+   "to": "if (a.player !== card.owner || a.aimedAt",
+   "known": true
+  },
+  {
+   "name": "scientist enemy caster",
+   "file": "watchers.ts",
+   "from": "if (a.parent || a.player !== card.owner || a.aimedAt",
+   "to": "if (a.parent || a.aimedAt"
+  },
+  {
+   "name": "kage any player",
+   "file": "watchers.ts",
+   "from": "|| a.type === 'PlaySignatureCardAction') && a.player === card.owner\n    && targetOf(r, a)?.kind === 'spell' && a.damaging",
+   "to": "|| a.type === 'PlaySignatureCardAction')\n    && targetOf(r, a)?.kind === 'spell' && a.damaging"
+  },
+  {
+   "name": "kage signature",
+   "file": "watchers.ts",
+   "from": "(a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction') && a.player === card.owner\n    && targetOf(r, a)?.kind === 'spell' && a.damaging",
+   "to": "a.type === 'PlayCardFromHandAction' && a.player === card.owner\n    && targetOf(r, a)?.kind === 'spell' && a.damaging"
+  },
+  {
+   "name": "draw owner",
+   "file": "actions.ts",
+   "from": "    card.owner = action.player;\n",
+   "to": ""
+  },
+  {
+   "name": "twilight anyone",
+   "file": "watchers.ts",
+   "from": ".filter((spell) => spell.owner === card.owner);",
+   "to": ";"
+  },
+  {
+   "name": "oserix room",
+   "file": "watchers.ts",
+   "from": "Math.min(m.count!, room)",
+   "to": "m.count!"
+  },
+  {
+   "name": "reaper owner",
+   "file": "watchers.ts",
+   "from": "      stolen.owner = card.owner;\n",
+   "to": ""
+  },
+  {
+   "name": "riddle board",
+   "file": "modifiers.ts",
+   "from": "  if (worksIn) return worksIn.includes(location);\n",
+   "to": ""
+  },
+  {
+   "name": "cannot replace",
+   "file": "queries.ts",
+   "from": "  if (modifiers.some((m) => m.type === 'PlayerModifierCannotReplace')) return 0;\n",
+   "to": ""
+  },
+  {
+   "name": "curse exclusion",
+   "file": "queries.ts",
+   "from": " && !aroundEnemy) return false;",
+   "to": ") return false;"
+  },
+  {
+   "name": "curse crowded",
+   "file": "actions.ts",
+   "from": "if (!effect.ifCrowded || freeTilesAround(r, enemy).length === 0)",
+   "to": "if (true)"
+  },
+  {
+   "name": "random artifact order",
+   "file": "actions.ts",
+   "from": "for (const modifier of [...worn[r.randomInt(worn.length)]!].reverse())",
+   "to": "for (const modifier of worn[r.randomInt(worn.length)]!)"
+  },
+  {
+   "name": "all artifacts order",
+   "file": "actions.ts",
+   "from": "general.modifiers.filter((m) => m.durability !== undefined).reverse()",
+   "to": "general.modifiers.filter((m) => m.durability !== undefined)"
+  },
+  {
+   "name": "crawler unarmed",
+   "file": "watchers.ts",
+   "from": "if (wornArtifacts(r.state, general).length > 0) r.submit",
+   "to": "r.submit"
+  },
+  {
+   "name": "gambit followup",
+   "file": "watchers.ts",
+   "from": "    || ('followUp' in definition && definition.followUp !== undefined && !card.modifiers.some((m) => m.type === 'ModifierSilence'));",
+   "to": "    || false;"
+  },
+  {
+   "name": "gambit silence",
+   "file": "watchers.ts",
+   "from": " && !card.modifiers.some((m) => m.type === 'ModifierSilence'));",
+   "to": ");",
+   "known": true
+  },
+  {
+   "name": "gambit ability",
+   "file": "watchers.ts",
+   "from": "card.modifiers.some((m) => keywordOf(m) === 'openingGambit')\n    ||",
+   "to": "false ||"
+  },
+  {
+   "name": "snow chaser keyword",
+   "file": "watchers.ts",
+   "from": "ModifierDyingWishPutCardInHandClean: dying(",
+   "to": "ModifierDyingWishPutCardInHandClean: dyingWish("
+  },
+  {
+   "name": "dreamgazer any",
+   "file": "watchers.ts",
+   "from": "      if (action.replaced !== card.index) return;\n      const general",
+   "to": "      const general"
+  },
+  {
+   "name": "dreamgazer full",
+   "file": "watchers.ts",
+   "from": "for (const to of pickSome(r, freeTilesAround(r, general), 1)) {",
+   "to": "for (const to of [freeTilesAround(r, general)[0]!]) {"
+  },
+  {
+   "name": "undervault count",
+   "file": "actions.ts",
+   "from": "if (slot === null) r.submit({ type: 'DrawCardAction', player });",
+   "to": "r.submit({ type: 'DrawCardAction', player });"
+  },
+  {
+   "name": "prison to caster",
+   "file": "actions.ts",
+   "from": "player: ownerOf(unit), summon: unit.id",
+   "to": "player, summon: unit.id"
+  },
+  {
+   "name": "repair",
+   "file": "actions.ts",
+   "from": "if (m.durability !== undefined) m.durability = artifactDurability;",
+   "to": "if (m.durability !== undefined) m.durability += 1;"
+  }
+ ]
+}

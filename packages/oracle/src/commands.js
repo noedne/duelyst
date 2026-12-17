@@ -73,8 +73,12 @@ function legalCommands(session) {
 
   for (const unit of units.filter((u) => u.getOwner() === player)) {
     const from = xy(unit.getPosition());
-    for (const to of board.getPositions()) add({ type: 'move', from, to });
-    for (const target of units) {
+    // Asking about every tile is slow, so skip what the engine's own validator is sure to refuse.
+    if (unit.getCanMove()) {
+      const inRange = new Set(unit.getMovementRange().getValidPositions(board, unit).map((path) => `${path.at(-1).x},${path.at(-1).y}`));
+      for (const to of board.getPositions()) if (inRange.has(`${to.x},${to.y}`)) add({ type: 'move', from, to });
+    }
+    if (unit.getCanAttack()) for (const target of units) {
       if (target !== unit) add({ type: 'attack', from, to: xy(target.getPosition()) });
     }
   }

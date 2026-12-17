@@ -1,0 +1,380 @@
+{
+ "themes": [
+  "shapeshifting",
+  "eggs inside and out",
+  "striking everyone",
+  "changed stats",
+  "readying units",
+  "coming back soon",
+  "odd curses",
+  "cards and creep"
+ ],
+ "mutations": [
+  {
+   "name": "filter damaged",
+   "file": "queries.ts",
+   "from": "\n  && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)",
+   "to": ""
+  },
+  {
+   "name": "filter controllable",
+   "file": "queries.ts",
+   "from": "\n  && (!filter.controllable || !isUncontrollable(unit));",
+   "to": ";",
+   "known": true
+  },
+  {
+   "name": "middle target",
+   "file": "queries.ts",
+   "from": "  if (targets === 'middle') return blockAround(ctx, at) !== null;",
+   "to": "  if (targets === 'middle') return true;"
+  },
+  {
+   "name": "if two",
+   "file": "queries.ts",
+   "from": "length >= 2;\n  if ('occ",
+   "to": "length >= 1;\n  if ('occ"
+  },
+  {
+   "name": "occupied",
+   "file": "queries.ts",
+   "from": "return boardCards(state).some((c) => samePlace(c, at));",
+   "to": "return unit !== undefined;"
+  },
+  {
+   "name": "front free",
+   "file": "queries.ts",
+   "from": "&& !unitAt(state, front) ",
+   "to": ""
+  },
+  {
+   "name": "spent eggs",
+   "file": "queries.ts",
+   "from": "  if (targets.notSpentEggs && unit?.id === EGG && !unit.modifiers.some((m) => m.type === 'ModifierEgg')) return false;\n",
+   "to": ""
+  },
+  {
+   "name": "weakest",
+   "file": "queries.ts",
+   "from": "  if (targets.weakest && unit",
+   "to": "  if (false && unit"
+  },
+  {
+   "name": "block order",
+   "file": "queries.ts",
+   "from": "[[-1, 0], [1, 0], [0, -1], [0, 0], [0, 1],",
+   "to": "[[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1],"
+  },
+  {
+   "name": "cannot attack general",
+   "file": "legality.ts",
+   "from": "target.general && has(unit, 'ModifierCannotAttackGeneral')",
+   "to": "false"
+  },
+  {
+   "name": "pet general",
+   "file": "pets.ts",
+   "from": "\n  && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));",
+   "to": ";"
+  },
+  {
+   "name": "vespyr",
+   "file": "spawning.ts",
+   "from": "&& (race === undefined || raceOf(r.ctx, c) === race)",
+   "to": ""
+  },
+  {
+   "name": "heals",
+   "file": "resolver.ts",
+   "from": "(modifier.heals || modifier.rebased?.includes('maxHP'))",
+   "to": "modifier.rebased?.includes('maxHP')"
+  },
+  {
+   "name": "identity replace",
+   "file": "modifiers.ts",
+   "from": "    removable: false,\n    identity: true,",
+   "to": "    removable: false,"
+  },
+  {
+   "name": "new lists",
+   "file": "resolver.ts",
+   "from": "      ...(usesLists(spec.summonWith) ? { savedWith: this.withNewLists(spec.summonWith, this.state.lists) } : {}),\n",
+   "to": ""
+  },
+  {
+   "name": "rollback with",
+   "file": "resolver.ts",
+   "from": "          if (usesLists(modifier[key])) modifier[key] = this.withNewLists(modifier[key], lists);\n",
+   "to": ""
+  },
+  {
+   "name": "nested lists",
+   "file": "resolver.ts",
+   "from": "      if (summonWith) copy.summonWith = this.withNewLists(summonWith, into);\n",
+   "to": ""
+  },
+  {
+   "name": "egg attaching",
+   "file": "modifiers.ts",
+   "from": "    attaching: setHatching,\n",
+   "to": ""
+  },
+  {
+   "name": "replace removable",
+   "file": "modifiers.ts",
+   "from": "  ModifierRemoveAndReplaceEntity: {\n    removable: false,",
+   "to": "  ModifierRemoveAndReplaceEntity: {"
+  },
+  {
+   "name": "replace limit",
+   "file": "modifiers.ts",
+   "from": "    identity: true,\n    limit: 1,\n    expired(",
+   "to": "    identity: true,\n    expired(",
+   "known": true
+  },
+  {
+   "name": "replace with",
+   "file": "modifiers.ts",
+   "from": "summonWith: modifier.summonWith ?? [],",
+   "to": "summonWith: [],"
+  },
+  {
+   "name": "hatch with",
+   "file": "modifiers.ts",
+   "from": "[...modifier.summonWith ?? [], ...labels]",
+   "to": "[...labels]"
+  },
+  {
+   "name": "transformed copy",
+   "file": "modifiers.ts",
+   "from": "  ModifierTransformed: {\n    removable: false,\n    cloneable: false,",
+   "to": "  ModifierTransformed: {\n    removable: false,"
+  },
+  {
+   "name": "transformed removable",
+   "file": "modifiers.ts",
+   "from": "  ModifierTransformed: {\n    removable: false,",
+   "to": "  ModifierTransformed: {"
+  },
+  {
+   "name": "transformed limit",
+   "file": "modifiers.ts",
+   "from": "    cloneable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {",
+   "to": "    cloneable: false,\n    activated(resolver, card, modifier) {",
+   "known": true
+  },
+  {
+   "name": "dreams owner",
+   "file": "watchers.ts",
+   "from": "dead?.kind === 'unit' && dead.owner === card.owner && dead !== card;",
+   "to": "dead?.kind === 'unit' && dead !== card;"
+  },
+  {
+   "name": "dreams self",
+   "file": "watchers.ts",
+   "from": "dead.owner === card.owner && dead !== card;",
+   "to": "dead.owner === card.owner;",
+   "known": true
+  },
+  {
+   "name": "respawn with",
+   "file": "watchers.ts",
+   "from": "summon: m.summon!, summonWith: m.summonWith ?? [] });\n    },",
+   "to": "summon: m.summon!, summonWith: (m.summonWith ?? []).slice(-1) });\n    },"
+  },
+  {
+   "name": "strikeback",
+   "file": "watchers.ts",
+   "from": "action.noStrikeback = true; },",
+   "to": "},"
+  },
+  {
+   "name": "curse allies",
+   "file": "watchers.ts",
+   "from": "for (const unit of around(r, card)) if (unit.owner === card.owner) damage",
+   "to": "for (const unit of around(r, card)) damage"
+  },
+  {
+   "name": "aerial swap",
+   "file": "actions.ts",
+   "from": "startsWith('PlayerModif')",
+   "to": "startsWith('PlayerModifier')"
+  },
+  {
+   "name": "exhaustion",
+   "file": "actions.ts",
+   "from": "    Object.assign(targetOf(r, action), action.exhaustion);\n",
+   "to": ""
+  },
+  {
+   "name": "half",
+   "file": "actions.ts",
+   "from": "      && (!half || isOnHalf(ctx, unit, half === 'mine' ? player : player === 0 ? 1 : 0))\n",
+   "to": ""
+  },
+  {
+   "name": "half middle",
+   "file": "actions.ts",
+   "from": "player === 0 ? x <= Math.floor(rules.board.columns / 2 - 1)",
+   "to": "player === 0 ? x <= Math.floor(rules.board.columns / 2)"
+  },
+  {
+   "name": "half middle 2",
+   "file": "actions.ts",
+   "from": ": x >= Math.floor(rules.board.columns / 2 + 1)",
+   "to": ": x >= Math.floor(rules.board.columns / 2)"
+  },
+  {
+   "name": "away",
+   "file": "actions.ts",
+   "from": "\n      && (!awayFromGenerals || !generals.some((general) => isAdjacent(general, unit))));",
+   "to": ");"
+  },
+  {
+   "name": "by tile",
+   "file": "actions.ts",
+   "from": "return byTile ?",
+   "to": "return false ?"
+  },
+  {
+   "name": "both order",
+   "file": "actions.ts",
+   "from": "[place(generalOf(state, player === 0 ? 1 : 0)), place(general)]",
+   "to": "[place(general), place(generalOf(state, player === 0 ? 1 : 0))]"
+  },
+  {
+   "name": "twin general",
+   "file": "actions.ts",
+   "from": "r.units().filter((unit) => unit.owner !== player && !unit.general), area.randomEnemies",
+   "to": "r.units().filter((unit) => unit.owner !== player), area.randomEnemies"
+  },
+  {
+   "name": "once",
+   "file": "actions.ts",
+   "from": " || (effect.type === 'applyToOwnGeneral' && effect.once === true)",
+   "to": ""
+  },
+  {
+   "name": "when minion",
+   "file": "actions.ts",
+   "from": "    && (!minion || !unit.general)\n",
+   "to": ""
+  },
+  {
+   "name": "when race",
+   "file": "actions.ts",
+   "from": "    && (race === undefined || raceOf(r.ctx, unit) === race)\n",
+   "to": ""
+  },
+  {
+   "name": "when not race",
+   "file": "actions.ts",
+   "from": "    && (notRace === undefined || raceOf(r.ctx, unit) !== notRace)\n",
+   "to": ""
+  },
+  {
+   "name": "when carrying",
+   "file": "actions.ts",
+   "from": "    && (!carrying || unit.modifiers.some((m) => m.type === carrying))",
+   "to": ""
+  },
+  {
+   "name": "occupied aim",
+   "file": "actions.ts",
+   "from": "('occupied' in targets || ('side' in targets && targets.side !== 'enemy'))",
+   "to": "('side' in targets && targets.side !== 'enemy')"
+  },
+  {
+   "name": "egg identity",
+   "file": "actions.ts",
+   "from": "[{ type: 'ModifierEgg', summon: unit.id, summonWith: r.identityOf(unit) }]",
+   "to": "[{ type: 'ModifierEgg', summon: unit.id }]"
+  },
+  {
+   "name": "meta identity",
+   "file": "actions.ts",
+   "from": "summon: unit.id, summonWith: r.identityOf(unit), durationEndTurn",
+   "to": "summon: unit.id, durationEndTurn"
+  },
+  {
+   "name": "egg trigger",
+   "file": "actions.ts",
+   "from": "r.trigger(unit, egg, () => hatch(r, unit, egg));",
+   "to": "hatch(r, unit, egg);"
+  },
+  {
+   "name": "consume identity",
+   "file": "actions.ts",
+   "from": "summonWith: [...r.identityOf(unit), effect.buff]",
+   "to": "summonWith: [effect.buff]"
+  },
+  {
+   "name": "consume general",
+   "file": "actions.ts",
+   "from": "      r.applyModifier(generalOf(r.state, ownerOf(unit)), {\n        type: 'PlayerModifierEnd",
+   "to": "      r.applyModifier(generalOf(r.state, player), {\n        type: 'PlayerModifierEnd",
+   "known": true
+  },
+  {
+   "name": "martyr general",
+   "file": "actions.ts",
+   "from": "target: generalOf(r.state, ownerOf(unit)), amount: hp",
+   "to": "target: generalOf(r.state, player), amount: hp"
+  },
+  {
+   "name": "heal undamaged",
+   "file": "actions.ts",
+   "from": "if (unit && unit.damage > 0) r.submit",
+   "to": "if (unit) r.submit"
+  },
+  {
+   "name": "swap auras",
+   "file": "actions.ts",
+   "from": "statsOf(r.ctx, unit, false);\n      r.apply",
+   "to": "statsOf(r.ctx, unit);\n      r.apply"
+  },
+  {
+   "name": "swap removable",
+   "file": "actions.ts",
+   "from": "heals: true, removable: false });",
+   "to": "heals: true });"
+  },
+  {
+   "name": "no artifacts",
+   "file": "actions.ts",
+   "from": "if (worn > 0) r.apply",
+   "to": "if (unit) r.apply"
+  },
+  {
+   "name": "around generals",
+   "file": "actions.ts",
+   "from": " && (effect.generals || !neighbour.general);",
+   "to": ";"
+  },
+  {
+   "name": "revive order",
+   "file": "actions.ts",
+   "from": "[...fallen[turn] ?? [], ...fallen[turn - 1] ?? []]",
+   "to": "[...fallen[turn - 1] ?? [], ...fallen[turn] ?? []]"
+  },
+  {
+   "name": "revive removed",
+   "file": "actions.ts",
+   "from": "cardAt(r.state, i)).filter((card) => card.removed);\n      for",
+   "to": "cardAt(r.state, i));\n      for",
+   "known": true
+  },
+  {
+   "name": "nova blocked",
+   "file": "actions.ts",
+   "from": " && definitionOf(r.ctx, effect.card).kind !== 'tile') break;",
+   "to": ") break;"
+  },
+  {
+   "name": "become owner",
+   "file": "actions.ts",
+   "from": "player: ownerOf(unit), to: { x: unit.x, y: unit.y }, summon: card, summonWith",
+   "to": "player, to: { x: unit.x, y: unit.y }, summon: card, summonWith"
+  }
+ ]
+}

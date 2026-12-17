@@ -1,0 +1,482 @@
+{
+ "themes": [
+  "taking over from your general",
+  "a general with a mind of its own",
+  "random abilities",
+  "stronger Bloodbound Spells",
+  "spells held off",
+  "ranged units held back",
+  "healing anywhere",
+  "calling them back",
+  "growing with creep",
+  "changing at each turn"
+ ],
+ "mutations": [
+  {
+   "name": "zir any general",
+   "file": "watchers.ts",
+   "from": "      if (!general.removed) return; // the other player's, or another one has taken over by now\n",
+   "to": ""
+  },
+  {
+   "name": "zir dispelled",
+   "file": "watchers.ts",
+   "from": "has(unit, 'ModifierBackupGeneral'));",
+   "to": "unit.modifiers.some((m) => m.type === 'ModifierBackupGeneral' || unit.id === 20));"
+  },
+  {
+   "name": "zir front",
+   "file": "actions.ts",
+   "from": "receivers.unshift(",
+   "to": "receivers.push("
+  },
+  {
+   "name": "zir spell",
+   "file": "actions.ts",
+   "from": "    heir.spell = spellOf(r.ctx, old);\n",
+   "to": ""
+  },
+  {
+   "name": "zir wasGeneral",
+   "file": "resolver.ts",
+   "from": " || card.wasGeneral",
+   "to": ""
+  },
+  {
+   "name": "zir gifts",
+   "file": "actions.ts",
+   "from": "      || r.parentOf(m)?.type === 'ModifierCardControlledPlayerModifiers');",
+   "to": ");"
+  },
+  {
+   "name": "zir immediate",
+   "file": "actions.ts",
+   "from": ", 'SwapGeneralAction',",
+   "to": "  ,"
+  },
+  {
+   "name": "move age",
+   "file": "resolver.ts",
+   "from": "    Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });\n",
+   "to": ""
+  },
+  {
+   "name": "move parent",
+   "file": "resolver.ts",
+   "from": "    const copy = this.newModifier(this.specOf(modifier), parent);",
+   "to": "    const copy = this.newModifier(this.specOf(modifier), null);"
+  },
+  {
+   "name": "pet stunned",
+   "file": "pets.ts",
+   "from": "  if (pet.modifiers.some((m) => m.type === 'ModifierStunned' || m.type === 'ModifierStunnedVanar')) return [];\n",
+   "to": ""
+  },
+  {
+   "name": "pet duplicates",
+   "file": "pets.ts",
+   "from": "tiles.flatMap((at) => unitsAround(r, at).filter((unit) => isTarget(pet, unit)).map(() => at))",
+   "to": "tiles.filter((at) => unitsAround(r, at).some((unit) => isTarget(pet, unit)))"
+  },
+  {
+   "name": "pet provoke",
+   "file": "pets.ts",
+   "from": "    if (kind) {",
+   "to": "    if (kind === 'rangedProvoke') {"
+  },
+  {
+   "name": "pet ranged provoke",
+   "file": "pets.ts",
+   "from": "    if (kind) {",
+   "to": "    if (kind === 'provoke') {"
+  },
+  {
+   "name": "pet provoke reset",
+   "file": "pets.ts",
+   "from": "options = found[kind] ? [...options, unit] : [unit];",
+   "to": "options = [...options, unit];"
+  },
+  {
+   "name": "pet blast",
+   "file": "pets.ts",
+   "from": "...(hasBlast(pet) ?",
+   "to": "...(false ?"
+  },
+  {
+   "name": "pet ranged",
+   "file": "pets.ts",
+   "from": "  const ranged = has(pet, 'ModifierRanged');",
+   "to": "  const ranged = false;"
+  },
+  {
+   "name": "pet melee only",
+   "file": "pets.ts",
+   "from": "(!meleeOnly || near(unit))",
+   "to": "true"
+  },
+  {
+   "name": "pet closest target",
+   "file": "pets.ts",
+   "from": "closest(options, (unit) => stepsBetween(unit, at))",
+   "to": "options"
+  },
+  {
+   "name": "pet closest tile",
+   "file": "pets.ts",
+   "from": "closest(beside, (at) => stepsBetween(pet, at))",
+   "to": "beside"
+  },
+  {
+   "name": "pet provoked",
+   "file": "pets.ts",
+   "from": "  if (has(pet, 'ModifierProvoked')) return [];\n",
+   "to": ""
+  },
+  {
+   "name": "pet weak",
+   "file": "pets.ts",
+   "from": "const canAttack = atk > 0 && reach > 0;",
+   "to": "const canAttack = true;"
+  },
+  {
+   "name": "pet impossible",
+   "file": "pets.ts",
+   "from": "    if (impossible) continue;\n",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "pet celerity",
+   "file": "pets.ts",
+   "from": "? [unit.index, unit.index] : [unit.index]",
+   "to": "? [unit.index] : [unit.index]",
+   "known": true
+  },
+  {
+   "name": "pet leftover",
+   "file": "pets.ts",
+   "from": "  } else if (manager.pets) act(r, manager.pets);",
+   "to": "  }",
+   "known": true
+  },
+  {
+   "name": "pet rollback",
+   "file": "resolver.ts",
+   "from": "        delete modifier.pets;\n",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "pet order move",
+   "file": "legality.ts",
+   "from": "      if (isUncontrollable(unit)) return 'That unit acts by itself';\n      return whyCantMove",
+   "to": "      return whyCantMove"
+  },
+  {
+   "name": "ranged provoked both",
+   "file": "queries.ts",
+   "from": "  return !provokedByIt && !target",
+   "to": "  return !target"
+  },
+  {
+   "name": "ranged provoked excuse",
+   "file": "queries.ts",
+   "from": "    && !(has(unit, 'ModifierRangedProvoked') && has(target, 'ModifierRangedProvoke'))) return true;",
+   "to": ") return true;"
+  },
+  {
+   "name": "ranged provoker target",
+   "file": "queries.ts",
+   "from": " && !target.modifiers.some((m) => m.type === 'ModifierRangedProvoke')\n    &&",
+   "to": " &&"
+  },
+  {
+   "name": "shrug owner",
+   "file": "queries.ts",
+   "from": "unit.owner !== player && has(unit, 'ModifierImmuneToSpellsByEnemy')",
+   "to": "has(unit, 'ModifierImmuneToSpellsByEnemy')"
+  },
+  {
+   "name": "shrug direct",
+   "file": "queries.ts",
+   "from": "&& definition.direct === true\n    ",
+   "to": ""
+  },
+  {
+   "name": "shrug followup",
+   "file": "legality.ts",
+   "from": "return root.kind === 'spell' && shrugsOff(",
+   "to": "return false && shrugsOff("
+  },
+  {
+   "name": "shrug followup root",
+   "file": "legality.ts",
+   "from": "return root.kind === 'spell' && shrugsOff(",
+   "to": "return shrugsOff("
+  },
+  {
+   "name": "shrug signature",
+   "file": "legality.ts",
+   "from": "      if (shrugsOff(ctx, state, spell.card.id, state.current, command.at)) return 'Immune to your spells';\n",
+   "to": ""
+  },
+  {
+   "name": "rush general",
+   "file": "resolver.ts",
+   "from": "if (unit.general || this.triggering",
+   "to": "if (this.triggering",
+   "known": true
+  },
+  {
+   "name": "rush trigger",
+   "file": "resolver.ts",
+   "from": "if (unit.general || this.triggering.at(-1)?.modifier.type !== 'ModifierFirstBlood') return false;",
+   "to": "if (unit.general) return false;"
+  },
+  {
+   "name": "spell damage causes",
+   "file": "behaviour.ts",
+   "from": "isDamage(action) && action.causes.length === 0 && ",
+   "to": "isDamage(action) && "
+  },
+  {
+   "name": "spell damage root",
+   "file": "resolver.ts",
+   "from": "    while (card.followUpOf !== undefined) card = cardAt(this.state, card.followUpOf);\n    return card;\n  }\n\n  units",
+   "to": "    return card;\n  }\n\n  units"
+  },
+  {
+   "name": "sister owner",
+   "file": "watchers.ts",
+   "from": "isSpellDamage(r, action) && action.player === card.owner)",
+   "to": "isSpellDamage(r, action))"
+  },
+  {
+   "name": "prophet source",
+   "file": "watchers.ts",
+   "from": " && sourceOf(r, action)?.kind === 'spell') action.multiplier",
+   "to": ") action.multiplier",
+   "known": true
+  },
+  {
+   "name": "prophet limit",
+   "file": "watchers.ts",
+   "from": "PlayerModifierPreventSpellDamage: { activeIn: 'everywhere', removable: false, limit: 1 }",
+   "to": "PlayerModifierPreventSpellDamage: { activeIn: 'everywhere', removable: false }"
+  },
+  {
+   "name": "immune spell limit",
+   "file": "watchers.ts",
+   "from": "  ModifierImmuneToSpellDamage: {\n    limit: 1,",
+   "to": "  ModifierImmuneToSpellDamage: {"
+  },
+  {
+   "name": "howler limit",
+   "file": "watchers.ts",
+   "from": "ModifierImmuneToSpellsByEnemy: { limit: 1 }",
+   "to": "ModifierImmuneToSpellsByEnemy: {}"
+  },
+  {
+   "name": "creep amount",
+   "file": "modifiers.ts",
+   "from": "amount: creepDamage(card)",
+   "to": "amount: 1"
+  },
+  {
+   "name": "creep only",
+   "file": "behaviour.ts",
+   "from": "(!aura.only || aura.only.includes(c.id)) && ",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "jugg deactivated",
+   "file": "watchers.ts",
+   "from": "      m.countedBefore = 0;\n      m.counted = 0;\n",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "jugg newest",
+   "file": "watchers.ts",
+   "from": "filter((g) => g.parent === m.index).reverse();\n      for (const buff of given",
+   "to": "filter((g) => g.parent === m.index);\n      for (const buff of given",
+   "known": true
+  },
+  {
+   "name": "jugg rollback count",
+   "file": "resolver.ts",
+   "from": "        if (modifier.active) BEHAVIOURS[modifier.type].counting?.(this, card, modifier);\n        if (modifier.aura)",
+   "to": "        if (modifier.aura)"
+  },
+  {
+   "name": "jugg active",
+   "file": "resolver.ts",
+   "from": "    if (modifier.active) BEHAVIOURS[modifier.type].counting?.(this, card, modifier);\n    // Repl",
+   "to": "    BEHAVIOURS[modifier.type].counting?.(this, card, modifier);\n    // Repl"
+  },
+  {
+   "name": "heal owner",
+   "file": "watchers.ts",
+   "from": "a.type === 'HealAction' && a.player === card.owner && (a.healed",
+   "to": "a.type === 'HealAction' && (a.healed"
+  },
+  {
+   "name": "heal catch up",
+   "file": "watchers.ts",
+   "from": "i < r.state.heals[card.owner!]",
+   "to": "i < 0"
+  },
+  {
+   "name": "ending turn",
+   "file": "watchers.ts",
+   "from": "  activated(r, card, modifier) { if (r.isEndingTurn(card)) run(r, card, modifier); },\n",
+   "to": ""
+  },
+  {
+   "name": "ending itself",
+   "file": "resolver.ts",
+   "from": " && this.executing !== step",
+   "to": ""
+  },
+  {
+   "name": "ending played",
+   "file": "resolver.ts",
+   "from": "\n      && (card.playedBy === undefined || card.playedBy < step.index);",
+   "to": ";"
+  },
+  {
+   "name": "banded heal",
+   "file": "watchers.ts",
+   "from": "if (r.state.current === card.owner && card.damage > 0) healSelf(r, card, card.damage); },",
+   "to": "if (r.state.current === card.owner && card.damage > 0) healSelf(r, card, card.damage); },\n    activated(r, card) { if (r.isEndingTurn(card) && card.damage > 0) healSelf(r, card, card.damage); },"
+  },
+  {
+   "name": "pool shared",
+   "file": "resolver.ts",
+   "from": "    if (modifier.listFrom !== undefined) return this.state.lists[modifier.listFrom]!;\n    return",
+   "to": "    return"
+  },
+  {
+   "name": "pool original",
+   "file": "resolver.ts",
+   "from": "...(shared ? { list: m.index } : {}),",
+   "to": "...(shared ? { list: m.listFrom ?? m.index } : {}),"
+  },
+  {
+   "name": "pool rollback copy",
+   "file": "resolver.ts",
+   "from": "        if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared\n",
+   "to": ""
+  },
+  {
+   "name": "pool rollback unshare",
+   "file": "resolver.ts",
+   "from": "        delete modifier.listFrom;\n",
+   "to": ""
+  },
+  {
+   "name": "draw once",
+   "file": "watchers.ts",
+   "from": "      if (done.includes(root)) return;\n",
+   "to": ""
+  },
+  {
+   "name": "draw root",
+   "file": "watchers.ts",
+   "from": "const root = action.root ?? action.index;",
+   "to": "const root = action.index;"
+  },
+  {
+   "name": "zurael preorder",
+   "file": "watchers.ts",
+   "from": "r.state.fallenByCause[theirs]",
+   "to": "r.state.fallen[theirs]"
+  },
+  {
+   "name": "zurael shuffle",
+   "file": "watchers.ts",
+   "from": "    dead.forEach((_, i) => r.randomInt(i + 1)); // the original shuffles them, then forgets the result\n",
+   "to": ""
+  },
+  {
+   "name": "zurael owner",
+   "file": "watchers.ts",
+   "from": ".filter((c) => c.removed && c.owner === card.owner);\n    dead",
+   "to": ".filter((c) => c.removed);\n    dead"
+  },
+  {
+   "name": "zurael removed",
+   "file": "watchers.ts",
+   "from": "filter((c) => c.removed && c.owner === card.owner);\n    dead",
+   "to": "filter((c) => c.owner === card.owner);\n    dead",
+   "known": true
+  },
+  {
+   "name": "locke herself",
+   "file": "modifiers.ts",
+   "from": " || unit.index === modifier.sourceCard) return;",
+   "to": ") return;"
+  },
+  {
+   "name": "moebius auras",
+   "file": "watchers.ts",
+   "from": "statsOf(r.ctx, card, false);",
+   "to": "statsOf(r.ctx, card);"
+  },
+  {
+   "name": "moebius damage",
+   "file": "watchers.ts",
+   "from": "    card.damage = 0;\n    const { atk, hp }",
+   "to": "    const { atk, hp }"
+  },
+  {
+   "name": "wisp limit",
+   "file": "actions.ts",
+   "from": "    if (player.maxMana < r.ctx.rules.maxMana) player.maxMana += 1;",
+   "to": "    player.maxMana += 1;"
+  },
+  {
+   "name": "given lost",
+   "file": "resolver.ts",
+   "from": "    return Object.values(this.state.cards)\n      .flatMap",
+   "to": "    return Object.values(this.state.cards).filter((c) => c.general || c.index === -9)\n      .flatMap"
+  },
+  {
+   "name": "strong strikeback",
+   "file": "modifiers.ts",
+   "from": " && action.trigger !== 'ModifierBlastAttackStrong') return;",
+   "to": ") return;"
+  },
+  {
+   "name": "fury again",
+   "file": "actions.ts",
+   "from": " || minion.modifiers.some((m) => m.type === effect.modifier.type)) continue;",
+   "to": ") continue;"
+  },
+  {
+   "name": "fiend owner",
+   "file": "actions.ts",
+   "from": " && c.owner === player).map",
+   "to": ").map"
+  },
+  {
+   "name": "pet immune",
+   "file": "pets.ts",
+   "from": " && !has(unit, 'ModifierImmuneToAttacks')",
+   "to": ""
+  },
+  {
+   "name": "pool rollback saved",
+   "file": "resolver.ts",
+   "from": "          modifier.savedList = state.lists[modifier.index]!;\n",
+   "to": ""
+  },
+  {
+   "name": "pool rollback own",
+   "file": "resolver.ts",
+   "from": "          modifier.list ??= this.savedListOf(modifier); // its own was never touched by its copies\n",
+   "to": ""
+  }
+ ]
+}

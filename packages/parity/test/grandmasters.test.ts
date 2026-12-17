@@ -18,6 +18,7 @@ const ROCK = 11075; // Provoke
 const MAIDEN = 16; // Zeal: heals completely at the end of your turn
 const SCOUT = 10019; // Airdrop
 
+const ANSWERS = 10986; // Eclipse deals damage it takes to the enemy general
 const ZIR = 20;
 const EXCELSIOUS = 33;
 const SISTER = 124;
@@ -71,6 +72,15 @@ test('Zir keeps the Bloodbound Spell and what acts on the player, but not the ar
     assert.ok(types(s, at(1, 2)).includes('PlayerModifierReplaceCardModifier'));
     assert.ok(!general(s, 0).modifiers.some((m) => m.durability !== undefined));
     assert.ok(!types(s, at(1, 2)).includes('ModifierBackupGeneral'));
+  });
+});
+
+test('a gift that moved to Zir still goes when the minion that gave it does', () => {
+  scenario([ZIR, 10993, SQUIRE], [SPIRAL, DARK_TRANSFORMATION], (s) => {
+    s.play(ZIR, at(1, 2)).end(2).play(10993, at(1, 3)).end();
+    killGeneral(s, ME);
+    s.play(DARK_TRANSFORMATION, at(1, 3));
+    assert.ok(!types(s, at(1, 2)).includes('PlayerModifierReplaceCardModifier'));
   });
 });
 
@@ -491,6 +501,13 @@ test('Lightning Sister strengthens your spells, but not what they set off', () =
   });
 });
 
+test('Lightning Sister adds nothing to what your own minions do in answer to a spell', () => {
+  scenario([SISTER, ANSWERS, TEMPEST], [SQUIRE], (s) => {
+    s.play(SISTER, at(1, 2)).end(2).play(ANSWERS, at(1, 3)).end(2).play(TEMPEST, FOE);
+    assert.ok(s.lastEvents().some((e) => e.type === 'DamageAction' && e.source?.id === ANSWERS));
+  });
+});
+
 test('Prophet of the White Palm stops spell damage to everyone for a turn each', () => {
   scenario([PROPHET, PHOENIX_FIRE, SQUIRE], [PHOENIX_FIRE, 19052], (s) => {
     s.play(PROPHET, at(1, 2)).play(PHOENIX_FIRE, FOE);
@@ -518,6 +535,13 @@ test('Sand Howler can\'t be the target of enemy spells, only caught in wider one
     s.do({ type: 'cancelFollowup' }).play(SUN_BLOOM, at(1, 2));
     assert.equal(playable(PHOENIX_FIRE), true);
   });
+});
+
+test('Sand Howler shrugs off an aimed Bloodbound Spell too', () => {
+  scenario([HOWLER, SQUIRE], [SQUIRE], (s) => {
+    s.play(HOWLER, at(1, 2)).play(SQUIRE, at(1, 3)).end(5);
+    assert.deepEqual(s.choices('spell'), ['1,3']);
+  }, [1, 254]);
 });
 
 test('Aegis Barrier gives a minion the same protection, and abilities get past it', () => {

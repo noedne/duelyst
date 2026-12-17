@@ -1,0 +1,84 @@
+# Duelyst engine
+
+A TypeScript port of the rules of Duelyst's final version. It must behave exactly like the original,
+oddities included. README.md explains the engine; this file is about working on it.
+
+## The rule that matters
+
+**The original is the specification.** It is CC0 CoffeeScript, pinned to one commit, in
+`packages/oracle/vendor/duelyst/app/sdk` after `npm run setup`. Never edit it.
+
+- Read the original's code for a card before writing anything. Card text leaves things out.
+- If the engines differ, the new one is wrong, even where the original looks like it has a bug. Copy it
+  and add a line to "Faithful oddities" in the README.
+- Don't fix a difference by guessing. Find the line in the original that explains it.
+- Order is part of the rules: of triggers, of random draws, of actions. The kernel draws a random number
+  exactly where the original does.
+
+## Commands
+
+| | |
+|---|---|
+| `npm run setup` | fetch the original, install packages. Needs network access |
+| `npm run test:quick` | under a minute. Run after every change |
+| `npm test` | everything, several minutes. Run before every commit that touches rules or cards |
+| `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
+| `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
+| `npm run mutate -- corespells` | plant the bugs in `scripts/mutations/corespells.json` and see that each is noticed |
+| `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
+| `npm run extract-cards` | refresh printed stats after adding IDs to `packages/cards/scripts/extract.cjs` |
+
+Comparison runs use every core. The time goes on the original engine, not on ours, so more cores
+help and a faster kernel doesn't.
+
+## Adding a group of cards
+
+1. `npm run missing`, then read each card's classes in the original, and their parents.
+2. Add the IDs to `extract.cjs` and run `npm run extract-cards`. Define the cards in `packages/cards/src`.
+3. Reuse what is there: `watchers.ts` pairs a *when* with a *what*, and most cards are one line. Add an
+   effect or ability type only if nothing fits.
+4. Add a theme to `packages/parity/src/themes.ts` with the new cards and whatever interferes with them.
+5. Play a few hundred themed games. Fix differences until there are none.
+6. Script the rare cases in `packages/parity/test` with `scenario.ts`. Each step checks both engines, so
+   a script needs few assertions of its own: just enough to prove it reached the situation it is for.
+7. Plant bugs: add a list to `scripts/mutations`, named after the test file. One that goes unnoticed needs
+   a script. If no card can show it, mark it `known` and list it under "Ported but not yet provable".
+8. Update the README: counts, oddities, what is not provable.
+
+Themed games find bugs at a rate of about one in several hundred, so run a few hundred more at the end, with
+seeds that haven't been used, on the exact code being committed.
+
+## Where things are
+
+- `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order,
+  `actions.ts` says what each does, `watchers.ts` and `modifiers.ts` are abilities, `legality.ts` decides
+  what a player may do, `queries.ts` answers questions about a state.
+- `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped.
+- `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`.
+- `packages/parity` compares the two.
+
+## Traps
+
+- A cancelled choice restores a saved game, and the original rebuilds itself from JSON when it does. Shared
+  lists stop being shared and some counters start over. `rollBack()` copies this. Test new state that
+  lives on a modifier with a cancelled choice.
+- Abilities act in different phases, and which one is visible. Check whether the original uses `onAction`,
+  `onAfterCleanupAction`, `onBeforeAction` and so on.
+- `GameState` is plain JSON and must stay so: no class instances, functions, Maps or references to cards.
+- Type names match the original's, misspellings included, because states are compared by name.
+- Extra draws from the random stream count as differences, even if the result is thrown away.
+- Node runs the TypeScript directly, so no enums, parameter properties or other syntax that needs compiling.
+
+## Style
+
+- Comments say why, or what the original does that is surprising. Plain words, short sentences.
+- Small functions and tables of one-line entries over long branches.
+- Names as a player would say them, except for the type names above.
+- No suppressed type errors and no `any`.
+
+## Known debt
+
+- `applyEffect` in `actions.ts` is one very long switch. It should be a table, as `EXECUTE` is.
+- `resolver.ts` does several jobs: steps, buffering, undoing, modifiers, cards and the board.
+- `whyIllegal` in `legality.ts` could be a function for each command.
+- There is no linter, and nothing runs the tests automatically on each change.

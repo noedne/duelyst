@@ -1,33 +1,40 @@
-// npm run parity                    compare 100 random games
-// npm run parity -- 500             compare 500
-// npm run parity -- 500 2000        compare 500, starting from seed 2000
-// npm run parity -- themes 100      the same, with decks built around one mechanic (see themes.ts)
+// npm run parity                         compare 100 random games
+// npm run parity -- 500 2000             compare 500, starting from seed 2000
+// npm run parity -- themes 100           decks built around one mechanic (see themes.ts)
+// npm run parity -- "shapeshifting" 50   only that theme
+// npm run parity -- check                one game for each theme and six random ones, as npm test does
+//
+// Uses every core. A difference is saved to out/ so that `npm run replay` can show it.
 
-import { randomGame, shrink, themedGame } from './compare.ts';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { shrink, type Mismatch, type Script } from './compare.ts';
+import { CORES, playAll, type Job, type Played } from './pool.ts';
+import { THEMES } from './themes.ts';
 
-const args = process.argv.slice(2);
-const themed = args[0] === 'themes';
-if (themed) args.shift();
+const args = process.argv.slice(2).filter((arg) => arg !== '--brief');
+const brief = process.argv.includes('--brief'); // for mutate.ts: one core, and no looking for a shorter example
+const name = args[0] !== undefined && Number.isNaN(Number(args[0])) ? args.shift()! : null;
 const count = Number(args[0] ?? 100);
 const first = Number(args[1] ?? 1);
-if (!Number.isInteger(count) || !Number.isInteger(first) || count < 1) {
-  console.error('Usage: npm run parity -- [themes] [games] [first seed]');
+const known = name === null || name === 'themes' || name === 'check' || name in THEMES;
+if (!known || !Number.isInteger(count) || !Number.isInteger(first) || count < 1) {
+  console.error(`Usage: npm run parity -- [check | themes | <theme>] [games] [first seed]\nThemes: ${Object.keys(THEMES).join(', ')}`);
   process.exit(1);
 }
 
+const seeds = Array.from({ length: count }, (_, i) => first + i);
+const jobs: Job[] = name === 'check'
+  ? [...Object.keys(THEMES).map((theme, i) => ({ seed: i + 1, theme })), ...[1, 2, 3, 4, 5, 6].map((seed) => ({ seed }))]
+  : seeds.map((seed) => (name === null ? { seed } : { seed, theme: name === 'themes' ? true : name }));
+
 const total = { commands: 0, actions: 0, draws: 0, legalMoves: 0, finished: 0, drawn: 0, burned: 0 };
 const types: Record<string, number> = {};
-for (let seed = first; seed < first + count; seed += 1) {
-  const { script, mismatch, coverage } = themed ? themedGame(seed) : randomGame(seed);
+const failure: { played?: Played } = {};
+await playAll(jobs, (played) => {
+  const { mismatch, coverage } = played;
   if (mismatch) {
-    console.error(`Seed ${seed} differs at command ${mismatch.command}: ${mismatch.what}`);
-    const small = shrink(script);
-    const shown = small.mismatch ?? mismatch;
-    console.error(`Shortest example found (${small.script.commands.length} commands):`);
-    for (const command of small.script.commands) console.error(`  ${JSON.stringify(command)}`);
-    console.error(`${shown.what}:`);
-    for (const line of shown.differences.slice(0, 12)) console.error(`  ${line}`);
-    process.exit(1);
+    failure.played = played;
+    return false;
   }
   total.commands += coverage.commands;
   total.actions += coverage.actions;
@@ -37,8 +44,36 @@ for (let seed = first; seed < first + count; seed += 1) {
   total.drawn += Number(coverage.drawnGame);
   total.burned += coverage.burned;
   for (const [type, n] of Object.entries(coverage.types)) types[type] = (types[type] ?? 0) + n;
+  return true;
+}, brief ? 1 : CORES);
+
+const save = (file: string, script: Script): string => {
+  mkdirSync('out', { recursive: true });
+  writeFileSync(`out/${file}`, JSON.stringify(script));
+  return `out/${file}`;
+};
+const show = ({ what, differences }: Mismatch) => {
+  console.error(`${what}:`);
+  for (const line of differences.slice(0, 12)) console.error(`  ${line.slice(0, 400)}`);
+};
+if (failure.played) {
+  const { job, theme, script, mismatch } = failure.played;
+  console.error(`Seed ${job.seed}${theme ? ` (${theme})` : ''} differs at command ${mismatch!.command}`);
+  if (brief) process.exit(1);
+  show(mismatch!);
+  console.error(`See it with: npm run replay -- ${save(`${job.seed}.json`, script)}\nLooking for a shorter example. This can take minutes.`);
+  const small = shrink(script);
+  if (small.mismatch) {
+    console.error(`${small.script.commands.length} commands, saved as ${save(`${job.seed}-short.json`, small.script)}:`);
+    for (const command of small.script.commands) console.error(`  ${JSON.stringify(command)}`);
+    show(small.mismatch);
+  }
+  process.exit(1);
 }
+
 const n = (value: number) => value.toLocaleString('en');
-console.log(`${n(count)} games identical (${n(total.finished)} played to a finish, ${n(total.drawn)} of them drawn)`);
+console.log(`${n(jobs.length)} games identical (${n(total.finished)} played to a finish, ${n(total.drawn)} of them drawn)`);
 console.log(`${n(total.commands)} commands, ${n(total.actions)} actions, ${n(total.draws)} random draws, ${n(total.legalMoves)} legal moves compared, ${n(total.burned)} cards burned`);
-for (const [type, seen] of Object.entries(types).sort((a, b) => b[1] - a[1])) console.log(`  ${type.padEnd(30)}${n(seen).padStart(9)}`);
+if (name !== 'check') {
+  for (const [type, seen] of Object.entries(types).sort((a, b) => b[1] - a[1])) console.log(`  ${type.padEnd(30)}${n(seen).padStart(9)}`);
+}

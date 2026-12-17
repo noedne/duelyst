@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FINAL_RULES, type Command } from '../../kernel/src/index.ts';
-import { Pair, randomGame, shrink, themedGame } from '../src/compare.ts';
-import { THEMES } from '../src/themes.ts';
+import { Pair, randomGame, shrink } from '../src/compare.ts';
 
 const deck = (general: number, minion = 14): number[] => [general, ...Array<number>(39).fill(minion)];
 const OPENING: Command[] = [
@@ -16,16 +15,6 @@ function play(pair: Pair, commands: Command[]): void {
     assert.equal(pair.mismatch, null);
   }
 }
-
-test('random games match the original in every action, state, draw and legal move', () => {
-  for (const seed of [1, 2, 3, 4, 5, 6]) assert.equal(randomGame(seed).mismatch, null, `seed ${seed}`);
-});
-
-test('themed games match too', () => {
-  Object.keys(THEMES).forEach((theme, i) => {
-    assert.equal(themedGame(i + 1, theme).mismatch, null, theme);
-  });
-});
 
 test('both generals dying to the same exchange is a draw', () => {
   const pair = new Pair({ decks: [deck(1), deck(101)], seed: 1 });

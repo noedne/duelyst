@@ -10,9 +10,13 @@
   "scripts": {
     "setup": "bash packages/oracle/setup.sh && npm install --no-audit --no-fund",
     "typecheck": "tsc",
-    "test": "npm run typecheck && node --test \"packages/kernel/test/*.test.ts\" \"packages/parity/test/*.test.ts\"",
+    "test": "node scripts/test.ts",
     "parity": "node packages/parity/src/cli.ts",
-    "extract-cards": "node packages/cards/scripts/extract.cjs"
+    "extract-cards": "node packages/cards/scripts/extract.cjs",
+    "test:quick": "node scripts/test.ts --quick",
+    "replay": "node packages/parity/src/replay.ts",
+    "mutate": "node scripts/mutate.ts",
+    "missing": "node packages/cards/scripts/missing.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

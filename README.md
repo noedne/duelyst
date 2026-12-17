@@ -42,9 +42,15 @@ and hiding the opponent's cards.
 Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build step.
 
     npm run setup            # fetch the original engine, install packages
-    npm test                 # type check, kernel tests, comparison tests (about ten minutes)
+    npm run test:quick       # type check and the scripts that cover most of the engine
+    npm test                 # everything, ending with a game for each theme
     npm run parity -- 100    # compare 100 random games against the original
     npm run parity -- themes 100   # the same, with decks built around one mechanic
+    npm run replay -- out/7.json   # show where a game that differed goes wrong
+    npm run mutate -- corespells   # plant known bugs and check that each is noticed
+    npm run missing -- Shimzar     # list the cards of a set that are not ported yet
+
+Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
 
 ```ts
 import { createEngine } from './packages/kernel/src/index.ts';
@@ -67,6 +73,8 @@ happened, in order, for animation and logs.
 | `cards` | Stats extracted from the original (`npm run extract-cards`); abilities written by hand |
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
+
+`scripts` holds the test runner, and the bugs that `npm run mutate` plants.
 
 ## What the comparison checks
 
@@ -108,8 +116,8 @@ ModifierHealWatchBuffSelf: healing(buffSelf),                              // wa
 1. Add its ID to `packages/cards/scripts/extract.cjs` and run `npm run extract-cards`.
 2. Describe it in `packages/cards/src/minions.ts`, `spells.ts` or `artifacts.ts`. Random games then use it at once.
 3. If it needs new behaviour, add that to `watchers.ts` or `modifiers.ts`, and any new effect or action to `actions.ts`.
-4. Run `npm run parity`, then `npm run parity -- themes`. A difference is reported as a short
-   list of commands. If new cards share a mechanic, add a theme for them.
+4. Run `npm run parity`, then `npm run parity -- themes`. A difference is saved to `out/`, and
+   reported as a short list of commands. If new cards share a mechanic, add a theme for them.
 5. Script rare situations in `packages/parity/test`, using `scenario.ts`. Random games miss
    them: 675 of them missed a bug in stealing a hidden card that one script found.
 
