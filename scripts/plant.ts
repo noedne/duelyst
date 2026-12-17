@@ -30,7 +30,7 @@ export function lists(): Record<string, List> {
 }
 
 const indentOf = (line: string) => /^[ \t]*/.exec(line)![0];
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * `from` as a pattern. Each line's indentation becomes a group that matches any. The first line may
@@ -41,9 +41,9 @@ function patternOf(from: string): RegExp {
   const head = indentOf(first) ? `(^[ \\t]*|[ \\t]+)` : '()';
   // A last line of only spaces is the start of a line the bug leaves alone, so it is matched as written.
   const lines = rest.map((line, i) => i === rest.length - 1 && line.trim() === ''
-    ? `\n(${escape(line)})`
-    : `\n([ \\t]*)${escape(line.slice(indentOf(line).length))}`);
-  return new RegExp(head + escape(first.trimStart()) + lines.join(''), 'gm');
+    ? `\n(${literal(line)})`
+    : `\n([ \\t]*)${literal(line.slice(indentOf(line).length))}`);
+  return new RegExp(head + literal(first.trimStart()) + lines.join(''), 'gm');
 }
 
 /** How many times `from` occurs in `text`, matched as when it is planted. */

@@ -30,5 +30,6 @@ const run = (...args: string[]) => {
   if (status !== 0) process.exit(status ?? 1);
 };
 run('node_modules/typescript/bin/tsc');
+run('node_modules/@biomejs/biome/bin/biome', 'lint', '--error-on-warnings');
 run('--test', '--test-reporter=dot', `--test-concurrency=${availableParallelism()}`, ...files);
 if (!quick) run('packages/parity/src/cli.ts', 'check');

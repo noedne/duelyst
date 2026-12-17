@@ -1,0 +1,24 @@
+// The linter, run by `npm test` and `npm run test:quick`. Formatting is left alone.
+{
+  "files": { "includes": ["scripts/**", "packages/*/src/**", "packages/*/test/**", "packages/cards/scripts/**"] },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      // With noUncheckedIndexedAccess, `!` says "this index exists", which the code knows and the compiler doesn't.
+      "style": { "noNonNullAssertion": "off" },
+      // `a && a.b` and `a?.b` differ when `a` is null: null against undefined. States are compared as JSON.
+      "complexity": { "useOptionalChain": "off" },
+      "suspicious": {
+        // `(running -= 1) === 0` and `x ??= y` as a value are used on purpose.
+        "noAssignInExpressions": "off",
+        // `forEach((x) => f(x))` with an expression body is fine.
+        "useIterableCallbackReturn": "off",
+        // Cards have a `then` field. They are never awaited.
+        "noThenProperty": "off"
+      }
+    }
+  }
+}

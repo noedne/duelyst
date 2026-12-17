@@ -1,0 +1,19 @@
+name: Set up
+description: Node, the packages, and the original engine at its pinned commit, cached.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          packages/oracle/package-lock.json
+    # setup.sh names the commit, so a new commit means a new key.
+    - uses: actions/cache@v4
+      with:
+        path: packages/oracle/vendor
+        key: original-${{ hashFiles('packages/oracle/setup.sh') }}
+    - run: npm run setup
+      shell: bash

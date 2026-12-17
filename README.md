@@ -42,7 +42,7 @@ and hiding the opponent's cards.
 Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build step.
 
     npm run setup            # fetch the original engine, install packages
-    npm run test:quick       # type check, and every test file but the slowest
+    npm run test:quick       # type check, lint, and every test file but the slowest
     npm test                 # everything, ending with a game for each theme
     npm run parity -- 100    # compare 100 random games against the original
     npm run parity -- themes 100   # the same, with decks built around one mechanic
@@ -51,6 +51,10 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
 
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
+
+GitHub Actions runs `npm test` on every push. Each night it plays 500 themed games with seeds
+taken from the date, and opens an issue for a difference, one per theme. Each week it plants
+every bug in `scripts/mutations`.
 
 ```ts
 import { createEngine } from './packages/kernel/src/index.ts';
@@ -74,7 +78,7 @@ happened, in order, for animation and logs.
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
 
-`scripts` holds the test runner, and the bugs that `npm run mutate` plants. The quick tests check that
+`scripts` holds the test runner, the text of the nightly issues, and the bugs that `npm run mutate` plants. The quick tests check that
 each bug can still be planted: its text occurs once in its file, ignoring indentation.
 
 ## What the comparison checks
@@ -92,6 +96,9 @@ ordinary games had missed.
 
 Finished games are compared without modifiers, stats or event order, because the original
 dismantles all three when a game ends.
+
+`packages/parity/corpus` keeps the shrunk games behind bugs that random games found, and
+`npm test` replays them.
 
 ## Adding a card
 

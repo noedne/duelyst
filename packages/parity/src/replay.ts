@@ -4,7 +4,7 @@
 // and what each engine did with it, side by side. The original is on the left.
 
 import { readFileSync } from 'node:fs';
-import type { GameEvent } from '../../kernel/src/index.ts';
+import type { Command, GameEvent } from '../../kernel/src/index.ts';
 import { Pair, type Script } from './compare.ts';
 
 const file = process.argv[2];
@@ -13,7 +13,7 @@ const script = JSON.parse(readFileSync(file, 'utf8')) as Script;
 const pair = new Pair(script);
 let before = pair.state;
 let seen = 0;
-let last;
+let last: Command | undefined;
 for (const command of script.commands) {
   if (pair.mismatch) break;
   pair.legal();

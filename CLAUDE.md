@@ -21,7 +21,8 @@ oddities included. README.md explains the engine; this file is about working on 
 |---|---|
 | `npm run setup` | fetch the original, install packages. Needs network access |
 | `npm run test:quick` | under a minute: all but the slow files listed in `scripts/test.ts`. Run after every change |
-| `npm test` | everything, several minutes. Run before every commit that touches rules or cards |
+| `npm test` | everything, several minutes. Run before every commit that touches rules or cards. CI runs it on every push |
+| `npm run lint` | Biome, also run by both of the above. `biome.jsonc` says why some rules are off |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
 | `npm run mutate -- corespells` | plant the bugs in `scripts/mutations/corespells.json` and see that each is noticed |
@@ -38,7 +39,8 @@ help and a faster kernel doesn't.
 3. Reuse what is there: `watchers.ts` pairs a *when* with a *what*, and most cards are one line. Add an
    effect or ability type only if nothing fits.
 4. Add a theme to `packages/parity/src/themes.ts` with the new cards and whatever interferes with them.
-5. Play a few hundred themed games. Fix differences until there are none.
+5. Play a few hundred themed games. Fix differences until there are none. Keep the shrunk game behind each
+   fix in `packages/parity/corpus`, with a `found` field saying what it found.
 6. Script the rare cases in `packages/parity/test` with `scenario.ts`. Each step checks both engines, so
    a script needs few assertions of its own: just enough to prove it reached the situation it is for.
 7. Plant bugs: add a list to `scripts/mutations`, named after the test file. A bug's `file` is a path from
@@ -58,7 +60,8 @@ seeds that haven't been used, on the exact code being committed.
   decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped.
 - `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`.
-- `packages/parity` compares the two.
+- `packages/parity` compares the two. Its `corpus` holds shrunk games from fixed bugs.
+- `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 
 ## Traps
 
@@ -93,4 +96,3 @@ pull request that finishes it, here too if it is listed below.
 - A mutation names the text it changes, ignoring indentation. Moving code to another file or rewording it
   makes the mutation out of date, and `npm run test:quick` fails until its `file`, `from` and `to` are
   updated by hand to plant the same bug.
-- There is no linter, and nothing runs the tests automatically on each change.
