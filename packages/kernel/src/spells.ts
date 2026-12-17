@@ -184,7 +184,9 @@ const EFFECTS: Effects = {
   addHealthToAttack({ r, unit }) { if (unit) r.applyModifier(unit, { type: 'Modifier', buffs: { atk: statsOf(r.ctx, unit).hp } }); },
   swapStats({ r, unit }) {
     if (!unit) return;
-    const { atk, hp } = statsOf(r.ctx, unit, false);
+    // The original leaves auras out of the attack only: its getHP takes no argument, so the `false` it passes is lost.
+    const { atk } = statsOf(r.ctx, unit, false);
+    const { hp } = statsOf(r.ctx, unit);
     r.applyModifier(unit, { type: 'Modifier', buffs: { atk: hp, maxHP: atk }, absolute: ['atk', 'maxHP'], heals: true, removable: false });
   },
   buffPerArtifact({ r, unit }, effect) {

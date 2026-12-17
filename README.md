@@ -199,6 +199,8 @@ has dealt damage, which is not ported either.
 - A unit already queued to die is treated as gone: it blocks no tile, can't be targeted, and
   isn't struck back at.
 - Replacing a unit's health also heals it completely.
+- Ritual of the Wind swaps attack without auras for health with them. The original asks for
+  both without auras, but its `getHP` ignores the request.
 - What an aura grants can't be dispelled. Nor can what a minion in play gives your general:
   dispel the minion instead.
 - A Forcefield still absorbs the attack that dispels it. Damage is settled before anything
