@@ -8,9 +8,11 @@ const path = require('node:path');
 const { playGame, replay } = require('./game');
 
 const COMMIT = 'df697549cad25dae6f7a2a863989e2e380841a5b';
+/** @param {import('./views').TraceEntry[]} trace */
 const lines = (trace) => `${trace.map((e) => JSON.stringify(e)).join('\n')}\n`;
 const [flag = '--seed', value = '1'] = process.argv.slice(2);
 
+/** @param {number} seed */
 function play(seed) {
   const { decks, commands, game } = playGame(seed);
   const dir = path.join(__dirname, '..', 'out');
@@ -26,6 +28,7 @@ function play(seed) {
   console.log(`Wrote ${base}.replay.json and .trace.jsonl`);
 }
 
+/** @param {string} file */
 function rerun(file) {
   const game = replay(JSON.parse(fs.readFileSync(file, 'utf8')));
   const expected = fs.readFileSync(file.replace(/\.replay\.json$/, '.trace.jsonl'), 'utf8').split('\n');
@@ -38,6 +41,7 @@ function rerun(file) {
   console.log(`Identical: ${game.started} actions`);
 }
 
+/** @param {number} count */
 function check(count) {
   let failures = 0;
   for (let seed = 1; seed <= count; seed += 1) {

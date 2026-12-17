@@ -12,7 +12,9 @@
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
     "noEmit": true
   },
-  "include": ["scripts/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts"]
+  "include": ["scripts/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "packages/oracle/src/*.js"]
 }

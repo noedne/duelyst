@@ -1,0 +1,6 @@
+// Modules that sdk.js loads and that have no types. What the original exports is in original.d.ts.
+
+declare module 'app-module-path' { export function addPath(path: string): void }
+declare module 'coffeescript/register' {}
+declare module 'app/common/logger.coffee' { const logger: { enabled: boolean }; export = logger }
+declare module 'app/sdk.coffee' { const SDK: import('./original').SDK; export = SDK }

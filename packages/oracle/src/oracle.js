@@ -10,13 +10,30 @@ const { snapshot, observe, ownerOf } = require('./snapshot');
 const { toAction, legalCommands } = require('./commands');
 const { SeededRng } = require('./rng');
 
+/**
+ * @typedef {import('./original').Session} Session
+ * @typedef {import('./original').Action} Action
+ * @typedef {import('./original').BufferableEvent} BufferableEvent
+ * @typedef {import('./views').Command} Command
+ * @typedef {import('./views').TraceEntry} TraceEntry
+ * @typedef {import('./views').ActionEntry} ActionEntry
+ * @typedef {import('./views').SettledEntry} SettledEntry
+ * @typedef {import('./views').Draw} Draw
+ * @typedef {import('./views').StateView} StateView
+ */
+
+/**
+ * @param {import('./original').Card | null} card
+ * @returns {import('./views').CardRef | null}
+ */
 const refOf = (card) => (card && card.getId
   ? { id: card.getId(), ...(card.position ? { x: card.position.x, y: card.position.y } : {}) }
   : null);
 
 class Oracle {
   /**
-   * @param {object[]} options.decks two lists of card IDs, general first
+   * @param {object} options
+   * @param {number[][]} options.decks two lists of card IDs, general first
    * @param {{next(): number}} options.rng source for every gameplay-relevant draw
    * @param {boolean} [options.record=true] snapshot state after each action
    * @param {number} [options.startingMana] player 1's starting mana; player 2 gets one more
@@ -24,7 +41,9 @@ class Oracle {
   constructor({ decks, rng, record = true, startingMana = 2 }) {
     this.rng = rng;
     this.record = record;
+    /** @type {TraceEntry[]} */
     this.trace = [];
+    /** @type {Draw[]} */
     this.draws = [];
     this.commandCount = 0;
     this.started = 0;
@@ -35,7 +54,10 @@ class Oracle {
       return SDK.GameSession.getInstance();
     });
     this.instrument();
-    const player = (i) => ({ userId: `p${i + 1}`, name: `p${i + 1}`, deck: decks[i].map((id) => ({ id })), startingMana: startingMana + i });
+    /** @param {0 | 1} i */
+    const player = (i) => ({
+      userId: `p${i + 1}`, name: `p${i + 1}`, deck: /** @type {number[]} */ (decks[i]).map((id) => ({ id })), startingMana: startingMana + i,
+    });
     this.session.setIsRunningAsAuthoritative(true);
     this.session.setGameType(SDK.GameType.Casual);
     this.play(() => SDK.GameSetup.setupNewSession(this.session, player(0), player(1)));
@@ -49,7 +71,7 @@ class Oracle {
 
     session.getRandomIntegerForExecution = (max = 1, min = 0) => {
       const result = min + Math.floor(this.draw({ min, max }) * (max - min));
-      this.draws[this.draws.length - 1].result = result;
+      /** @type {Draw} */ (this.draws.at(-1)).result = result;
       const action = session.getExecutingAction();
       const step = session.getExecutingStep();
       if (action) action.setIncludedRandomness(true);
@@ -59,14 +81,16 @@ class Oracle {
 
     // Cancelling a follow-up restores a snapshot, which re-rolls the weather.
     const deserialize = session.deserializeSessionFromFirebase;
-    session.deserializeSessionFromFirebase = (data) => this.withRandom(
+    session.deserializeSessionFromFirebase = (/** @type {unknown} */ data) => this.withRandom(
       () => this.cosmetic.next(),
       () => deserialize.call(session, data),
     );
 
     const original = session.pushBufferableEvent;
+    /** @type {Map<Action, number>} */
     const order = new Map();
     let depth = 0;
+    /** @type {Session['pushBufferableEvent']} */
     session.pushBufferableEvent = (event, options) => {
       const { type, action } = event;
       if (type === 'overwatch') { // first bufferable event of every action
@@ -76,7 +100,7 @@ class Oracle {
       }
       const result = original.call(session, event, options);
       if (type === 'after_action') {
-        this.recordAction(action, order.get(action), depth);
+        this.recordAction(action, /** @type {number} */ (order.get(action)), depth);
         order.delete(action);
         if (action.getIsDepthFirst()) depth -= 1;
       }
@@ -84,6 +108,10 @@ class Oracle {
     };
   }
 
+  /**
+   * @param {{ min: number, max: number } | { raw: true }} extra
+   * @returns {number}
+   */
   draw(extra) {
     const value = this.rng.next();
     const action = this.session && this.session.getExecutingAction();
@@ -91,8 +119,14 @@ class Oracle {
     return value;
   }
 
+  /**
+   * @param {Action} action
+   * @param {number} started
+   * @param {number} depth
+   */
   recordAction(action, started, depth) {
     const parent = action.getParentAction();
+    /** @type {ActionEntry} */
     const entry = {
       command: this.commandCount,
       started,
@@ -105,31 +139,51 @@ class Oracle {
       to: action.getTargetPosition() || null,
     };
     if (action.getTotalDamageAmount) entry.damage = action.getTotalDamageAmount();
-    if (action.getModifier && action.getModifier()) entry.modifier = action.getModifier().type;
+    const modifier = action.getModifier && action.getModifier(); // cached, so asking once is the same as twice
+    if (modifier) entry.modifier = modifier.type;
     if (this.record) entry.state = this.state();
     this.trace.push(entry);
   }
 
-  /** IDs of each player's dead minions, in the order the engine would pick from. */
+  /**
+   * IDs of each player's dead minions, in the order the engine would pick from.
+   * @returns {number[][]}
+   */
   fallen() {
     return observe(this.session, () => this.session.players.map((p) => (
       this.session.getDeadUnits(p.getPlayerId()).map((card) => card.getId()))));
   }
 
+  /**
+   * @template T
+   * @param {() => number} source
+   * @param {() => T} fn
+   * @returns {T}
+   */
   withRandom(source, fn) {
     const previous = Math.random; // scopes nest: snapshots happen mid-command
     Math.random = source;
     try { return fn(); } finally { Math.random = previous; }
   }
 
+  /**
+   * @template T
+   * @param {() => T} fn
+   */
   play(fn) { return this.withRandom(() => this.draw({ raw: true }), fn); }
 
+  /**
+   * @template T
+   * @param {string} what
+   * @param {() => T} fn
+   */
   forbidRandom(what, fn) {
     return this.withRandom(() => { throw new Error(`${what} used gameplay randomness`); }, fn);
   }
 
   get over() { return this.session.isOver(); }
 
+  /** @returns {Command[]} */
   legal() {
     return this.forbidRandom(
       'Listing commands',
@@ -137,9 +191,13 @@ class Oracle {
     );
   }
 
+  /** @returns {StateView} */
   state() { return this.forbidRandom('Reading state', () => snapshot(this.session)); }
 
-  /** Runs one command. Throws if the engine rejects it. */
+  /**
+   * Runs one command. Throws if the engine rejects it.
+   * @param {Command} command
+   */
   apply(command) {
     const { session } = this;
     const action = toAction(session, command);
@@ -151,6 +209,7 @@ class Oracle {
     }
     // Deaths' cleanup, auras and game over settle after the last action, so record
     // where the command actually ended up.
+    /** @type {SettledEntry} */
     const settled = { command: this.commandCount, type: 'CommandSettled' };
     if (this.record) settled.state = this.state();
     this.trace.push(settled);

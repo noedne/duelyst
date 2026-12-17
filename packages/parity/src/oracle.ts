@@ -1,37 +1,14 @@
-// Typed access to the original engine (plain JavaScript, in packages/oracle).
+// Typed access to the original engine, through the wrapper in packages/oracle. Its types come
+// from the wrapper's JSDoc and declarations, so a change there that breaks this side fails `tsc`.
 
 import { createRequire } from 'node:module';
-import type { Command } from '../../kernel/src/index.ts';
 
 const require = createRequire(import.meta.url);
 
-export interface CardView {
-  id: number; kind: string; owner: number | null; x: number; y: number;
-  modifiers?: { type: string }[];
-  [key: string]: unknown;
-}
-/** A card in a hand, or a general's signature spell. */
-export interface HeldView { id: number; cost?: number; modifiers?: { type: string }[]; [key: string]: unknown }
-export interface PlayerView { spell: HeldView | null; hand: (HeldView | null)[]; [key: string]: unknown }
-export interface View { status: string; board: CardView[]; players: PlayerView[]; [key: string]: unknown }
-export interface TraceEntry { command: number; type: string; started: number; state: View; [key: string]: unknown }
+export type {
+  ActionEntry, CardView, HeldView, PlayerView, StateView as View, TraceEntry,
+} from '../../oracle/src/views.d.ts';
 
-export interface OracleGame {
-  over: boolean;
-  started: number;
-  session: { turns: unknown[] };
-  trace: TraceEntry[];
-  draws: { value: number; max?: number; result?: number; raw?: boolean }[];
-  legal(): Command[];
-  apply(command: Command): void;
-  state(): View;
-  /** IDs of each player's dead minions, in the order one would be picked from. */
-  fallen(): number[][];
-}
-
-export const { Oracle } = require('../../oracle/src/oracle.js') as {
-  Oracle: new (options: { decks: number[][]; rng: { next(): number }; startingMana?: number }) => OracleGame;
-};
-export const { SeededRng } = require('../../oracle/src/rng.js') as {
-  SeededRng: new (seed: number) => { next(): number; int(max: number): number; pick<T>(list: T[]): T };
-};
+export const { Oracle } = require('../../oracle/src/oracle.js') as typeof import('../../oracle/src/oracle.js');
+export const { SeededRng } = require('../../oracle/src/rng.js') as typeof import('../../oracle/src/rng.js');
+export type OracleGame = InstanceType<typeof Oracle>;
