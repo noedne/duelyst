@@ -17,13 +17,13 @@ import type {
 import {
   canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, unitDefinition, type Context,
 } from './queries.ts';
-import { coveredBy } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
 import * as board from './board.ts';
-import { cleanUp, receiverList } from './board.ts';
+import { cleanUp } from './board.ts';
 import * as lifecycle from './lifecycle.ts';
-import { age, checkCondition, growAura, refreshActive, savedListOf, shouldBeActive, shrinkAura, sync, usesLists, withNewLists } from './lifecycle.ts';
+import { age, growAura, refreshActive, shrinkAura, sync } from './lifecycle.ts';
+import { restoreSnapshot } from './rollback.ts';
 import { letPetsAct } from './pets.ts';
 import { nextRandom } from './rng.ts';
 import { turnsUntilSpell } from './rules.ts';
@@ -486,55 +486,14 @@ export class Resolver {
     }
   }
 
-  // ---- Cancelling a follow-up ----
+  // ---- Cancelling a follow-up: see rollback.ts ----
 
   requestRollback(): void { this.rollbackRequested = true; }
 
   /** Restores the game from before the card was played. Randomness is not rewound. */
   private rollBack(): void {
     this.rollbackRequested = false;
-    const { followUp, rng } = this.state;
-    if (!followUp) return;
-    const state = Object.assign(this.state, followUp.snapshot, {
-      rng, followUp: null, buffering: false, buffer: [], unresolved: [],
-    });
-
-    // The original rebuilds its lists from the board, so event order can change here.
-    state.neutralReceivers = [];
-    for (const player of state.players) player.receivers = [];
-    for (const index of state.board) receiverList(this, cardAt(state, index)).push(index);
-    const cards = Object.values(state.cards);
-    const lists: GameState['lists'] = {};
-    for (const card of cards) {
-      for (const modifier of card.modifiers) {
-        modifier.active = false;
-        delete modifier.counted;
-        delete modifier.cost;
-        delete modifier.pets;
-        if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared
-        delete modifier.listFrom;
-        for (const key of ['summonWith', 'savedWith'] as const) {
-          if (usesLists(modifier[key])) modifier[key] = withNewLists(this, modifier[key], lists);
-        }
-        if (modifier.index in state.lists) {
-          modifier.list ??= savedListOf(modifier); // its own was never touched by its copies
-          modifier.savedList = state.lists[modifier.index]!;
-        }
-      }
-    }
-    state.lists = lists;
-    for (const card of cards) {
-      for (const modifier of [...card.modifiers]) {
-        modifier.active = shouldBeActive(this, card, modifier);
-        modifier.wasActive = modifier.active;
-        checkCondition(this, card, modifier);
-        BEHAVIOURS[modifier.type].recount?.(this, card, modifier);
-        if (modifier.active) BEHAVIOURS[modifier.type].counting?.(this, card, modifier);
-        if (modifier.aura) {
-          modifier.coverage = { cards: modifier.active ? coveredBy(this, card, modifier.aura) : [], leaving: [], stale: true };
-        }
-      }
-    }
+    restoreSnapshot(this);
   }
 
   // ---- Modifiers: see lifecycle.ts ----

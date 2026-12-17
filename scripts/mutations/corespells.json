@@ -103,8 +103,8 @@
   },
   {
    "name": "rollback with",
-   "file": "resolver.ts",
-   "from": "          if (usesLists(modifier[key])) modifier[key] = withNewLists(this, modifier[key], lists);\n",
+   "file": "rollback.ts",
+   "from": "        if (usesLists(modifier[key])) modifier[key] = withNewLists(r, modifier[key], lists);\n",
    "to": ""
   },
   {
