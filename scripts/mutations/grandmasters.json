@@ -242,8 +242,8 @@
   {
    "name": "spell damage root",
    "file": "resolver.ts",
-   "from": "    while (card.followUpOf !== undefined) card = cardAt(this.state, card.followUpOf);\n    return card;\n  }\n\n  units",
-   "to": "    return card;\n  }\n\n  units"
+   "from": "    while (card.followUpOf !== undefined) card = cardAt(this.state, card.followUpOf);\n    return card;\n  }\n\n  /** The card being played",
+   "to": "    return card;\n  }\n\n  /** The card being played"
   },
   {
    "name": "sister owner",

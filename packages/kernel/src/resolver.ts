@@ -15,13 +15,15 @@ import type {
   Observer, Phase, PhaseEvent, PlayerIndex, Position, SharedList,
 } from './types.ts';
 import {
-  canTarget, cardAt, definitionOf, fallenMinions, generalOf, isActive, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, samePlace, spellOf, allTiles, unitDefinition, type Context,
+  canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, unitDefinition, type Context,
 } from './queries.ts';
 import { coveredBy } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
+import * as board from './board.ts';
+import { cleanUp, receiverList } from './board.ts';
 import * as lifecycle from './lifecycle.ts';
-import { age, checkCondition, copiesOf, growAura, refreshActive, savedListOf, shouldBeActive, shrinkAura, sync, usesLists, withNewLists } from './lifecycle.ts';
+import { age, checkCondition, growAura, refreshActive, savedListOf, shouldBeActive, shrinkAura, sync, usesLists, withNewLists } from './lifecycle.ts';
 import { letPetsAct } from './pets.ts';
 import { nextRandom } from './rng.ts';
 import { turnsUntilSpell } from './rules.ts';
@@ -51,9 +53,6 @@ const placeOf = (card: Card): Position => ({ x: card.x, y: card.y });
 
 interface TurnPhases { drawn: boolean; aged: boolean; spellChecked: boolean }
 
-/** A unit with one of these queued against it is treated as already gone. */
-const LEAVING: ReadonlySet<ActionType> = new Set(['DieAction', 'KillAction', 'RemoveAction']);
-
 /** Ways of playing a card that set off its Opening Gambit. */
 const PLAYED: ReadonlySet<ActionType> = new Set(['PlayCardFromHandAction', 'PlaySignatureCardAction', 'PlayCardAction']);
 
@@ -62,20 +61,20 @@ export class Resolver {
   readonly ctx: Context;
   readonly events: GameEvent[] = [];
   private readonly observer: Observer;
-  private queue: Action[] = [];
   /** Every action of this step, in the order they were asked for. */
   private submitted: Action[] = [];
   /** What is hatching in this step from copied eggs, by the egg they were copied from. */
   readonly hatching = new Map<number, Card[]>();
   /** Steps that nobody chose, still to come. */
   private steps: { request: ActionRequest; player: PlayerIndex }[] = [];
-  private executing: Action | null = null;
   /** Abilities currently triggering, innermost last. */
   private triggering: { card: Card; modifier: Modifier }[] = [];
 
   // Where the resolver has got to. The modules it is split into read and change these, and
-  // nothing else should: lifecycle.ts.
+  // nothing else should: lifecycle.ts and board.ts.
   running = false;
+  queue: Action[] = [];
+  executing: Action | null = null;
   /** Cards currently arriving on the board, innermost last. */
   readonly arriving: Card[] = [];
   private rollbackRequested = false;
@@ -401,7 +400,7 @@ export class Resolver {
     const { resolving } = this;
     this.resolving = event.action;
     this.deliver((card, modifier) => this.react(event, card, modifier), (card) => {
-      if (event.phase === 'cleanup') this.cleanUp(card, event.action.index);
+      if (event.phase === 'cleanup') cleanUp(this, card, event.action.index);
     });
     this.resolving = resolving;
     // Something started buffering in response, so everyone hears this again afterwards.
@@ -503,7 +502,7 @@ export class Resolver {
     // The original rebuilds its lists from the board, so event order can change here.
     state.neutralReceivers = [];
     for (const player of state.players) player.receivers = [];
-    for (const index of state.board) this.receiverList(cardAt(state, index)).push(index);
+    for (const index of state.board) receiverList(this, cardAt(state, index)).push(index);
     const cards = Object.values(state.cards);
     const lists: GameState['lists'] = {};
     for (const card of cards) {
@@ -551,107 +550,24 @@ export class Resolver {
   listOf(modifier: Modifier): SharedList { return lifecycle.listOf(this, modifier); }
   identityOf(card: Card): ModifierSpec[] { return lifecycle.identityOf(this, card); }
 
-  // ---- Cards and the board ----
+  // ---- Cards and the board: see board.ts ----
 
-  createCard(id: number, owner: PlayerIndex, extra: ModifierSpec[] = []): Card {
-    const definition = definitionOf(this.ctx, id);
-    if (definition.kind === 'spell') return this.newCard(id, owner, 'spell', [...definition.abilities ?? [], ...extra]);
-    if (definition.kind === 'artifact') return this.newCard(id, owner, 'artifact', extra);
-    if (definition.kind === 'tile') return this.newCard(id, owner, 'tile', [...definition.abilities, ...extra]);
-    return this.newCard(id, owner, 'unit', [{ type: 'ModifierStrikeback' }, ...definition.abilities ?? [], ...extra]);
-  }
+  createCard(id: number, owner: PlayerIndex, extra: ModifierSpec[] = []): Card { return board.createCard(this, id, owner, extra); }
+  createTile(id: number, ability: ModifierSpec): Card { return board.createTile(this, id, ability); }
+  cloneUnit(unit: Card, owner: PlayerIndex): Card { return board.cloneUnit(this, unit, owner); }
+  readySpell(owner: PlayerIndex): void { board.readySpell(this, owner); }
+  detach(card: Card): void { board.detach(this, card); }
+  arrive(card: Card): void { board.arrive(this, card); }
+  placeOnBoard(card: Card, at: Position, onArrival?: () => void): void { board.placeOnBoard(this, card, at, onArrival); }
+  units(): Card[] { return board.units(this); }
+  unitAt(at: Position): Card | undefined { return board.unitAt(this, at); }
+  tileAt(at: Position): Card | undefined { return board.tileAt(this, at); }
+  isBlocked(at: Position): boolean { return board.isBlocked(this, at); }
+  isTileComing(at: Position, owner: Card['owner']): boolean { return board.isTileComing(this, at, owner); }
+  isDoomed(card: Card): boolean { return board.isDoomed(this, card); }
+  arrivedThisTurn(card: Card): boolean { return board.arrivedThisTurn(this, card); }
 
-  /** A copy of a unit as it is now: just as hurt, with its buffs and without whatever it has lost. */
-  cloneUnit(unit: Card, owner: PlayerIndex): Card {
-    const copy = this.newCard(unit.id, owner, 'unit', [{ type: 'ModifierStrikeback' }, ...copiesOf(this, unit)]);
-    copy.damage = unit.damage;
-    return copy;
-  }
-
-  createTile(id: number, ability: ModifierSpec): Card { return this.newCard(id, null, 'tile', [ability]); }
-
-  private newCard(id: number, owner: PlayerIndex | null, kind: Card['kind'], abilities: ModifierSpec[]): Card {
-    const card: Card = {
-      index: this.nextIndex(), id, owner, kind, location: 'void', x: -1, y: -1, general: false,
-      played: false, removed: false, awaitingCleanup: null, damage: 0, exhausted: true,
-      movesMade: 0, attacksMade: 0, modifiers: [], unattached: structuredClone(abilities),
-      arrived: null, summoned: false,
-    };
-    this.state.cards[card.index] = card;
-    return card;
-  }
-
-  /** Takes a card out of wherever it currently is. */
-  detach(card: Card): void {
-    const { state } = this;
-    for (const player of state.players) {
-      const { hand, deck } = player;
-      if (player.spell === card.index) player.spell = null;
-      const slot = hand.indexOf(card.index);
-      if (slot !== -1) hand[slot] = null;
-      const position = deck.indexOf(card.index);
-      if (position !== -1) deck.splice(position, 1);
-    }
-    const at = state.board.indexOf(card.index);
-    if (at !== -1) state.board.splice(at, 1);
-  }
-
-  /** Puts a fresh Bloodbound Spell in its place, replacing any that is still there. */
-  readySpell(owner: PlayerIndex): void {
-    const id = spellOf(this.ctx, generalOf(this.state, owner));
-    if (id === undefined) return;
-    const card = this.createCard(id, owner);
-    card.location = 'spell';
-    this.state.players[owner].spell = card.index;
-    this.arrive(card);
-  }
-
-  /** Brings a card's modifiers up to date with a new location, attaching them if needed. */
-  arrive(card: Card): void {
-    this.arriving.push(card);
-    for (const modifier of [...card.modifiers]) sync(this, card, modifier);
-    const specs = card.unattached;
-    card.unattached = [];
-    for (const spec of specs) this.applyModifier(card, spec);
-    this.arriving.pop();
-  }
-
-  placeOnBoard(card: Card, { x, y }: Position, onArrival?: () => void): void {
-    this.detach(card);
-    this.state.board.push(card.index);
-    Object.assign(card, { location: 'board', x, y, played: true, removed: false, awaitingCleanup: null });
-    card.arrived = this.running ? this.turnNow() : null;
-    this.arriving.push(card);
-    this.arrive(card);
-    this.receiverList(card).push(card.index);
-    if (!card.general) card.exhausted = true;
-    onArrival?.();
-    this.arriving.pop();
-  }
-
-  private receiverList(card: Card): number[] {
-    return card.owner === null ? this.state.neutralReceivers : this.state.players[card.owner].receivers;
-  }
-
-  /** Dead cards stop reacting and lose their modifiers, newest first. */
-  private cleanUp(card: Card, actionIndex: number): void {
-    if (card.awaitingCleanup === null || actionIndex < card.awaitingCleanup) return;
-    card.awaitingCleanup = null;
-    card.location = 'void';
-    for (const list of [this.state.neutralReceivers, ...this.state.players.map((p) => p.receivers)]) {
-      const at = list.indexOf(card.index);
-      if (at !== -1) list.splice(at, 1);
-    }
-    for (const modifier of [...card.modifiers].reverse()) this.removeModifier(card, modifier);
-  }
-
-  /** The turn being played. The count goes up as a turn ends, before the next one starts. */
-  private turnNow(): number { return this.state.turn - (this.state.turnEnded ? 1 : 0); }
-
-  /** On the board since this turn, and not about to leave it. */
-  arrivedThisTurn(card: Card): boolean {
-    return card.arrived === this.turnNow() && isActive(card) && !this.isDoomed(card);
-  }
+  // ---- The step in progress ----
 
   /** The turn has ended, and not because of the action running now. Units played since don't count. */
   isEndingTurn(card: Card): boolean {
@@ -669,30 +585,6 @@ export class Resolver {
     return card;
   }
 
-  units(): Card[] {
-    return this.state.board.map((i) => cardAt(this.state, i)).filter((c) => c.kind === 'unit');
-  }
-
-  /** Already queued to leave the board. The original treats such units as gone. */
-  isDoomed(card: Card): boolean {
-    return this.queue.some((a) => a !== this.executing && LEAVING.has(a.type) && a.target === card.index);
-  }
-
-  unitAt(at: Position): Card | undefined {
-    return this.units().find((c) => samePlace(c, at) && !this.isDoomed(c));
-  }
-
-  tileAt(at: Position): Card | undefined {
-    return this.state.board.map((i) => cardAt(this.state, i))
-      .find((c) => c.kind === 'tile' && samePlace(c, at) && !this.isDoomed(c));
-  }
-
-  /** Whether this player has a tile, such as shadow creep, queued for this spot. */
-  isTileComing(at: Position, owner: Card['owner']): boolean {
-    return this.queue.some((a) => a !== this.executing && PLAYS.has(a.type) && a.to !== null && samePlace(a.to, at)
-      && a.target !== null && cardAt(this.state, a.target).kind === 'tile' && cardAt(this.state, a.target).owner === owner);
-  }
-
   /** The card being played right now, unless it is being summoned silently. */
   cardBeingPlayed(): Card | null {
     const { executing, interrupted } = this;
@@ -701,13 +593,6 @@ export class Resolver {
   }
 
   startBuffering(): void { this.state.buffering = true; }
-
-  /** Occupied, or about to be by something queued. */
-  isBlocked(at: Position): boolean {
-    return this.unitAt(at) !== undefined || this.queue.some((a) => a !== this.executing
-      && PLAYS.has(a.type) && a.to !== null && samePlace(a.to, at)
-      && a.target !== null && cardAt(this.state, a.target).kind === 'unit');
-  }
 
   // ---- The rest ----
 

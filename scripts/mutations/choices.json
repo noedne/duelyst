@@ -108,8 +108,8 @@
   },
   {
    "name": "copy damage",
-   "file": "resolver.ts",
-   "from": "    copy.damage = unit.damage;\n",
+   "file": "board.ts",
+   "from": "  copy.damage = unit.damage;\n",
    "to": ""
   },
   {
