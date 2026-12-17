@@ -8,29 +8,14 @@
 // `known` and say so in the README. A full run takes hours on two cores.
 
 import { execFile } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { lists, plant, ROOT } from './plant.ts';
 
-interface Mutation {
-  name: string;
-  /** In packages/kernel/src. */
-  file: string;
-  /** Replaced once by `to`. */
-  from: string;
-  to: string;
-  /** Can't be noticed with the cards there are, as the README explains. */
-  known?: true;
-}
-interface List { themes: string[]; mutations: Mutation[] }
-
-const ROOT = resolve(import.meta.dirname, '..');
-const LISTS = join(ROOT, 'scripts/mutations');
 const [only, ...names] = process.argv.slice(2);
-const queue = readdirSync(LISTS).map((file) => file.replace('.json', '')).filter((test) => !only || test === only).flatMap((test) => {
-  const { themes, mutations } = JSON.parse(readFileSync(join(LISTS, `${test}.json`), 'utf8')) as List;
-  return mutations.filter(({ name }) => names.length === 0 || names.includes(name)).map((mutation) => ({ ...mutation, test, themes }));
-});
+const queue = Object.entries(lists()).filter(([test]) => !only || test === only).flatMap(([test, { themes, mutations }]) =>
+  mutations.filter(({ name }) => names.length === 0 || names.includes(name)).map((mutation) => ({ ...mutation, test, themes })));
 if (queue.length === 0) throw new Error('No such list or bug in scripts/mutations');
 
 /** Resolves to the first sign of trouble, or null if the command succeeded. */
@@ -53,17 +38,18 @@ async function work(): Promise<void> {
   }
   try {
     for (let bug = queue.shift(); bug; bug = queue.shift()) {
-      const path = join(copy, 'packages/kernel/src', bug.file);
+      const path = join(copy, bug.file);
       const good = readFileSync(path, 'utf8');
       const report = (count: keyof typeof counts, text: string) => {
         counts[count] += 1;
         console.log(`${count === 'caught' || count === 'known' ? ' ' : '!'} ${bug!.test} / ${bug!.name}: ${text}`);
       };
-      if (!good.includes(bug.from)) {
-        report('stale', 'the code it changes is no longer there');
+      const bad = plant(good, bug);
+      if (bad === null) {
+        report('stale', 'the code it changes is not there exactly once');
         continue;
       }
-      writeFileSync(path, good.replace(bug.from, () => bug!.to));
+      writeFileSync(path, bad);
       let found = await trouble(copy, ['--test', '--test-reporter=tap', `packages/parity/test/${bug.test}.test.ts`]);
       for (const theme of bug.themes) found ??= await trouble(copy, ['packages/parity/src/cli.ts', theme, String(Math.ceil(20 / bug.themes.length)), '--brief']);
       writeFileSync(path, good);

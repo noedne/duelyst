@@ -20,7 +20,7 @@ oddities included. README.md explains the engine; this file is about working on 
 | | |
 |---|---|
 | `npm run setup` | fetch the original, install packages. Needs network access |
-| `npm run test:quick` | under a minute. Run after every change |
+| `npm run test:quick` | under a minute: all but the slow files listed in `scripts/test.ts`. Run after every change |
 | `npm test` | everything, several minutes. Run before every commit that touches rules or cards |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
@@ -41,8 +41,9 @@ help and a faster kernel doesn't.
 5. Play a few hundred themed games. Fix differences until there are none.
 6. Script the rare cases in `packages/parity/test` with `scenario.ts`. Each step checks both engines, so
    a script needs few assertions of its own: just enough to prove it reached the situation it is for.
-7. Plant bugs: add a list to `scripts/mutations`, named after the test file. One that goes unnoticed needs
-   a script. If no card can show it, mark it `known` and list it under "Ported but not yet provable".
+7. Plant bugs: add a list to `scripts/mutations`, named after the test file. A bug's `file` is a path from
+   the root, so it can be in card data too. One that goes unnoticed needs a script. If no card can show
+   it, mark it `known` and list it under "Ported but not yet provable".
 8. Update the README: counts, oddities, what is not provable.
 
 Themed games find bugs at a rate of about one in several hundred, so run a few hundred more at the end, with
@@ -89,6 +90,7 @@ pull request that finishes it, here too if it is listed below.
   into can use them. Nothing stops other files from changing them too.
 - The resolver has 27 one-line methods that only pass a call on to `board.ts`, `lifecycle.ts` or `events.ts`,
   so that other files can keep calling `r.unitAt()` and the like.
-- A mutation names the exact text it changes, indentation included. Moving or reindenting code makes it
-  "out of date", and its `file`, `from` and `to` have to be updated by hand to plant the same bug.
+- A mutation names the text it changes, ignoring indentation. Moving code to another file or rewording it
+  makes the mutation out of date, and `npm run test:quick` fails until its `file`, `from` and `to` are
+  updated by hand to plant the same bug.
 - There is no linter, and nothing runs the tests automatically on each change.

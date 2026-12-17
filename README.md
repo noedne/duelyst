@@ -42,7 +42,7 @@ and hiding the opponent's cards.
 Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build step.
 
     npm run setup            # fetch the original engine, install packages
-    npm run test:quick       # type check and the scripts that cover most of the engine
+    npm run test:quick       # type check, and every test file but the slowest
     npm test                 # everything, ending with a game for each theme
     npm run parity -- 100    # compare 100 random games against the original
     npm run parity -- themes 100   # the same, with decks built around one mechanic
@@ -74,7 +74,8 @@ happened, in order, for animation and logs.
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
 
-`scripts` holds the test runner, and the bugs that `npm run mutate` plants.
+`scripts` holds the test runner, and the bugs that `npm run mutate` plants. The quick tests check that
+each bug can still be planted: its text occurs once in its file, ignoring indentation.
 
 ## What the comparison checks
 

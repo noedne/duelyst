@@ -10,7 +10,10 @@ export interface CardView {
   modifiers?: { type: string }[];
   [key: string]: unknown;
 }
-export interface View { status: string; board: CardView[]; [key: string]: unknown }
+/** A card in a hand, or a general's signature spell. */
+export interface HeldView { id: number; cost?: number; modifiers?: { type: string }[]; [key: string]: unknown }
+export interface PlayerView { spell: HeldView | null; hand: (HeldView | null)[]; [key: string]: unknown }
+export interface View { status: string; board: CardView[]; players: PlayerView[]; [key: string]: unknown }
 export interface TraceEntry { command: number; type: string; started: number; state: View; [key: string]: unknown }
 
 export interface OracleGame {

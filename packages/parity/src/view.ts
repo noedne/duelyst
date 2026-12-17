@@ -3,7 +3,7 @@
 import {
   costOf, statsOf, type Card, type Context, type GameState, type Modifier,
 } from '../../kernel/src/index.ts';
-import type { View } from './oracle.ts';
+import type { HeldView, View } from './oracle.ts';
 
 const modifierView = (m: Modifier) => ({
   type: m.type,
@@ -74,15 +74,14 @@ export function viewOf(ctx: Context, state: GameState): View {
 export function comparable(view: View): View {
   if (view.status !== 'over') return view;
   const place = (c: { kind: string; x: number; y: number }) => `${c.kind}${c.x}${c.y}`;
-  type Held = { modifiers?: unknown; cost: number } | null;
-  const bare = (held: unknown) => {
+  const bare = (held: HeldView | null) => {
     if (!held) return null;
-    const { modifiers: _, cost: _c, ...card } = held as NonNullable<Held>;
+    const { modifiers: _, cost: _c, ...card } = held;
     return card;
   };
   return {
     ...view,
-    players: (view.players as any[]).map((p: any) => ({ ...p, spell: bare(p.spell), hand: p.hand.map(bare) })) as View['players'],
+    players: view.players.map((p) => ({ ...p, spell: bare(p.spell), hand: p.hand.map(bare) })),
     board: view.board.map(({
       modifiers: _, atk: _a, hp: _h, maxHp: _m, speed: _s, reach: _r, attacks: _t, moves: _v, ...card
     }) => card)

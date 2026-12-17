@@ -14,472 +14,472 @@
  "mutations": [
   {
    "name": "zir any general",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "      if (!general.removed) return; // the other player's, or another one has taken over by now\n",
    "to": ""
   },
   {
    "name": "zir dispelled",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "has(unit, 'ModifierBackupGeneral'));",
    "to": "unit.modifiers.some((m) => m.type === 'ModifierBackupGeneral' || unit.id === 20));"
   },
   {
    "name": "zir front",
-   "file": "actions.ts",
+   "file": "packages/kernel/src/actions.ts",
    "from": "receivers.unshift(",
    "to": "receivers.push("
   },
   {
    "name": "zir spell",
-   "file": "actions.ts",
+   "file": "packages/kernel/src/actions.ts",
    "from": "    heir.spell = spellOf(r.ctx, old);\n",
    "to": ""
   },
   {
    "name": "zir wasGeneral",
-   "file": "resolver.ts",
+   "file": "packages/kernel/src/resolver.ts",
    "from": " || card.wasGeneral",
    "to": ""
   },
   {
    "name": "zir gifts",
-   "file": "actions.ts",
+   "file": "packages/kernel/src/actions.ts",
    "from": "      || r.parentOf(m)?.type === 'ModifierCardControlledPlayerModifiers');",
    "to": ");"
   },
   {
    "name": "zir immediate",
-   "file": "actions.ts",
+   "file": "packages/kernel/src/actions.ts",
    "from": ", 'SwapGeneralAction',",
    "to": "  ,"
   },
   {
    "name": "move age",
-   "file": "lifecycle.ts",
+   "file": "packages/kernel/src/lifecycle.ts",
    "from": "  Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });\n",
    "to": ""
   },
   {
    "name": "move parent",
-   "file": "lifecycle.ts",
+   "file": "packages/kernel/src/lifecycle.ts",
    "from": "  const copy = newModifier(r, specOf(modifier), parent);",
    "to": "  const copy = newModifier(r, specOf(modifier), null);"
   },
   {
    "name": "pet stunned",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "  if (pet.modifiers.some((m) => m.type === 'ModifierStunned' || m.type === 'ModifierStunnedVanar')) return [];\n",
    "to": ""
   },
   {
    "name": "pet duplicates",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "tiles.flatMap((at) => unitsAround(r, at).filter((unit) => isTarget(pet, unit)).map(() => at))",
    "to": "tiles.filter((at) => unitsAround(r, at).some((unit) => isTarget(pet, unit)))"
   },
   {
    "name": "pet provoke",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "    if (kind) {",
    "to": "    if (kind === 'rangedProvoke') {"
   },
   {
    "name": "pet ranged provoke",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "    if (kind) {",
    "to": "    if (kind === 'provoke') {"
   },
   {
    "name": "pet provoke reset",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "options = found[kind] ? [...options, unit] : [unit];",
    "to": "options = [...options, unit];"
   },
   {
    "name": "pet blast",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "...(hasBlast(pet) ?",
    "to": "...(false ?"
   },
   {
    "name": "pet ranged",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "  const ranged = has(pet, 'ModifierRanged');",
    "to": "  const ranged = false;"
   },
   {
    "name": "pet melee only",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "(!meleeOnly || near(unit))",
    "to": "true"
   },
   {
    "name": "pet closest target",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "closest(options, (unit) => stepsBetween(unit, at))",
    "to": "options"
   },
   {
    "name": "pet closest tile",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "closest(beside, (at) => stepsBetween(pet, at))",
    "to": "beside"
   },
   {
    "name": "pet provoked",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "  if (has(pet, 'ModifierProvoked')) return [];\n",
    "to": ""
   },
   {
    "name": "pet weak",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "const canAttack = atk > 0 && reach > 0;",
    "to": "const canAttack = true;"
   },
   {
    "name": "pet impossible",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "    if (impossible) continue;\n",
    "to": "",
    "known": true
   },
   {
    "name": "pet celerity",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "? [unit.index, unit.index] : [unit.index]",
    "to": "? [unit.index] : [unit.index]",
    "known": true
   },
   {
    "name": "pet leftover",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": "  } else if (manager.pets) act(r, manager.pets);",
    "to": "  }"
   },
   {
    "name": "defender former general",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": " || target?.wasGeneral === true)",
    "to": ")"
   },
   {
    "name": "pet rollback",
-   "file": "rollback.ts",
+   "file": "packages/kernel/src/rollback.ts",
    "from": "      delete modifier.pets;\n",
    "to": "",
    "known": true
   },
   {
    "name": "pet order move",
-   "file": "legality.ts",
+   "file": "packages/kernel/src/legality.ts",
    "from": "    if (isUncontrollable(unit)) return 'That unit acts by itself';\n    return whyCantMove",
    "to": "    return whyCantMove"
   },
   {
    "name": "ranged provoked both",
-   "file": "queries.ts",
+   "file": "packages/kernel/src/queries.ts",
    "from": "  return !provokedByIt && !target",
    "to": "  return !target"
   },
   {
    "name": "ranged provoked excuse",
-   "file": "queries.ts",
+   "file": "packages/kernel/src/queries.ts",
    "from": "    && !(has(unit, 'ModifierRangedProvoked') && has(target, 'ModifierRangedProvoke'))) return true;",
    "to": ") return true;"
   },
   {
    "name": "ranged provoker target",
-   "file": "queries.ts",
+   "file": "packages/kernel/src/queries.ts",
    "from": " && !target.modifiers.some((m) => m.type === 'ModifierRangedProvoke')\n    &&",
    "to": " &&"
   },
   {
    "name": "shrug owner",
-   "file": "queries.ts",
+   "file": "packages/kernel/src/queries.ts",
    "from": "unit.owner !== player && has(unit, 'ModifierImmuneToSpellsByEnemy')",
    "to": "has(unit, 'ModifierImmuneToSpellsByEnemy')"
   },
   {
    "name": "shrug direct",
-   "file": "queries.ts",
+   "file": "packages/kernel/src/queries.ts",
    "from": "&& definition.direct === true\n    ",
    "to": ""
   },
   {
    "name": "shrug followup",
-   "file": "legality.ts",
+   "file": "packages/kernel/src/legality.ts",
    "from": "return root.kind === 'spell' && shrugsOff(",
    "to": "return false && shrugsOff("
   },
   {
    "name": "shrug followup root",
-   "file": "legality.ts",
+   "file": "packages/kernel/src/legality.ts",
    "from": "return root.kind === 'spell' && shrugsOff(",
    "to": "return shrugsOff("
   },
   {
    "name": "shrug signature",
-   "file": "legality.ts",
+   "file": "packages/kernel/src/legality.ts",
    "from": "    if (shrugsOff(ctx, state, spell.card.id, state.current, command.at)) return 'Immune to your spells';\n",
    "to": ""
   },
   {
    "name": "rush general",
-   "file": "resolver.ts",
+   "file": "packages/kernel/src/resolver.ts",
    "from": "if (unit.general || this.triggering",
    "to": "if (this.triggering",
    "known": true
   },
   {
    "name": "rush trigger",
-   "file": "resolver.ts",
+   "file": "packages/kernel/src/resolver.ts",
    "from": "if (unit.general || this.triggering.at(-1)?.modifier.type !== 'ModifierFirstBlood') return false;",
    "to": "if (unit.general) return false;"
   },
   {
    "name": "spell damage causes",
-   "file": "behaviour.ts",
+   "file": "packages/kernel/src/behaviour.ts",
    "from": "isDamage(action) && action.causes.length === 0 && ",
    "to": "isDamage(action) && "
   },
   {
    "name": "spell damage root",
-   "file": "resolver.ts",
+   "file": "packages/kernel/src/resolver.ts",
    "from": "    while (card.followUpOf !== undefined) card = cardAt(this.state, card.followUpOf);\n    return card;\n  }\n\n  /** The card being played",
    "to": "    return card;\n  }\n\n  /** The card being played"
   },
   {
    "name": "sister owner",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "isSpellDamage(r, action) && action.player === card.owner)",
    "to": "isSpellDamage(r, action))"
   },
   {
    "name": "prophet source",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": " && sourceOf(r, action)?.kind === 'spell') action.multiplier",
    "to": ") action.multiplier",
    "known": true
   },
   {
    "name": "prophet limit",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "PlayerModifierPreventSpellDamage: { activeIn: 'everywhere', removable: false, limit: 1 }",
    "to": "PlayerModifierPreventSpellDamage: { activeIn: 'everywhere', removable: false }"
   },
   {
    "name": "immune spell limit",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "  ModifierImmuneToSpellDamage: {\n    limit: 1,",
    "to": "  ModifierImmuneToSpellDamage: {"
   },
   {
    "name": "howler limit",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "ModifierImmuneToSpellsByEnemy: { limit: 1 }",
    "to": "ModifierImmuneToSpellsByEnemy: {}"
   },
   {
    "name": "creep amount",
-   "file": "modifiers.ts",
+   "file": "packages/kernel/src/modifiers.ts",
    "from": "amount: creepDamage(card)",
    "to": "amount: 1"
   },
   {
    "name": "creep only",
-   "file": "behaviour.ts",
+   "file": "packages/kernel/src/behaviour.ts",
    "from": "(!aura.only || aura.only.includes(c.id)) && ",
    "to": "",
    "known": true
   },
   {
    "name": "jugg deactivated",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "      m.countedBefore = 0;\n      m.counted = 0;\n",
    "to": "",
    "known": true
   },
   {
    "name": "jugg newest",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "filter((g) => g.parent === m.index).reverse();\n      for (const buff of given",
    "to": "filter((g) => g.parent === m.index);\n      for (const buff of given",
    "known": true
   },
   {
    "name": "jugg rollback count",
-   "file": "rollback.ts",
+   "file": "packages/kernel/src/rollback.ts",
    "from": "      if (modifier.active) BEHAVIOURS[modifier.type].counting?.(r, card, modifier);\n      if (modifier.aura)",
    "to": "      if (modifier.aura)"
   },
   {
    "name": "jugg active",
-   "file": "lifecycle.ts",
+   "file": "packages/kernel/src/lifecycle.ts",
    "from": "  if (modifier.active) BEHAVIOURS[modifier.type].counting?.(r, card, modifier);\n  // Repl",
    "to": "  BEHAVIOURS[modifier.type].counting?.(r, card, modifier);\n  // Repl"
   },
   {
    "name": "heal owner",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "a.type === 'HealAction' && a.player === card.owner && (a.healed",
    "to": "a.type === 'HealAction' && (a.healed"
   },
   {
    "name": "heal catch up",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "i < r.state.heals[card.owner!]",
    "to": "i < 0"
   },
   {
    "name": "ending turn",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "  activated(r, card, modifier) { if (r.isEndingTurn(card)) run(r, card, modifier); },\n",
    "to": ""
   },
   {
    "name": "ending itself",
-   "file": "resolver.ts",
+   "file": "packages/kernel/src/resolver.ts",
    "from": " && this.executing !== step",
    "to": ""
   },
   {
    "name": "ending played",
-   "file": "resolver.ts",
+   "file": "packages/kernel/src/resolver.ts",
    "from": "\n      && (card.playedBy === undefined || card.playedBy < step.index);",
    "to": ";"
   },
   {
    "name": "banded heal",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "if (r.state.current === card.owner && card.damage > 0) healSelf(r, card, card.damage); },",
    "to": "if (r.state.current === card.owner && card.damage > 0) healSelf(r, card, card.damage); },\n    activated(r, card) { if (r.isEndingTurn(card) && card.damage > 0) healSelf(r, card, card.damage); },"
   },
   {
    "name": "pool shared",
-   "file": "lifecycle.ts",
+   "file": "packages/kernel/src/lifecycle.ts",
    "from": "  if (modifier.listFrom !== undefined) return r.state.lists[modifier.listFrom]!;\n  return",
    "to": "  return"
   },
   {
    "name": "pool original",
-   "file": "lifecycle.ts",
+   "file": "packages/kernel/src/lifecycle.ts",
    "from": "...(shared ? { list: m.index } : {}),",
    "to": "...(shared ? { list: m.listFrom ?? m.index } : {}),"
   },
   {
    "name": "pool rollback copy",
-   "file": "rollback.ts",
+   "file": "packages/kernel/src/rollback.ts",
    "from": "      if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared\n",
    "to": ""
   },
   {
    "name": "pool rollback unshare",
-   "file": "rollback.ts",
+   "file": "packages/kernel/src/rollback.ts",
    "from": "      delete modifier.listFrom;\n",
    "to": ""
   },
   {
    "name": "draw once",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "      if (done.includes(root)) return;\n",
    "to": ""
   },
   {
    "name": "draw root",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "const root = action.root ?? action.index;",
    "to": "const root = action.index;"
   },
   {
    "name": "zurael preorder",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "r.state.fallenByCause[theirs]",
    "to": "r.state.fallen[theirs]"
   },
   {
    "name": "zurael shuffle",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "    dead.forEach((_, i) => r.randomInt(i + 1)); // the original shuffles them, then forgets the result\n",
    "to": ""
   },
   {
    "name": "zurael owner",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": ".filter((c) => c.removed && c.owner === card.owner);\n    dead",
    "to": ".filter((c) => c.removed);\n    dead"
   },
   {
    "name": "zurael removed",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "filter((c) => c.removed && c.owner === card.owner);\n    dead",
    "to": "filter((c) => c.owner === card.owner);\n    dead",
    "known": true
   },
   {
    "name": "locke herself",
-   "file": "modifiers.ts",
+   "file": "packages/kernel/src/modifiers.ts",
    "from": " || unit.index === modifier.sourceCard) return;",
    "to": ") return;"
   },
   {
    "name": "moebius auras",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "statsOf(r.ctx, card, false);",
    "to": "statsOf(r.ctx, card);"
   },
   {
    "name": "moebius damage",
-   "file": "watchers.ts",
+   "file": "packages/kernel/src/watchers.ts",
    "from": "    card.damage = 0;\n    const { atk, hp }",
    "to": "    const { atk, hp }"
   },
   {
    "name": "wisp limit",
-   "file": "actions.ts",
+   "file": "packages/kernel/src/actions.ts",
    "from": "    if (player.maxMana < r.ctx.rules.maxMana) player.maxMana += 1;",
    "to": "    player.maxMana += 1;"
   },
   {
    "name": "given lost",
-   "file": "lifecycle.ts",
+   "file": "packages/kernel/src/lifecycle.ts",
    "from": "  return Object.values(r.state.cards)\n    .flatMap",
    "to": "  return Object.values(r.state.cards).filter((c) => c.general || c.index === -9)\n    .flatMap"
   },
   {
    "name": "strong strikeback",
-   "file": "modifiers.ts",
+   "file": "packages/kernel/src/modifiers.ts",
    "from": " && action.trigger !== 'ModifierBlastAttackStrong') return;",
    "to": ") return;"
   },
   {
    "name": "fury again",
-   "file": "spells.ts",
+   "file": "packages/kernel/src/spells.ts",
    "from": " || minion.modifiers.some((m) => m.type === effect.modifier.type)) continue;",
    "to": ") continue;"
   },
   {
    "name": "fiend owner",
-   "file": "spells.ts",
+   "file": "packages/kernel/src/spells.ts",
    "from": " && c.owner === player).map",
    "to": ").map"
   },
   {
    "name": "pet immune",
-   "file": "pets.ts",
+   "file": "packages/kernel/src/pets.ts",
    "from": " && !has(unit, 'ModifierImmuneToAttacks')",
    "to": ""
   },
   {
    "name": "pool rollback saved",
-   "file": "rollback.ts",
+   "file": "packages/kernel/src/rollback.ts",
    "from": "        modifier.savedList = state.lists[modifier.index]!;\n",
    "to": ""
   },
   {
    "name": "pool rollback own",
-   "file": "rollback.ts",
+   "file": "packages/kernel/src/rollback.ts",
    "from": "        modifier.list ??= savedListOf(modifier); // its own was never touched by its copies\n",
    "to": ""
   }

@@ -64,7 +64,8 @@ test('a wrong rule is caught and shrunk to a short example', () => {
   const wrong = { ...FINAL_RULES, drawPerTurn: 2 };
   const game = randomGame(5, wrong);
   assert.ok(game.mismatch);
-  const small = shrink(game.script, wrong);
-  assert.ok(small.mismatch);
+  const small = shrink(game.script, game.mismatch, wrong);
+  assert.ok(small, 'the same difference');
+  assert.equal(small.mismatch?.what, game.mismatch.what);
   assert.ok(small.script.commands.length <= 4, 'two opening hands and a turn or two');
 });

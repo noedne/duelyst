@@ -62,11 +62,13 @@ if (failure.played) {
   if (brief) process.exit(1);
   show(mismatch!);
   console.error(`See it with: npm run replay -- ${save(`${job.seed}.json`, script)}\nLooking for a shorter example. This can take minutes.`);
-  const small = shrink(script);
-  if (small.mismatch) {
+  const small = shrink(script, mismatch!);
+  if (small) {
     console.error(`${small.script.commands.length} commands, saved as ${save(`${job.seed}-short.json`, small.script)}:`);
     for (const command of small.script.commands) console.error(`  ${JSON.stringify(command)}`);
-    show(small.mismatch);
+    show(small.mismatch!);
+  } else {
+    console.error('Replaying it does not show the same difference.');
   }
   process.exit(1);
 }

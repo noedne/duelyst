@@ -8,29 +8,12 @@ appears under "Known debt" in CLAUDE.md, remove it there too.
 
 ## Next, in order
 
-Each is one pull request. A and D touch different files and can be done side by side. The rest
-wait for the one before.
-
-### A. Tooling fixes
-
-No rules change. `npm test` is enough to check it.
-
-- Mutations match their `from` text ignoring indentation, so that reindenting code doesn't make
-  them out of date. The `to` text is reindented to fit where it lands.
-- `npm run test:quick` checks that every mutation's `from` text occurs exactly once, matched the
-  same way as when it is planted. Today `mutate.ts` only checks that it occurs, and plants the bug
-  at the first match. Do this with the bullet above, so that the two ways of matching agree.
-- A mutation's `file` is a path from the root of the repository, not from `packages/kernel/src`,
-  so that bugs can be planted in card data too.
-- `shrink` in `compare.ts` keeps the difference it was given: the same step and the same field.
-  Today it accepts any difference, so it can end up showing a different bug.
-- No `any` in `packages/parity/src/view.ts`.
-- `scripts/test.ts` finds the test files itself, and the quick run leaves out only a named list
-  of slow ones, so that new files are in it by default.
+Each is one pull request, done in the order listed. D touches different files from the rest and
+can be done alongside them.
 
 ### B. Saved games and CI
 
-Waits for A. The repository is public, so CI is free.
+The repository is public, so CI is free.
 
 - Shrunk games that once differed are saved in `packages/parity/corpus` and replayed by
   `npm test`. Add one with each fix found by random games.
@@ -43,7 +26,7 @@ Waits for A. The repository is public, so CI is free.
 
 ### C. Card names
 
-Waits for A. Touches every test file, so do it alone. No rules change.
+Touches every test file, so do it alone. No rules change.
 
 - `npm run extract-cards` also writes a table of card IDs by name, from `printed-stats.json`.
 - Tests, `themes.ts` and the mutation lists use names instead of bare IDs. Themes list some
@@ -61,7 +44,7 @@ Waits for A. Touches every test file, so do it alone. No rules change.
 
 ### E. Resolver structure
 
-Waits for A. Must change no behaviour: check it with `npm test`, a few hundred themed games
+Must change no behaviour: check it with `npm test`, a few hundred themed games
 with new seeds and a full `npm run mutate`. A bug that stops being noticed means something changed.
 
 - The modules the resolver is split into take a narrow interface instead of the whole resolver,
@@ -76,7 +59,7 @@ with new seeds and a full `npm run mutate`. A bug that stops being noticed means
 
 - Mutation lists for the test files that have none: `costs` and `spells` first, then
   `minions`, `keywords`, `artifacts` and `abilities`. Also bugs planted in card data in
-  `packages/cards/src`, not only the kernel, once A lets a mutation name any file. Easier after C.
+  `packages/cards/src`, not only the kernel. Easier after C.
 - Bugs planted automatically: flipped comparisons and dropped conditions on the lines a change
   touches. Start once a few more lists are written by hand, which shows what kinds of bug to plant.
 
