@@ -330,8 +330,14 @@
   {
    "name": "swap auras",
    "file": "spells.ts",
-   "from": "statsOf(r.ctx, unit, false);\n    r.apply",
-   "to": "statsOf(r.ctx, unit);\n    r.apply"
+   "from": "const { atk } = statsOf(r.ctx, unit, false);",
+   "to": "const { atk } = statsOf(r.ctx, unit);"
+  },
+  {
+   "name": "swap health auras",
+   "file": "spells.ts",
+   "from": "const { atk } = statsOf(r.ctx, unit, false);\n    const { hp } = statsOf(r.ctx, unit);",
+   "to": "const { atk } = statsOf(r.ctx, unit, false);\n    const { hp } = statsOf(r.ctx, unit, false);"
   },
   {
    "name": "swap removable",

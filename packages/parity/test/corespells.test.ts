@@ -395,6 +395,13 @@ test('stats set, swapped and added to', () => {
     s.play(SQUIRE, at(1, 2)).end().play(TEMPEST, ANY).end().play(20150, at(1, 2));
     assert.equal(s.stats(at(1, 2)), '2/1');
   });
+  // Wind Sister gives Wolfraven +1/+1. Its attack is swapped in without that, its health with it.
+  scenario([20150, 528, 511], [SQUIRE], (s) => {
+    s.play(528, at(1, 3)).play(511, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '2/5');
+    s.play(20150, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '6/2');
+  });
 });
 
 test('Mark of Solitude: no attacking generals, by choice or otherwise', () => {
