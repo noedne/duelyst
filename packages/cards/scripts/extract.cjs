@@ -1,0 +1,112 @@
+// Reads cards out of the original engine: every playable general, every unit with no
+// abilities or only keywords, and printed stats for the cards listed below, whose
+// abilities are written by hand.
+const fs = require('node:fs');
+const path = require('node:path');
+const { SDK } = require('../../oracle/src/sdk');
+
+const WITH_ABILITIES = [
+  10, 12, 43, 141, 142, 410, 442, 503, 508, 562, 10962, 10984, 19029, 19037, 19052,
+  // Bloodbound Spells, and the cards Five Arts gives
+  20174, 20175, 20176, 20177, 20178, 20179, 20180, 20181, 20182, 20183, 20184, 20185,
+  20301, 20302, 20303, 20304, 20305, 20306, 20307, 20308, 20309, 20310,
+  // Core spells
+  20028, 20043, 20044, 20045, 20046, 20047, 20049, 20057, 20061, 20064, 20065, 20066, 20071,
+  20073, 20074, 20076, 20077, 20080, 20081, 20084, 20088, 20089, 20095, 20104, 20109, 20113,
+  20114, 20116, 20117, 20118, 20137, 20138, 20139, 20141, 20153, 20168, 20207,
+  // Core minions, and Onyx Bear
+  9, 11, 13, 15, 16, 18, 22, 24, 29, 112, 113, 114, 115, 116,
+  117, 119, 121, 122, 208, 220, 221, 308, 310, 311, 312, 313, 314, 317,
+  318, 319, 320, 321, 324, 402, 403, 404, 407, 408, 412, 413, 414, 415,
+  417, 419, 505, 507, 511, 512, 513, 514, 515, 519, 528, 10009, 10013, 10014,
+  10301, 10303, 10305, 10306, 10953, 10954, 10955, 10956, 10959, 10960, 10963, 10966, 10973, 10974,
+  10976, 10979, 10980, 10981, 10982, 10985, 10986, 10989, 10991, 10992, 10995, 10997, 11006, 11007,
+  11008, 11011, 11013, 11014, 11015, 11019, 11020, 11023, 11025, 11029, 11030, 11031, 11032, 11033,
+  11034, 11043, 11045, 11046, 11048, 11075, 11079, 11081, 11082, 11084, 11085, 11086, 19030, 19039,
+  19042, 19045, 19046, 19047, 19049, 19050, 19051,
+  // Costs, and helping players
+  120, 224, 409, 436, 10302, 10975, 10993, 11021, 11035, 11039, 11042, 11044, 11077, 19038, 19043,
+  20085, 20094, 20096, 20112, 20133,
+  // MECHAZ0R and Dervishes
+  211, 212, 214, 215, 216, 217, 11040, 19002, 19003, 19004, 19005, 19006, 20097, 20105,
+  // Choosing targets, copies and walls
+  219, 517, 523, 524, 525, 10016, 10020, 10994, 11009, 11018, 11024, 19044,
+  20063, 20072, 20087, 20129, 20147, 20148, 20149,
+  // Artifacts, decks and hands
+  118, 218, 222, 322, 510, 10022, 10304, 10957, 10961, 10965, 10983, 11017, 11022, 11036, 11047, 11078, 11083,
+  20099, 20100, 20106, 20154, 20155, 20156, 20160, 20224,
+  // The rest of the Core minions, with the spells and tokens they bring
+  20, 33, 124, 131, 209, 210, 237, 309, 316, 333, 506, 538, 544, 10987, 10988, 10990, 10996, 11010, 11016, 11038,
+  11076, 11080, 19010, 20120, 20238, 20239, 20311,
+  // The rest of the Core spells
+  20050, 20051, 20052, 20059, 20062, 20067, 20068, 20069, 20070, 20075, 20078, 20082, 20086, 20090, 20093, 20102,
+  20111, 20115, 20119, 20121, 20122, 20125, 20128, 20131, 20132, 20134, 20135, 20136, 20140, 20143, 20144, 20145,
+  20146, 20150, 20151, 20152, 20157, 20158, 20161, 20162, 20163, 20165, 20166, 20167, 20254,
+  // What carries out second choices. See HIDDEN in printed.ts
+  20030, 20053, 20055, 20056, 20058, 20060, 20092, 20101, 20103, 20107, 20108, 20110, 20123, 20126,
+  20130, 20142, 20159, 20164, 20169, 20170, 20171, 20172, 20173,
+  // Core artifacts
+  30001, 30002, 30004, 30005, 30006, 30007, 30008, 30009, 30010, 30011, 30012, 30013, 30014,
+  30015, 30016, 30017, 30018, 30019,
+];
+
+const session = SDK.GameSession.create();
+const { Cards, CardType, Rarity, CardFactory, FactionFactory } = SDK;
+const names = new Map(); // readable names come from the engine's card lookup keys
+(function walk(node) {
+  for (const [key, value] of Object.entries(node)) {
+    if (typeof value === 'number') { if (!names.has(value)) names.set(value, key); } else if (value && typeof value === 'object') walk(value);
+  }
+}(Cards));
+
+const generals = new Set([1, 2, 3, 4, 5, 6].flatMap((f) => FactionFactory.generalIdsForFaction(f)));
+const KEYWORDS = {
+  ModifierProvoke: 'Provoke',
+  ModifierFlying: 'Flying',
+  ModifierRanged: 'Ranged',
+  ModifierAirdrop: 'Airdrop',
+  ModifierFirstBlood: 'Rush',
+  ModifierTranscendance: 'Celerity',
+  ModifierForcefield: 'Forcefield',
+  ModifierFrenzy: 'Frenzy',
+  ModifierBlastAttack: 'Blast',
+  ModifierBackstab: 'Backstab',
+};
+// Boss-battle units (IDs above 100000) are left out of the keyword list.
+const onlyKeywords = (card) => simple(card) && card.getId() < 100000
+  && card.modifiersContextObjects.length > 0 && card.modifiersContextObjects.every((m) => KEYWORDS[m.type]);
+const plain = (card) => simple(card) && !card.modifiersContextObjects.length;
+const simple = (card) => CardType.getIsUnitCardType(card.getType()) && !card.getIsGeneral()
+  && card.constructor.name === 'Unit' && !card._private.followups.length
+  && !Cards.getIsPrismaticCardId(card.getId()) && !Cards.getIsSkinnedCardId(card.getId());
+
+const describe = (card) => ({
+  id: card.getId(),
+  name: names.get(card.getId()) ?? String(card.getId()),
+  cost: card.manaCost,
+  ...(CardType.getIsUnitCardType(card.getType()) ? {
+    atk: card.atk, hp: card.maxHP, speed: card.speed, reach: card.reach,
+    ...(card.getRarityId() === Rarity.TokenUnit ? { token: true } : {}),
+    ...(card.getRaceId() ? { race: card.getRaceId() } : {}),
+  } : {}),
+  ...(card.getType() === CardType.Spell && !card.getTargetsSpace() && !card.getAppliesSameEffectToMultipleTargets() ? { direct: true } : {}),
+  ...(generals.has(card.getId()) ? { general: true, spell: card.getSignatureCardData().id } : {}),
+  ...(onlyKeywords(card) ? {
+    keywords: card.modifiersContextObjects.map((m) => KEYWORDS[m.type]),
+    ...Object.fromEntries(card.modifiersContextObjects.filter((m) => m.backstabBonus).map((m) => ['backstab', m.backstabBonus])),
+  } : {}),
+});
+
+function write(name, cards) {
+  const file = path.join(__dirname, '..', 'src', name);
+  const sorted = [...cards].sort((a, b) => a.getId() - b.getId()).map(describe);
+  fs.writeFileSync(file, `[\n${sorted.map((c) => `  ${JSON.stringify(c)}`).join(',\n')}\n]\n`);
+  console.log(`${sorted.length} cards written to ${path.relative(process.cwd(), file)}`);
+}
+
+write('plain-units.json', CardFactory.getAllCards(session)
+  .filter((card) => !WITH_ABILITIES.includes(card.getId()))
+  .filter((card) => generals.has(card.getId()) || plain(card)));
+write('keyword-units.json', CardFactory.getAllCards(session)
+  .filter((card) => !WITH_ABILITIES.includes(card.getId()) && onlyKeywords(card)));
+write('printed-stats.json', WITH_ABILITIES.map((id) => CardFactory.cardForIdentifier(id, session)));

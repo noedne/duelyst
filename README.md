@@ -1,0 +1,291 @@
+# Duelyst engine
+
+A modern TypeScript rules engine for the final version of Duelyst, checked action by
+action against the original. The original is CC0 and pinned to OpenDuelyst `df69754`.
+
+**Working now:** generals, movement, attacks, counterattacks, death, mana and mana tiles,
+summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
+Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
+All 18 Core artifacts, with durability and the limit of three.
+243 of the 245 collectible Core minions.
+
+Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
+and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
+those keywords, is included. So are these:
+
+| Mechanic | Cards |
+|---|---|
+| Dying Wish | Fenrir Warmaster, Prismatic Giant, Super Fenrir |
+| Aura | First Sword of Akrane |
+| Targeted Opening Gambit | Bloodtear Alchemist, Primus Fist, Primordial Gazer, Arclyte Sentinel |
+| Damage modifier | Bluetip Scorpion |
+| Dispel | Sunstone Templar |
+| Random effect | Chaos Elemental |
+| Hidden card | Hundred-Handed Rakushi |
+| Left by Bloodbound Spells | eggs, Ripper, King's Guard, Wraithling, Husk, Iron Dervish, Shadow Creep, the Five Arts swords |
+
+The other Core minions are in `packages/cards/src/minions.ts`, grouped by what sets them off:
+Opening Gambits, Dying Wishes, attacking, moving, damage, healing, drawing, replacing, spells,
+summoning, turn starts and ends, costs, helping players, MECHAZ0R, Dervishes, artifacts, decks and hands, Zeal, Infiltrate, auras, Grandmasters and random
+abilities.
+
+The spells cover buffs, damage, healing, stuns, dispels, destroying, mind control, teleports,
+card draw, costs, summoning, copying, transforming and eggs. `packages/cards/src/spells.ts` lists them all.
+
+**Not yet:** the last two Core minions (Sworn Sister L'Kian and Grincher, which pick from every card in
+the game), the last Core spell (Chrysalis Bloom, whose eggs can hold Magmar minions from every set), later
+sets and the remaining keywords. Resigning, turn timers,
+and hiding the opponent's cards.
+
+## Use
+
+Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build step.
+
+    npm run setup            # fetch the original engine, install packages
+    npm test                 # type check, kernel tests, comparison tests (about ten minutes)
+    npm run parity -- 100    # compare 100 random games against the original
+    npm run parity -- themes 100   # the same, with decks built around one mechanic
+
+```ts
+import { createEngine } from './packages/kernel/src/index.ts';
+import { ALL_CARDS } from './packages/cards/src/index.ts';
+
+const engine = createEngine({ cards: ALL_CARDS });
+let game = engine.createGame({ decks: [deck1, deck2], seed: 1 }); // general's ID first
+const result = engine.step(game, { type: 'mulligan', player: 1, indices: [] });
+if (result.ok) game = result.state; else console.log(result.reason);
+```
+
+`step` never changes the state it is given. State is plain JSON. `events` lists what
+happened, in order, for animation and logs.
+
+## Packages
+
+| Folder | Purpose |
+|---|---|
+| `kernel` | The rules. Depends on nothing else here. Start with `resolver.ts`; abilities are in `watchers.ts` and `modifiers.ts`. |
+| `cards` | Stats extracted from the original (`npm run extract-cards`); abilities written by hand |
+| `oracle` | The original engine, unmodified, behind a small wrapper |
+| `parity` | Plays both engines side by side and shrinks any difference |
+
+## What the comparison checks
+
+After every action: its type, order, cause, source, target and damage, plus the full game
+state. After every command: the random values used and the settled state. Before every
+command: the complete list of legal moves.
+
+Half the random games are pressure tests: full mana from the first turn, and decks built
+from a few ability cards, so unusual combinations come up often.
+
+Themed games go further: most of each deck comes from one of the lists in
+`packages/parity/src/themes.ts`, or from six random minions. They found bugs that hundreds of
+ordinary games had missed.
+
+Finished games are compared without modifiers, stats or event order, because the original
+dismantles all three when a game ends.
+
+## Adding a card
+
+Most spells are one line in `packages/cards/src/spells.ts`: where it can be aimed, what it
+affects if that differs, and a list of effects. For example, Circle of Life:
+
+```ts
+spell(20104, { targets: ENEMY, effects: [damage(5), { type: 'healOwnGeneral', amount: 5 }] })
+```
+
+Artifacts are just as short, in `artifacts.ts`: a list of what the general gets.
+
+Units with only the ten keywords are extracted automatically. For anything else:
+
+A minion that does something when something happens usually needs one line in `minions.ts`,
+and, if the combination is new, one line in `watchers.ts` pairing a *when* with a *what*:
+
+```ts
+minion(318, { type: 'ModifierDeathWatchDamageEnemyGeneral', amount: 1 })   // minions.ts
+ModifierHealWatchBuffSelf: healing(buffSelf),                              // watchers.ts
+```
+
+1. Add its ID to `packages/cards/scripts/extract.cjs` and run `npm run extract-cards`.
+2. Describe it in `packages/cards/src/minions.ts`, `spells.ts` or `artifacts.ts`. Random games then use it at once.
+3. If it needs new behaviour, add that to `watchers.ts` or `modifiers.ts`, and any new effect or action to `actions.ts`.
+4. Run `npm run parity`, then `npm run parity -- themes`. A difference is reported as a short
+   list of commands. If new cards share a mechanic, add a theme for them.
+5. Script rare situations in `packages/parity/test`, using `scenario.ts`. Random games miss
+   them: 675 of them missed a bug in stealing a hidden card that one script found.
+
+## How a card waits for a target
+
+Playing a card with a follow-up saves the game first, then holds back every event that
+abilities react to. They are delivered in order once the choice is made. Cancelling, or
+ending the turn, restores the saved game. All of this lives in `GameState` (`followUp`,
+`buffering`, `buffer`), so a game can be saved while someone is choosing. Revealing a
+hidden card uses the same buffering.
+
+A choice can lead to another (`then`), or be asked more than once (`times`). Cancelling any of
+them undoes the whole card.
+
+## Ported but not yet provable
+
+These follow the original's code, but no card here makes them visible. Breaking them
+changes nothing the comparison can see, so check them again as cards are added:
+
+- actions carried over to the next step (`GameState.unresolved`)
+- delivering an event a second time after something interrupts it
+- keeping random progress when a follow-up is cancelled
+- applying aura bonuses after all others, which needs a rebased minion
+- Rush doing nothing if gained after the turn a unit arrived
+- no Rebirth egg when something else is already on its way to that tile
+- Rebirth and Dying Wish waiting until the unit has really left the board
+- absorbing damage after doubling it, and using up the absorption on a hit that a Forcefield
+  already stopped. Both need a general with abilities no card here can give it
+- one way of losing a dispute over tiles when several units summon beside themselves at once
+  (the last line of `settle` in `spawning.ts`)
+- Opening Gambits staying quiet on a minion summoned silently, and working on one created by
+  another card's play. Nothing here creates a minion that has one
+- a tile already queued for destruction being treated as gone, as units are
+- which action an ability answers, when it answers one of several at the end of a chain
+- an ability that wears out skipping whatever it does when it starts or stops working
+- healing doing nothing to a unit that died in the meantime
+- an ability that isn't working still running out of time, without taking effect
+- costs: an idle ability granting extra draws or replaces; whose turn's end renews a
+  once-a-turn discount; a discounted Golem that is secretly another card; a second copy of
+  Blood Taura's ability; its price being looked up again after a cancelled choice; events
+  reaching the Bloodbound Spell's card; how far used or aged a stolen minion's gifts are;
+  both players' hands being in the right order for one aura; Kujata sparing itself; Flash
+  Reincarnation ignoring your opponent's cards; and the extra replace resisting a dispel
+- MECHAZ0R and Dervishes: parts that have stopped counting; a second progress counter; a Wind
+  Dervish on the opponent's turn, which is the only time it would show that it leaves at the
+  end of either turn;
+  a second copy of either of their one-at-a-time abilities; and Dunecaster sparing other cards'
+  abilities that happen to be the same as a Wind Dervish's
+- three checks that something hasn't taken the tile before a clone or a Star's Fury Dervish arrives
+- the order of the dead being worked out from their causes, level by level. In 606 games it
+  was always the order they died in
+- extra labels on hatched eggs after cancelling a choice, when some copies had already hatched
+- a card played out of a deck or a hand that finds its tile taken; The Scientist's ability
+  having no interest in spells that only aim at enemies, or that nobody chose to cast; and
+  Araki Headhunter passing over a minion that was dispelled as it arrived
+- an uncontrollable general with Celerity acting twice, or keeping a leftover turn for later; one
+  whose planned attack becomes impossible before it lands; and what it has planned being dropped
+  when a choice is cancelled
+- Night Watcher sparing a general with Rush; Prophet of the White Palm ignoring spell damage that
+  comes from something other than the spell; Darkspine Elemental leaving alone any tile of
+  yours that isn't creep; which of Abyssal Juggernaut's bonuses goes first, and its count
+  starting over if it stops working for a while; and Zurael passing over the dead who are
+  already back
+- Inner Focus refusing a minion that acts by itself; a unit that has been transformed twice over
+  keeping only one of each marker; and Dance of Dreams ignoring its own general's death
+- an heir giving up its own gifts to its general as it takes over. Zir has none, so this is
+  not ported
+
+The original also refuses an eleventh card in a turn when nothing
+has dealt damage, which is not ported either.
+
+## Faithful oddities
+
+- Counterattacks are queued just before the attack runs. That is why a unit that dies
+  still hits back.
+- The replace count resets when your turn ends, not when it starts.
+- Spent mana tiles stay on the board.
+- The server accepts attacks on your own units. Set `friendlyFire: false` to refuse them.
+- A unit already queued to die is treated as gone: it blocks no tile, can't be targeted, and
+  isn't struck back at.
+- Replacing a unit's health also heals it completely.
+- What an aura grants can't be dispelled. Nor can what a minion in play gives your general:
+  dispel the minion instead.
+- A Forcefield still absorbs the attack that dispels it. Damage is settled before anything
+  reacts to the attack.
+- Forcefields renew at the start of both players' turns.
+- A stun lasts until the end of the victim's next turn. Stunning your own unit on your turn
+  costs it the rest of this turn and all of the next.
+- Of two copies of the same keyword only one works.
+- Cancelling a follow-up while a player has Shadow Creep gives their general a second,
+  idle copy of the creep counter label.
+- Seeking Eye hurts an opponent who has no cards left to draw.
+- A dispelled egg never hatches. A stolen one hatches for the thief.
+- Artifacts lose one durability per hit, however hard, and none from a hit that is fully
+  absorbed. An artifact that is idle because you wear two of the same kind wears out too.
+- Arclyte Regalia absorbs again at the start of both players' turns. Fatigue ignores it.
+- Horn of the Forsaken and Arclyte Regalia also work against your own minions.
+- An ability never reacts to anything it set off itself, however long the chain. Two Jade
+  Monks hit each other once and stop.
+- When several units are about to summon beside themselves, the original plans all their tiles
+  together, uses the first unit's plan, and rolls again for the next. `spawning.ts` copies this.
+- Pandora and Khymera roll for what to summon once while planning and again when summoning.
+- A Spell Watch summon can take the tile a summoning spell was aimed at. The spell then fails.
+- Hank Hart's healing is worked out before he strikes, so it ignores the counterattack.
+- Healing counts by health gained. A minion already below zero can be "healed" for nothing.
+- Dancing Blades also hits your own minion if it stands in front.
+- A cost reduction stays on a card that goes back to the deck.
+- Manaforger's discount returns as soon as your turn ends, not when the next one starts.
+- Flash Reincarnation is used up by the next card you play, even a spell or an artifact.
+  A second Flash Reincarnation wastes the first.
+- Keshrai Fanblade also makes Bloodbound Spells dearer. Archon Spellbinder and Manaforger
+  leave them alone.
+- Grove Lion, Sand Sister and the like help whoever controls them now. Steal one and its
+  gift switches sides.
+- Grandmaster Kraigon's growth stays on your general after he is gone.
+- Blood Taura ignores every other change to its cost.
+- Choosing a tile for MECHAZ0R can be cancelled, which takes the part back. It can't be declined.
+- Progress towards MECHAZ0R belongs to the player: killing or dispelling the parts, or dispelling
+  the general, changes nothing.
+- Alter Rexx also answers a MECHAZ0R played from hand, so it never runs out.
+- A dispelled obelysk summons nothing more but still can't move or attack, whatever buffs it has.
+- A Wind Dervish that leaves at the end of the turn doesn't die, so nothing that watches for
+  deaths notices. Dispelling it doesn't keep it. Dunecaster does.
+- Star's Fury has to be aimed at a free tile, though it makes no difference which.
+- A copy is as hurt as the original, has its buffs, and lacks whatever it has lost. Bonuses from
+  auras aren't copied, and a used Forcefield comes back.
+- Copies of one egg share a list, so what hatches from them carries extra, idle labels.
+- Turning into something else isn't dying. Mirror Master and the victim of Onyx Bear Seal can't
+  be brought back.
+- Keeper of the Vale revives for whoever owned the minion last, and can pick one that is
+  already back.
+- Hollow Grovekeeper can destroy a Silverguard Knight even when its Provoke isn't working.
+- Ephemeral Shroud can be aimed at an empty tile.
+- Dispelling a wall removes it. It doesn't die.
+- A unit that has just died is still covered by its own aura until it is cleaned up.
+- Alcuin Loremaster copies the last spell anyone cast, Bloodbound Spells and the opponent's
+  included. A copied spell costs what is printed on it.
+- The Riddle stops its holder from replacing cards just by being in hand.
+- Storm Kage ignores damage that an artifact or another minion adds to a spell.
+- The Scientist also draws for a spell's second choice, if that is one of your minions.
+- Two Unsevens that die together can pick the same minion. It arrives once.
+- Snow Chaser returns to hand when it dies, but doesn't count as a minion with Dying Wish.
+- Rasha's Curse removes the artifact only once you have placed the Dervish, so cancelling
+  tells you nothing. If there is no room for one, the artifact goes at once.
+- Moving twice in a row uses up one of a Celerity unit's attacks.
+- A provoked unit may still attack its own side, if `friendlyFire` is on.
+- Zir takes over before anyone can react to the general's death. The new general keeps its own
+  stats and damage, the Bloodbound Spell and everything that acts on the player. Artifacts are lost.
+- Anyone made uncontrollable by Zendo acts once, at the start of its owner's turn. It counts each
+  enemy next to a tile when choosing where to go, so a tile beside two enemies is twice as likely.
+- If the game ends as such a turn starts, the original still rolls for what the general would do.
+- Variax's Fiends have to be aimed at a free tile, though it makes no difference which.
+- Zurael brings back what died in the opponent's last turn, deaths on your own turn excluded. The
+  original shuffles the list and then uses the unshuffled one.
+- Copies of Rook, Grailmaster or Elkowl share one list of abilities still to come, separate from
+  the unit they were copied from. Cancelling a choice gives each its own list again.
+- Rook draws once for everything one action kills. So do two copies of it together.
+- An ability gained or switched on after a turn has ended still acts at once, if it is one that acts at
+  the end of a turn. Rook's Zeal does. Suntide Maiden's doesn't.
+- Excelsious counts healing from before it was created, such as before it was brought back.
+- Moebius swaps the stats it has without auras, and heals completely first.
+- Night Watcher stops your own Rush minions too, but not a stolen one being readied.
+- Sand Howler can still be chosen by minions' Opening Gambits, and by spells that hit an area.
+- A ranged unit held by both Provoke and Wind Stopper can attack either.
+- Lightning Sister adds to each piece of damage a spell does, but not to what abilities add.
+- Twin Strike can be cast only while there are two enemy minions. Its extra card comes as the turn ends.
+- Nether Summoning calls on both players' dead: this turn's and the opponent's last turn's.
+- Breath of the Unborn and Fountain of Youth don't count as healing where nothing was hurt.
+- Chromatic Cold can be aimed at a tile card, such as a spent mana tile, as well as at a unit.
+- Kinetic Equilibrium has to be aimed at least one tile from the edge.
+- Shadow Nova can be cast over units, and replaces creep that is already there, whoever owns it.
+- Avalanche hurts and stuns everyone on your half, you included. The middle column is nobody's half.
+- A minion under Metamorphosis comes back without its buffs and damage, and is as tired as any new one.
+- What a transformed minion turns back into is part of the card. It survives a dispel, a trip to hand
+  and being put in an egg.
+- An egg that returns to hand is timed afresh, by whose turn it is.
+- Consuming Rebirth loses the minion if something else is standing on its tile as the turn ends.
+- Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
+  Mark of Solitude, but the ban on attacking generals can.

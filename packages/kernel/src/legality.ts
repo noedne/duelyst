@@ -1,0 +1,137 @@
+// One definition of what is legal, used for checking commands and for listing them.
+
+import type { Card, Command, GameState, Position } from './types.ts';
+import {
+  allTiles, availableMana, bloodboundSpell, boardCards, canMove, canSummonAt, canTarget, cardAt, costOf, definitionOf, has,
+  inReach, isReady, isStunned, isUncontrollable, mustAttackElsewhere, onBoard, pendingChoice, reachableTiles, replacesAllowed, samePlace, shrugsOff, statsOf,
+  unitAt, type Context,
+} from './queries.ts';
+
+/** Why a unit can't move to a tile, whoever is asking. */
+export function whyCantMove(ctx: Context, state: GameState, unit: Card, to: Position): string | null {
+  if (isStunned(unit)) return 'That unit is stunned';
+  if (has(unit, 'ModifierProvoked')) return 'That unit is provoked';
+  if (!canMove(ctx, unit)) return 'That unit cannot move';
+  return reachableTiles(ctx, state, unit).some((p) => samePlace(p, to)) ? null : 'That tile is out of range';
+}
+
+/** Why a unit can't attack another, apart from being too weak or too tired to. */
+export function whyCantAttack(ctx: Context, state: GameState, unit: Card, target: Card, at: Position = target): string | null {
+  if (isStunned(unit)) return 'That unit is stunned';
+  if (!inReach(ctx, unit, at)) return 'That target is out of range';
+  if (has(target, 'ModifierImmuneToAttacks')) return 'That unit cannot be attacked';
+  if (target.general && has(unit, 'ModifierCannotAttackGeneral')) return 'That unit cannot attack generals';
+  return mustAttackElsewhere(state, unit, target) ? 'That unit is provoked by something else' : null;
+}
+
+/** Why a command can't be played right now, or null if it can. */
+export function whyIllegal(ctx: Context, state: GameState, command: Command): string | null {
+  const { rules } = ctx;
+  if (state.status === 'over') return 'The game is over';
+
+  if (command.type === 'mulligan') {
+    const player = state.players[command.player - 1];
+    if (!player) return 'No such player';
+    if (state.status !== 'new') return 'The game has already started';
+    if (player.hasStartingHand) return 'Already chose an opening hand';
+    if (command.indices.length > rules.mulligans) return `Can only replace ${rules.mulligans} cards`;
+    if (new Set(command.indices).size !== command.indices.length) return 'Same card chosen twice';
+    if (command.indices.some((i) => player.hand[i] == null)) return 'No card in that slot';
+    return null;
+  }
+
+  if (state.status !== 'active') return 'The game has not started';
+  const player = state.players[state.current];
+
+  const choice = pendingChoice(state);
+  if (choice) {
+    if (command.type === 'endTurn' || command.type === 'cancelFollowup') return null;
+    if (command.type !== 'followup') return 'Choose a target for the card you just played';
+    if (!canTarget(ctx, state, state.current, choice.followUp.targets, command.at, choice.card)) return 'Not a valid target';
+    let root = choice.card;
+    while (root.followUpOf !== undefined) root = cardAt(state, root.followUpOf);
+    return root.kind === 'spell' && shrugsOff(ctx, state, choice.followUp.spell, state.current, command.at) ? 'Immune to your spells' : null;
+  }
+
+  switch (command.type) {
+    case 'endTurn':
+      return null;
+
+    case 'spell': {
+      const spell = bloodboundSpell(ctx, state);
+      if (!spell) return 'That general has no Bloodbound Spell';
+      if (!player.spellActive) return 'Your Bloodbound Spell is not ready';
+      if (costOf(ctx, spell.card) > availableMana(state, state.current)) return 'Not enough mana';
+      if (shrugsOff(ctx, state, spell.card.id, state.current, command.at)) return 'Immune to your spells';
+      return canTarget(ctx, state, state.current, spell.definition.targets, command.at) ? null : 'Not a valid target';
+    }
+
+    case 'followup':
+    case 'cancelFollowup':
+      return 'There is no choice to make';
+
+    case 'move': {
+      const unit = unitAt(state, command.from);
+      if (!unit || unit.owner !== state.current) return 'Not your unit';
+      if (isUncontrollable(unit)) return 'That unit acts by itself';
+      return whyCantMove(ctx, state, unit, command.to);
+    }
+
+    case 'attack': {
+      const unit = unitAt(state, command.from);
+      const target = unitAt(state, command.to);
+      if (!unit || unit.owner !== state.current) return 'Not your unit';
+      if (!target || target === unit) return 'Nothing to attack there';
+      if (!rules.friendlyFire && target.owner === unit.owner) return 'That is your own unit';
+      if (isUncontrollable(unit)) return 'That unit acts by itself';
+      const { atk, reach } = statsOf(ctx, unit);
+      if (!isReady(ctx, unit) || atk <= 0 || reach <= 0) return 'That unit cannot attack';
+      return whyCantAttack(ctx, state, unit, target);
+    }
+
+    case 'play': {
+      const index = player.hand[command.hand];
+      if (index == null) return 'No card in that slot';
+      const card = cardAt(state, index);
+      const definition = definitionOf(ctx, card.id);
+      if (definition.kind === 'tile') return 'Tiles cannot be played from hand';
+      if (costOf(ctx, card) > availableMana(state, state.current)) return 'Not enough mana';
+      if (definition.kind === 'artifact') return onBoard(ctx, command.at) ? null : 'Not on the board';
+      if (definition.kind === 'spell') {
+        if (shrugsOff(ctx, state, card.id, state.current, command.at)) return 'Immune to your spells';
+        return canTarget(ctx, state, state.current, definition.targets, command.at)
+          ? null : 'Not a valid target';
+      }
+      return canSummonAt(ctx, state, card, command.at) ? null : 'Cannot summon there';
+    }
+
+    case 'replace':
+      if (player.hand[command.hand] == null) return 'No card in that slot';
+      if (has(cardAt(state, player.hand[command.hand]!), 'ModifierCannotBeReplaced')) return 'That card cannot be replaced';
+      if (player.replacesMade >= replacesAllowed(ctx, state, state.current)) return 'No more replacing this turn';
+      return player.deck.length > 0 ? null : 'Your deck is empty';
+
+    default:
+      return 'Unknown command';
+  }
+}
+
+/** Every legal command for the current player. Opening hands are chosen separately. */
+export function legalCommands(ctx: Context, state: GameState): Command[] {
+  if (state.status !== 'active') return [];
+  const tiles = allTiles(ctx);
+  const candidates: Command[] = [{ type: 'endTurn' }, { type: 'cancelFollowup' }];
+  for (const at of tiles) candidates.push({ type: 'followup', at }, { type: 'spell', at });
+  for (const unit of boardCards(state).filter((c) => c.kind === 'unit' && c.owner === state.current)) {
+    const from = { x: unit.x, y: unit.y };
+    if (isReady(ctx, unit)) {
+      for (const to of tiles) candidates.push({ type: 'move', from, to }, { type: 'attack', from, to });
+    }
+  }
+  state.players[state.current].hand.forEach((index, hand) => {
+    if (index == null) return;
+    candidates.push({ type: 'replace', hand });
+    for (const at of tiles) candidates.push({ type: 'play', hand, at });
+  });
+  return candidates.filter((c) => whyIllegal(ctx, state, c) === null);
+}

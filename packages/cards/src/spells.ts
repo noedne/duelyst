@@ -1,0 +1,349 @@
+// Spells. Names and costs are extracted; what the spells do is written here.
+
+import {
+  keywords, type Casting, type Effect, type ModifierSpec, type SpellDefinition, type Targets,
+} from '../../kernel/src/index.ts';
+import { thenClone, thenTeleport } from './abilities.ts';
+import { HIDDEN, printed } from './printed.ts';
+
+const spell = (id: number, casting: Casting & Pick<SpellDefinition, 'followUp' | 'abilities'>): SpellDefinition => {
+  const { name, cost, direct } = printed(id);
+  return { kind: 'spell', id, name, cost, ...(direct ? { direct } : {}), ...casting };
+};
+
+// ---- Common shapes ----
+
+const ALLY: Targets = { side: 'ally' };
+const ENEMY: Targets = { side: 'enemy' };
+const ANY_MINION: Targets = { side: 'any' };
+const ANY_UNIT: Targets = { side: 'any', generals: true };
+
+const apply = (...modifiers: ModifierSpec[]): Effect => ({ type: 'apply', modifiers });
+const damage = (amount: number): Effect => ({ type: 'damage', amount });
+const buff = (atk: number, maxHP: number, rest: Partial<ModifierSpec> = {}): ModifierSpec => ({
+  type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) }, ...rest,
+});
+const FURY: ModifierSpec = { type: 'ModifierWraithlingFury', buffs: { atk: 4, maxHP: 4 } };
+const THIS_TURN = { durationEndTurn: 1 };
+/** An extra card at the end of this turn. */
+const DRAW_LATER: Effect = {
+  type: 'applyToOwnGeneral', once: true, modifiers: [{ type: 'PlayerModifierCardDrawModifier', extraDraws: 1, durationStartTurn: 1 }],
+};
+const DRAW: Effect = { type: 'draw', who: 'me' };
+
+// ---- Bloodbound Spells ----
+
+const SWORDS = [20307, 20308, 20309, 20310];
+
+export const BLOODBOUND_SPELLS: SpellDefinition[] = [
+  // Lyonar
+  spell(20174, { targets: { side: 'ally', near: 'general' }, effects: [apply(buff(2, 0))] }), // Roar
+  spell(20175, { targets: ANY_MINION, effects: [{ type: 'heal', amount: 3 }] }), // Afterglow
+  spell(20301, { targets: 'anywhere', area: 'inFrontOfGeneral', effects: [{ type: 'summon', card: 43 }] }), // Conscript
+  // Songhai
+  spell(20176, { targets: ALLY, area: 'nowhere', effects: [], followUp: thenTeleport(2) }), // Blink
+  spell(20177, { targets: { empty: true, near: 'general' }, effects: [{ type: 'summon', card: 108 }] }), // Arcane Heart
+  spell(20302, { // Five Arts
+    targets: 'anywhere', area: 'nowhere', effects: [{ type: 'randomCard', from: SWORDS, with: [{ type: 'ModifierCannotBeReplaced' }] }],
+  }),
+  // Vetruvian
+  spell(20178, { targets: 'anywhere', area: { randomNearGeneral: 1 }, effects: [{ type: 'summon', card: 225, silent: true }] }), // Wind Shroud
+  spell(20179, { // Psionic Strike
+    targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'ModifierDoubleDamageToMinions', removable: false, ...THIS_TURN })],
+  }),
+  spell(20304, { targets: ENEMY, effects: [apply(buff(-2, 0, { durationEndTurn: 2 }))] }), // Debuff
+  // Abyssian
+  spell(20180, { targets: 'anywhere', area: { randomNearGeneral: 2 }, effects: [{ type: 'summon', card: 315, silent: true }] }), // Shadowspawn
+  spell(20181, { // Abyssal Scar
+    targets: ANY_MINION,
+    effects: [damage(1), apply({ type: 'ModifierShadowScar', summon: 40004, removable: false, ...THIS_TURN })],
+  }),
+  spell(20303, { // Sacrifice
+    targets: ALLY,
+    effects: [{ type: 'kill' }, { type: 'damageOwnGeneral', amount: 2 }],
+    followUp: {
+      spell: HIDDEN.summon, targets: { empty: true, near: 'source' }, effects: [{ type: 'summon', card: 346 }],
+    },
+  }),
+  // Magmar
+  spell(20182, { targets: 'anywhere', area: 'ownGeneral', effects: [apply(buff(1, 0))] }), // Overload
+  spell(20183, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'draw', who: 'both' }] }), // Seeking Eye
+  spell(20305, { // Egg
+    targets: { empty: true, near: 'general' },
+    effects: [{ type: 'summon', card: 411, with: [{ type: 'ModifierEgg', summon: 442 }] }],
+  }),
+  // Vanar
+  spell(20184, { targets: 'anywhere', area: 'enemiesInGeneralsColumn', effects: [damage(2)] }), // Warbird
+  spell(20185, { // Kinetic Surge
+    targets: 'anywhere',
+    area: 'ownGeneral',
+    effects: [
+      apply({ type: 'PlayerModifierSummonWatchApplyModifiers', gives: [buff(1, 1)], ...THIS_TURN }),
+      { type: 'buffThisTurnsSummons', modifiers: [buff(1, 1)] },
+    ],
+  }),
+  // What Grandmaster Variax turns them into
+  spell(20238, { targets: { empty: true }, area: { ownTiles: 40004 }, effects: [{ type: 'summon', card: 332 }] }), // Fiends on all your creep
+  spell(20239, { // Furious Wraithlings
+    targets: 'anywhere',
+    area: { randomNearGeneral: 2 },
+    effects: [{ type: 'summon', card: 315, silent: true, with: [FURY] }, { type: 'applyToAllOf', card: 315, modifier: FURY }],
+  }),
+  spell(20311, { targets: ALLY, effects: [{ type: 'breakInto', card: 346 }] }), // Husks
+  spell(20306, { targets: { side: 'enemy', near: 'general' }, effects: [apply({ type: 'ModifierStunnedVanar' })] }), // Stun
+];
+
+/** The cards Five Arts can give you. */
+const SWORD_SPELLS: SpellDefinition[] = [
+  spell(20307, { // draw an extra card this turn
+    targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'PlayerModifierCardDrawModifier', extraDraws: 1, durationStartTurn: 1 })],
+  }),
+  spell(20308, { targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'Modifier', buffs: { speed: 1 }, ...THIS_TURN })] }),
+  spell(20309, { targets: ENEMY, area: 'nowhere', effects: [], followUp: thenTeleport(1) }),
+  spell(20310, { targets: { side: 'ally', generals: true }, effects: [apply({ ...keywords.backstab(2), ...THIS_TURN })] }),
+];
+
+// ---- Core set ----
+
+const allMinions = (side: 'ally' | 'enemy' | 'any', ...effects: Effect[]): Casting => ({
+  targets: 'anywhere', area: { units: { side } }, effects,
+});
+
+/** Cards of one kind that you hold cost less this turn. */
+const cheaper = (by: number, kind: 'unit' | 'spell', rest: Omit<ModifierSpec, 'aura'>, reaches: ('hand' | 'spell')[]): ModifierSpec => ({
+  ...rest,
+  ...THIS_TURN,
+  bonusMana: 0,
+  aura: { to: 'allies', radius: 0, generals: false, kind, reaches, grants: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -by } }] },
+});
+
+export const CORE_SPELLS: SpellDefinition[] = [
+  // Buffs
+  spell(20045, { targets: ALLY, effects: [apply(buff(0, 3))] }), // Auryn Nexus
+  spell(20046, { targets: ANY_MINION, effects: [apply(buff(3, -3))] }), // Lasting Judgement
+  spell(20047, allMinions('ally', apply(buff(1, 1)))), // War Surge
+  spell(20065, { targets: ALLY, effects: [apply(buff(5, 0))] }), // Shadow Reflection
+  spell(20071, allMinions('ally', apply(buff(2, 0, THIS_TURN)))), // Soulshatter Pact
+  spell(20074, { targets: ALLY, effects: [apply(keywords.PROVOKE, buff(1, 3))] }), // Cosmic Flesh
+  spell(20076, { targets: ALLY, effects: [apply(keywords.FLYING, buff(0, 5))] }), // Astral Phasing
+  spell(20080, { targets: ANY_UNIT, effects: [apply(buff(3, 0, THIS_TURN))] }), // Saberspine Seal
+  spell(20089, { // Abyssian Strength: Wraithlings only
+    targets: { side: 'ally', only: [315] }, effects: [apply(FURY)],
+  }),
+  spell(20095, { targets: ALLY, effects: [apply(buff(1, 1)), DRAW] }), // Scion's First Wish
+  spell(20113, { targets: ALLY, effects: [apply(buff(1, 0), keywords.FRENZY)] }), // Diretide Frenzy
+  spell(20116, { targets: ALLY, effects: [apply(buff(2, 2))] }), // Greater Fortitude
+  spell(20118, { // Bounded Lifeforce: your general becomes 10/10. A dispel can't undo it.
+    targets: 'anywhere', area: 'ownGeneral', effects: [apply(buff(10, 10, { rebased: ['atk', 'maxHP'], removable: false }))],
+  }),
+  spell(20120, { targets: ALLY, effects: [apply({ type: 'ModifierImmuneToSpellsByEnemy' }), DRAW] }), // Aegis Barrier
+  spell(20137, { targets: ALLY, effects: [apply(buff(2, 0), { type: 'ModifierImmuneToDamage', ...THIS_TURN })] }), // Elemental Fury
+  spell(20153, { ...allMinions('ally', apply(buff(0, 3)), DRAW) }), // Inner Oasis
+
+  spell(20094, { targets: ALLY, effects: [apply({ type: 'ModifierDealDamageWatchKillTarget' })] }), // Deathstrike Seal
+  spell(20096, { targets: ALLY, effects: [apply(buff(2, 2), { type: 'ModifierImmuneToDamageByGeneral' })] }), // Scion's Second Wish
+  spell(20097, { targets: { side: 'ally', race: 3 }, effects: [apply(buff(3, 3), keywords.FLYING)] }), // Scion's Third Wish: Dervishes only
+  spell(20105, { targets: { empty: true }, area: 'inFrontOfEnemies', effects: [{ type: 'summon', card: 217 }] }), // Star's Fury
+  spell(20133, { targets: ALLY, effects: [apply({ type: 'ModifierDeathWatchBuffSelf', gives: [buff(2, 2)] })] }), // Deathfire Crescendo
+
+  // Costs
+  spell(20085, { // Mana Vortex: your next spell this turn costs 1 less
+    targets: 'anywhere', area: 'ownGeneral', effects: [apply(cheaper(1, 'spell', { type: 'PlayerModifierManaModifierSingleUse' }, ['hand', 'spell']))],
+  }),
+  spell(20112, { // Flash Reincarnation: your next minion costs 2 less and takes 2 damage
+    targets: 'anywhere', area: 'ownGeneral', effects: [apply(cheaper(2, 'unit', { type: 'PlayerModifierFlashReincarnation', amount: 2 }, ['hand']))],
+  }),
+
+  // Damage and healing
+  spell(20044, { targets: 'anywhere', area: { units: { side: 'any', generals: true } }, effects: [damage(2)] }), // Tempest
+  spell(20066, { targets: ANY_MINION, effects: [damage(2)] }), // True Strike
+  spell(20081, { targets: ANY_UNIT, effects: [damage(3)] }), // Phoenix Fire
+  spell(20084, { targets: ANY_UNIT, effects: [damage(8)] }), // Spiral Technique
+  spell(20088, allMinions('enemy', damage(1))), // Ghost Lightning
+  spell(20141, { targets: ENEMY, effects: [damage(5)] }), // Kage Lightning
+  spell(20207, allMinions('enemy', damage(3))), // Frostburn
+  spell(20043, { targets: ANY_UNIT, effects: [{ type: 'heal', amount: 5 }] }), // Sundrop Elixir
+  spell(20104, { targets: ENEMY, effects: [damage(5), { type: 'healOwnGeneral', amount: 5 }] }), // Circle of Life
+  spell(20117, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'heal', amount: 8 }] }), // Earth Sphere
+
+  // Stuns
+  spell(20109, { targets: { side: 'enemy', generals: true }, effects: [apply({ type: 'ModifierStunned' })] }), // Beam Shock
+  spell(20114, { targets: 'square', area: { units: { side: 'enemy' }, square: true }, effects: [apply({ type: 'ModifierStunned' })] }), // Tremor
+  spell(20139, { targets: ANY_MINION, effects: [apply({ type: 'ModifierStunnedVanar' }), damage(1)] }), // Flash Freeze
+
+  // Dispels
+  spell(20073, { targets: { side: 'enemy', near: 'general' }, effects: [apply({ type: 'ModifierSilence' })] }), // Siphon Energy
+  spell(20064, { targets: 'square', area: 'square', effects: [{ type: 'dispel' }] }), // Sun Bloom
+
+  // Artifacts, decks and hands
+  spell(20106, { targets: 'anywhere', area: 'enemyGeneral', effects: [{ type: 'removeArtifacts' }] }), // Artifact Defiler
+  spell(20099, { // Rasha's Curse. The artifact goes with the Dervish, unless there is no room for one
+    targets: 'anywhere',
+    area: 'enemyGeneral',
+    effects: [{ type: 'removeRandomArtifact', ifCrowded: true }],
+    followUp: {
+      spell: HIDDEN.rashasCurse,
+      targets: { empty: true, near: 'enemyGeneral' },
+      effects: [{ type: 'removeRandomArtifact' }, { type: 'summon', card: 217 }],
+    },
+  }),
+  spell(20100, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'drawPerMinion' }] }), // Ancestral Divination
+  spell(20154, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'drawUntilFull' }] }), // Rite of the Undervault
+  spell(20155, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'drawKind', kind: 'spell', count: 3 }] }), // Heaven's Eclipse
+  spell(20156, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'summonFromEnemyDeck' }] }), // Mind Steal
+  spell(20160, { targets: ANY_MINION, effects: [{ type: 'returnToHand' }] }), // Hailstone Prison
+  spell(20224, { // Riddle, given by Sphynx. You can't replace anything while you have it
+    targets: 'anywhere',
+    area: 'nowhere',
+    effects: [{ type: 'giveOpponent', card: 20224 }],
+    abilities: [{
+      type: 'ModifierCardControlledPlayerModifiers', affects: ['me'], worksIn: ['hand'], gives: [{ type: 'PlayerModifierCannotReplace' }],
+    }],
+  }),
+
+  // Removal and control
+  spell(20028, { targets: { side: 'enemy', near: 'general' }, effects: [{ type: 'takeControl' }] }), // Enslave
+  spell(20057, { // Ritual Banishing: destroy a friendly minion to destroy an enemy minion
+    targets: ALLY, effects: [{ type: 'kill' }], followUp: { spell: HIDDEN.kill, targets: ENEMY, effects: [{ type: 'kill' }] },
+  }),
+  spell(20061, { targets: ENEMY, effects: [{ type: 'kill' }, { type: 'summon', card: 315, silent: true }] }), // Dark Transformation
+  spell(20077, { targets: { side: 'enemy', near: 'general' }, effects: [{ type: 'kill' }] }), // Entropic Decay
+
+  spell(20087, { targets: ENEMY, effects: [{ type: 'transform', card: 113 }] }), // Onyx Bear Seal
+
+  // Summoning, one tile at a time
+  spell(20072, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: 315 }], followUp: thenClone(2) }), // Wraithling Swarm
+  spell(20147, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: 523 }], followUp: thenClone(3) }), // Gravity Well
+  spell(20148, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: 524 }], followUp: thenClone() }), // Blazing Spines
+  spell(20149, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: 525 }], followUp: thenClone(2) }), // Bonechill Barrier
+  spell(20063, { targets: ALLY, area: 'nowhere', effects: [], followUp: { ...thenClone(), times: 2 } }), // Fractal Replication
+
+  // Teleports
+  spell(20129, { // Juxtaposition: swap any two minions
+    targets: { side: 'any', pair: true }, area: 'nowhere', effects: [], followUp: { spell: HIDDEN.swap, targets: ANY_MINION, effects: [{ type: 'swapWithSource' }] },
+  }),
+  spell(20049, { targets: ENEMY, effects: [damage(1)], followUp: thenTeleport() }), // Daemonic Lure
+  spell(20138, { targets: { side: 'enemy', generals: true }, area: 'nowhere', effects: [], followUp: thenTeleport(1) }), // Numb
+  spell(20168, { targets: ALLY, effects: [apply(buff(1, 1))], followUp: thenTeleport() }), // Mist Dragon Seal
+
+  // ---- The rest, by what they do ----
+
+  // Readying units and moving them
+  spell(20078, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'ready' }] }), // Maelstrom
+  spell(20086, { targets: { side: 'ally', maxAtk: 3, controllable: true }, effects: [{ type: 'ready' }] }), // Inner Focus
+  spell(20163, { targets: 'anywhere', area: { units: { side: 'ally' }, half: 'theirs' }, effects: [{ type: 'ready' }] }), // Spirit of the Wild
+  spell(20167, { targets: { empty: true, within: 2, from: 'general' }, effects: [{ type: 'teleportOwnGeneral' }] }), // Mist Walking
+  spell(20161, { targets: { side: 'any', intoFrontOfGeneral: true }, effects: [{ type: 'toFrontOfGeneral' }] }), // Magnetize
+
+  // Damage, some of it with healing
+  spell(20052, { // Void Pulse
+    targets: 'anywhere',
+    area: 'bothGenerals',
+    effects: [{ type: 'damage', amount: 2, when: { side: 'enemy' } }, { type: 'heal', amount: 3, when: { side: 'ally' } }],
+  }),
+  spell(20067, { // Holy Immolation
+    targets: ALLY, effects: [{ type: 'heal', amount: 4 }, { type: 'around', side: 'enemy', generals: true, effects: [damage(4)] }],
+  }),
+  spell(20069, { targets: 'anywhere', area: 'enemyGeneral', effects: [{ type: 'damageByHand' }] }), // Dark Seed
+  spell(20082, { // Twin Strike, and an extra card this turn
+    targets: { ifTwo: { side: 'enemy' } }, area: { randomEnemies: 2 }, effects: [damage(2), DRAW_LATER],
+  }),
+  spell(20131, { // Breath of the Unborn
+    targets: 'anywhere', area: { units: { side: 'any' } }, effects: [{ type: 'healFully', when: { side: 'ally' } }, { ...damage(2), when: { side: 'enemy' } }],
+  }),
+  spell(20134, { targets: { occupied: true }, effects: [{ type: 'dispel' }, { ...damage(1), when: { side: 'enemy' } }] }), // Chromatic Cold
+  spell(20136, { // Avalanche: everyone on your side of the board
+    targets: 'anywhere',
+    area: { units: { side: 'any', generals: true }, half: 'mine' },
+    effects: [apply({ type: 'ModifierStunnedVanar' }), damage(4)],
+  }),
+  spell(20151, { // Bone Swarm
+    targets: 'anywhere', area: 'enemyGeneral', effects: [damage(2), { type: 'around', side: 'enemy', effects: [damage(2)] }],
+  }),
+  spell(20152, { targets: 'anywhere', area: { units: { side: 'ally' } }, effects: [{ type: 'healFully' }] }), // Fountain of Youth
+  spell(20162, { // Kinetic Equilibrium: minions only
+    targets: 'middle', area: 'middle', effects: [{ ...damage(2), when: { minion: true } }, { ...apply(buff(2, 0)), when: { side: 'ally', minion: true } }],
+  }),
+  spell(20165, { targets: ENEMY, effects: [damage(4), { type: 'drawKind', kind: 'unit', race: 5, count: 1 }] }), // Cryogenesis: draws a Vespyr
+
+  // Destroying
+  spell(20059, { // Dark Sacrifice: your next minion costs 2 less
+    targets: ALLY,
+    effects: [{ type: 'kill' }, {
+      type: 'applyToOwnGeneral',
+      modifiers: [{
+        type: 'PlayerModifierManaModifierSingleUse',
+        bonusMana: 0,
+        aura: { to: 'allies', radius: 0, generals: false, kind: 'unit', reaches: ['hand'], grants: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -2 } }] },
+      }],
+    }],
+  }),
+  spell(20090, { targets: ANY_MINION, effects: [{ type: 'martyr' }] }), // Martyrdom
+  spell(20122, { targets: 'anywhere', area: { units: { side: 'any', maxAtk: 3 }, byTile: true }, effects: [{ type: 'kill' }] }), // Plasma Storm
+  spell(20125, { targets: { side: 'any', weakest: true }, effects: [{ type: 'kill' }] }), // Natural Selection
+  spell(20128, { targets: 'anywhere', area: { units: { side: 'any' }, awayFromGenerals: true }, effects: [{ type: 'kill' }] }), // Decimate
+  spell(20166, { targets: ALLY, effects: [{ type: 'consume', buff: buff(1, 1) }] }), // Consuming Rebirth
+
+  // Turning units into others, or replacing them
+  spell(20121, { // Metamorphosis: until the end of your opponent's turn
+    targets: 'anywhere', area: { units: { side: 'enemy' } }, effects: [{ type: 'transform', card: 416, justAsTired: true, turns: 2 }],
+  }),
+  spell(20144, { targets: ANY_MINION, effects: [{ type: 'transform', card: 520, justAsTired: true }] }), // Aspect of the Wolf
+  spell(20145, { // Aspect of the Drake
+    targets: ANY_MINION,
+    effects: [{ type: 'transform', card: 521, justAsTired: true }, { type: 'around', side: 'ally', effects: [apply(keywords.FLYING)] }],
+  }),
+  spell(20146, { // Aspect of the Mountains
+    targets: ANY_MINION,
+    effects: [{ type: 'transform', card: 522, justAsTired: true }, { type: 'around', side: 'enemy', effects: [damage(5)] }],
+  }),
+  spell(20157, { targets: { side: 'any', notSpentEggs: true }, effects: [{ type: 'egg' }] }), // Egg Morph
+  spell(20254, { targets: ENEMY, effects: [{ type: 'remove' }, { type: 'summon', card: 217, silent: true }] }), // Blood of Air
+
+  // Summoning
+  spell(20050, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'reviveRecent', count: 2 }] }), // Nether Summoning
+  spell(20051, { targets: 'square', area: 'square', effects: [{ type: 'summon', card: 40004 }] }), // Shadow Nova
+
+  // Changing one unit
+  spell(20062, { // Lionheart Blessing
+    targets: ALLY, effects: [apply({ type: 'ModifierBandingDealDamageWatchDrawCard', gives: [{ type: 'ModifierDealDamageWatchDrawCard' }] })],
+  }),
+  spell(20068, { targets: ANY_MINION, effects: [{ type: 'addHealthToAttack' }] }), // Divine Bond
+  spell(20070, { targets: ENEMY, effects: [apply({ type: 'ModifierDyingWishDamageNearbyAllies', amount: 3, removable: false })] }), // Curse of Agony
+  spell(20075, { targets: ANY_MINION, effects: [apply({ type: 'Modifier', buffs: { atk: 0 }, absolute: ['atk'], durationStartTurn: 2 })] }), // Blindscorch
+  spell(20093, { // Drain Morale: can't move
+    targets: ENEMY, effects: [apply({ type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] })],
+  }),
+  spell(20102, { targets: ALLY, effects: [apply(buff(4, 2)), { ...DRAW_LATER, when: { carrying: 'ModifierBackstab' } }] }), // Killing Edge
+  spell(20111, { targets: ENEMY, effects: [apply({ type: 'ModifierCannotStrikeback' })] }), // Dampening Wave
+  spell(20119, { targets: { side: 'ally', damaged: true }, effects: [apply(buff(2, 4))] }), // Amplification
+  spell(20132, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'buffPerArtifact', atk: 2 }] }), // Aurora's Tears
+  spell(20135, { // Permafrost Shield: Vespyrs gain health as well
+    targets: ALLY, effects: [{ ...apply(buff(3, 3)), when: { race: 5 } }, { ...apply(buff(3, 0)), when: { notRace: 5 } }],
+  }),
+  spell(20140, { // Mark of Solitude: becomes 5/5 and can't attack generals
+    targets: ANY_MINION,
+    effects: [apply(buff(5, 5, { absolute: ['atk', 'maxHP'], heals: true, removable: false }), { type: 'ModifierCannotAttackGeneral' })],
+  }),
+  spell(20150, { targets: ANY_MINION, effects: [{ type: 'swapStats' }] }), // Ritual of the Wind
+
+  // Helping yourself for a turn
+  spell(20115, { targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'PlayerModifierMyDeathwatchDrawCard', ...THIS_TURN })] }), // Dance of Dreams
+  spell(20143, { targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'PlayerModifierSpellDamageModifier', amount: 2, ...THIS_TURN })] }), // Eight Gates
+  spell(20158, { // Aerial Rift: summon anywhere
+    targets: 'anywhere',
+    area: 'ownGeneral',
+    effects: [apply({
+      type: 'PlayerModiferCanSummonAnywhere',
+      aura: { to: 'allies', radius: 0, generals: false, kind: 'unit', reaches: ['hand'], grants: [keywords.AIRDROP] },
+      ...THIS_TURN,
+    }), DRAW],
+  }),
+];
+
+/** Never in a deck. Follow-ups say what these do each time. */
+const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({
+  kind: 'spell', id, name, cost: 0, targets: 'anywhere', effects: [], ...(printed(id).direct ? { direct: true } : {}),
+}));
+
+export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...HIDDEN_SPELLS];

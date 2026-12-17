@@ -1,0 +1,105 @@
+// Scripts for setting up exact situations. Both engines play each one, and every step,
+// including the list of legal moves, is compared.
+
+import assert from 'node:assert/strict';
+import { statsOf, type Card, type Command, type Position } from '../../kernel/src/index.ts';
+import { Pair } from '../src/compare.ts';
+
+export const at = (x: number, y: number): Position => ({ x, y });
+const place = ({ x, y }: Position) => at(x, y); // so that a unit will do for where it is
+
+class NotInHand extends Error {}
+
+/** Runs a script with the first seed that deals the cards it needs. */
+export function scenario(
+  mine: number[], theirs: number[], script: (s: Scenario) => void, generals: [number, number] = [1, 101],
+): void {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    try {
+      const s = new Scenario(mine, theirs, seed, generals);
+      script(s);
+      s.pair.legal();
+      assert.equal(s.pair.mismatch, null);
+      return;
+    } catch (error) {
+      if (!(error instanceof NotInHand)) throw error;
+    }
+  }
+  assert.fail('No seed dealt the cards this script needs');
+}
+
+export class Scenario {
+  readonly pair: Pair;
+
+  /** Cards are repeated to fill 39-card decks. */
+  constructor(mine: number[], theirs: number[], seed: number, generals: [number, number]) {
+    const deck = (general: number, cards: number[]) => [general, ...Array.from({ length: 39 }, (_, i) => cards[i % cards.length]!)];
+    this.pair = new Pair({ decks: [deck(generals[0], mine), deck(generals[1], theirs)], seed, startingMana: 9 });
+    this.do({ type: 'mulligan', player: 1, indices: [] }, { type: 'mulligan', player: 2, indices: [] });
+  }
+
+  get state() { return this.pair.state; }
+
+  do(...commands: Command[]): this {
+    for (const command of commands) {
+      this.pair.legal();
+      assert.equal(this.pair.mismatch, null);
+      this.pair.apply(command);
+      assert.equal(this.pair.mismatch, null);
+    }
+    return this;
+  }
+
+  /** Plays a card by ID. */
+  play(id: number, to: Position): this {
+    const { state } = this;
+    const hand = state.players[state.current].hand.findIndex((i) => i !== null && state.cards[i]!.id === id);
+    if (hand === -1) throw new NotInHand();
+    return this.do({ type: 'play', hand, at: place(to) });
+  }
+
+  /** Casts the Bloodbound Spell. Each player's is ready from their third turn. */
+  spell(to: Position): this { return this.do({ type: 'spell', at: place(to) }); }
+  choose(to: Position): this { return this.do({ type: 'followup', at: place(to) }); }
+
+  end(times = 1): this {
+    for (let i = 0; i < times; i += 1) this.do({ type: 'endTurn' });
+    return this;
+  }
+
+  move(from: Position, to: Position): this { return this.do({ type: 'move', from: place(from), to: place(to) }); }
+  attack(from: Position, to: Position): this { return this.do({ type: 'attack', from: place(from), to: place(to) }); }
+
+  unit(p: Position): Card | undefined {
+    return this.state.board.map((i) => this.state.cards[i]!).find((c) => c.kind === 'unit' && c.x === p.x && c.y === p.y);
+  }
+
+  tile(p: Position): Card | undefined {
+    return this.state.board.map((i) => this.state.cards[i]!).find((c) => c.kind === 'tile' && c.x === p.x && c.y === p.y);
+  }
+
+  stats(p: Position): string {
+    const { atk, hp } = statsOf(this.pair.engine.context, this.unit(p)!);
+    return `${atk}/${hp}`;
+  }
+
+  /** Tiles where this kind of command is legal. */
+  choices(type: 'spell' | 'followup'): string[] {
+    return this.pair.legal().flatMap((c) => (c.type === type ? [`${c.at.x},${c.at.y}`] : [])).sort();
+  }
+
+  /** Tiles the unit at `from` may attack. */
+  targets(from: Position): string[] {
+    return this.pair.legal().filter((c) => c.type === 'attack' && c.from.x === from.x && c.from.y === from.y)
+      .map((c) => (c.type === 'attack' ? `${c.to.x},${c.to.y}` : '')).sort();
+  }
+
+  canMove(from: Position): boolean {
+    return this.pair.legal().some((c) => c.type === 'move' && c.from.x === from.x && c.from.y === from.y);
+  }
+
+  /** Gives up on this seed, for scripts that also need a particular random result. */
+  skip(): never { throw new NotInHand(); }
+
+  lastEvents() { return this.pair.lastEvents(); }
+}

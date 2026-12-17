@@ -1,0 +1,328 @@
+// Read-only questions about a game: stats, positions, reach and targets.
+
+import type {
+  Card, CardDefinition, GameState, Modifier, ModifierType, PlayerIndex, Position, Ruleset, SpellDefinition,
+  Stat, Targets,
+  UnitDefinition, UnitFilter,
+} from './types.ts';
+
+export interface Context {
+  rules: Ruleset;
+  cards: ReadonlyMap<number, CardDefinition>;
+}
+
+export const MECHAZ0R_PARTS = 5;
+export const EGG = 411;
+
+const ORTHOGONAL: Position[] = [{ x: -1, y: 0 }, { x: 1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }];
+
+export const samePlace = (a: Position, b: Position): boolean => a.x === b.x && a.y === b.y;
+
+export const isAdjacent = (a: Position, b: Position): boolean => !samePlace(a, b)
+  && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
+
+export const onBoard = ({ rules }: Context, p: Position): boolean => Number.isInteger(p.x)
+  && Number.isInteger(p.y) && p.x >= 0 && p.y >= 0
+  && p.x < rules.board.columns && p.y < rules.board.rows;
+
+/** Every tile, column by column, which is also the order random choices use. */
+export function allTiles({ rules }: Context): Position[] {
+  const tiles: Position[] = [];
+  for (let x = 0; x < rules.board.columns; x += 1) {
+    for (let y = 0; y < rules.board.rows; y += 1) tiles.push({ x, y });
+  }
+  return tiles;
+}
+
+export function cardAt(state: GameState, index: number): Card {
+  const card = state.cards[index];
+  if (!card) throw new Error(`No card with index ${index}`);
+  return card;
+}
+
+export function definitionOf(ctx: Context, id: number): CardDefinition {
+  const definition = ctx.cards.get(id);
+  if (!definition) throw new Error(`Unknown card: ${id}`);
+  return definition;
+}
+
+export function unitDefinition(ctx: Context, id: number): UnitDefinition {
+  const definition = definitionOf(ctx, id);
+  if (definition.kind && definition.kind !== 'unit') throw new Error(`${definition.name} is not a unit`);
+  return definition;
+}
+
+/** Played and not yet removed. */
+export const isActive = (card: Card): boolean => card.played && !card.removed;
+
+export const boardCards = (state: GameState): Card[] => state.board.map((i) => cardAt(state, i));
+
+export const unitAt = (state: GameState, at: Position): Card | undefined => boardCards(state)
+  .find((c) => c.kind === 'unit' && samePlace(c, at));
+
+export function generalOf(state: GameState, player: PlayerIndex): Card {
+  const general = Object.values(state.cards).find((c) => c.general && c.owner === player);
+  if (!general) throw new Error(`Player ${player + 1} has no general`);
+  return general;
+}
+
+// ---- Stats ----
+
+export interface Stats {
+  atk: number; maxHp: number; hp: number; speed: number; reach: number;
+  attacks: number; moves: number;
+}
+
+/** Latest replacement first, then additions in the order applied. */
+function applyBuffs(base: number, stat: Stat, modifiers: Modifier[]): number {
+  const relevant = modifiers.filter((m) => m.buffs?.[stat] !== undefined);
+  const rebase = relevant.filter((m) => m.rebased?.includes(stat)).at(-1);
+  return relevant.filter((m) => !m.rebased?.includes(stat))
+    .reduce((value, m) => (m.absolute?.includes(stat) ? 0 : value) + m.buffs![stat]!, rebase ? rebase.buffs![stat]! : base);
+}
+
+/** Shadow creep's damage, which is also shown as its Attack. */
+export const creepDamage = (card: Card): number => card.modifiers
+  .reduce((total, m) => (m.active && m.type === 'ModifierStackingShadowsBonusDamage' ? total * m.amount! : total), 1);
+
+export function statsOf(ctx: Context, card: Card, withAuras = true): Stats {
+  if (card.kind !== 'unit') return { atk: has(card, 'ModifierStackingShadows') ? creepDamage(card) : 0, maxHp: 0, hp: 0, speed: 0, reach: 0, attacks: 1, moves: 1 };
+  const { atk, hp, speed, reach } = unitDefinition(ctx, card.id);
+  const active = card.modifiers.filter((m) => m.active);
+  const own = active.filter((m) => !m.fromAura);
+  const granted = active.filter((m) => withAuras && m.fromAura); // auras always come last
+  const stat = (name: Stat, base: number) => {
+    const last = own.findIndex((m) => m.fixed?.includes(name));
+    const value = last === -1 ? applyBuffs(applyBuffs(base, name, own), name, granted) : applyBuffs(base, name, own.slice(0, last + 1));
+    return Math.max(0, value);
+  };
+  const maxHp = stat('maxHP', hp);
+  return {
+    atk: stat('atk', atk),
+    maxHp,
+    hp: Math.max(0, maxHp - card.damage),
+    speed: stat('speed', speed),
+    reach: stat('reach', reach),
+    attacks: stat('attacks', 1),
+    moves: stat('moves', 1),
+  };
+}
+
+/** What a card costs to play right now. Zero for anything that isn't in a deck. */
+export function costOf(ctx: Context, card: Card): number {
+  const definition = definitionOf(ctx, card.id);
+  const active = card.modifiers.filter((m) => m.active);
+  const fixed = active.find((m) => m.type === 'ModifierCostEqualGeneralHealth'); // nothing else counts
+  if (fixed) return fixed.cost ?? 0;
+  const own = applyBuffs(definition.kind === 'tile' ? 0 : definition.cost, 'manaCost', active.filter((m) => !m.fromAura));
+  return Math.max(0, applyBuffs(own, 'manaCost', active.filter((m) => m.fromAura)));
+}
+
+export function replacesAllowed(ctx: Context, state: GameState, player: PlayerIndex): number {
+  const { modifiers } = generalOf(state, player);
+  if (modifiers.some((m) => m.type === 'PlayerModifierCannotReplace')) return 0;
+  return ctx.rules.replacesPerTurn + modifiers.reduce((sum, m) => sum + (m.active ? m.extraReplaces ?? 0 : 0), 0);
+}
+
+export const has = (card: Card, type: ModifierType): boolean => card.modifiers.some((m) => m.active && m.type === type);
+
+/** A general's Bloodbound Spell. Not every general in the original has one. */
+export function spellOf(ctx: Context, general: Card): number | undefined {
+  const definition = definitionOf(ctx, general.id);
+  return general.spell ?? ('spell' in definition ? definition.spell : undefined);
+}
+
+/** Mana available to spend, including active bonuses such as mana tiles. */
+export function availableMana(state: GameState, player: PlayerIndex): number {
+  const bonus = generalOf(state, player).modifiers
+    .reduce((sum, m) => sum + (m.active ? m.bonusMana ?? 0 : 0), 0);
+  return Math.max(0, state.players[player].mana + bonus);
+}
+
+// ---- Movement, reach and targets ----
+
+/** Acts by itself at the start of its owner's turn, and takes no orders. */
+export const isUncontrollable = (card: Card): boolean => card.modifiers.some((m) => m.type === 'ModifierBattlePet');
+
+export const isReady = (ctx: Context, card: Card): boolean => !card.exhausted
+  && card.attacksMade < statsOf(ctx, card).attacks;
+
+export const canMove = (ctx: Context, card: Card): boolean => isUncontrollable(card)
+  || (isReady(ctx, card) && card.movesMade < statsOf(ctx, card).moves);
+
+/** Tiles a unit can go to. Only flyers can pass over enemies, and nothing can stop on a unit. */
+export function reachableTiles(ctx: Context, state: GameState, unit: Card): Position[] {
+  const { speed } = statsOf(ctx, unit);
+  const flying = has(unit, 'ModifierFlying');
+  const seen = new Set<string>();
+  const result: Position[] = [];
+  let frontier: Position[] = [unit];
+  for (let distance = 1; distance <= speed; distance += 1) {
+    const next: Position[] = [];
+    for (const node of frontier) {
+      for (const step of ORTHOGONAL) {
+        const at = { x: node.x + step.x, y: node.y + step.y };
+        const key = `${at.x},${at.y}`;
+        if (seen.has(key) || !onBoard(ctx, at)) continue;
+        seen.add(key);
+        const blocker = unitAt(state, at);
+        if (!blocker) result.push(at);
+        if (!blocker || blocker.owner === unit.owner || flying) next.push(at);
+      }
+    }
+    frontier = next;
+  }
+  return result;
+}
+
+export const hasBlast = (card: Card): boolean => has(card, 'ModifierBlastAttack') || has(card, 'ModifierBlastAttackStrong');
+
+export const inReach = (ctx: Context, unit: Card, at: Position): boolean => {
+  const { reach } = statsOf(ctx, unit);
+  if (samePlace(unit, at)) return false;
+  if (hasBlast(unit) && (unit.x === at.x || unit.y === at.y)) return true;
+  return Math.abs(unit.x - at.x) <= reach && Math.abs(unit.y - at.y) <= reach;
+};
+
+const PROVOKING: ModifierType[] = ['ModifierProvoke', 'ModifierBandedProvoke'];
+
+export const isStunned = (card: Card): boolean => has(card, 'ModifierStunned') || has(card, 'ModifierStunnedVanar');
+
+const provokes = (target: Card, unit: Card, types = PROVOKING): boolean => (
+  target.modifiers.some((m) => m.active && types.includes(m.type) && m.coverage?.cards.includes(unit.index)));
+
+/**
+ * A provoked unit can only attack enemies that are provoking it. Ranged Provoke holds ranged
+ * units in the same way, from anywhere. A unit held by both can attack either.
+ */
+export function mustAttackElsewhere(state: GameState, unit: Card, target: Card): boolean {
+  const provokedByIt = has(unit, 'ModifierProvoked') && provokes(target, unit);
+  if (has(unit, 'ModifierProvoked') && target.owner !== unit.owner && !provokedByIt
+    && !(has(unit, 'ModifierRangedProvoked') && has(target, 'ModifierRangedProvoke'))) return true;
+  return !provokedByIt && !target.modifiers.some((m) => m.type === 'ModifierRangedProvoke')
+    && boardCards(state).some((card) => card.owner !== unit.owner && provokes(card, unit, ['ModifierRangedProvoke']));
+}
+
+/** One tile directly behind, as seen from the side the unit's owner started on. */
+export const isBehind = (at: Position, unit: Card): boolean => at.y === unit.y
+  && at.x === unit.x + (unit.owner === 0 ? -1 : 1);
+
+const isNextToAlly = (state: GameState, player: PlayerIndex | null, at: Position): boolean => (
+  boardCards(state).some((c) => c.kind === 'unit' && c.owner === player && isAdjacent(c, at)));
+
+/** New units arrive next to any friendly unit, unless they have Airdrop. */
+export const canSummonAt = (ctx: Context, state: GameState, card: Card, at: Position): boolean => (
+  onBoard(ctx, at) && !unitAt(state, at) && (has(card, 'ModifierAirdrop') || isNextToAlly(state, card.owner, at))
+);
+
+export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: PlayerIndex): boolean => unit.kind === 'unit'
+  && (!unit.general || filter.generals === true)
+  && (filter.side === 'any' || (filter.side === 'ally') === (unit.owner === player))
+  && (!filter.only || filter.only.includes(unit.id))
+  && (filter.maxAtk === undefined || statsOf(ctx, unit).atk <= filter.maxAtk)
+  && (filter.race === undefined || raceOf(ctx, unit) === filter.race)
+  && (!filter.carrying || unit.modifiers.some((m) => filter.carrying!.includes(m.type)))
+  && (!filter.having || has(unit, filter.having))
+  && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)
+  && (!filter.controllable || !isUncontrollable(unit));
+
+/** The 2x2 square starting at a tile, or null if it doesn't fit. */
+export function squareFrom(ctx: Context, { x, y }: Position): Position[] | null {
+  const tiles = [{ x, y }, { x, y: y + 1 }, { x: x + 1, y }, { x: x + 1, y: y + 1 }];
+  return tiles.every((tile) => onBoard(ctx, tile)) ? tiles : null;
+}
+
+const BLOCK = [[-1, 0], [1, 0], [0, -1], [0, 0], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]] as const;
+/** A tile and its neighbours, or null if any of them is off the board. */
+export function blockAround(ctx: Context, { x, y }: Position): Position[] | null {
+  const tiles = BLOCK.map(([dx, dy]) => ({ x: x + dx, y: y + dy }));
+  return tiles.every((tile) => onBoard(ctx, tile)) ? tiles : null;
+}
+
+/** The next tile towards the side the unit's owner plays against. */
+export const inFrontOf = (unit: Card, { x, y }: Position = unit): Position => ({ x: x + (unit.owner === 0 ? 1 : -1), y });
+
+/** Whether a spell, or the follow-up of `source`, can be aimed at a tile. */
+export function canTarget(
+  ctx: Context, state: GameState, player: PlayerIndex, targets: Targets, at: Position, source?: Card,
+): boolean {
+  if (!onBoard(ctx, at)) return false;
+  const aroundEnemy = typeof targets === 'object' && 'near' in targets && targets.near === 'enemyGeneral'; // even where the card was aimed
+  if (source && samePlace(source, at) && !aroundEnemy) return false;
+  if (targets === 'anywhere') return true;
+  const unit = unitAt(state, at);
+  if (targets === 'square') return squareFrom(ctx, at) !== null;
+  if (targets === 'middle') return blockAround(ctx, at) !== null;
+  const those = (filter: UnitFilter) => boardCards(state).filter((c) => matches(ctx, c, filter, player));
+  if ('ifTwo' in targets) return those(targets.ifTwo).length >= 2;
+  if ('occupied' in targets) return boardCards(state).some((c) => samePlace(c, at));
+  if ('intoFrontOfGeneral' in targets) {
+    const front = inFrontOf(generalOf(state, player));
+    return onBoard(ctx, front) && !unitAt(state, front) && unit !== undefined && matches(ctx, unit, targets, player);
+  }
+  const centre = targets.near === 'general' ? generalOf(state, player)
+    : targets.near === 'enemyGeneral' ? generalOf(state, player === 0 ? 1 : 0) : source;
+  if (targets.near === 'allies') {
+    if (!isNextToAlly(state, player, at)) return false;
+  } else if (targets.near && !(centre && isAdjacent(centre, at))) return false;
+  if ('anyTile' in targets) return true;
+  if ('empty' in targets) {
+    if (unit || (targets.movesSource && !(source && unitAt(state, source)))) return false;
+    const start = targets.from === 'general' ? generalOf(state, player) : source;
+    return targets.within === undefined
+      || (start !== undefined && Math.abs(start.x - at.x) + Math.abs(start.y - at.y) <= targets.within);
+  }
+  if (targets.pair && those(targets).length < 2) return false;
+  if (targets.notSpentEggs && unit?.id === EGG && !unit.modifiers.some((m) => m.type === 'ModifierEgg')) return false;
+  if (targets.weakest && unit && those(targets).some((c) => statsOf(ctx, c).atk < statsOf(ctx, unit).atk)) return false;
+  return unit !== undefined && matches(ctx, unit, targets, player);
+}
+
+/** Whether the unit on a tile can't be the target of this spell, or of a second choice it offers. */
+export function shrugsOff(ctx: Context, state: GameState, spell: number, player: PlayerIndex, at: Position): boolean {
+  const definition = definitionOf(ctx, spell);
+  const unit = unitAt(state, at);
+  return definition.kind === 'spell' && definition.direct === true
+    && unit !== undefined && unit.owner !== player && has(unit, 'ModifierImmuneToSpellsByEnemy');
+}
+
+/** How far a player's MECHAZ0R is, in parts. */
+export const mechaz0rProgress = (general: Card, counts: (m: Modifier) => boolean = () => true): number => general.modifiers.filter(counts)
+  .reduce((sum, m) => sum + (m.type === 'PlayerModifierMechazorBuildProgress' ? m.amount! : 0)
+    - (m.type === 'PlayerModifierMechazorSummoned' ? MECHAZ0R_PARTS : 0), 0);
+
+/** What a general is wearing, oldest first: for each artifact, everything it gives. */
+export function wornArtifacts(state: GameState, general: Card): Modifier[][] {
+  const bySource = new Map<number | null, Modifier[]>();
+  for (const m of general.modifiers) {
+    if (m.durability !== undefined) bySource.set(m.sourceCard, [...bySource.get(m.sourceCard) ?? [], m]);
+  }
+  const playedBy = (source: number | null) => (source === null ? -1 : cardAt(state, source).playedBy ?? -1);
+  return [...bySource].sort(([a], [b]) => playedBy(a) - playedBy(b)).map(([, modifiers]) => modifiers);
+}
+
+/** A player's dead minions, latest turn first. */
+export const fallenMinions = (state: GameState, player: PlayerIndex): Card[] => [...state.fallen].reverse().flat()
+  .map((i) => cardAt(state, i)).filter((card) => card.removed && card.owner === player);
+
+/** The choice the current player has to make before doing anything else, if any. */
+export function pendingChoice(state: GameState) {
+  const index = state.followUp?.card;
+  if (index == null) return null;
+  const card = cardAt(state, index);
+  return { card, followUp: state.followUp!.choice };
+}
+
+/** The current player's Bloodbound Spell. */
+export function bloodboundSpell(ctx: Context, state: GameState): { card: Card; definition: SpellDefinition } | null {
+  const { spell } = state.players[state.current];
+  if (spell === null) return null;
+  const card = cardAt(state, spell);
+  const definition = definitionOf(ctx, card.id);
+  return definition.kind === 'spell' ? { card, definition } : null;
+}
+
+export const raceOf = (ctx: Context, card: Card): number | undefined => {
+  const definition = definitionOf(ctx, card.id);
+  return 'race' in definition ? definition.race : undefined;
+};

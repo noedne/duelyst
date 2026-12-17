@@ -1,0 +1,38 @@
+{
+  "name": "duelyst-oracle-spike",
+  "version": "0.1.0",
+  "private": true,
+  "license": "CC0-1.0",
+  "scripts": {
+    "setup": "bash setup.sh",
+    "game": "node src/cli.js",
+    "test": "node --test test/oracle.test.js",
+    "check": "node src/cli.js --check 20",
+    "test:original": "mocha -t 10000 --recursive vendor/duelyst/test/unit/sdk"
+  },
+  "dependencies": {
+    "app-module-path": "^1.1.0",
+    "backbone": "^1.1.2",
+    "bluebird": "^2.11.0",
+    "chai": "^3.5.0",
+    "coffeescript": "^1.8.0",
+    "colors": "^1.4.0",
+    "convict": "^6.2.5",
+    "debug": "^2.6.9",
+    "enum": "^2.5.0",
+    "i18next": "^19.9.2",
+    "i18next-browser-languagedetector": "^2.2.4",
+    "i18next-xhr-backend": "^1.5.1",
+    "isomorphic-fetch": "^2.2.1",
+    "js-base64": "^2.6.4",
+    "mocha": "^10.8.2",
+    "moment": "^2.8.3",
+    "p-throttle": "^1.1.0",
+    "p-whilst": "^1.0.0",
+    "query-string": "^4.3.4",
+    "socket.io-client": "^4.6.1",
+    "store2": "^2.14.4",
+    "underscore": "^1.6.0",
+    "url": "^0.11.4"
+  }
+}

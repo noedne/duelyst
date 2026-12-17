@@ -1,0 +1,155 @@
+// Choosing random tiles to summon on.
+
+import type { Card, Modifier, ModifierType, PlayerIndex, Position } from './types.ts';
+import type { Resolver } from './resolver.ts';
+import { allTiles, boardCards, cardAt, definitionOf, generalOf, onBoard, raceOf, samePlace, type Context } from './queries.ts';
+
+/** The order the original lists the tiles around a unit in. */
+const AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]] as const;
+
+export function corners({ rules: { board } }: Context): Position[] {
+  const [right, top] = [board.columns - 1, board.rows - 1];
+  return [{ x: 0, y: 0 }, { x: 0, y: top }, { x: right, y: 0 }, { x: right, y: top }];
+}
+
+const tilesAround = (r: Resolver, { x, y }: Position): Position[] => AROUND
+  .map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter((tile) => onBoard(r.ctx, tile));
+
+export const freeTilesAround = (r: Resolver, centre: Position): Position[] => tilesAround(r, centre)
+  .filter((tile) => !r.isBlocked(tile));
+
+/** Picks up to this many at random, never the same one twice. */
+export function pickSome<T>(r: Resolver, from: T[], count: number): T[] {
+  const left = [...from];
+  const chosen: T[] = [];
+  while (chosen.length < count && left.length > 0) chosen.push(left.splice(r.randomInt(left.length), 1)[0]!);
+  return chosen;
+}
+
+/** Random cards of one kind from a player's deck. They stay there for now. */
+export const pickFromDeck = (r: Resolver, player: PlayerIndex, kind: Card['kind'], count: number, race?: number): Card[] => (
+  pickSome(r, r.state.players[player].deck.map((i) => cardAt(r.state, i)).filter((c) => c.kind === kind && (race === undefined || raceOf(r.ctx, c) === race)), count));
+
+// ---- Summoning beside a unit ----
+
+/** Abilities that plan together with others, not only with their own kind. */
+const PLANS_WITH: Partial<Record<ModifierType, string>> = {
+  ModifierEndTurnWatchSpawnEgg: 'endTurn',
+  ModifierEndTurnWatchSpawnRandomEntity: 'endTurn',
+  ModifierEndTurnWatchSpawnTile: 'endTurn',
+};
+const kindOf = ({ type }: Modifier) => PLANS_WITH[type] ?? type;
+
+/** The card an ability summons. If that is random, every look is a new roll. */
+const cardFor = (r: Resolver, { summon, summonOneOf }: Modifier): number => (
+  summonOneOf ? summonOneOf[r.randomInt(summonOneOf.length)]! : summon!);
+
+/** Tiles an ability could summon on. A Dying Wish summons where its unit died. */
+function candidates(r: Resolver, card: Card, modifier: Modifier, summon: number): Position[] {
+  if (modifier.type === 'ModifierDyingWishSpawnEntity') return r.isBlocked(card) ? [] : [{ x: card.x, y: card.y }];
+  if (definitionOf(r.ctx, summon).kind !== 'tile') return freeTilesAround(r, card);
+  const isOurs = (at: Position) => { // one that is on its way counts only if there is none yet
+    const tile = r.tileAt(at);
+    return tile ? tile.owner === card.owner : r.isTileComing(at, card.owner);
+  };
+  return tilesAround(r, card).filter((at) => !isOurs(at)); // tiles and units don't get in each other's way
+}
+
+interface Plan { source: Modifier; tiles: Position[]; contested: { tile: Position; rivals: Plan[] }[]; free: number }
+
+const comesFirst = (a: Modifier, b: Modifier) => (
+  a.appliedBy < b.appliedBy || (a.appliedBy === -1 && b.appliedBy === -1 && a.index < b.index));
+const includes = (tiles: Position[], tile: Position) => tiles.some((t) => samePlace(t, tile));
+const drop = (plan: Plan, tile: Position) => { plan.tiles = plan.tiles.filter((t) => !samePlace(t, tile)); };
+
+/**
+ * Summons something next to a card for one of its abilities.
+ *
+ * If other copies of the ability are about to do the same, the original plans for all of
+ * them together so that they don't fight over tiles, then keeps only the first one's. The
+ * rest plan again in their turn. Each plan uses up random values for everyone in it.
+ */
+export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent = true): void {
+  const later = boardCards(r.state).filter((c) => c.owner === card.owner)
+    .sort((a, b) => Number(a.kind === 'tile') - Number(b.kind === 'tile'))
+    .flatMap((c) => c.modifiers.map((m) => ({ card: c, m })))
+    .filter(({ m }) => kindOf(m) === kindOf(modifier) && m.active && m !== modifier && comesFirst(modifier, m));
+  const all = [{ card, m: modifier }, ...later].map((one) => ({ ...one, summon: cardFor(r, one.m) }));
+  const plans: Plan[] = all.map(({ card: c, m, summon }) => ({
+    source: m, tiles: candidates(r, c, m, summon), contested: [], free: 0,
+  }));
+  plans.sort((a, b) => (comesFirst(a.source, b.source) ? -1 : 1));
+  if (plans.length > 1) settle(plans);
+
+  const chosen = plans.map(({ tiles }) => (tiles.length > 0 ? tiles[r.randomInt(tiles.length)] : undefined));
+  const to = chosen[0];
+  if (!to) return;
+  r.submit({
+    type: silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
+    player: card.owner!,
+    source: card,
+    to,
+    summon: cardFor(r, modifier),
+    ...(modifier.type === 'ModifierEndTurnWatchSpawnEgg' ? { summonWith: [{ type: 'ModifierEgg', summon: card.id }] } : {}),
+  });
+}
+
+/** Shares out tiles that several plans want. Only a plan with no tile to itself argues. */
+function settle(plans: Plan[]): void {
+  let disputes = 0;
+  for (const plan of plans) {
+    for (const tile of plan.tiles) {
+      const rivals = plans.filter((other) => other !== plan && includes(other.tiles, tile));
+      if (rivals.length === 0) plan.free += 1;
+      else insertByRivals(plan.contested, { tile, rivals });
+    }
+    if (plan.free === 0) disputes += plan.contested.length;
+  }
+  for (let i = 0; disputes > 0;) {
+    const plan = plans[i]!;
+    i = (i + 1) % plans.length;
+    const dispute = plan.free === 0 ? plan.contested.pop() : undefined;
+    if (!dispute) continue;
+    const { tile, rivals } = dispute;
+    disputes -= 1;
+    if (!includes(plan.tiles, tile)) {
+      i = i === 0 ? plans.length - 1 : i - 1; // already lost to someone else, so try again
+      continue;
+    }
+    let won = false;
+    for (const rival of rivals) {
+      won = rival.tiles.length > 1 || (rival.tiles.length > 0 && comesFirst(plan.source, rival.source));
+      if (!won) break;
+      drop(rival, tile);
+    }
+    if (!won) drop(plan, tile);
+  }
+}
+
+/** Roughly by number of rivals, most first. The original's sort is imperfect, so this is too. */
+function insertByRivals(list: Plan['contested'], item: Plan['contested'][number]): void {
+  const count = item.rivals.length;
+  if (list.length === 0 || count >= list[0]!.rivals.length) {
+    list.unshift(item);
+    return;
+  }
+  for (let i = list.length - 1; i >= 1; i -= 1) {
+    if (count >= list[i]!.rivals.length) {
+      list.splice(i + 1, 0, item);
+      return;
+    }
+  }
+  list.push(item);
+}
+
+// ---- Summoning anywhere ----
+
+/** Silently summons copies of a card on random tiles out of these. */
+export function summonAmong(r: Resolver, card: Card, summon: number, count: number, tiles: Position[]): void {
+  for (const to of pickSome(r, tiles.filter((at) => !r.isBlocked(at)), count)) {
+    r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });
+  }
+}
+
+export const everywhereElse = (r: Resolver, card: Card): Position[] => allTiles(r.ctx).filter((at) => !samePlace(at, card));
+export const aroundGeneral = (r: Resolver, card: Card): Position[] => tilesAround(r, generalOf(r.state, card.owner!));

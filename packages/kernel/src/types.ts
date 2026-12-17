@@ -1,0 +1,745 @@
+// Everything here is plain JSON data: a GameState can be saved, hashed, diffed or cloned.
+
+export type PlayerIndex = 0 | 1;
+export interface Position { x: number; y: number }
+
+/** Numbers that changed between versions of the game. */
+export interface Ruleset {
+  board: { columns: number; rows: number };
+  handSize: number;
+  openingHand: number;
+  mulligans: number;
+  drawPerTurn: number;
+  replacesPerTurn: number;
+  startingMana: number;
+  maxMana: number;
+  fatigueDamage: number;
+  maxArtifacts: number;
+  /** Times a general can be damaged before an artifact breaks. */
+  artifactDurability: number;
+  manaTiles: Position[];
+  /** The original server accepts attacks on your own units; only its client refuses. */
+  friendlyFire: boolean;
+}
+
+// ---- Card definitions ----
+
+export interface UnitDefinition {
+  kind?: 'unit';
+  id: number;
+  name: string;
+  cost: number;
+  atk: number;
+  hp: number;
+  speed: number;
+  reach: number;
+  general?: boolean;
+  /** For generals: the Bloodbound Spell. */
+  spell?: number;
+  /** Tribe, such as Golem or Arcanyst, by the original's number. */
+  race?: number;
+  /** In the order they are applied, after the counterattack every unit has. */
+  abilities?: ModifierSpec[];
+  /** Only ever created by other cards, so it can't be brought back to life. */
+  token?: boolean;
+  /** A second choice made after the unit arrives, such as a targeted Opening Gambit. */
+  followUp?: FollowUp;
+}
+
+/** What a spell or follow-up does, and where. */
+export interface Casting {
+  /** Tiles it can be aimed at. */
+  targets: Targets;
+  /** Tiles it affects, if not just the one it was aimed at. */
+  area?: Area;
+  /** Carried out on each affected tile in turn. Effects that happen once come last. */
+  effects: Effect[];
+}
+
+export interface SpellDefinition extends Casting {
+  kind: 'spell';
+  id: number;
+  name: string;
+  cost: number;
+  /** For the rare spell that does something without being cast. */
+  abilities?: ModifierSpec[];
+  followUp?: FollowUp;
+  /** Acts on just the tile it is aimed at, and needs something there. Some minions can't be its target. */
+  direct?: true;
+}
+
+export interface TileDefinition {
+  kind: 'tile';
+  id: number;
+  name: string;
+  abilities: ModifierSpec[];
+}
+
+/** Equipped by your general. Can be played anywhere. */
+export interface ArtifactDefinition {
+  kind: 'artifact';
+  id: number;
+  name: string;
+  cost: number;
+  /** What the general gets while wearing it. */
+  gives: ModifierSpec[];
+}
+
+export type CardDefinition = UnitDefinition | SpellDefinition | TileDefinition | ArtifactDefinition;
+
+export interface FollowUp extends Casting {
+  /** The hidden spell the original plays to carry out the choice. */
+  spell: number;
+  /**
+   * Offered only if enough MECHAZ0R parts have been played since the last one was built, or
+   * if one of your minions has died.
+   */
+  needs?: 'mechaz0r' | 'fallenMinion';
+  /** How many times to ask. Once by default. */
+  times?: number;
+  /** Yet another choice, starting from the tile this one was aimed at. */
+  then?: FollowUp;
+}
+
+/** A group of units. Generals are left out unless asked for. */
+export interface UnitFilter {
+  side: 'ally' | 'enemy' | 'any';
+  generals?: boolean;
+  only?: number[];
+  maxAtk?: number;
+  race?: number;
+  /** Must have one of these abilities, working or not. */
+  carrying?: ModifierType[];
+  /** Must have this ability, and it must be working. */
+  having?: ModifierType;
+  /** Must have lost some health. */
+  damaged?: true;
+  /** Not one that acts by itself. */
+  controllable?: true;
+}
+
+export type Targets =
+  | 'anywhere'
+  /** A tile whose 2x2 square, up and to the right, fits on the board. */
+  | 'square'
+  /** A tile with all eight neighbours on the board. */
+  | 'middle'
+  /** Any tile, but only while there are two of these units. */
+  | { ifTwo: UnitFilter }
+  /** A tile with a unit or a tile card on it. */
+  | { occupied: true }
+  /** As for `near: 'general'`, the free tile in front of your general decides this: without one, nothing. */
+  | (UnitFilter & { intoFrontOfGeneral: true })
+  /** A unit, optionally next to the card making the choice or next to your general. */
+  | (UnitFilter & { near?: 'source' | 'general'; /** Only if there are two such units. */ pair?: true; /** Only those with the least Attack. */ weakest?: true; notSpentEggs?: true })
+  /** Any tile at all next to the source. */
+  | { anyTile: true; near: 'source' }
+  /** A tile with no unit on it. */
+  | {
+    empty: true;
+    /** `allies` is anywhere a minion could be summoned from hand. */
+    near?: 'source' | 'general' | 'enemyGeneral' | 'allies';
+    /** Steps from the source, or from your general, not counting diagonals as one. */
+    within?: number;
+    from?: 'general';
+    /** Only while there is still a unit on the source tile. */
+    movesSource?: boolean;
+  };
+
+export type Area =
+  | {
+    units: UnitFilter;
+    square?: boolean;
+    /** Only on one side of the board, without the middle column. */
+    half?: 'mine' | 'theirs';
+    awayFromGenerals?: true;
+    /** In the order of the tiles, not the order the units arrived in. */
+    byTile?: true;
+  }
+  /** The tile and its eight neighbours. */
+  | 'middle'
+  /** The enemy's, then yours. */
+  | 'bothGenerals'
+  | { randomEnemies: number }
+  | 'square'
+  | 'ownGeneral'
+  | 'enemyGeneral'
+  | 'inFrontOfGeneral'
+  /** The free tile before each enemy, generals included. */
+  | 'inFrontOfEnemies'
+  | 'enemiesInGeneralsColumn'
+  | { randomNearGeneral: number }
+  /** Your tiles of one kind. */
+  | { ownTiles: number }
+  | 'nowhere';
+
+/** Limits an effect to some of the units it reaches. */
+export interface When {
+  side?: 'ally' | 'enemy';
+  /** Not a general. */
+  minion?: true;
+  race?: number;
+  notRace?: number;
+  carrying?: ModifierType;
+}
+
+export type Effect = { when?: When } & (
+  | { type: 'damage'; amount: number }
+  | { type: 'damageOwnGeneral'; amount: number }
+  | { type: 'heal'; amount: number }
+  | { type: 'healOwnGeneral'; amount: number }
+  | { type: 'apply'; modifiers: ModifierSpec[] }
+  | { type: 'applyToOwnGeneral'; modifiers: ModifierSpec[]; once?: true }
+  /** Only from this card. */
+  | { type: 'removeAbility'; ability: ModifierType; from: number }
+  | { type: 'kill' }
+  | { type: 'dispel' }
+  | { type: 'takeControl' }
+  /** Moves the unit on the source tile here. */
+  | { type: 'teleportSource' }
+  /** Summons a copy of the unit on the source tile. */
+  | { type: 'cloneSource' }
+  /** The unit on the source tile turns into a copy of this one. */
+  | { type: 'sourceBecomesCopy' }
+  /** This unit turns into a different card, for the same player. */
+  | {
+    type: 'transform';
+    card: number;
+    /** Can act this turn only if the old unit still could. */
+    justAsTired?: true;
+    /** Turns back after this many turn ends. */
+    turns?: number;
+  }
+  /** Something silently takes its place, for the caster. It doesn't die. */
+  | { type: 'remove' }
+  /** Turns a unit into an egg that hatches into it, or hatches an egg at once. */
+  | { type: 'egg' }
+  /** Destroys it, to come back with a bonus as the turn ends. */
+  | { type: 'consume'; buff: ModifierSpec }
+  /** Destroys it and heals its general by its health. */
+  | { type: 'martyr' }
+  | { type: 'ready' }
+  | { type: 'healFully' }
+  | { type: 'damageByHand' }
+  | { type: 'addHealthToAttack' }
+  | { type: 'swapStats' }
+  | { type: 'buffPerArtifact'; atk: number }
+  | { type: 'toFrontOfGeneral' }
+  /** For each neighbour of one side, as seen by the caster. */
+  | { type: 'around'; side: 'ally' | 'enemy'; generals?: true; effects: Effect[] }
+  /** Silently summons random minions that died this turn or last turn, beside your general. */
+  | { type: 'reviveRecent'; count: number }
+  | { type: 'swapWithSource' }
+  | { type: 'teleportRandomly' }
+  | { type: 'teleportOwnGeneral' }
+  /** Summons one of your dead minions at random. Tokens don't count. */
+  | { type: 'revive' }
+  | { type: 'applyToSource'; modifiers: ModifierSpec[] }
+  | { type: 'summon'; card: number; silent?: boolean; with?: ModifierSpec[] }
+  /** Destroys the unit here and summons as many of these around it as it had Attack. */
+  | { type: 'breakInto'; card: number }
+  | { type: 'buffThisTurnsSummons'; modifiers: ModifierSpec[] }
+  /** From the enemy general. `ifCrowded`: only if no minion could be summoned next to it. */
+  | { type: 'removeRandomArtifact'; ifCrowded?: true }
+  | { type: 'removeArtifacts' }
+  | { type: 'returnToHand' }
+  /** Silently summons a random minion out of the opponent's deck. */
+  | { type: 'summonFromEnemyDeck' }
+  // These happen once, however many tiles are affected.
+  | { type: 'draw'; who: 'me' | 'both' }
+  | { type: 'drawUntilFull' }
+  /** Your minions of one kind that don't have this already. */
+  | { type: 'applyToAllOf'; card: number; modifier: ModifierSpec }
+  | { type: 'drawPerMinion' }
+  /** Random cards of one kind from your deck. */
+  | { type: 'drawKind'; kind: Card['kind']; count: number; race?: number }
+  | { type: 'giveOpponent'; card: number }
+  | { type: 'randomCard'; from: number[]; with?: ModifierSpec[] }
+);
+
+// ---- Modifiers: abilities, buffs and ongoing effects ----
+
+/** Names match the original engine's, so states can be compared directly. */
+export type ModifierType =
+  | 'Modifier'
+  | 'PlayerModifierBattlePetManager'
+  | 'PlayerModifierManaModifier'
+  // Changing what cards cost, and other abilities that act on a player.
+  | 'PlayerModifierManaModifierOncePerTurn' | 'PlayerModifierManaModifierSingleUse'
+  | 'PlayerModifierFlashReincarnation' | 'PlayerModifierReplaceCardModifier'
+  | 'ModifierManaCostChange' | 'ModifierCostEqualGeneralHealth'
+  | 'ModifierBuffSelfOnReplace' | 'ModifierCostChangeIfMyGeneralDamagedLastTurn'
+  | 'ModifierCardControlledPlayerModifiers' | 'ModifierReduceCostOfMinionsAndDamageThem'
+  | 'ModifierOpeningGambitApplyModifiersToHand' | 'ModifierOpeningGambitApplyPlayerModifiers'
+  | 'ModifierGrowPermanent'
+  | 'ModifierStrikeback'
+  | 'ModifierCollectableBonusMana'
+  | 'ModifierDyingWishSpawnEntity'
+  | 'ModifierTakeDamageWatchRandomTeleport'
+  | 'ModifierDoubleDamageToMinions'
+  | 'ModifierDispelOnAttack'
+  | 'ModifierSilence'
+  | 'ModifierSentinelSetup'
+  | 'ModifierSentinelOpponentSummonDamageIt'
+  // Keywords. See keywords.ts for what players call them.
+  | 'ModifierProvoke' | 'ModifierProvoked'
+  | 'ModifierFlying'
+  | 'ModifierRanged'
+  | 'ModifierAirdrop'
+  | 'ModifierFirstBlood'
+  | 'ModifierTranscendance'
+  | 'ModifierForcefield' | 'ModifierForcefieldAbsorb'
+  | 'ModifierFrenzy'
+  | 'ModifierBlastAttack'
+  | 'ModifierBackstab'
+  // Used by spells and what they summon.
+  | 'ModifierStunned' | 'ModifierStunnedVanar'
+  | 'ModifierImmuneToDamage'
+  | 'ModifierWraithlingFury'
+  | 'ModifierCannotBeReplaced'
+  | 'ModifierEgg' | 'ModifierRebirth' | 'ModifierSpawnedFromEgg'
+  | 'ModifierBandingProvoke' | 'ModifierBandedProvoke'
+  | 'ModifierShadowScar'
+  | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff'
+  | 'ModifierCounterShadowCreep' | 'ModifierCounterShadowCreepDescriptionProgressDescription'
+  | 'PlayerModifierCardDrawModifier'
+  | 'PlayerModifierSummonWatchApplyModifiers'
+  // Found on artifacts.
+  | 'ModifierAbsorbDamage'
+  | 'ModifierDealDamageWatchModifyTarget' | 'ModifierDealDamageWatchSpawnEntity'
+  | 'ModifierDeathWatchBuffSelf' | 'ModifierMyMinionOrGeneralDamagedWatchBuffSelf'
+  | 'ModifierSpellWatchDamageGeneral'
+  | 'ModifierKillWatchHealSelf'
+  | 'ModifierEndTurnWatchDamageNearbyEnemy'
+  // Opening Gambits.
+  | 'ModifierOpeningGambitApplyModifiers' | 'ModifierOpeningGambitApplyModifiersRandomly'
+  | 'ModifierOpeningGambitBuffSelfByOpponentHandCount' | 'ModifierOpeningGambitDamageBothGenerals'
+  | 'ModifierOpeningGambitDamageEverything' | 'ModifierOpeningGambitDamageInFront'
+  | 'ModifierOpeningGambitDamageInFrontRow' | 'ModifierOpeningGambitDamageMyGeneral'
+  | 'ModifierOpeningGambitDamageNearby' | 'ModifierOpeningGambitDamageNearbyForAttack'
+  | 'ModifierOpeningGambitDamageNearbyMinions' | 'ModifierOpeningGambitDispel'
+  | 'ModifierOpeningGambitDrawCardBothPlayers' | 'ModifierOpeningGambitHealBothGenerals'
+  | 'ModifierOpeningGambitHealMyGeneral' | 'ModifierOpeningGambitSacrificeNearbyBuffSelf'
+  | 'ModifierOpeningGambitSpawnEntity' | 'ModifierOpeningGambitSpawnEntityInEachCorner'
+  | 'OpeningGambitTeleportAllNearby'
+  // Dying Wishes.
+  | 'ModifierDyingWishApplyModifiers' | 'ModifierDyingWishDamageEnemyGeneralHealGeneral'
+  | 'ModifierDyingWishDispelAllEnemies' | 'ModifierDyingWishDrawCard'
+  | 'ModifierDyingWishReSpawnEntityAnywhere' | 'ModifierDyingWishSpawnEntityAnywhere'
+  | 'ModifierDyingWishSpawnEntityInCorner' | 'ModifierDyingWishSpawnEntityNearbyGeneral'
+  // Attacking and moving.
+  | 'ModifierMyAttackWatchBuffSelf' | 'ModifierMyMinionAttackWatchHealGeneral'
+  | 'ModifierMyAttackOrAttackedWatchDrawCard' | 'ModifierMyMoveWatchApplyModifiers'
+  | 'ModifierMyMoveWatchDrawCard' | 'ModifierMyMoveWatchSpawnEntity'
+  // Dealing and taking damage.
+  | 'ModifierDamageGeneralOnAttack' | 'ModifierDealDamageWatchDrawCard'
+  | 'ModifierDealDamageWatchHealMyGeneral' | 'ModifierDealDamageWatchHealorDamageGeneral'
+  | 'ModifierDealDamageWatchKillTarget' | 'ModifierDealDamageWatchTeleportToMe' | 'ModifierEnvyBaer'
+  | 'ModifierDoubleDamageToGenerals' | 'ModifierHealSelfWhenDealingDamage'
+  | 'ModifierEnemyTakeDamageWatchHealMyGeneral'
+  | 'ModifierTakeDamageWatchDamageEnemy' | 'ModifierTakeDamageWatchDamageEnemyGeneralForSame'
+  | 'ModifierTakeDamageWatchDamageNearbyEnemiesForSame' | 'ModifierTakeDamageWatchDispel'
+  | 'ModifierTakeDamageWatchPutCardInHand' | 'ModifierTakeDamageWatchSpawnRandomToken'
+  | 'ModifierSurviveDamageWatchReturnToHand'
+  | 'ModifierMyGeneralDamagedWatchBuffSelf' | 'ModifierMyGeneralDamagedWatchBuffSelfAndDrawACard'
+  | 'ModifierMyGeneralDamagedWatchDamageNearby' | 'ModifierMyGeneralDamagedWatchHealSelf'
+  | 'ModifierImmuneToAttacks' | 'ModifierImmuneToDamageByGeneral'
+  | 'ModifierImmuneToDamageFromMinionsAndGenerals'
+  // Reacting to what players do.
+  | 'ModifierDeathWatchDamageEnemyGeneral' | 'ModifierDeathWatchSpawnEntity'
+  | 'ModifierHealWatchBuffGeneral' | 'ModifierHealWatchBuffSelf'
+  | 'ModifierHealWatchDamageNearbyEnemies' | 'ModifierHealWatchPutCardInHand'
+  | 'ModifierOpponentDrawCardWatchBuffSelf' | 'ModifierOpponentDrawCardWatchDamageEnemyGeneral'
+  | 'ModifierOpponentSummonWatchBuffSelf' | 'ModifierOpponentSummonWatchDamageEnemyGeneral'
+  | 'ModifierReplaceWatchBuffSelf' | 'ModifierReplaceWatchDamageEnemy'
+  | 'ModifierSpellWatchApplyModifiers' | 'ModifierSpellWatchBloodLeech'
+  | 'ModifierSpellWatchBuffAlliesByRace' | 'ModifierSpellWatchSpawnEntity'
+  | 'ModifierSummonWatchBuffSelf' | 'ModifierSummonWatchByEntityBuffSelf'
+  | 'ModifierSummonWatchByRaceBuffSelf' | 'ModifierSummonWatchByRaceDamageEnemyMinion'
+  | 'ModifierSummonWatchFromActionBarSpawnEntity' | 'ModifierSummonWatchNearbyApplyModifiers'
+  // MECHAZ0R, and the obelysks and their Dervishes.
+  | 'ModifierOpeningGambitApplyMechazorPlayerModifiers' | 'PlayerModifierMechazorBuildProgress'
+  | 'PlayerModifierMechazorSummoned' | 'ModifierCounterMechazorBuildProgress'
+  | 'ModifierCounterMechazorBuildProgressDescription' | 'ModifierMechazorWatchPutMechazorInHand'
+  | 'ModifierWall' | 'ModifierStunWhenAttacked'
+  | 'ModifierPortal' | 'ModifierStartTurnWatchSummonDervish' | 'ModifierEphemeral'
+  // Artifacts, decks and hands.
+  | 'ModifierOpeningGambitDrawArtifactFromDeck' | 'ModifierOpeningGambitRefreshArtifacts'
+  | 'ModifierOpeningGambitRemoveRandomArtifact' | 'ModifierOpeningGambitRetrieveMostRecentSpell'
+  | 'ModifierOpeningGambitRetrieveRandomSpell' | 'ModifierOpeningGambitMindwarp'
+  | 'ModifierOpeningGambitPutCardInOpponentHand' | 'ModifierOpeningGambitSpawnCopiesOfEntityAnywhere'
+  | 'ModifierOpeningGambitSpawnCopiesOfEntityNearby' | 'ModifierSummonSelfOnReplace'
+  | 'ModifierDyingWishEquipArtifactFromDeck' | 'ModifierDyingWishSpawnUnitFromOpponentsDeck'
+  | 'PlayerModifierCannotReplace' | 'ModifierDyingWishPutCardInHandClean' | 'ModifierUnseven' | 'ModifierSpellDamageWatchPutCardInHand'
+  | 'ModifierSpellWatchScientist' | 'ModifierSummonWatchFromActionBarByOpeningGambitBuffSelf'
+  // Each turn.
+  | 'ModifierEndTurnWatchApplyModifiers' | 'ModifierEndTurnWatchDamageAllMinions'
+  | 'ModifierEndTurnWatchHealNearby' | 'ModifierEndTurnWatchSpawnEgg'
+  | 'ModifierEndTurnWatchSpawnRandomEntity' | 'ModifierEndTurnWatchSpawnTile'
+  | 'ModifierGrow' | 'ModifierStartTurnWatchBounceToActionBar'
+  | 'ModifierStartTurnWatchDamageEnemyGeneralBuffSelf' | 'ModifierStartTurnWatchDamageMyGeneral'
+  | 'ModifierStartTurnWatchDamageRandom'
+  // Depending on where the unit stands: Zeal and Infiltrate.
+  | 'ModifierBandingAttack' | 'ModifierBanded' | 'ModifierBandingHeal' | 'ModifierBandedHeal'
+  | 'ModifierInfiltrate'
+  | 'ModifierBandingHealSelfAndGeneral' | 'ModifierEndTurnWatchHealSelfAndGeneral'
+  // Rules of their own: Grandmasters, random abilities and others.
+  | 'PlayerModifierMyDeathwatchDrawCard' | 'PlayerModifierEndTurnRespawnEntityWithBuff' | 'PlayerModiferCanSummonAnywhere'
+  | 'ModifierCannotStrikeback' | 'ModifierCannotAttackGeneral' | 'ModifierDyingWishDamageNearbyAllies'
+  | 'ModifierBandingDealDamageWatchDrawCard' | 'ModifierTransformed' | 'ModifierRemoveAndReplaceEntity'
+  | 'ModifierBackupGeneral' | 'ModifierTakesDoubleDamage' | 'ModifierBlastAttackStrong' | 'ModifierBattlePet'
+  | 'PlayerModifierSpellDamageModifier' | 'PlayerModifierPreventSpellDamage' | 'ModifierImmuneToSpellDamage'
+  | 'ModifierImmuneToSpellsByEnemy' | 'ModifierInvalidateRush' | 'ModifierStackingShadowsBonusDamage'
+  | 'ModifierRangedProvoke' | 'ModifierRangedProvoked'
+  | 'ModifierDynamicCountModifySelfByShadowTilesOnBoard' | 'ModifierMyHealWatchAnywhereBuffSelf'
+  | 'ModifierRook' | 'ModifierSpiritScribe' | 'ModifierElkowl' | 'ModifierDeathWatchDrawToXCards'
+  | 'ModifierDyingWishBonusManaCrystal' | 'ModifierDyingWishDamageNearbyEnemies'
+  | 'ModifierOpeningGambitGrandmasterVariax' | 'ModifierOpeningGambitLifeGive'
+  | 'ModifierOpeningGambitSpawnVanarTokensAroundGeneral' | 'ModifierStartTurnWatchSwapStats';
+
+export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
+
+/** Gives modifiers to other cards for as long as it is active. */
+export interface Aura {
+  to: 'allies' | 'enemies' | 'everyone';
+  /** In tiles, counting diagonals as one. */
+  radius: number;
+  generals: boolean;
+  /** Where the cards it affects are. On the board by default. */
+  reaches?: ('board' | 'hand' | 'spell')[];
+  /** Only cards of this kind. */
+  kind?: Card['kind'];
+  /** Include the card it is on. */
+  self?: boolean;
+  race?: number;
+  /** Only units with this ability working. */
+  having?: ModifierType;
+  /** Only these cards. */
+  only?: number[];
+  grants: ModifierSpec[];
+}
+
+/** What a modifier is, before it is attached to anything. */
+export interface ModifierSpec {
+  type: ModifierType;
+  buffs?: Partial<Record<Stat, number>>;
+  /** Buffs listed here replace the printed stat, before all other buffs are added. */
+  rebased?: Stat[];
+  /** Buffs listed here set the stat, undoing earlier buffs but not later ones. */
+  absolute?: Stat[];
+  /** Buffs listed here are the last word: nothing later changes the stat, auras included. */
+  fixed?: Stat[];
+  /** Heals its unit completely when it starts working, as replacing its health always does. */
+  heals?: true;
+  /** Works only while the card is in these places, whatever is usual for its type. */
+  worksIn?: Card['location'][];
+  /** Overrides whether a copy of the unit gets this too. */
+  cloneable?: boolean;
+  /** For a copy: turn ends and starts the copied one had been through, and its source card. */
+  copyOf?: { ends: number; starts: number; sourceCard: number | null; list?: number };
+  /** Overrides whether a dispel removes this. */
+  removable?: boolean;
+  /** Removed after this many turn ends. */
+  durationEndTurn?: number;
+  /** Removed after this many turn starts. */
+  durationStartTurn?: number;
+  extraDraws?: number;
+  extraReplaces?: number;
+  /** For a change of Bloodbound Spell: the new one, by general, with the default under 0. */
+  spells?: Record<number, number>;
+  /** For abilities that act on players: whose general gets what it gives. */
+  affects?: ('me' | 'opponent')[];
+  /** What this ability hands out. Who gets it depends on the ability. */
+  gives?: ModifierSpec[];
+  bonusMana?: number;
+  aura?: Aura;
+  backstabBonus?: number;
+  /** Damage or healing done, or damage absorbed. */
+  amount?: number;
+  /** From an artifact: times its wearer can still be damaged before it breaks. */
+  durability?: number;
+  /** Card to summon, to hatch into, or to put in hand. */
+  summon?: number;
+  /** What sets that card apart from a freshly made one, such as what hatches from an egg. */
+  summonWith?: ModifierSpec[];
+  /** Where to summon it. */
+  at?: Position;
+  /** How tired a unit that has been transformed starts out. */
+  exhaustion?: Exhaustion;
+  /** Cards to choose from at random. */
+  summonOneOf?: number[];
+  /** How many cards to summon or units to affect. */
+  count?: number;
+  /** How far it reaches, for abilities that affect units around them. */
+  radius?: number;
+  /** The tribe or card it looks out for. */
+  race?: number;
+  card?: number;
+  /** Who the summoned card belongs to, if not this card's owner. */
+  summonFor?: PlayerIndex;
+  /** For a hidden card: what it is played as, and what that does when it is revealed. */
+  sentinel?: { token: number; ability: ModifierSpec };
+  reveal?: { card: number; damage: number };
+}
+
+export interface Exhaustion { exhausted: boolean; movesMade: number; attacksMade: number }
+
+export interface Modifier extends ModifierSpec {
+  index: number;
+  /** Refreshed only at set moments, as in the original, so it can lag behind the board. */
+  active: boolean;
+  wasActive: boolean;
+  removed: boolean;
+  depleted?: boolean;
+  endTurnsElapsed: number;
+  startTurnsElapsed: number;
+  /** For a card that costs as much as your general has health. */
+  cost?: number;
+  /** For Zeal: whether its condition is met. What it grants works only then. */
+  met?: boolean;
+  /** For counters: the count last time. */
+  counted?: number;
+  countedBefore?: number;
+  /** The modifier this came from, if any. It goes when that one goes. */
+  parent: number | null;
+  fromAura: boolean;
+  /** For a forcefield: the action whose damage it absorbed. */
+  absorbed?: number;
+  /** Already did its once-a-turn job. */
+  used?: boolean;
+  /** Has had its chance and stays off: for good, or until the turn ends if it works once a turn. */
+  triggered?: boolean;
+  /** Action that applied this, or -1 if the card started the game with it. */
+  appliedBy: number;
+  /** The card that was arriving when this was attached, or the card it is on. Copies keep the original's. */
+  sourceCard: number | null;
+  /** A list this uses up or adds to, such as abilities it has yet to gain. See Resolver.listOf. */
+  list?: SharedList;
+  /** For a copy: the modifier whose list it shares. */
+  listFrom?: number;
+  /** What its own copies will share, if not what is printed. */
+  savedList?: SharedList;
+  /** Likewise for the cards it has yet to summon: these share other lists than its own do. */
+  savedWith?: ModifierSpec[];
+  /** For the one that runs uncontrollable units: whose turn it still is, and what they mean to do. */
+  pets?: { toAct: number[]; plan: PetAction[] };
+  /** For auras: cards affected now, cards about to lose it, and whether to look again. */
+  coverage?: { cards: number[]; leaving: number[]; stale: boolean };
+}
+
+export type SharedList = (ModifierSpec | number)[];
+
+/** Something an uncontrollable unit has decided to do. */
+export interface PetAction { type: 'MoveAction' | 'AttackAction'; source: number; target: number; to: Position }
+
+// ---- Game state ----
+
+export interface Card {
+  index: number;
+  id: number;
+  kind: 'unit' | 'tile' | 'spell' | 'artifact';
+  /** null for neutral cards such as mana tiles. */
+  owner: PlayerIndex | null;
+  /** 'spell' is where a Bloodbound Spell waits to be cast. */
+  location: 'deck' | 'hand' | 'spell' | 'board' | 'void';
+  x: number;
+  y: number;
+  general: boolean;
+  /** Was a general until another unit took over. */
+  wasGeneral?: true;
+  /** For a general: its Bloodbound Spell, if not the printed one. */
+  spell?: number;
+  played: boolean;
+  removed: boolean;
+  /** Set when removed by an action. The card keeps reacting until that action's cleanup. */
+  awaitingCleanup: number | null;
+  damage: number;
+  exhausted: boolean;
+  movesMade: number;
+  attacksMade: number;
+  modifiers: Modifier[];
+  /** Abilities still to be attached. Happens when the card first reaches a new place. */
+  unattached: ModifierSpec[];
+  /** GameState.turn when it was played, or null if it started on the board. */
+  arrived: number | null;
+  /** The action that last played it. One artifact can be equipped twice, by two abilities at once. */
+  playedBy?: number;
+  /** False if it replaced another unit, which doesn't count as summoning. */
+  summoned: boolean;
+  /** For the spell that carries out a follow-up: the card that was played first. */
+  followUpOf?: number;
+}
+
+/** Cards are referred to by index throughout, so actions can be saved with the game. */
+export interface Action {
+  /** Order in which actions ran. -1 while queued. */
+  index: number;
+  type: ActionType;
+  player: PlayerIndex;
+  /** The action that caused this one; null when a player or the turn structure did. */
+  parent: { index: number; type: ActionType } | null;
+  /** The first action of the step this belongs to. null if that is this one. */
+  root: number | null;
+  source: number | null;
+  target: number | null;
+  to: Position | null;
+  /** The ability that caused this, if it was one. */
+  trigger: ModifierType | null;
+  /** Every ability behind this, through any chain of actions. None of them reacts to it. */
+  causes: number[];
+  /** Where the source was when this was created. */
+  from: Position | null;
+  /** Hand slots, for opening hands and replacing. */
+  slots?: number[];
+  cost?: number;
+  /** The card leaving the hand, when a different one is played in its place. */
+  playedAs?: number;
+  /** The card that went back into the deck, when replacing. */
+  replaced?: number;
+  cast?: Casting;
+  /** For a spell: the minion it was aimed at, if it can only be aimed at yours or at anyone's. */
+  aimedAt?: number;
+  /** This dealt damage itself, rather than through an ability. */
+  damaging?: true;
+  /** Runs in the middle of whatever caused it, instead of queueing. */
+  immediate: boolean;
+  amount?: number;
+  /** Added to the damage before multiplying. */
+  bonus?: number;
+  multiplier?: number;
+  /** Taken off the damage after multiplying. */
+  absorbed?: number;
+  noStrikeback?: boolean;
+  /** Final damage, once dealt. */
+  damage?: number;
+  /** Health actually gained. */
+  healed?: number;
+  /** For teleports: the unit to land in front of. */
+  inFrontOf?: number;
+  /** Random teleports: corners only. Random damage: generals too. */
+  option?: 'corners' | 'generals';
+  exhaustion?: Exhaustion;
+  modifier?: Modifier;
+}
+
+export type Phase =
+  | 'overwatch' | 'before' | 'action' | 'after'
+  | 'cleanup' | 'afterCleanup' | 'active' | 'removeAura' | 'addAura'
+  | 'endTurnAging' | 'startTurnAging';
+
+export interface PhaseEvent { phase: Phase; action: Action }
+
+/** A card waiting for its second choice. */
+export interface PendingFollowUp {
+  /** null once the choice is made, while the game catches up. */
+  card: number | null;
+  /** What is being asked. Outlives the card, which says only what is asked first. */
+  choice: FollowUp;
+  /** The game before the card was played, restored if the player cancels. */
+  snapshot: GameState;
+}
+
+export interface PlayerState {
+  mana: number;
+  maxMana: number;
+  hasStartingHand: boolean;
+  winner: boolean;
+  /** Whether the Bloodbound Spell is ready. */
+  spellActive: boolean;
+  /** The card waiting in the Bloodbound Spell's place. A fresh one arrives after each use. */
+  spell: number | null;
+  replacesMade: number;
+  hand: (number | null)[];
+  deck: number[];
+  /** Board cards in the order they receive events, which decides trigger order. */
+  receivers: number[];
+}
+
+export interface GameState {
+  status: 'new' | 'active' | 'over';
+  /** Completed turns, by either player. */
+  turn: number;
+  turnEnded: boolean;
+  current: PlayerIndex;
+  players: [PlayerState, PlayerState];
+  cards: Record<number, Card>;
+  /** Indices of cards on the board, in the order they arrived. */
+  board: number[];
+  neutralReceivers: number[];
+  /**
+   * Actions that ran too late in a step to be resolved by it. They are resolved by the
+   * next step instead, which can be a different player command.
+   */
+  unresolved: Action[];
+  followUp: PendingFollowUp | null;
+  /** While true, events are stored instead of delivered, and abilities wait. */
+  buffering: boolean;
+  buffer: PhaseEvent[];
+  /** Minions that died, by the turn they died in, in the order the original lists them. */
+  fallen: number[][];
+  /** The same minions, each straight after whatever killed it. */
+  fallenByCause: number[][];
+  /** How often each player has healed something. */
+  heals: [number, number];
+  /** Spells cast, oldest first. Second choices don't count. */
+  spellsCast: number[];
+  /** Lists that copies share, by the modifier that was copied. */
+  lists: Record<number, SharedList>;
+  nextIndex: number;
+  rng: number;
+}
+
+export type Command =
+  | { type: 'mulligan'; player: 1 | 2; indices: number[] }
+  | { type: 'move'; from: Position; to: Position }
+  | { type: 'attack'; from: Position; to: Position }
+  | { type: 'play'; hand: number; at: Position }
+  /** Casts the Bloodbound Spell. */
+  | { type: 'spell'; at: Position }
+  | { type: 'followup'; at: Position }
+  | { type: 'cancelFollowup' }
+  | { type: 'replace'; hand: number }
+  | { type: 'endTurn' };
+
+/** Names match the original engine's, so traces can be compared directly. */
+export type ActionType =
+  | 'DrawStartingHandAction' | 'PlayCardFromHandAction' | 'ReplaceCardFromHandAction'
+  | 'MoveAction' | 'AttackAction' | 'HurtingDamageAction' | 'DieAction'
+  | 'EndTurnAction' | 'StartTurnAction' | 'DrawCardAction' | 'ActivateSignatureCardAction'
+  | 'BonusManaAction' | 'ApplyModifierAction' | 'RemoveModifierAction'
+  | 'PlayCardAction' | 'PlayCardSilentlyAction' | 'CloneEntityAction' | 'CloneEntityAsTransformAction' | 'PlayCardAsTransformAction'
+  | 'DamageAction' | 'RandomTeleportAction' | 'RemoveAction' | 'RevealHiddenCardAction'
+  | 'SwapUnitAllegianceAction' | 'EndFollowupAction' | 'StopBufferingEventsAction'
+  | 'PlaySignatureCardAction' | 'GenerateSignatureCardAction' | 'PutCardInHandAction'
+  | 'HealAction' | 'KillAction' | 'TeleportAction' | 'SetExhaustionAction'
+  | 'RandomDamageAction' | 'TeleportInFrontOfUnitAction'
+  | 'SwapUnitsAction'
+  | 'SwapGeneralAction' | 'BonusManaCoreAction' | 'DrawToXCardsAction'
+  | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
+  | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction';
+
+export interface CardRef { id: number; x?: number; y?: number }
+
+/** What happened, for animation, logs and comparison. Listed as actions finish. */
+export interface GameEvent {
+  type: ActionType;
+  /** Order in which actions began, within this command. */
+  started: number;
+  /** Above 0 when the action interrupted another one instead of queueing. */
+  depth: number;
+  parent: ActionType | null;
+  player: 1 | 2;
+  source: CardRef | null;
+  target: CardRef | null;
+  to: Position | null;
+  damage?: number;
+  modifier?: ModifierType;
+}
+
+export interface RandomDraw { value: number; max: number; result: number }
+
+/** Optional hooks for tools. They receive live state and must not change it. */
+export interface Observer {
+  onAction?(event: GameEvent, state: GameState): void;
+  onDraw?(draw: RandomDraw): void;
+}

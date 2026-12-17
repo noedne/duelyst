@@ -1,0 +1,21 @@
+{
+  "name": "duelyst-engine",
+  "version": "0.1.0",
+  "private": true,
+  "license": "CC0-1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "setup": "bash packages/oracle/setup.sh && npm install --no-audit --no-fund",
+    "typecheck": "tsc",
+    "test": "npm run typecheck && node --test \"packages/kernel/test/*.test.ts\" \"packages/parity/test/*.test.ts\"",
+    "parity": "node packages/parity/src/cli.ts",
+    "extract-cards": "node packages/cards/scripts/extract.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "5.9"
+  }
+}

@@ -1,0 +1,702 @@
+// Abilities of the form "when this happens, do that". Each entry names when and what, so
+// most are one line. Anything with rules of its own is in modifiers.ts.
+
+import type { Action, Card, Modifier, ModifierSpec, ModifierType, Position } from './types.ts';
+import type { Resolver } from './resolver.ts';
+import {
+  coveredBy, damageOf, dealtBy, isChosenAttack, isDamage, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
+} from './behaviour.ts';
+import {
+  allTiles, boardCards, cardAt, definitionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, raceOf, samePlace, statsOf, wornArtifacts,
+} from './queries.ts';
+import { aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickSome, summonAmong, summonBeside } from './spawning.ts';
+
+type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
+type Test = (r: Resolver, card: Card, modifier: Modifier, action: Action) => boolean;
+type TurnRun = (r: Resolver, card: Card, modifier: Modifier) => void;
+
+// ---- When ----
+
+const after = (phase: 'before' | 'action' | 'afterCleanup', test: Test) => (run: Run): ModifierBehaviour => ({
+  [phase]: (r: Resolver, card: Card, modifier: Modifier, action: Action) => {
+    if (test(r, card, modifier, action)) run(r, card, modifier, action);
+  },
+});
+
+/** Only if the card is played, not summoned silently, and only once. Holds back other reactions. */
+const openingGambit = (run: TurnRun): ModifierBehaviour => ({
+  keyword: 'openingGambit',
+  activated(r, card, modifier) {
+    if (modifier.triggered || !card.played) return;
+    modifier.triggered = true;
+    if (r.cardBeingPlayed() !== card) return;
+    r.startBuffering();
+    run(r, card, modifier);
+  },
+});
+const dying = after('action', (_r, card, _m, a) => a.type === 'DieAction' && a.target === card.index && card.removed);
+const dyingWish = (run: Run): ModifierBehaviour => ({ keyword: 'dyingWish', ...dying(run) });
+/** An ability that starts working once the turn has ended, whoever's turn it was, acts at once. */
+const endOfTurn = (run: TurnRun): ModifierBehaviour => ({
+  endTurn(r, card, modifier) { if (r.state.current === card.owner) run(r, card, modifier); },
+  activated(r, card, modifier) { if (r.isEndingTurn(card)) run(r, card, modifier); },
+});
+const startOfTurn = (run: TurnRun): ModifierBehaviour => ({
+  startTurn(r, card, modifier) { if (r.state.current === card.owner) run(r, card, modifier); },
+});
+
+const dealingDamage = after('action', (_r, card, _m, a) => dealtBy(a, card));
+const damaged = after('action', (_r, card, _m, a) => isDamage(a) && a.target === card.index && !!a.damage);
+const enemyDamaged = after('action', (r, card, _m, a) => (
+  isDamage(a) && !!a.damage && a.target !== null && targetOf(r, a)!.owner !== card.owner));
+/** Unlike `damaged`, once everything else has happened and only if it is still there. */
+const survivingDamage = after('afterCleanup', (_r, card, _m, a) => isDamage(a) && a.target === card.index && !!a.damage);
+const myGeneralDamaged = after('afterCleanup', (r, card, _m, a) => {
+  const target = targetOf(r, a);
+  return isDamage(a) && !!a.damage && target?.general === true && target.owner === card.owner;
+});
+
+const attacking = after('action', (_r, card, _m, a) => isChosenAttack(a, card));
+const myMinionAttacking = after('action', (r, card, _m, a) => {
+  const source = sourceOf(r, a);
+  return a.type === 'AttackAction' && !a.parent && source?.owner === card.owner && !source?.general;
+});
+const attackingOrAttacked = after('action', (_r, card, _m, a) => (
+  a.type === 'AttackAction' && !a.parent && (a.source === card.index || a.target === card.index)));
+const moving = after('action', (_r, card, _m, a) => a.type === 'MoveAction' && a.source === card.index);
+
+const unitDying = after('afterCleanup', (r, card, _m, a) => (
+  a.type === 'DieAction' && targetOf(r, a)?.kind === 'unit' && a.target !== card.index));
+const healing = after('afterCleanup', (_r, _c, _m, a) => a.type === 'HealAction' && (a.healed ?? 0) > 0);
+const replacing = after('action', (_r, card, _m, a) => a.type === 'ReplaceCardFromHandAction' && a.player === card.owner);
+const opponentDrawing = after('action', (_r, card, _m, a) => a.type === 'DrawCardAction' && a.player !== card.owner);
+const castingSpell = after('before', (r, card, _m, a) => (
+  (a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction')
+  && a.player === card.owner && targetOf(r, a)?.kind === 'spell'));
+
+const isSummon: Test = (r, card, _m, a) => isPlay(a) && targetOf(r, a)?.kind === 'unit' && a.target !== card.index;
+const opponentSummoning = after('afterCleanup', (r, card, m, a) => isSummon(r, card, m, a) && a.player !== card.owner);
+const summoning = (test?: Test) => after('afterCleanup', (r, card, m, a) => (
+  isSummon(r, card, m, a) && a.player === card.owner && (!test || test(r, card, m, a))));
+const ofRace: Test = (r, _c, m, a) => raceOf(r.ctx, targetOf(r, a)!) === m.race;
+const ofCard: Test = (r, _c, m, a) => targetOf(r, a)!.id === m.card;
+const fromHand: Test = (_r, _c, _m, a) => a.type === 'PlayCardFromHandAction';
+const nearby: Test = (r, card, _m, a) => isAdjacent(card, targetOf(r, a)!) || samePlace(card, targetOf(r, a)!);
+
+// ---- What ----
+
+const myGeneral = (r: Resolver, card: Card) => generalOf(r.state, card.owner!);
+const enemyGeneral = (r: Resolver, card: Card) => generalOf(r.state, card.owner === 0 ? 1 : 0);
+
+const damage = (r: Resolver, card: Card, target: Card, amount: number, source = card) => {
+  r.submit({ type: 'DamageAction', player: card.owner!, source, target, amount });
+};
+const heal = (r: Resolver, card: Card, target: Card, amount: number) => {
+  r.submit({ type: 'HealAction', player: card.owner!, target, amount });
+};
+const draw = (r: Resolver, player: Card['owner']) => r.submit({ type: 'DrawCardAction', player: player! });
+const give = (r: Resolver, unit: Card, specs: ModifierSpec[] = []) => {
+  for (const spec of specs) r.applyModifier(unit, spec);
+};
+const damageRandomEnemy = (r: Resolver, card: Card, amount: number, option?: 'generals') => {
+  r.submit({ type: 'RandomDamageAction', player: card.owner!, source: card, amount, ...(option ? { option } : {}) });
+};
+const putInHand = (r: Resolver, card: Card, id: number) => {
+  r.submit({ type: 'PutCardInHandAction', player: card.owner!, summon: id });
+};
+const returnToHand = (r: Resolver, card: Card) => {
+  r.submit({ type: 'RemoveAction', player: card.owner!, target: card });
+  putInHand(r, card, card.id);
+};
+/** The original heals its own card as whoever's turn it is, which can be the opponent. */
+const healSelf = (r: Resolver, card: Card, amount: number) => r.submit({ type: 'HealAction', target: card, amount });
+
+/** Units on the eight tiles around a card. */
+const around = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).filter((at) => isAdjacent(card, at))
+  .map((at) => r.unitAt(at)).filter((unit) => unit !== undefined);
+const enemiesAround = (r: Resolver, card: Card) => around(r, card).filter((unit) => unit.owner !== card.owner);
+/** Your other minions within reach. */
+const myMinionsNear = (r: Resolver, card: Card, { radius = 1 }: Modifier): Card[] => (
+  coveredBy(r, card, { to: 'allies', radius, generals: false }).map((i) => cardAt(r.state, i)));
+
+/** Gives its own card something for as long as this ability lasts. */
+const buffSelf: TurnRun = (r, card, modifier) => {
+  for (const spec of modifier.gives ?? []) r.applyModifier(card, spec, modifier);
+};
+const buffMyMinionsNear: TurnRun = (r, card, modifier) => {
+  for (const unit of myMinionsNear(r, card, modifier)) give(r, unit, modifier.gives);
+};
+const damageMyGeneral: TurnRun = (r, card, { amount }) => damage(r, card, myGeneral(r, card), amount!);
+const damageEnemyGeneral: TurnRun = (r, card, { amount }) => damage(r, card, enemyGeneral(r, card), amount!);
+const healMyGeneral: TurnRun = (r, card, { amount }) => heal(r, card, myGeneral(r, card), amount!);
+const drawForMe: TurnRun = (r, card, { count = 1 }) => {
+  for (let i = 0; i < count; i += 1) draw(r, card.owner);
+};
+const summonNext: TurnRun = (r, card, modifier) => summonBeside(r, card, modifier);
+const playNext: TurnRun = (r, card, modifier) => summonBeside(r, card, modifier, false);
+
+/** Grants abilities to its own card that work only while `met` holds. */
+const whileThere = (met: NonNullable<ModifierBehaviour['met']>): ModifierBehaviour => ({ attaching: buffSelf, met });
+const besideMyGeneral = (r: Resolver, card: Card) => {
+  const general = myGeneral(r, card);
+  return isAdjacent(card, general) || samePlace(card, general);
+};
+
+const affected = (r: Resolver, card: Card, { affects = [] }: Modifier): Card[] => (
+  affects.map((who) => (who === 'me' ? myGeneral : enemyGeneral)(r, card)));
+const playedFromHandBeside: Test = (r, card, m, a) => fromHand(r, card, m, a) && !samePlace(card, targetOf(r, a)!);
+
+/** One it hasn't had yet, out of those it can gain. */
+const gainAbility: TurnRun = (r, card, modifier) => {
+  const left = r.listOf(modifier) as ModifierSpec[];
+  if (left.length > 0) r.applyModifier(card, left.splice(r.randomInt(left.length), 1)[0]!);
+};
+
+const cloneOnto = (r: Resolver, card: Card, tiles: Position[]) => {
+  for (const to of tiles) r.submit({ type: 'CloneEntityAction', player: card.owner!, source: card, to, target: r.cloneUnit(card, card.owner!) });
+};
+const keywordOf = ({ type }: Modifier): ModifierBehaviour['keyword'] => (WATCHERS as Partial<Record<ModifierType, ModifierBehaviour>>)[type]?.keyword;
+/** A second choice counts as well, unless the minion has been dispelled. */
+const hasOpeningGambit = (r: Resolver, card: Card): boolean => {
+  const definition = definitionOf(r.ctx, card.id);
+  return card.modifiers.some((m) => keywordOf(m) === 'openingGambit')
+    || ('followUp' in definition && definition.followUp !== undefined && !card.modifiers.some((m) => m.type === 'ModifierSilence'));
+};
+
+export const WATCHERS = {
+  // ---- Acting on players: what cards cost, how many you draw or replace ----
+  // Gives the generals something for as long as it is in play.
+  ModifierCardControlledPlayerModifiers: {
+    activated(r, card, m) {
+      for (const general of affected(r, card, m)) for (const spec of m.gives ?? []) r.applyModifier(general, spec, m);
+    },
+    deactivated(r, card, m) {
+      for (const general of affected(r, card, m)) {
+        for (const given of general.modifiers.filter((g) => g.parent === m.index).reverse()) r.removeModifier(general, given);
+      }
+    },
+  },
+  PlayerModifierReplaceCardModifier: { activeIn: 'everywhere', removable: false }, // read by replacesAllowed()
+  PlayerModifierCannotReplace: { activeIn: 'everywhere', removable: false }, // likewise
+  ModifierReduceCostOfMinionsAndDamageThem: {
+    activated(r, card, m) { for (const spec of m.gives ?? []) r.applyModifier(myGeneral(r, card), spec, m); },
+    ...summoning(playedFromHandBeside)((r, card, m, action) => damage(r, card, targetOf(r, action)!, m.amount!)),
+  },
+  ModifierOpeningGambitApplyPlayerModifiers: openingGambit((r, card, m) => {
+    for (const general of affected(r, card, m)) give(r, general, m.gives);
+  }),
+  ModifierOpeningGambitApplyMechazorPlayerModifiers: openingGambit((r, card, m) => give(r, myGeneral(r, card), m.gives)),
+  ModifierMechazorWatchPutMechazorInHand: after('action', (r, card, m, a) => {
+    const played = a.player === card.owner && a.type.startsWith('PlayCard') ? targetOf(r, a)?.id : undefined;
+    return played === m.card || (played === m.summon && a.type === 'PlayCardFromHandAction');
+  })((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierOpeningGambitApplyModifiersToHand: openingGambit((r, card, m) => { // spells only, so far
+    for (const i of r.state.players[card.owner!].hand) {
+      if (i !== null && cardAt(r.state, i).kind === 'spell') give(r, cardAt(r.state, i), m.gives);
+    }
+  }),
+  ModifierBuffSelfOnReplace: { // by now it is back in the deck
+    activeIn: ['hand', 'deck'],
+    ...replacing((r, card, m, action) => { if (action.replaced === card.index) buffSelf(r, card, m); }),
+  },
+  ModifierCostChangeIfMyGeneralDamagedLastTurn: {
+    activeIn: ['hand', 'deck'],
+    ...myGeneralDamaged((r, card, m) => {
+      if (r.state.current !== card.owner && !card.modifiers.some((given) => given.parent === m.index)) buffSelf(r, card, m);
+    }),
+  },
+
+  // ---- Opening Gambit ----
+  ModifierOpeningGambitApplyModifiers: openingGambit(buffMyMinionsNear),
+  ModifierOpeningGambitApplyModifiersRandomly: openingGambit((r, card, m) => {
+    for (const unit of pickSome(r, myMinionsNear(r, card, m), m.count!)) give(r, unit, m.gives);
+  }),
+  ModifierOpeningGambitBuffSelfByOpponentHandCount: openingGambit((r, card, m) => {
+    const cards = r.state.players[card.owner === 0 ? 1 : 0].hand.filter((i) => i !== null).length;
+    for (let i = 0; i < cards; i += 1) buffSelf(r, card, m);
+  }),
+  ModifierOpeningGambitDamageBothGenerals: openingGambit((r, card, m) => {
+    damageMyGeneral(r, card, m);
+    damageEnemyGeneral(r, card, m);
+  }),
+  ModifierOpeningGambitDamageEverything: openingGambit((r, card, m) => {
+    for (const unit of r.units()) damage(r, card, unit, m.amount!);
+  }),
+  ModifierOpeningGambitDamageInFront: openingGambit((r, card, m) => { // whoever's side it is on
+    const unit = r.unitAt(inFrontOf(card, card));
+    if (unit && !unit.general) damage(r, card, unit, m.amount!);
+  }),
+  ModifierOpeningGambitDamageInFrontRow: openingGambit((r, card, m) => {
+    for (let at = inFrontOf(card, card); onBoard(r.ctx, at); at = inFrontOf(card, at)) {
+      const unit = r.unitAt(at);
+      if (unit && unit.owner !== card.owner) damage(r, card, unit, m.amount!);
+    }
+  }),
+  ModifierOpeningGambitDamageMyGeneral: openingGambit(damageMyGeneral),
+  ModifierOpeningGambitDamageNearby: openingGambit((r, card, m) => {
+    for (const unit of around(r, card)) damage(r, card, unit, m.amount!);
+  }),
+  ModifierOpeningGambitDamageNearbyForAttack: openingGambit((r, card) => { // each hits itself
+    for (const unit of around(r, card)) if (!unit.general) damage(r, card, unit, statsOf(r.ctx, unit).atk, unit);
+  }),
+  ModifierOpeningGambitDamageNearbyMinions: openingGambit((r, card, m) => {
+    for (const unit of enemiesAround(r, card)) if (!unit.general) damage(r, card, unit, m.amount!);
+  }),
+  ModifierOpeningGambitDispel: openingGambit((r, card) => { // friends, generals and tiles included
+    for (const at of allTiles(r.ctx).filter((tile) => isAdjacent(card, tile))) {
+      for (const found of [r.unitAt(at), r.tileAt(at)]) if (found) give(r, found, [{ type: 'ModifierSilence' }]);
+    }
+  }),
+  ModifierOpeningGambitDrawCardBothPlayers: openingGambit((r, card) => {
+    draw(r, card.owner);
+    draw(r, card.owner === 0 ? 1 : 0);
+  }),
+  ModifierOpeningGambitHealBothGenerals: openingGambit((r, card, m) => {
+    healMyGeneral(r, card, m);
+    heal(r, card, enemyGeneral(r, card), m.amount!);
+  }),
+  ModifierOpeningGambitHealMyGeneral: openingGambit(healMyGeneral),
+  ModifierOpeningGambitSacrificeNearbyBuffSelf: openingGambit((r, card, m) => {
+    const victims = around(r, card).filter((unit) => unit.owner === card.owner && !unit.general);
+    for (const unit of victims) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: unit });
+    for (const _ of victims) buffSelf(r, card, m);
+  }),
+  ModifierOpeningGambitSpawnEntity: openingGambit(summonNext),
+  ModifierOpeningGambitSpawnEntityInEachCorner: openingGambit((r, card, m) => summonAmong(r, card, m.summon!, 4, corners(r.ctx))),
+  OpeningGambitTeleportAllNearby: openingGambit((r, card) => {
+    for (const unit of around(r, card)) r.submit({ type: 'RandomTeleportAction', player: card.owner!, source: unit });
+  }),
+
+  // ---- Dying Wish ----
+  ModifierDyingWishSpawnEntity: dyingWish(summonNext),
+  ModifierDyingWishApplyModifiers: dyingWish(buffMyMinionsNear),
+  ModifierDyingWishDamageEnemyGeneralHealGeneral: dyingWish((r, card, m) => {
+    damageEnemyGeneral(r, card, m);
+    healMyGeneral(r, card, m);
+  }),
+  ModifierDyingWishDispelAllEnemies: dyingWish((r, card) => {
+    for (const unit of r.units()) if (unit.owner !== card.owner && !unit.general) give(r, unit, [{ type: 'ModifierSilence' }]);
+  }),
+  ModifierDyingWishDrawCard: dyingWish(drawForMe),
+  ModifierDyingWishReSpawnEntityAnywhere: dyingWish((r, card, m) => summonAmong(r, card, card.id, m.count ?? 1, everywhereElse(r, card))),
+  ModifierDyingWishSpawnEntityAnywhere: dyingWish((r, card, m) => summonAmong(r, card, m.summon!, m.count ?? 1, everywhereElse(r, card))),
+  ModifierDyingWishSpawnEntityInCorner: dyingWish((r, card, m) => summonAmong(r, card, m.summon!, 1, corners(r.ctx))),
+  ModifierDyingWishSpawnEntityNearbyGeneral: dyingWish((r, card, m) => summonAmong(r, card, m.summon!, 1, aroundGeneral(r, card))),
+
+  // ---- Attacking and moving ----
+  ModifierMyAttackWatchBuffSelf: attacking(buffSelf),
+  ModifierMyMinionAttackWatchHealGeneral: myMinionAttacking(healMyGeneral),
+  ModifierMyAttackOrAttackedWatchDrawCard: attackingOrAttacked(drawForMe),
+  ModifierMyMoveWatchApplyModifiers: moving(buffMyMinionsNear),
+  ModifierMyMoveWatchDrawCard: moving(drawForMe),
+  ModifierMyMoveWatchSpawnEntity: moving(playNext),
+
+  // ---- Dealing damage ----
+  ModifierDamageGeneralOnAttack: dealingDamage((r, card, m, action) => {
+    const target = targetOf(r, action)!;
+    if (target.owner === card.owner || target.general) return;
+    r.submit({ type: 'DamageAction', source: card, target: enemyGeneral(r, card), amount: m.amount! });
+  }),
+  ModifierDealDamageWatchDrawCard: dealingDamage(drawForMe),
+  ModifierDealDamageWatchHealMyGeneral: dealingDamage(healMyGeneral),
+  ModifierDealDamageWatchHealorDamageGeneral: dealingDamage((r, card, m) => {
+    (r.randomInt(2) === 0 ? healMyGeneral : damageEnemyGeneral)(r, card, m);
+  }),
+  ModifierDealDamageWatchKillTarget: {
+    limit: 1,
+    ...dealingDamage((r, card, _m, action) => {
+      const target = targetOf(r, action);
+      if (!target?.general) r.submit({ type: 'KillAction', player: card.owner!, source: card, target });
+    }),
+  },
+  ModifierDealDamageWatchTeleportToMe: {
+    limit: 1,
+    ...dealingDamage((r, card, _m, action) => {
+      const target = targetOf(r, action)!;
+      if (!target.general) r.submit({ type: 'TeleportInFrontOfUnitAction', source: target, inFrontOf: card });
+    }),
+  },
+  ModifierEnvyBaer: {
+    limit: 1,
+    ...dealingDamage((r, card, _m, action) => {
+      const target = targetOf(r, action)!;
+      if (target.owner !== card.owner) r.submit({ type: 'RandomTeleportAction', player: card.owner!, source: target, option: 'corners' });
+    }),
+  },
+  ModifierDoubleDamageToGenerals: {
+    modify(r, card, _m, action) {
+      if (isDamage(action) && action.source === card.index && targetOf(r, action)?.general) action.multiplier = (action.multiplier ?? 1) * 2;
+    },
+  },
+  // Decided before the blow: no more than it is hurt already. A counterattack can land first,
+  // depending on which of the two units came into play first.
+  ModifierHealSelfWhenDealingDamage: {
+    before(r, card, _m, action) {
+      if (!isDamage(action) || action.source !== card.index || card.damage === 0) return;
+      healSelf(r, card, Math.min(card.damage, damageOf(r, action)));
+    },
+  },
+
+  // ---- Taking damage ----
+  ModifierEnemyTakeDamageWatchHealMyGeneral: enemyDamaged(healMyGeneral),
+  ModifierTakeDamageWatchDamageEnemy: damaged((r, card, m) => damageRandomEnemy(r, card, m.amount!)),
+  ModifierTakeDamageWatchDamageEnemyGeneralForSame: damaged((r, card, _m, action) => {
+    damage(r, card, enemyGeneral(r, card), action.damage!);
+  }),
+  ModifierTakeDamageWatchDamageNearbyEnemiesForSame: damaged((r, card, _m, action) => {
+    for (const unit of enemiesAround(r, card)) damage(r, card, unit, action.damage!);
+  }),
+  ModifierTakeDamageWatchDispel: damaged((r, _card, _m, action) => {
+    const unit = unitBehind(r, sourceOf(r, action));
+    if (unit && !unit.general) give(r, unit, [{ type: 'ModifierSilence' }]);
+  }),
+  ModifierTakeDamageWatchPutCardInHand: damaged((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierTakeDamageWatchSpawnRandomToken: damaged(summonNext),
+  ModifierSurviveDamageWatchReturnToHand: survivingDamage((r, card, m) => {
+    if (m.used) return;
+    m.used = true;
+    returnToHand(r, card);
+  }),
+  ModifierMyGeneralDamagedWatchBuffSelf: myGeneralDamaged(buffSelf),
+  ModifierMyGeneralDamagedWatchBuffSelfAndDrawACard: myGeneralDamaged((r, card, m) => {
+    buffSelf(r, card, m);
+    draw(r, card.owner);
+  }),
+  ModifierMyGeneralDamagedWatchDamageNearby: myGeneralDamaged((r, card, m) => {
+    for (const unit of pickSome(r, enemiesAround(r, card).filter((u) => !u.general), 1)) damage(r, card, unit, m.amount!);
+  }),
+  ModifierMyGeneralDamagedWatchHealSelf: myGeneralDamaged((r, card) => {
+    if (card.damage > 0) healSelf(r, card, card.damage);
+  }),
+  ModifierImmuneToAttacks: { limit: 1 }, // enforced by legality.ts
+  ModifierImmuneToDamageByGeneral: {
+    limit: 1,
+    modify(r, card, _m, action) {
+      if (action.type === 'AttackAction' && action.target === card.index && sourceOf(r, action)?.general) action.multiplier = 0;
+    },
+  },
+  ModifierImmuneToDamageFromMinionsAndGenerals: { // including what their Opening Gambits target
+    limit: 1,
+    modify(r, card, _m, action) {
+      if (isDamage(action) && action.target === card.index && unitBehind(r, sourceOf(r, action))) action.multiplier = 0;
+    },
+  },
+
+  // ---- Deaths, healing, cards and spells ----
+  ModifierDeathWatchDamageEnemyGeneral: unitDying((r, card, m) => {
+    damageEnemyGeneral(r, card, m);
+    healMyGeneral(r, card, m);
+  }),
+  ModifierDeathWatchSpawnEntity: unitDying(summonNext),
+  ModifierHealWatchBuffGeneral: healing((r, card, m) => give(r, myGeneral(r, card), m.gives)),
+  ModifierHealWatchBuffSelf: healing(buffSelf),
+  ModifierHealWatchDamageNearbyEnemies: healing((r, card, m) => {
+    for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);
+  }),
+  ModifierHealWatchPutCardInHand: healing((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierOpponentDrawCardWatchBuffSelf: opponentDrawing(buffSelf),
+  ModifierOpponentDrawCardWatchDamageEnemyGeneral: opponentDrawing(damageEnemyGeneral),
+  ModifierReplaceWatchBuffSelf: replacing(buffSelf),
+  ModifierReplaceWatchDamageEnemy: replacing((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals')),
+  ModifierSpellWatchApplyModifiers: castingSpell(buffSelf),
+  ModifierSpellWatchBloodLeech: castingSpell((r, card, m) => {
+    damageEnemyGeneral(r, card, m);
+    healMyGeneral(r, card, m);
+  }),
+  ModifierSpellWatchBuffAlliesByRace: castingSpell((r, card, m) => {
+    give(r, card, m.gives);
+    for (const unit of r.units()) {
+      if (unit !== card && unit.owner === card.owner && raceOf(r.ctx, unit) === m.race) give(r, unit, m.gives);
+    }
+  }),
+  ModifierSpellWatchSpawnEntity: castingSpell(summonNext),
+
+  // ---- Summoning ----
+  ModifierOpponentSummonWatchBuffSelf: opponentSummoning(buffSelf),
+  ModifierOpponentSummonWatchDamageEnemyGeneral: opponentSummoning(damageEnemyGeneral),
+  ModifierSummonWatchBuffSelf: summoning()(buffSelf),
+  ModifierSummonWatchByEntityBuffSelf: summoning(ofCard)(buffSelf),
+  ModifierSummonWatchByRaceBuffSelf: summoning(ofRace)(buffSelf),
+  ModifierSummonWatchByRaceDamageEnemyMinion: summoning(ofRace)((r, card, m) => damageRandomEnemy(r, card, m.amount!)),
+  ModifierSummonWatchFromActionBarSpawnEntity: summoning(fromHand)(playNext),
+  ModifierSummonWatchNearbyApplyModifiers: summoning(nearby)((r, _card, m, action) => give(r, targetOf(r, action)!, m.gives)),
+
+  // ---- Artifacts, decks and hands ----
+  ModifierOpeningGambitDrawArtifactFromDeck: openingGambit((r, card, m) => {
+    for (const artifact of pickFromDeck(r, card.owner!, 'artifact', m.count ?? 1)) r.submit({ type: 'DrawCardAction', player: card.owner!, target: artifact });
+  }),
+  ModifierOpeningGambitRefreshArtifacts: openingGambit((r, card) => {
+    r.submit({ type: 'RefreshArtifactChargesAction', player: card.owner!, source: card, target: myGeneral(r, card) });
+  }),
+  ModifierOpeningGambitRemoveRandomArtifact: openingGambit((r, card) => {
+    const general = enemyGeneral(r, card);
+    if (wornArtifacts(r.state, general).length > 0) r.submit({ type: 'RemoveRandomArtifactAction', target: general });
+  }),
+  ModifierOpeningGambitRetrieveMostRecentSpell: openingGambit((r, card) => { // anyone's, Bloodbound Spells included
+    const last = r.state.spellsCast.at(-1);
+    if (last !== undefined) putInHand(r, card, cardAt(r.state, last).id);
+  }),
+  ModifierOpeningGambitRetrieveRandomSpell: openingGambit((r, card) => {
+    const mine = r.state.spellsCast.map((i) => cardAt(r.state, i)).filter((spell) => spell.owner === card.owner);
+    for (const spell of pickSome(r, mine, 1)) putInHand(r, card, spell.id);
+  }),
+  ModifierOpeningGambitMindwarp: openingGambit((r, card) => {
+    const theirs = r.state.players[card.owner === 0 ? 1 : 0].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i));
+    for (const spell of pickSome(r, theirs.filter((c) => c.kind === 'spell'), 1)) putInHand(r, card, spell.id);
+  }),
+  ModifierOpeningGambitPutCardInOpponentHand: openingGambit((r, card, m) => {
+    r.submit({ type: 'PutCardInHandAction', player: card.owner === 0 ? 1 : 0, summon: m.summon! });
+  }),
+  ModifierOpeningGambitSpawnCopiesOfEntityAnywhere: openingGambit((r, card, m) => (
+    cloneOnto(r, card, pickSome(r, allTiles(r.ctx).filter((at) => !r.isBlocked(at)), m.count!)))),
+  ModifierOpeningGambitSpawnCopiesOfEntityNearby: openingGambit((r, card, m) => (
+    cloneOnto(r, card, pickSome(r, freeTilesAround(r, card), m.count!)))),
+  ModifierSummonSelfOnReplace: { // by now it is back in the deck
+    activeIn: ['hand', 'deck'],
+    ...replacing((r, card, m, action) => {
+      if (action.replaced !== card.index) return;
+      const general = myGeneral(r, card);
+      for (const to of pickSome(r, freeTilesAround(r, general), 1)) {
+        r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, to, target: card });
+        damage(r, card, general, m.amount!);
+      }
+    }),
+  },
+  ModifierDyingWishEquipArtifactFromDeck: dyingWish((r, card, m) => {
+    const room = r.ctx.rules.maxArtifacts - wornArtifacts(r.state, myGeneral(r, card)).length;
+    for (const artifact of pickFromDeck(r, card.owner!, 'artifact', Math.min(m.count!, room))) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, target: artifact });
+    }
+  }),
+  ModifierDyingWishSpawnUnitFromOpponentsDeck: dyingWish((r, card) => {
+    const [stolen] = pickFromDeck(r, card.owner === 0 ? 1 : 0, 'unit', 1);
+    if (!stolen) return;
+    for (const to of pickSome(r, r.isBlocked(card) ? [] : [{ x: card.x, y: card.y }], 1)) {
+      stolen.owner = card.owner;
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target: stolen });
+    }
+  }),
+  // The original doesn't count this one as having Dying Wish.
+  ModifierDyingWishPutCardInHandClean: dying((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierUnseven: dyingWish((r, card) => {
+    const held = r.state.players[card.owner!].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i));
+    for (const next of pickSome(r, held.filter((c) => c.modifiers.some((m) => keywordOf(m) === 'dyingWish')), 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, target: next });
+    }
+  }),
+  ModifierSpellDamageWatchPutCardInHand: after('action', (r, card, _m, a) => (
+    (a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction') && a.player === card.owner
+    && targetOf(r, a)?.kind === 'spell' && a.damaging === true))((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierSpellWatchScientist: after('action', (r, card, _m, a) => {
+    if (a.parent || a.player !== card.owner || a.aimedAt === undefined) return false;
+    let root = targetOf(r, a)!;
+    while (root.followUpOf !== undefined) root = cardAt(r.state, root.followUpOf);
+    const unit = cardAt(r.state, a.aimedAt);
+    return root.kind === 'spell' && unit.owner === card.owner && !unit.general;
+  })(drawForMe),
+  ModifierSummonWatchFromActionBarByOpeningGambitBuffSelf: summoning((r, card, m, a) => (
+    fromHand(r, card, m, a) && hasOpeningGambit(r, targetOf(r, a)!)))(buffSelf),
+
+  // ---- Every turn ----
+  ModifierEndTurnWatchApplyModifiers: endOfTurn(buffMyMinionsNear),
+  ModifierEndTurnWatchDamageAllMinions: endOfTurn((r, card, m) => {
+    for (const at of allTiles(r.ctx)) {
+      const unit = r.unitAt(at);
+      if (unit && unit !== card && !unit.general) damage(r, card, unit, m.amount!);
+    }
+  }),
+  ModifierEndTurnWatchDamageNearbyEnemy: endOfTurn((r, card, m) => {
+    for (const unit of enemiesAround(r, card)) if (!unit.general) damage(r, card, unit, m.amount!);
+  }),
+  ModifierEndTurnWatchHealNearby: endOfTurn((r, card, m) => {
+    for (const unit of around(r, card)) if (unit.owner === card.owner && !unit.general) heal(r, card, unit, m.amount!);
+  }),
+  ModifierEndTurnWatchSpawnEgg: endOfTurn(summonNext),
+  ModifierEndTurnWatchSpawnRandomEntity: endOfTurn(summonNext),
+  ModifierEndTurnWatchSpawnTile: endOfTurn(playNext),
+  ModifierGrow: startOfTurn(buffSelf),
+  ModifierGrowPermanent: startOfTurn((r, card, m) => give(r, card, m.gives)), // outlives what caused it
+  ModifierStartTurnWatchSummonDervish: startOfTurn(playNext),
+  ModifierStartTurnWatchBounceToActionBar: {
+    limit: 1,
+    ...startOfTurn((r, card) => { if (isActive(card)) returnToHand(r, card); }),
+  },
+  ModifierStartTurnWatchDamageEnemyGeneralBuffSelf: startOfTurn((r, card, m) => {
+    damageEnemyGeneral(r, card, m);
+    buffSelf(r, card, m);
+  }),
+  ModifierStartTurnWatchDamageMyGeneral: startOfTurn(damageMyGeneral),
+  ModifierStartTurnWatchDamageRandom: startOfTurn((r, card, m) => { // anyone, itself included
+    for (const unit of pickSome(r, r.units(), 1)) damage(r, card, unit, m.amount!);
+  }),
+
+  // ---- Standing in the right place ----
+  ModifierBandingAttack: whileThere(besideMyGeneral),
+  ModifierBanded: {},
+  ModifierBandingHeal: { limit: 1, ...whileThere(besideMyGeneral) },
+  ModifierBandedHeal: { // too late if it starts working once the turn has ended, unlike the next one
+    endTurn(r, card) { if (r.state.current === card.owner && card.damage > 0) healSelf(r, card, card.damage); },
+  },
+  ModifierBandingHealSelfAndGeneral: whileThere(besideMyGeneral),
+  ModifierEndTurnWatchHealSelfAndGeneral: endOfTurn((r, card, m) => {
+    healSelf(r, card, m.amount!);
+    healMyGeneral(r, card, m);
+  }),
+  ModifierInfiltrate: whileThere((r, card) => { // the opponent's half, without the middle column
+    const { columns } = r.ctx.rules.board;
+    return card.owner === 0 ? card.x >= Math.floor(columns / 2 + 1) : card.x >= 0 && card.x <= Math.floor(columns / 2 - 1);
+  }),
+
+  // ---- Taking over from your general ----
+  ModifierBackupGeneral: {
+    generalLost(r, card) {
+      const general = myGeneral(r, card);
+      if (!general.removed) return; // the other player's, or another one has taken over by now
+      const heirs = r.units().filter((unit) => unit.owner === card.owner && has(unit, 'ModifierBackupGeneral'));
+      if (heirs.length === 0) return;
+      const heir = heirs[r.randomInt(heirs.length)]!;
+      const abilities = heir.modifiers.filter((m) => m.type === 'ModifierBackupGeneral');
+      r.trigger(heir, abilities[0]!, () => {
+        for (const ability of abilities) r.removeModifier(heir, ability);
+        r.submit({ type: 'SwapGeneralAction', source: general, target: heir });
+      });
+    },
+  },
+
+  // ---- Given by spells ----
+  PlayerModifierMyDeathwatchDrawCard: {
+    activeIn: 'everywhere',
+    removable: false,
+    ...after('afterCleanup', (r, card, _m, a) => {
+      const dead = targetOf(r, a);
+      return a.type === 'DieAction' && dead?.kind === 'unit' && dead.owner === card.owner && dead !== card;
+    })(drawForMe),
+  },
+  PlayerModifierEndTurnRespawnEntityWithBuff: {
+    activeIn: 'everywhere',
+    removable: false,
+    endTurn(r, card, m) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: m.at!, summon: m.summon!, summonWith: m.summonWith ?? [] });
+    },
+  },
+  PlayerModiferCanSummonAnywhere: { activeIn: 'everywhere', removable: false }, // an aura. (The original's spelling)
+  ModifierCannotStrikeback: {
+    modify(_r, card, _m, action) { if (action.type === 'AttackAction' && action.target === card.index) action.noStrikeback = true; },
+  },
+  ModifierCannotAttackGeneral: {}, // enforced by legality.ts
+  ModifierDyingWishDamageNearbyAllies: dyingWish((r, card, m) => {
+    for (const unit of around(r, card)) if (unit.owner === card.owner) damage(r, card, unit, m.amount!);
+  }),
+  ModifierBandingDealDamageWatchDrawCard: whileThere(besideMyGeneral),
+
+  // ---- Damage ----
+  ModifierTakesDoubleDamage: {
+    modify(_r, card, _m, action) {
+      if (isDamage(action) && action.target === card.index) action.multiplier = (action.multiplier ?? 1) * 2;
+    },
+  },
+  PlayerModifierSpellDamageModifier: {
+    activeIn: 'everywhere',
+    removable: false,
+    modify(r, card, m, action) {
+      if (isSpellDamage(r, action) && action.player === card.owner) action.bonus = (action.bonus ?? 0) + m.amount!;
+    },
+  },
+  PlayerModifierPreventSpellDamage: { activeIn: 'everywhere', removable: false, limit: 1 }, // an aura
+  ModifierImmuneToSpellDamage: {
+    limit: 1,
+    modify(r, card, _m, action) {
+      if (isSpellDamage(r, action) && action.target === card.index && sourceOf(r, action)?.kind === 'spell') action.multiplier = 0;
+    },
+  },
+  ModifierStackingShadowsBonusDamage: {}, // read by creepDamage()
+
+  // ---- Changing what can be done ----
+  ModifierBattlePet: { limit: 1, removable: false }, // see pets.ts
+  ModifierImmuneToSpellsByEnemy: { limit: 1 }, // enforced by legality.ts
+  ModifierInvalidateRush: {}, // see Resolver.isRushPrevented
+  ModifierRangedProvoke: { limit: 1 }, // an aura; legality.ts enforces it
+  ModifierRangedProvoked: {},
+
+  // ---- Keeping count ----
+  // Counts when active states are refreshed, then catches up as auras are.
+  ModifierDynamicCountModifySelfByShadowTilesOnBoard: {
+    counting(r, card, m) {
+      m.countedBefore = m.counted ?? 0;
+      m.counted = boardCards(r.state).filter((c) => c.id === m.card && c.owner === card.owner).length;
+    },
+    auraShrinks(r, card, m) {
+      const extra = (m.countedBefore ?? 0) - (m.counted ?? 0);
+      const given = card.modifiers.filter((g) => g.parent === m.index).reverse();
+      for (const buff of given.slice(0, Math.max(0, extra))) r.removeModifier(card, buff);
+    },
+    auraGrows(r, card, m) {
+      for (let i = m.countedBefore ?? 0; i < (m.counted ?? 0); i += 1) buffSelf(r, card, m);
+    },
+    deactivated(r, card, m) {
+      m.countedBefore = 0;
+      m.counted = 0;
+      for (const buff of card.modifiers.filter((g) => g.parent === m.index).reverse()) r.removeModifier(card, buff);
+    },
+  },
+  ModifierMyHealWatchAnywhereBuffSelf: {
+    activeIn: ['hand', 'deck', 'board'],
+    activated(r, card, m) { for (let i = 0; i < r.state.heals[card.owner!]; i += 1) buffSelf(r, card, m); },
+    ...after('afterCleanup', (_r, card, _m, a) => a.type === 'HealAction' && a.player === card.owner && (a.healed ?? 0) > 0)(buffSelf),
+  },
+
+  // ---- Random abilities, never the same one twice ----
+  ModifierRook: { sharesList: true, ...endOfTurn(gainAbility) },
+  ModifierSpiritScribe: { sharesList: true, ...summoning()(gainAbility) },
+  ModifierElkowl: {
+    sharesList: true,
+    ...openingGambit((r, card, m) => {
+      gainAbility(r, card, m);
+      gainAbility(r, card, m);
+    }),
+  },
+  ModifierDeathWatchDrawToXCards: { // once for everything a single action brings about
+    sharesList: true,
+    ...unitDying((r, card, m, action) => {
+      const done = r.listOf(m);
+      const root = action.root ?? action.index;
+      if (done.includes(root)) return;
+      r.submit({ type: 'DrawToXCardsAction', player: card.owner!, amount: m.amount! });
+      done.push(root);
+    }),
+  },
+
+  // ---- The rest ----
+  ModifierDyingWishBonusManaCrystal: dyingWish((r, card) => r.submit({ type: 'BonusManaCoreAction', player: card.owner!, source: card })),
+  ModifierDyingWishDamageNearbyEnemies: dyingWish((r, card, m) => {
+    for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);
+  }),
+  ModifierOpeningGambitGrandmasterVariax: openingGambit((r, card, m) => {
+    const general = myGeneral(r, card);
+    general.spell = m.spells![general.id] ?? m.spells![0]!;
+    r.submit({ type: 'GenerateSignatureCardAction', player: card.owner! });
+  }),
+  ModifierOpeningGambitLifeGive: openingGambit((r, card) => {
+    const theirs = r.state.turn - (r.state.current === card.owner ? 1 : 0);
+    const dead = (r.state.fallenByCause[theirs] ?? []).map((i) => cardAt(r.state, i)).filter((c) => c.removed && c.owner === card.owner);
+    dead.forEach((_, i) => r.randomInt(i + 1)); // the original shuffles them, then forgets the result
+    pickSome(r, allTiles(r.ctx).filter((at) => !r.isBlocked(at)), dead.length).forEach((to, i) => (
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead[i]!.id })));
+  }),
+  ModifierOpeningGambitSpawnVanarTokensAroundGeneral: openingGambit((r, card, m) => {
+    for (const to of pickSome(r, freeTilesAround(r, enemyGeneral(r, card)), 8)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summonOneOf![r.randomInt(m.summonOneOf!.length)]! });
+    }
+  }),
+  ModifierStartTurnWatchSwapStats: startOfTurn((r, card) => {
+    card.damage = 0;
+    const { atk, hp } = statsOf(r.ctx, card, false);
+    r.applyModifier(card, { type: 'Modifier', buffs: { atk: hp, maxHP: atk }, absolute: ['atk', 'maxHP'] });
+  }),
+} satisfies Partial<Record<ModifierType, ModifierBehaviour>>;
+
+/** The unit responsible for something: itself, or the one whose Opening Gambit a spell carries out. */
+function unitBehind(r: Resolver, source: Card | null): Card | null {
+  if (source?.kind === 'unit') return source;
+  return source?.followUpOf === undefined ? null : unitBehind(r, cardAt(r.state, source.followUpOf));
+}
