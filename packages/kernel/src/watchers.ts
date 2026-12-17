@@ -51,9 +51,10 @@ const enemyDamaged = after('action', (r, card, _m, a) => (
   isDamage(a) && !!a.damage && a.target !== null && targetOf(r, a)!.owner !== card.owner));
 /** Unlike `damaged`, once everything else has happened and only if it is still there. */
 const survivingDamage = after('afterCleanup', (_r, card, _m, a) => isDamage(a) && a.target === card.index && !!a.damage);
+/** The original asks whether the target was ever a general, so a general that has just been replaced counts. */
 const myGeneralDamaged = after('afterCleanup', (r, card, _m, a) => {
   const target = targetOf(r, a);
-  return isDamage(a) && !!a.damage && target?.general === true && target.owner === card.owner;
+  return isDamage(a) && !!a.damage && (target?.general === true || target?.wasGeneral === true) && target.owner === card.owner;
 });
 
 const attacking = after('action', (_r, card, _m, a) => isChosenAttack(a, card));

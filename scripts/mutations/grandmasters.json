@@ -160,6 +160,12 @@
    "known": true
   },
   {
+   "name": "defender former general",
+   "file": "watchers.ts",
+   "from": " || target?.wasGeneral === true)",
+   "to": ")"
+  },
+  {
    "name": "pet rollback",
    "file": "rollback.ts",
    "from": "      delete modifier.pets;\n",
