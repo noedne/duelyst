@@ -93,6 +93,18 @@ test('once Zir falls too, the game is over', () => {
   });
 });
 
+test('Sworn Defender heals when the general that just fell was hurt, though Zir has taken over', () => {
+  const DEFENDER = 10955; // heals completely when your general is damaged
+  const TRUE_STRIKE = 20066; // 2 damage to a minion
+  scenario([ZIR, DEFENDER, TRUE_STRIKE, SPIRAL, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(ZIR, at(1, 2)).end(2).play(DEFENDER, at(1, 3)).end(2);
+    for (let i = 0; i < 3; i += 1) s.play(SPIRAL, ME).end(2);
+    s.play(TRUE_STRIKE, at(1, 3)).play(PHOENIX_FIRE, ME);
+    assert.equal(general(s, 0).id, ZIR);
+    assert.equal(s.unit(at(1, 3))!.damage, 0);
+  });
+});
+
 test('a dispelled Zir is no help', () => {
   scenario([ZIR], [SPIRAL, SUN_BLOOM], (s) => {
     s.play(ZIR, at(1, 2)).end().play(SUN_BLOOM, at(1, 2)).end(2);
