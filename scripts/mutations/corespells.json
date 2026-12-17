@@ -85,7 +85,7 @@
   },
   {
    "name": "heals",
-   "file": "resolver.ts",
+   "file": "lifecycle.ts",
    "from": "(modifier.heals || modifier.rebased?.includes('maxHP'))",
    "to": "modifier.rebased?.includes('maxHP')"
   },
@@ -97,20 +97,20 @@
   },
   {
    "name": "new lists",
-   "file": "resolver.ts",
-   "from": "      ...(usesLists(spec.summonWith) ? { savedWith: this.withNewLists(spec.summonWith, this.state.lists) } : {}),\n",
+   "file": "lifecycle.ts",
+   "from": "    ...(usesLists(spec.summonWith) ? { savedWith: withNewLists(r, spec.summonWith, r.state.lists) } : {}),\n",
    "to": ""
   },
   {
    "name": "rollback with",
    "file": "resolver.ts",
-   "from": "          if (usesLists(modifier[key])) modifier[key] = this.withNewLists(modifier[key], lists);\n",
+   "from": "          if (usesLists(modifier[key])) modifier[key] = withNewLists(this, modifier[key], lists);\n",
    "to": ""
   },
   {
    "name": "nested lists",
-   "file": "resolver.ts",
-   "from": "      if (summonWith) copy.summonWith = this.withNewLists(summonWith, into);\n",
+   "file": "lifecycle.ts",
+   "from": "    if (summonWith) copy.summonWith = withNewLists(r, summonWith, into);\n",
    "to": ""
   },
   {

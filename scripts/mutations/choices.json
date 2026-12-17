@@ -84,25 +84,25 @@
   },
   {
    "name": "source kept",
-   "file": "resolver.ts",
+   "file": "lifecycle.ts",
    "from": "sourceCard: copyOf?.sourceCard ?? null",
    "to": "sourceCard: null"
   },
   {
    "name": "copy aura",
-   "file": "resolver.ts",
+   "file": "lifecycle.ts",
    "from": "card.modifiers.filter((m) => !m.fromAura && (",
    "to": "card.modifiers.filter((m) => ("
   },
   {
    "name": "copy uncloneable",
-   "file": "resolver.ts",
+   "file": "lifecycle.ts",
    "from": "(m.cloneable ?? BEHAVIOURS[m.type].cloneable ?? true)",
    "to": "true"
   },
   {
    "name": "copy elapsed",
-   "file": "resolver.ts",
+   "file": "lifecycle.ts",
    "from": "ends: m.endTurnsElapsed, starts: m.startTurnsElapsed,",
    "to": "ends: 0, starts: 0,"
   },

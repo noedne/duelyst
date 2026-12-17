@@ -56,15 +56,15 @@
   },
   {
    "name": "move age",
-   "file": "resolver.ts",
-   "from": "    Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });\n",
+   "file": "lifecycle.ts",
+   "from": "  Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });\n",
    "to": ""
   },
   {
    "name": "move parent",
-   "file": "resolver.ts",
-   "from": "    const copy = this.newModifier(this.specOf(modifier), parent);",
-   "to": "    const copy = this.newModifier(this.specOf(modifier), null);"
+   "file": "lifecycle.ts",
+   "from": "  const copy = newModifier(r, specOf(modifier), parent);",
+   "to": "  const copy = newModifier(r, specOf(modifier), null);"
   },
   {
    "name": "pet stunned",
@@ -311,9 +311,9 @@
   },
   {
    "name": "jugg active",
-   "file": "resolver.ts",
-   "from": "    if (modifier.active) BEHAVIOURS[modifier.type].counting?.(this, card, modifier);\n    // Repl",
-   "to": "    BEHAVIOURS[modifier.type].counting?.(this, card, modifier);\n    // Repl"
+   "file": "lifecycle.ts",
+   "from": "  if (modifier.active) BEHAVIOURS[modifier.type].counting?.(r, card, modifier);\n  // Repl",
+   "to": "  BEHAVIOURS[modifier.type].counting?.(r, card, modifier);\n  // Repl"
   },
   {
    "name": "heal owner",
@@ -353,13 +353,13 @@
   },
   {
    "name": "pool shared",
-   "file": "resolver.ts",
-   "from": "    if (modifier.listFrom !== undefined) return this.state.lists[modifier.listFrom]!;\n    return",
-   "to": "    return"
+   "file": "lifecycle.ts",
+   "from": "  if (modifier.listFrom !== undefined) return r.state.lists[modifier.listFrom]!;\n  return",
+   "to": "  return"
   },
   {
    "name": "pool original",
-   "file": "resolver.ts",
+   "file": "lifecycle.ts",
    "from": "...(shared ? { list: m.index } : {}),",
    "to": "...(shared ? { list: m.listFrom ?? m.index } : {}),"
   },
@@ -438,9 +438,9 @@
   },
   {
    "name": "given lost",
-   "file": "resolver.ts",
-   "from": "    return Object.values(this.state.cards)\n      .flatMap",
-   "to": "    return Object.values(this.state.cards).filter((c) => c.general || c.index === -9)\n      .flatMap"
+   "file": "lifecycle.ts",
+   "from": "  return Object.values(r.state.cards)\n    .flatMap",
+   "to": "  return Object.values(r.state.cards).filter((c) => c.general || c.index === -9)\n    .flatMap"
   },
   {
    "name": "strong strikeback",
@@ -475,7 +475,7 @@
   {
    "name": "pool rollback own",
    "file": "resolver.ts",
-   "from": "          modifier.list ??= this.savedListOf(modifier); // its own was never touched by its copies\n",
+   "from": "          modifier.list ??= savedListOf(modifier); // its own was never touched by its copies\n",
    "to": ""
   }
  ]

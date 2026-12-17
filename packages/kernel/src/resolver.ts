@@ -15,11 +15,13 @@ import type {
   Observer, Phase, PhaseEvent, PlayerIndex, Position, SharedList,
 } from './types.ts';
 import {
-  canTarget, cardAt, definitionOf, fallenMinions, generalOf, isActive, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, samePlace, spellOf, statsOf, allTiles, unitDefinition, type Context,
+  canTarget, cardAt, definitionOf, fallenMinions, generalOf, isActive, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, samePlace, spellOf, allTiles, unitDefinition, type Context,
 } from './queries.ts';
 import { coveredBy } from './behaviour.ts';
-import { BEHAVIOURS, worksWhere } from './modifiers.ts';
+import { BEHAVIOURS } from './modifiers.ts';
 import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
+import * as lifecycle from './lifecycle.ts';
+import { age, checkCondition, copiesOf, growAura, refreshActive, savedListOf, shouldBeActive, shrinkAura, sync, usesLists, withNewLists } from './lifecycle.ts';
 import { letPetsAct } from './pets.ts';
 import { nextRandom } from './rng.ts';
 import { turnsUntilSpell } from './rules.ts';
@@ -45,10 +47,6 @@ export interface ActionRequest {
   immediate?: boolean;
 }
 
-/** Whether cards made with these abilities would share a list with others. */
-const usesLists = (specs: ModifierSpec[] | undefined): specs is ModifierSpec[] => (
-  specs?.some(({ copyOf, summonWith }) => copyOf?.list !== undefined || usesLists(summonWith)) ?? false);
-
 const placeOf = (card: Card): Position => ({ x: card.x, y: card.y });
 
 interface TurnPhases { drawn: boolean; aged: boolean; spellChecked: boolean }
@@ -71,12 +69,15 @@ export class Resolver {
   readonly hatching = new Map<number, Card[]>();
   /** Steps that nobody chose, still to come. */
   private steps: { request: ActionRequest; player: PlayerIndex }[] = [];
-  private running = false;
   private executing: Action | null = null;
   /** Abilities currently triggering, innermost last. */
   private triggering: { card: Card; modifier: Modifier }[] = [];
+
+  // Where the resolver has got to. The modules it is split into read and change these, and
+  // nothing else should: lifecycle.ts.
+  running = false;
   /** Cards currently arriving on the board, innermost last. */
-  private arriving: Card[] = [];
+  readonly arriving: Card[] = [];
   private rollbackRequested = false;
   /** The action whose consequences are being worked out. */
   private resolving: Action | null = null;
@@ -371,7 +372,7 @@ export class Resolver {
     if (state.status === 'new' && this.onlyOneLeft() && state.players.every((p) => p.hasStartingHand)) {
       state.status = 'active';
       for (const card of Object.values(state.cards)) {
-        for (const modifier of [...card.modifiers]) this.sync(card, modifier);
+        for (const modifier of [...card.modifiers]) sync(this, card, modifier);
       }
     }
   }
@@ -421,11 +422,11 @@ export class Resolver {
       case 'afterCleanup':
         if (modifier.active && !action.causes.includes(modifier.index)) this.trigger(card, modifier, () => behaviour[phase]?.(this, card, modifier, action));
         break;
-      case 'active': this.refreshActive(card, modifier); break;
-      case 'removeAura': this.shrinkAura(card, modifier); break;
-      case 'addAura': this.growAura(card, modifier); break;
-      case 'endTurnAging': this.age(card, modifier, 'end'); break;
-      case 'startTurnAging': this.age(card, modifier, 'start'); break;
+      case 'active': refreshActive(this, card, modifier); break;
+      case 'removeAura': shrinkAura(this, card, modifier); break;
+      case 'addAura': growAura(this, card, modifier); break;
+      case 'endTurnAging': age(this, card, modifier, 'end'); break;
+      case 'startTurnAging': age(this, card, modifier, 'start'); break;
       case 'after': behaviour.after?.(this, card, modifier, action); break;
       default: break;
     }
@@ -514,10 +515,10 @@ export class Resolver {
         if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared
         delete modifier.listFrom;
         for (const key of ['summonWith', 'savedWith'] as const) {
-          if (usesLists(modifier[key])) modifier[key] = this.withNewLists(modifier[key], lists);
+          if (usesLists(modifier[key])) modifier[key] = withNewLists(this, modifier[key], lists);
         }
         if (modifier.index in state.lists) {
-          modifier.list ??= this.savedListOf(modifier); // its own was never touched by its copies
+          modifier.list ??= savedListOf(modifier); // its own was never touched by its copies
           modifier.savedList = state.lists[modifier.index]!;
         }
       }
@@ -525,9 +526,9 @@ export class Resolver {
     state.lists = lists;
     for (const card of cards) {
       for (const modifier of [...card.modifiers]) {
-        modifier.active = this.shouldBeActive(card, modifier);
+        modifier.active = shouldBeActive(this, card, modifier);
         modifier.wasActive = modifier.active;
-        this.checkCondition(card, modifier);
+        checkCondition(this, card, modifier);
         BEHAVIOURS[modifier.type].recount?.(this, card, modifier);
         if (modifier.active) BEHAVIOURS[modifier.type].counting?.(this, card, modifier);
         if (modifier.aura) {
@@ -537,254 +538,18 @@ export class Resolver {
     }
   }
 
-  /** The same abilities, sharing new lists that start out as the old ones are now. */
-  private withNewLists(specs: ModifierSpec[], into: GameState['lists']): ModifierSpec[] {
-    return specs.map((spec) => {
-      const { copyOf, summonWith } = spec;
-      const copy = structuredClone(spec);
-      if (summonWith) copy.summonWith = this.withNewLists(summonWith, into);
-      if (copyOf?.list !== undefined) {
-        const list = this.nextIndex();
-        into[list] = structuredClone(this.state.lists[copyOf.list]!);
-        copy.copyOf = { ...copyOf, list };
-      }
-      return copy;
-    });
-  }
+  // ---- Modifiers: see lifecycle.ts ----
 
-  // ---- Modifiers ----
-
-  applyModifier(card: Card, spec: ModifierSpec, parent: Modifier | null = null): void {
-    if (card.removed) return;
-    const modifier = this.newModifier(spec, parent);
-    if (this.running) this.submit({ type: 'ApplyModifierAction', target: card, modifier });
-    else { // setting up the game, or restoring it
-      this.attach(card, modifier);
-    }
-  }
-
-  removeModifier(card: Card, modifier: Modifier): void {
-    // While restoring the game, the original can't yet remove anything, so a shadow creep
-    // count gains a second label until it next changes.
-    if (this.running && !modifier.removed) this.submit({ type: 'RemoveModifierAction', target: card, modifier });
-  }
-
-  newModifier(spec: ModifierSpec, parent: Modifier | null = null): Modifier {
-    const { copyOf, ...own } = structuredClone(spec);
-    return {
-      ...own, index: this.nextIndex(), active: false, wasActive: false,
-      removed: false, endTurnsElapsed: copyOf?.ends ?? 0, startTurnsElapsed: copyOf?.starts ?? 0, parent: parent?.index ?? null,
-      fromAura: parent !== null && (parent.aura !== undefined || BEHAVIOURS[parent.type].met !== undefined), appliedBy: -1, sourceCard: copyOf?.sourceCard ?? null,
-      ...(copyOf?.list === undefined ? {} : { listFrom: copyOf.list, savedList: structuredClone(this.state.lists[copyOf.list]!) }),
-      ...(usesLists(spec.summonWith) ? { savedWith: this.withNewLists(spec.summonWith, this.state.lists) } : {}),
-      ...(spec.aura ? { coverage: { cards: [], leaving: [], stale: true } } : {}),
-    };
-  }
-
-  /** A modifier's definition, without anything that has happened to it. */
-  specOf(modifier: Modifier): ModifierSpec {
-    const {
-      index: _i, active: _a, wasActive: _w, removed: _r, depleted: _d, endTurnsElapsed: _e, startTurnsElapsed: _t, met: _m, triggered: _g, used: _u, counted: _n, countedBefore: _h, cost: _k,
-      parent: _p, fromAura: _f, absorbed: _o, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, ...spec
-    } = modifier;
-    return spec;
-  }
-
-  /** What a copy of a unit gets: everything on it that isn't there because of an aura. */
-  private copiesOf(card: Card): ModifierSpec[] {
-    return card.modifiers.filter((m) => !m.fromAura && (m.cloneable ?? BEHAVIOURS[m.type].cloneable ?? true))
-      .sort((a, b) => Number(BEHAVIOURS[a.type].identity ?? false) - Number(BEHAVIOURS[b.type].identity ?? false))
-      .map((m) => {
-        const shared = BEHAVIOURS[m.type].sharesList;
-        if (shared) this.state.lists[m.index] ??= this.savedListOf(m);
-        return {
-          ...this.specOf(m),
-          ...(m.savedWith ? { summonWith: m.savedWith } : {}),
-          copyOf: {
-            ends: m.endTurnsElapsed, starts: m.startTurnsElapsed, sourceCard: m.sourceCard,
-            ...(shared ? { list: m.index } : {}),
-          },
-        };
-      });
-  }
-
-  private savedListOf({ savedList, gives = [] }: Modifier): SharedList { return structuredClone(savedList ?? gives); }
-
-  /**
-   * The list an ability uses up or adds to. A unit's own starts out as printed. Its copies all
-   * use one list, separate from the unit's, so what one of them takes is gone for the others.
-   */
-  listOf(modifier: Modifier): SharedList {
-    if (modifier.listFrom !== undefined) return this.state.lists[modifier.listFrom]!;
-    return modifier.list ??= this.savedListOf(modifier);
-  }
-
-  /** What makes a card this card beyond what is printed on it: such as what hatches from an egg. */
-  identityOf(card: Card): ModifierSpec[] { return this.copiesOf(card).filter(({ type }) => BEHAVIOURS[type].identity); }
-
-  attach(card: Card, modifier: Modifier): void {
-    if (card.removed) return;
-    modifier.sourceCard ??= this.arriving.at(-1)?.index ?? card.index;
-    card.modifiers.push(modifier);
-    BEHAVIOURS[modifier.type].attaching?.(this, card, modifier);
-    this.sync(card, modifier);
-  }
-
-  unattach(card: Card, modifier: Modifier): void {
-    const current = card.modifiers.find((m) => m.index === modifier.index);
-    if (!current) return;
-    BEHAVIOURS[current.type].removing?.(this, card, current);
-    card.modifiers = card.modifiers.filter((m) => m !== current);
-    current.removed = true;
-    this.sync(card, current);
-    this.trigger(card, current, () => { // whatever it gave goes with it, even if an aura has lost track
-      for (const { on, owned } of this.givenBy(current).reverse()) this.removeModifier(on, owned);
-    });
-  }
-
-  /** Modifiers that came from another one, in the order it gave them. */
-  private givenBy(modifier: Modifier): { on: Card; owned: Modifier }[] {
-    return Object.values(this.state.cards)
-      .flatMap((on) => on.modifiers.filter((m) => m.parent === modifier.index).map((owned) => ({ on, owned })))
-      .sort((a, b) => a.owned.index - b.owned.index);
-  }
-
-  /** When a card changes sides, what it does to each general switches over. */
-  swapGenerals(modifier: Modifier): void {
-    for (const { on, owned } of this.givenBy(modifier).filter(({ on, owned }) => on.general && !owned.fromAura)) {
-      this.moveModifier(owned, on, generalOf(this.state, on.owner === 0 ? 1 : 0), modifier);
-    }
-  }
-
-  /** Takes a modifier off one card and puts a fresh one, just as old, on another. */
-  moveModifier(modifier: Modifier, from: Card, to: Card, parent: Modifier | null = this.parentOf(modifier)): void {
-    const { endTurnsElapsed, startTurnsElapsed } = modifier;
-    const copy = this.newModifier(this.specOf(modifier), parent);
-    Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });
-    this.removeModifier(from, modifier);
-    this.submit({ type: 'ApplyModifierAction', target: to, modifier: copy });
-  }
-
-  parentOf({ parent }: Modifier): Modifier | null {
-    if (parent === null) return null;
-    return Object.values(this.state.cards).flatMap((card) => card.modifiers).find((m) => m.index === parent) ?? null;
-  }
-
-  private sync(card: Card, modifier: Modifier): void {
-    this.refreshActive(card, modifier);
-    this.shrinkAura(card, modifier);
-    this.growAura(card, modifier);
-  }
-
-  private shouldBeActive(card: Card, modifier: Modifier): boolean {
-    if (this.state.status !== 'active' || modifier.removed || modifier.triggered || !worksWhere(modifier, card.location)) return false;
-    const parent = card.modifiers.find((m) => m.index === modifier.parent);
-    if (parent && BEHAVIOURS[parent.type].met && !parent.met) return false;
-    const { limit } = BEHAVIOURS[modifier.type];
-    if (limit === undefined) return true;
-    // One that is already working only gives way to earlier ones. Otherwise any of them keeps it out.
-    const rivals = modifier.active ? card.modifiers.slice(0, card.modifiers.indexOf(modifier)) : card.modifiers;
-    return rivals.filter((m) => m !== modifier && m.active && m.type === modifier.type).length < limit;
-  }
-
-  private checkCondition(card: Card, modifier: Modifier): void {
-    const { met } = BEHAVIOURS[modifier.type];
-    if (met) modifier.met = modifier.active && met(this, card);
-  }
-
-  private refreshActive(card: Card, modifier: Modifier): void {
-    modifier.wasActive = modifier.active;
-    modifier.active = this.shouldBeActive(card, modifier);
-    if (modifier.coverage) modifier.coverage.stale = true;
-    this.checkCondition(card, modifier);
-    BEHAVIOURS[modifier.type].recount?.(this, card, modifier);
-    if (modifier.active) BEHAVIOURS[modifier.type].counting?.(this, card, modifier);
-    // Replacing a unit's health also heals it completely.
-    if (modifier.active && !modifier.wasActive && (modifier.heals || modifier.rebased?.includes('maxHP'))) card.damage = 0;
-    // Gaining or losing a health buff can kill.
-    if (modifier.active !== modifier.wasActive && modifier.buffs?.maxHP !== undefined
-      && isActive(card) && this.arriving.at(-1) !== card && statsOf(this.ctx, card).hp <= 0) {
-      this.trigger(card, modifier, () => this.submit({ type: 'DieAction', target: card }));
-    }
-    if (modifier.durability === 0 && !modifier.removed) {
-      this.removeModifier(card, modifier);
-      return;
-    }
-    const behaviour = BEHAVIOURS[modifier.type];
-    this.trigger(card, modifier, () => {
-      if (modifier.active && !modifier.wasActive) behaviour.activated?.(this, card, modifier);
-      if (!modifier.active && modifier.wasActive) behaviour.deactivated?.(this, card, modifier);
-      behaviour.refreshed?.(this, card, modifier);
-    });
-  }
-
-  private lookAgain(card: Card, modifier: Modifier): void {
-    const { coverage } = modifier;
-    if (!coverage?.stale || !modifier.aura) return;
-    coverage.stale = false;
-    const before = coverage.cards;
-    coverage.cards = coveredBy(this, card, modifier.aura);
-    coverage.leaving = before.filter((i) => !coverage.cards.includes(i));
-  }
-
-  private shrinkAura(card: Card, modifier: Modifier): void {
-    const { recount, auraShrinks } = BEHAVIOURS[modifier.type];
-    recount?.(this, card, modifier);
-    if (modifier.active) auraShrinks?.(this, card, modifier);
-    const { coverage } = modifier;
-    if (!coverage || (!modifier.active && !modifier.wasActive)) return;
-    if (modifier.active) this.lookAgain(card, modifier);
-    this.trigger(card, modifier, () => {
-      const { leaving } = coverage;
-      coverage.leaving = [];
-      this.takeBack(modifier, leaving);
-      if (!modifier.active) {
-        const { cards } = coverage;
-        coverage.cards = [];
-        this.takeBack(modifier, cards);
-      }
-    });
-  }
-
-  private growAura(card: Card, modifier: Modifier): void {
-    const { recount, auraGrows } = BEHAVIOURS[modifier.type];
-    recount?.(this, card, modifier);
-    if (modifier.active) auraGrows?.(this, card, modifier);
-    if (!modifier.active || !modifier.aura || !modifier.coverage) return;
-    const { aura, coverage } = modifier;
-    this.lookAgain(card, modifier);
-    this.trigger(card, modifier, () => {
-      for (const index of coverage.cards) {
-        const target = cardAt(this.state, index);
-        if (target.modifiers.some((m) => m.parent === modifier.index)) continue;
-        for (const spec of aura.grants) this.applyModifier(target, spec, modifier);
-      }
-    });
-  }
-
-  private takeBack(modifier: Modifier, from: number[]): void {
-    for (const index of from) {
-      const target = cardAt(this.state, index);
-      for (const granted of target.modifiers.filter((m) => m.parent === modifier.index).reverse()) {
-        this.removeModifier(target, granted);
-      }
-    }
-  }
-
-  private age(card: Card, modifier: Modifier, moment: 'start' | 'end'): void {
-    if (!modifier.active && !worksWhere(modifier, card.location)) return;
-    if (moment === 'end') modifier.endTurnsElapsed += 1;
-    else modifier.startTurnsElapsed += 1;
-    const [elapsed, duration] = moment === 'end'
-      ? [modifier.endTurnsElapsed, modifier.durationEndTurn]
-      : [modifier.startTurnsElapsed, modifier.durationStartTurn];
-    if (!duration || elapsed < duration) return;
-    if (!modifier.active) this.removeModifier(card, modifier);
-    else this.trigger(card, modifier, () => {
-      BEHAVIOURS[modifier.type].expired?.(this, card, modifier);
-      this.removeModifier(card, modifier);
-    });
-  }
+  applyModifier(card: Card, spec: ModifierSpec, parent: Modifier | null = null): void { lifecycle.applyModifier(this, card, spec, parent); }
+  removeModifier(card: Card, modifier: Modifier): void { lifecycle.removeModifier(this, card, modifier); }
+  attach(card: Card, modifier: Modifier): void { lifecycle.attach(this, card, modifier); }
+  unattach(card: Card, modifier: Modifier): void { lifecycle.unattach(this, card, modifier); }
+  moveModifier(modifier: Modifier, from: Card, to: Card): void { lifecycle.moveModifier(this, modifier, from, to); }
+  swapGenerals(modifier: Modifier): void { lifecycle.swapGenerals(this, modifier); }
+  parentOf(modifier: Modifier): Modifier | null { return lifecycle.parentOf(this, modifier); }
+  specOf(modifier: Modifier): ModifierSpec { return lifecycle.specOf(modifier); }
+  listOf(modifier: Modifier): SharedList { return lifecycle.listOf(this, modifier); }
+  identityOf(card: Card): ModifierSpec[] { return lifecycle.identityOf(this, card); }
 
   // ---- Cards and the board ----
 
@@ -798,7 +563,7 @@ export class Resolver {
 
   /** A copy of a unit as it is now: just as hurt, with its buffs and without whatever it has lost. */
   cloneUnit(unit: Card, owner: PlayerIndex): Card {
-    const copy = this.newCard(unit.id, owner, 'unit', [{ type: 'ModifierStrikeback' }, ...this.copiesOf(unit)]);
+    const copy = this.newCard(unit.id, owner, 'unit', [{ type: 'ModifierStrikeback' }, ...copiesOf(this, unit)]);
     copy.damage = unit.damage;
     return copy;
   }
@@ -844,7 +609,7 @@ export class Resolver {
   /** Brings a card's modifiers up to date with a new location, attaching them if needed. */
   arrive(card: Card): void {
     this.arriving.push(card);
-    for (const modifier of [...card.modifiers]) this.sync(card, modifier);
+    for (const modifier of [...card.modifiers]) sync(this, card, modifier);
     const specs = card.unattached;
     card.unattached = [];
     for (const spec of specs) this.applyModifier(card, spec);
@@ -946,7 +711,8 @@ export class Resolver {
 
   // ---- The rest ----
 
-  private nextIndex(): number {
+  /** Numbers cards, modifiers and actions, in one sequence as the original does. */
+  nextIndex(): number {
     const index = this.state.nextIndex;
     this.state.nextIndex += 1;
     return index;
