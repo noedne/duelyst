@@ -161,8 +161,8 @@
   },
   {
    "name": "pet rollback",
-   "file": "resolver.ts",
-   "from": "        delete modifier.pets;\n",
+   "file": "rollback.ts",
+   "from": "      delete modifier.pets;\n",
    "to": "",
    "known": true
   },
@@ -305,9 +305,9 @@
   },
   {
    "name": "jugg rollback count",
-   "file": "resolver.ts",
-   "from": "        if (modifier.active) BEHAVIOURS[modifier.type].counting?.(this, card, modifier);\n        if (modifier.aura)",
-   "to": "        if (modifier.aura)"
+   "file": "rollback.ts",
+   "from": "      if (modifier.active) BEHAVIOURS[modifier.type].counting?.(r, card, modifier);\n      if (modifier.aura)",
+   "to": "      if (modifier.aura)"
   },
   {
    "name": "jugg active",
@@ -365,14 +365,14 @@
   },
   {
    "name": "pool rollback copy",
-   "file": "resolver.ts",
-   "from": "        if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared\n",
+   "file": "rollback.ts",
+   "from": "      if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared\n",
    "to": ""
   },
   {
    "name": "pool rollback unshare",
-   "file": "resolver.ts",
-   "from": "        delete modifier.listFrom;\n",
+   "file": "rollback.ts",
+   "from": "      delete modifier.listFrom;\n",
    "to": ""
   },
   {
@@ -468,14 +468,14 @@
   },
   {
    "name": "pool rollback saved",
-   "file": "resolver.ts",
-   "from": "          modifier.savedList = state.lists[modifier.index]!;\n",
+   "file": "rollback.ts",
+   "from": "        modifier.savedList = state.lists[modifier.index]!;\n",
    "to": ""
   },
   {
    "name": "pool rollback own",
-   "file": "resolver.ts",
-   "from": "          modifier.list ??= savedListOf(modifier); // its own was never touched by its copies\n",
+   "file": "rollback.ts",
+   "from": "        modifier.list ??= savedListOf(modifier); // its own was never touched by its copies\n",
    "to": ""
   }
  ]
