@@ -1,22 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { at, scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
 
-const TEMPLAR = 10; // dispels whatever it attacks
-const LION = 21; // 2/3 Celerity
-const HEARTSEEKER = 108; // 1/1 Ranged
-const KAIDO = 110; // 2/3 Backstab (1)
-const PYROMANCER = 213; // 2/1 Blast
-const TIGER = 10012; // 3/2 Rush
-const DRAGONLARK = 10001; // 2/1 Flying
-const ENSLAVE = 20028;
-const SEER = 11027; // 2/2 Forcefield
-const PULVERIZER = 19026; // 1/4 Provoke
-const MANTIS = 19040; // 2/2 Frenzy
-const SERPENTI = 10307; // 7/4 Frenzy
-const MECHAZOR = 19001; // 6/6 Frenzy, Ranged, Airdrop, Forcefield
-const RAKUSHI = 142; // hidden: 2 damage to the next enemy minion
-const SQUIRE = 14; // 1/4, no abilities
+const TEMPLAR = CARD.SunstoneTemplar; // dispels whatever it attacks
+const LION = CARD.AzuriteLion; // 2/3 Celerity
+const HEARTSEEKER = CARD.Heartseeker; // 1/1 Ranged
+const KAIDO = CARD.KaidoAssassin; // 2/3 Backstab (1)
+const PYROMANCER = CARD.Pyromancer; // 2/1 Blast
+const TIGER = CARD.SaberspineTiger; // 3/2 Rush
+const DRAGONLARK = CARD.Dragonlark; // 2/1 Flying
+const ENSLAVE = CARD.DominateWill;
+const SEER = CARD.SapphireSeer; // 2/2 Forcefield
+const PULVERIZER = CARD.RockPulverizer; // 1/4 Provoke
+const MANTIS = CARD.PiercingMantis; // 2/2 Frenzy
+const SERPENTI = CARD.Serpenti; // 7/4 Frenzy
+const MECHAZOR = CARD.MECHAZ0R; // 6/6 Frenzy, Ranged, Airdrop, Forcefield
+const RAKUSHI = CARD.HundredHandedRakushi; // hidden: 2 damage to the next enemy minion
+const SQUIRE = CARD.SilverguardSquire; // 1/4, no abilities
 
 const attacks = (events: { type: string; damage?: number }[]) => events.filter((e) => e.type === 'AttackAction').map((e) => e.damage);
 

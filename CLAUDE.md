@@ -27,7 +27,7 @@ oddities included. README.md explains the engine; this file is about working on 
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
 | `npm run mutate -- corespells` | plant the bugs in `scripts/mutations/corespells.json` and see that each is noticed |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
-| `npm run extract-cards` | refresh printed stats after adding IDs to `packages/cards/scripts/extract.cjs` |
+| `npm run extract-cards` | refresh printed stats and the card names in `names.ts` after adding IDs to `packages/cards/scripts/extract.cjs` |
 
 Comparison runs use every core. The time goes on the original engine, not on ours, so more cores
 help and a faster kernel doesn't.
@@ -43,6 +43,7 @@ help and a faster kernel doesn't.
    fix in `packages/parity/corpus`, with a `found` field saying what it found.
 6. Script the rare cases in `packages/parity/test` with `scenario.ts`. Each step checks both engines, so
    a script needs few assertions of its own: just enough to prove it reached the situation it is for.
+   Name cards with `CARD`, as in `CARD.SilverguardSquire`, not by bare ID.
 7. Plant bugs: add a list to `scripts/mutations`, named after the test file. A bug's `file` is a path from
    the root, so it can be in card data too. One that goes unnoticed needs a script. If no card can show
    it, mark it `known` and list it under "Ported but not yet provable".

@@ -74,7 +74,7 @@ happened, in order, for animation and logs.
 | Folder | Purpose |
 |---|---|
 | `kernel` | The rules. Depends on nothing else here. Start with `resolver.ts`; abilities are in `watchers.ts` and `modifiers.ts`. |
-| `cards` | Stats extracted from the original (`npm run extract-cards`); abilities written by hand |
+| `cards` | Stats and names extracted from the original (`npm run extract-cards`); abilities written by hand. `CARD.PhoenixFire` is a card's ID |
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
 

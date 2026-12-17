@@ -8,19 +8,7 @@ appears under "Known debt" in CLAUDE.md, remove it there too.
 
 ## Next, in order
 
-Each is one pull request, done in the order listed. D touches different files from the rest and
-can be done alongside them.
-
-### C. Card names
-
-Touches every test file, so do it alone. No rules change.
-
-- `npm run extract-cards` also writes a table of card IDs by name, from `printed-stats.json`.
-- Tests, `themes.ts` and the mutation lists use names instead of bare IDs. Themes list some
-  cards twice: decide whether that is meant to make them more common, and say so.
-- Helpers that several test files define for themselves (`units`, `held`, `holds`, `isLegal`)
-  move into `scenario.ts`. `held` means two things: a list of cards by ID in `cards.test.ts`, a
-  count in `corespells` and `costs`. One of them needs another name.
+Each is one pull request. D and E touch different files and can be done side by side.
 
 ### D. Type-check the oracle
 
@@ -46,7 +34,7 @@ with new seeds and a full `npm run mutate`. A bug that stops being noticed means
 
 - Mutation lists for the test files that have none: `costs` and `spells` first, then
   `minions`, `keywords`, `artifacts` and `abilities`. Also bugs planted in card data in
-  `packages/cards/src`, not only the kernel. Easier after C.
+  `packages/cards/src`, not only the kernel.
 - Bugs planted automatically: flipped comparisons and dropped conditions on the lines a change
   touches. Start once a few more lists are written by hand, which shows what kinds of bug to plant.
 

@@ -10,6 +10,7 @@ export { ABILITY_CARDS } from './abilities.ts';
 export { CORE_ARTIFACTS } from './artifacts.ts';
 export { CORE_MINIONS } from './minions.ts';
 export { BLOODBOUND_SPELLS, CORE_SPELLS } from './spells.ts';
+export { CARD } from './names.ts';
 
 // The JSON files are generated from the original: npm run extract-cards
 
