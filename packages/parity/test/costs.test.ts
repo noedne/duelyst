@@ -2,37 +2,38 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { costOf } from '../../kernel/src/index.ts';
 import { at, scenario, type Scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
 
 // Printed costs are given for the cards these scripts look at.
-const SQUIRE = 14; // 1: a 1/4
-const DRAKE = 521; // 4: Flying
-const GOLEM = 10205; // 3: Bloodshard Golem, 4/3
-const TRUE_STRIKE = 20066; // 1
-const PHOENIX_FIRE = 20081; // 2
-const SUN_BLOOM = 20064; // 2: dispels 2x2
-const ENSLAVE = 20028; // 7
-const DARK_TRANSFORMATION = 20061; // 5
-const ALCHEMIST = 19052; // Opening Gambit: 1 damage to any enemy
-const SEER = 11027; // 2/2 Forcefield
-const MASK = 30009; // an artifact
+const SQUIRE = CARD.SilverguardSquire; // 1: a 1/4
+const DRAKE = CARD.WhyteDrake; // 4: Flying
+const GOLEM = CARD.BloodshardGolem; // 3: Bloodshard Golem, 4/3
+const TRUE_STRIKE = CARD.TrueStrike; // 1
+const PHOENIX_FIRE = CARD.PhoenixFire; // 2
+const SUN_BLOOM = CARD.SunBloom; // 2: dispels 2x2
+const ENSLAVE = CARD.DominateWill; // 7
+const DARK_TRANSFORMATION = CARD.DarkTransformation; // 5
+const ALCHEMIST = CARD.BloodtearAlchemist; // Opening Gambit: 1 damage to any enemy
+const SEER = CARD.SapphireSeer; // 2/2 Forcefield
+const MASK = CARD.CycloneMask; // an artifact
 
-const MANAFORGER = 10302;
-const METALLURGIST = 19038;
-const SPELLBINDER = 19043;
-const KESHRAI = 120;
-const KUJATA = 409;
-const SKYWING = 11035;
-const ABJUDICATOR = 11039;
-const CRUSADER = 11021; // 7
-const CHAKKRAM = 11042; // 5
-const TAURA = 11044;
-const VORTEX = 20085;
-const FLASH = 20112;
-const SAND_SISTER = 224;
-const SPELLJAMMER = 10975;
-const AETHERMASTER = 10993;
-const GROVE_LION = 11077;
-const KRAIGON = 436;
+const MANAFORGER = CARD.Manaforger;
+const METALLURGIST = CARD.GolemMetallurgist;
+const SPELLBINDER = CARD.ArchonSpellbinder;
+const KESHRAI = CARD.KeshraiFanblade;
+const KUJATA = CARD.Kujata;
+const SKYWING = CARD.Skywing;
+const ABJUDICATOR = CARD.Abjudicator;
+const CRUSADER = CARD.AstralCrusader; // 7
+const CHAKKRAM = CARD.Chakkram; // 5
+const TAURA = CARD.BloodTaura;
+const VORTEX = CARD.ManaVortex;
+const FLASH = CARD.FlashReincarnation;
+const SAND_SISTER = CARD.SandSisterSaon;
+const SPELLJAMMER = CARD.Spelljammer;
+const AETHERMASTER = CARD.Aethermaster;
+const GROVE_LION = CARD.GroveLion;
+const KRAIGON = CARD.GrandmasterKraigon;
 
 const ME = at(0, 2);
 const FOE = at(8, 2);
@@ -46,7 +47,6 @@ const cost = (s: Scenario, player: 0 | 1, id: number): string => {
   return [...new Set(held.map((i) => costOf(s.pair.engine.context, card(s, i!))))].sort((a, b) => a - b).join();
 };
 const spellCost = (s: Scenario, player: 0 | 1) => costOf(s.pair.engine.context, card(s, s.state.players[player].spell!));
-const held = (s: Scenario, player: 0 | 1) => s.state.players[player].hand.filter((i) => i !== null).length;
 const slot = (s: Scenario, id: number) => {
   const i = s.state.players[s.state.current].hand.findIndex((c) => c !== null && card(s, c).id === id);
   return i === -1 ? s.skip() : i;
@@ -54,7 +54,6 @@ const slot = (s: Scenario, id: number) => {
 /** Walks the generals to (4,2) and (6,2), so that (5,2) is next to both. */
 const meet = (s: Scenario) => s.move(ME, at(2, 2)).end().move(FOE, at(6, 2)).end().move(at(2, 2), at(4, 2));
 const BETWEEN = at(5, 2);
-const damageTo = (s: Scenario, p: { x: number; y: number }) => s.unit(p)!.damage;
 
 // ---- While a minion is in play ----
 
@@ -69,7 +68,7 @@ test('Manaforger: your first spell each turn costs 1 less, and minions do not us
     const { mana } = s.state.players[0];
     s.play(PHOENIX_FIRE, FOE);
     assert.equal(s.state.players[0].mana, mana - 1);
-    if (held(s, 0)) assert.equal(cost(s, 0, PHOENIX_FIRE), '2');
+    if (s.handSize(0)) assert.equal(cost(s, 0, PHOENIX_FIRE), '2');
     s.end();
     assert.equal(cost(s, 0, PHOENIX_FIRE), '1'); // back as soon as the turn ends
   });
@@ -139,18 +138,18 @@ test('Archon Spellbinder: enemy spells cost 1 more, except the Bloodbound one', 
 });
 
 test('Kujata: your minions cost 1 less and arrive with 1 damage, unless summoned by something else', () => {
-  const GLOOMCHASER = 317;
+  const GLOOMCHASER = CARD.Gloomchaser;
   scenario([KUJATA, GLOOMCHASER, SQUIRE], [SQUIRE], (s) => {
     s.play(KUJATA, at(1, 1));
-    assert.equal(damageTo(s, at(1, 1)), 0);
+    assert.equal(s.damageTo(at(1, 1)), 0);
     assert.equal(cost(s, 0, SQUIRE), '0');
     assert.equal(cost(s, 1, SQUIRE), '1');
     s.play(SQUIRE, at(1, 2));
-    assert.equal(damageTo(s, at(1, 2)), 1);
+    assert.equal(s.damageTo(at(1, 2)), 1);
     s.play(GLOOMCHASER, at(0, 1));
-    assert.equal(s.state.board.filter((i) => card(s, i).id === 315).length, 1); // the 1/1 Wraithling lives
+    assert.equal(s.state.board.filter((i) => card(s, i).id === CARD.Wraithling).length, 1); // the 1/1 Wraithling lives
     s.end().play(SQUIRE, at(7, 2));
-    assert.equal(damageTo(s, at(7, 2)), 0);
+    assert.equal(s.damageTo(at(7, 2)), 0);
   });
 });
 
@@ -185,7 +184,7 @@ test('a fresh Bloodbound Spell is covered too', () => {
     s.end(4).play(KESHRAI, at(1, 1)).end();
     s.spell(at(7, 2)); // Shadowspawn-like: any legal tile will do
     assert.equal(spellCost(s, 1), 3);
-  }, [1, 201]);
+  }, [CARD.ArgeonHighmayne, CARD.ZirixStarstrider]);
 });
 
 test('Mana Vortex: one spell, Bloodbound or not, this turn only', () => {
@@ -213,16 +212,16 @@ test('Flash Reincarnation: the minion is hurt, after its Opening Gambit', () => 
     s.play(FLASH, ANY);
     assert.equal(cost(s, 0, GOLEM), '1');
     s.play(GOLEM, at(1, 2));
-    assert.equal(damageTo(s, at(1, 2)), 2);
+    assert.equal(s.damageTo(at(1, 2)), 2);
     assert.equal(cost(s, 0, SEER), '3');
   });
   scenario([FLASH, SEER], [SQUIRE], (s) => {
     s.play(FLASH, ANY).play(SEER, at(1, 2));
-    assert.equal(damageTo(s, at(1, 2)), 0); // its Forcefield is already up
+    assert.equal(s.damageTo(at(1, 2)), 0); // its Forcefield is already up
   });
   scenario([FLASH, SQUIRE], [SQUIRE], (s) => {
     s.play(FLASH, ANY).play(FLASH, ANY).play(SQUIRE, at(1, 2));
-    assert.equal(damageTo(s, at(1, 2)), 2); // the second used up the first
+    assert.equal(s.damageTo(at(1, 2)), 2); // the second used up the first
   });
 });
 
@@ -232,7 +231,7 @@ test('Flash Reincarnation is wasted on the next card, whatever it is', () => {
       s.play(FLASH, ANY);
       assert.equal(cost(s, 0, other), other === MASK ? '3' : '2');
       s.play(other, FOE);
-      assert.equal(damageTo(s, FOE), other === MASK ? 0 : 3);
+      assert.equal(s.damageTo(FOE), other === MASK ? 0 : 3);
       assert.equal(cost(s, 0, GOLEM), '3');
     });
   }
@@ -300,7 +299,7 @@ test('Blood Taura costs what your general has left, and nothing changes that', (
     assert.equal(cost(s, 0, TAURA), '7');
     if (s.state.current !== 0) s.end();
     s.play(TAURA, at(1, 2));
-    assert.equal(damageTo(s, at(1, 2)), 1);
+    assert.equal(s.damageTo(at(1, 2)), 1);
   });
 });
 
@@ -315,13 +314,13 @@ test('Sand Sister and Grove Lion help your general for as long as they are in pl
     assert.equal(s.stats(mine), '2/25');
     assert.equal(s.stats(at(6, 2)), '3/25');
     s.end().play(GROVE_LION, at(3, 1)).end().play(PHOENIX_FIRE, mine);
-    assert.equal(damageTo(s, mine), 0);
+    assert.equal(s.damageTo(mine), 0);
     s.play(PHOENIX_FIRE, mine);
-    assert.equal(damageTo(s, mine), 3);
+    assert.equal(s.damageTo(mine), 3);
   });
   scenario([GROVE_LION], [SUN_BLOOM, PHOENIX_FIRE], (s) => {
     s.play(GROVE_LION, at(1, 1)).end().play(SUN_BLOOM, at(1, 0)).play(PHOENIX_FIRE, ME);
-    assert.equal(damageTo(s, ME), 3);
+    assert.equal(s.damageTo(ME), 3);
   });
   scenario([SAND_SISTER], [SUN_BLOOM], (s) => { // dispelling the general is no use; it comes from Sand Sister
     s.play(SAND_SISTER, at(1, 1)).end().play(SUN_BLOOM, at(0, 2));
@@ -332,7 +331,7 @@ test('Sand Sister and Grove Lion help your general for as long as they are in pl
 });
 
 test('a stolen aura on generals changes sides by itself', () => {
-  const ELYX = 18; // +1 speed for your whole side
+  const ELYX = CARD.ElyxStormblade; // +1 speed for your whole side
   scenario([ELYX], [ENSLAVE], (s) => {
     meet(s).play(ELYX, BETWEEN).end().play(ENSLAVE, BETWEEN);
     const faster = [at(4, 2), at(6, 2)].map((p) => s.unit(p)!.modifiers.filter((m) => m.buffs?.speed).length);
@@ -345,13 +344,13 @@ test('Spelljammer: everyone draws one more', () => {
     s.play(SQUIRE, at(1, 2)).move(ME, at(2, 2));
     s.end().move(FOE, at(6, 2)).end().move(at(2, 2), at(4, 2)).play(SPELLJAMMER, BETWEEN);
     s.play(PHOENIX_FIRE, at(6, 2)).play(PHOENIX_FIRE, at(6, 2));
-    const [mine, theirs] = [held(s, 0), held(s, 1)];
+    const [mine, theirs] = [s.handSize(0), s.handSize(1)];
     s.end();
-    assert.equal(held(s, 0), Math.min(6, mine + 2));
+    assert.equal(s.handSize(0), Math.min(6, mine + 2));
     s.play(ENSLAVE, BETWEEN).play(TRUE_STRIKE, at(1, 2)); // stolen, it still serves both
-    assert.equal(held(s, 1), theirs - 2);
+    assert.equal(s.handSize(1), theirs - 2);
     s.end();
-    assert.equal(held(s, 1), theirs);
+    assert.equal(s.handSize(1), theirs);
   });
 });
 
@@ -388,27 +387,27 @@ test('dispelling Kraigon takes everything back', () => {
 });
 
 test('cancelling a choice puts costs back', () => {
-  const MYSTIC = 10981; // 2: heals anything for 2
+  const MYSTIC = CARD.HealingMystic; // 2: heals anything for 2
   scenario([TAURA, MYSTIC, KUJATA], [SQUIRE, PHOENIX_FIRE], (s) => {
     s.play(KUJATA, at(1, 1)).end().play(SQUIRE, at(7, 2)).play(PHOENIX_FIRE, ME).end().play(MYSTIC, at(1, 2));
     s.do({ type: 'cancelFollowup' });
     assert.equal(cost(s, 0, TAURA), '22');
     assert.equal(cost(s, 0, MYSTIC), '1');
     s.play(MYSTIC, at(1, 2)).choose(ME);
-    assert.equal(damageTo(s, at(1, 2)), 1);
+    assert.equal(s.damageTo(at(1, 2)), 1);
   });
 });
 
 // ---- Spells that came along ----
 
 test('Scion’s Second Wish stops damage from generals; Deathstrike Seal kills what it hurts', () => {
-  scenario([SQUIRE, 20096, 20094], [SQUIRE, GOLEM], (s) => {
+  scenario([SQUIRE, CARD.ScionsSecondWish, CARD.DeathstrikeSeal], [SQUIRE, GOLEM], (s) => {
     s.play(SQUIRE, at(1, 2)).end().play(SQUIRE, at(7, 2)).end().move(at(1, 2), at(3, 2)).end().move(at(7, 2), at(5, 2)).end();
-    s.move(at(3, 2), at(4, 2)).play(20096, at(4, 2)).play(20094, at(4, 2));
+    s.move(at(3, 2), at(4, 2)).play(CARD.ScionsSecondWish, at(4, 2)).play(CARD.DeathstrikeSeal, at(4, 2));
     assert.equal(s.stats(at(4, 2)), '3/6');
     s.attack(at(4, 2), at(5, 2));
     assert.equal(s.unit(at(5, 2)), undefined);
     s.end().move(FOE, at(6, 2)).end().move(at(4, 2), at(5, 2)).attack(at(5, 2), at(6, 2));
-    assert.deepEqual([damageTo(s, at(5, 2)), damageTo(s, at(6, 2))], [1, 3]); // generals are safe from the Seal
+    assert.deepEqual([s.damageTo(at(5, 2)), s.damageTo(at(6, 2))], [1, 3]); // generals are safe from the Seal
   });
 });

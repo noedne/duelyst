@@ -1,28 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { at, scenario, type Scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
 
-const SQUIRE = 14; // a 1/4
-const PHOENIX_FIRE = 20081; // 3 damage
-const SUN_BLOOM = 20064; // dispels 2x2
-const ENSLAVE = 20028; // steals a minion next to your general
-const TRUE_STRIKE = 20066; // 2 damage to a minion
+const SQUIRE = CARD.SilverguardSquire; // a 1/4
+const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage
+const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
+const ENSLAVE = CARD.DominateWill; // steals a minion next to your general
+const TRUE_STRIKE = CARD.TrueStrike; // 2 damage to a minion
 
-const MECHAZ0R = 19001;
-const HELM = 19002; // 1 mana
-const WINGS = 19003;
-const CHASSIS = 19006;
-const REXX = 11040;
+const MECHAZ0R = CARD.MECHAZ0R;
+const HELM = CARD.HelmOfMECHAZ0R; // 1 mana
+const WINGS = CARD.WingsOfMECHAZ0R;
+const CHASSIS = CARD.ChassisOfMECHAZ0R;
+const REXX = CARD.AlterRexx;
 
-const WIND_DERVISH = 217; // 2/2 Rush, gone at the end of the turn
-const IRON_DERVISH = 225; // an ordinary 2/2
-const ETHEREAL = 214; // 0/6
-const FIREBLAZE = 215; // Dervishes +1 Attack
-const WINDSTORM = 216; // Dervishes +1 Health
-const DUNECASTER = 211;
-const ORB_WEAVER = 212;
-const THIRD_WISH = 20097;
-const STARS_FURY = 20105;
+const WIND_DERVISH = CARD.WindDervish; // 2/2 Rush, gone at the end of the turn
+const IRON_DERVISH = CARD.IronDervish; // an ordinary 2/2
+const ETHEREAL = CARD.EtherealObelysk; // 0/6
+const FIREBLAZE = CARD.FireblazeObelysk; // Dervishes +1 Attack
+const WINDSTORM = CARD.WindstormObelysk; // Dervishes +1 Health
+const DUNECASTER = CARD.Dunecaster;
+const ORB_WEAVER = CARD.OrbWeaver;
+const THIRD_WISH = CARD.ScionsThirdWish;
+const STARS_FURY = CARD.StarsFury;
 
 const ME = at(0, 2);
 const FOE = at(8, 2);
@@ -178,8 +179,8 @@ test('obelysks strengthen every Dervish you have, and dispelling one stops all i
 
 test('nothing gives an obelysk Attack', () => {
   const ROAR = { x: 1, y: 2 }; // the Bloodbound Spell: +2 Attack next to your general
-  scenario([ETHEREAL, 10984], [SQUIRE], (s) => {
-    s.play(ETHEREAL, at(1, 2)).play(10984, at(1, 1)).end(4).spell(ROAR); // and First Sword of Akrane
+  scenario([ETHEREAL, CARD.FirstSwordOfAkrane], [SQUIRE], (s) => {
+    s.play(ETHEREAL, at(1, 2)).play(CARD.FirstSwordOfAkrane, at(1, 1)).end(4).spell(ROAR); // and First Sword of Akrane
     assert.equal(s.stats(at(1, 2)), '0/6');
   });
 });

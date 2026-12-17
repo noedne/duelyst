@@ -2,32 +2,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Pair } from '../src/compare.ts';
 import { at, scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
 
-const SQUIRE = 14; // 1/4, no abilities
-const HEARTSEEKER = 108; // 1/1 Ranged
-const PULVERIZER = 19026; // 1/4 Provoke
-const ENSLAVE = 20028;
-const EGG = 411;
-const RIPPER = 442; // what Magmar eggs hatch into
-const KNIGHT = 43; // 1/2 Zeal: Provoke
-const HUSK = 346;
-const WRAITHLING = 315;
-const RAKUSHI = 142; // hidden: 2 damage to the next enemy minion
-const CREEP = 40004;
-const SPIRAL_TECHNIQUE = 20084; // 8 damage to anything
-const TRUE_STRIKE = 20066; // 2 damage to a minion
-const SUN_BLOOM = 20064; // dispels 2x2
-const BEAM_SHOCK = 20109; // stuns an enemy
-const FLASH_FREEZE = 20139; // stuns any minion, then 1 damage
-const TREMOR = 20114; // stuns 2x2
-const DAEMONIC_LURE = 20049; // 1 damage, then teleport it anywhere
-const NUMB = 20138; // moves an enemy 1 tile
-const ELEMENTAL_FURY = 20137; // +2 attack, no damage this turn
-const WAR_SURGE = 20047;
-const INNER_OASIS = 20153;
-const DARK_TRANSFORMATION = 20061;
-const ABYSSIAN_STRENGTH = 20089; // Wraithlings only
-const ASTRAL_PHASING = 20076; // Flying, +0/+5
+const SQUIRE = CARD.SilverguardSquire; // 1/4, no abilities
+const HEARTSEEKER = CARD.Heartseeker; // 1/1 Ranged
+const PULVERIZER = CARD.RockPulverizer; // 1/4 Provoke
+const ENSLAVE = CARD.DominateWill;
+const EGG = CARD.ChrysalisEgg;
+const RIPPER = CARD.Ripper; // what Magmar eggs hatch into
+const KNIGHT = CARD.Crestfallen; // 1/2 Zeal: Provoke
+const HUSK = CARD.Husk;
+const WRAITHLING = CARD.Wraithling;
+const RAKUSHI = CARD.HundredHandedRakushi; // hidden: 2 damage to the next enemy minion
+const CREEP = CARD.Modifiersshadowcreepname;
+const SPIRAL_TECHNIQUE = CARD.SpiralTechnique; // 8 damage to anything
+const TRUE_STRIKE = CARD.TrueStrike; // 2 damage to a minion
+const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
+const BEAM_SHOCK = CARD.BeamShock; // stuns an enemy
+const FLASH_FREEZE = CARD.FlashFreeze; // stuns any minion, then 1 damage
+const TREMOR = CARD.Tremor; // stuns 2x2
+const DAEMONIC_LURE = CARD.DaemonicLure; // 1 damage, then teleport it anywhere
+const NUMB = CARD.Mesmerize; // moves an enemy 1 tile
+const ELEMENTAL_FURY = CARD.BoundlessCourage; // +2 attack, no damage this turn
+const WAR_SURGE = CARD.WarSurge;
+const INNER_OASIS = CARD.InnerOasis;
+const DARK_TRANSFORMATION = CARD.DarkTransformation;
+const ABYSSIAN_STRENGTH = CARD.WraithlingFury; // Wraithlings only
+const ASTRAL_PHASING = CARD.AstralPhasing; // Flying, +0/+5
 
 // Player 1's Bloodbound Spell is ready after four turns, player 2's after five.
 
@@ -48,7 +49,7 @@ test('shadow creep: left by a scarred minion, hurts enemies, stacks no higher th
     assert.equal(s.unit(at(1, 2))?.damage, 0, 'not yet: it hurts as its owner\'s turn ends');
     s.end();
     assert.equal(s.unit(at(1, 2))?.damage, 1);
-  }, [323, 101]);
+  }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
 });
 
 test('dispelling shadow creep or a mana tile destroys it', () => {
@@ -59,7 +60,7 @@ test('dispelling shadow creep or a mana tile destroys it', () => {
     assert.ok(s.tile(at(4, 0)));
     s.end(2).play(SUN_BLOOM, at(3, 0));
     assert.equal(s.tile(at(4, 0)), undefined);
-  }, [323, 101]);
+  }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
 });
 
 test('cancelling a follow-up with shadow creep in play', () => {
@@ -67,7 +68,7 @@ test('cancelling a follow-up with shadow creep in play', () => {
     s.play(HEARTSEEKER, at(1, 2)).end(4).spell(at(1, 2)).end(2);
     for (let i = 0; i < 2; i += 1) s.play(NUMB, at(8, 2)).do({ type: 'cancelFollowup' });
     s.play(NUMB, at(8, 2)).end(3);
-  }, [323, 101]);
+  }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
 });
 
 test('a scar outlasts neither the turn nor a change of sides', () => {
@@ -76,14 +77,14 @@ test('a scar outlasts neither the turn nor a change of sides', () => {
     s.spell(at(1, 2)).end(2).play(TRUE_STRIKE, at(1, 2)).play(TRUE_STRIKE, at(1, 2));
     assert.equal(s.unit(at(1, 2)), undefined);
     assert.equal(s.tile(at(1, 2)), undefined);
-  }, [323, 101]);
+  }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
   scenario([TRUE_STRIKE, ENSLAVE], [SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).end(2).move(at(7, 2), at(5, 2)).end(2).move(at(5, 2), at(3, 2)).end(2);
     s.move(at(3, 2), at(1, 2)).end();
     s.spell(at(1, 2)).play(ENSLAVE, at(1, 2)).end(2).play(TRUE_STRIKE, at(1, 2));
     s.play(TRUE_STRIKE, at(1, 2));
     assert.equal(s.unit(at(1, 2)), undefined);
-  }, [323, 101]);
+  }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
 });
 
 test('eggs hatch at the end of the next enemy turn, ready to act, and can be reborn', () => {
@@ -99,7 +100,7 @@ test('eggs hatch at the end of the next enemy turn, ready to act, and can be reb
     assert.equal(s.unit(at(1, 2))?.id, EGG, 'Rebirth');
     s.play(TRUE_STRIKE, at(1, 2));
     assert.equal(s.unit(at(1, 2)), undefined);
-  }, [449, 101]);
+  }, [CARD.RagnoraTheRelentless, CARD.KaleosXaan]);
 });
 
 test('no egg where something else is about to appear', () => {
@@ -121,7 +122,7 @@ test('a stolen egg hatches for the thief, and a dispelled one never does', () =>
     s.end().spell(at(0, 1)).end();
     s.play(SUN_BLOOM, at(0, 0)).end(4);
     assert.equal(s.unit(at(0, 1))?.id, EGG);
-  }, [449, 101]);
+  }, [CARD.RagnoraTheRelentless, CARD.KaleosXaan]);
 });
 
 test('Zeal works only beside your general', () => {
@@ -135,7 +136,7 @@ test('Zeal works only beside your general', () => {
     assert.ok(s.canMove(at(2, 2)), 'the general walked away');
     s.play(ENSLAVE, at(1, 2)).end().move(at(0, 4), at(0, 3));
     s.end();
-  }, [51, 101]);
+  }, [CARD.BromeWarcrest, CARD.KaleosXaan]);
 });
 
 test('stuns last through the victim\'s next turn, whoever\'s turn it was', () => {
@@ -185,7 +186,7 @@ test('Kinetic Surge buffs what you summoned this turn, before and after', () => 
     assert.deepEqual([at(1, 3), at(1, 1), at(1, 2)].map((p) => s.stats(p)), ['1/4', '2/5', '2/5']);
     s.end(2).play(SQUIRE, at(0, 1));
     assert.equal(s.stats(at(0, 1)), '1/4');
-  }, [527, 101]);
+  }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
 });
 
 test('Kinetic Surge ignores enemy units, and units that turned into something else', () => {
@@ -193,14 +194,14 @@ test('Kinetic Surge ignores enemy units, and units that turned into something el
     s.end().play(RIPPER, at(7, 2)).end(3).spell(at(5, 0)).play(TRUE_STRIKE, at(7, 2));
     assert.equal(s.unit(at(7, 2))?.id, EGG);
     assert.equal(s.stats(at(7, 2)), '0/1');
-  }, [527, 101]);
+  }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
   scenario([SQUIRE, ENSLAVE], [RAKUSHI], (s) => {
     s.end().move(at(8, 2), at(6, 2)).end(2).move(at(6, 2), at(4, 2)).end(2);
     s.move(at(4, 2), at(2, 2)).play(RAKUSHI, at(1, 3)).end();
     s.play(SQUIRE, at(0, 1)).play(ENSLAVE, at(1, 3)).spell(at(5, 0));
     assert.deepEqual([s.stats(at(0, 1)), s.unit(at(1, 3))?.owner], ['2/3', 0]);
     assert.ok(!s.unit(at(1, 3))!.modifiers.some((m) => m.type === 'Modifier'));
-  }, [527, 101]);
+  }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
 });
 
 test('Shadowspawn fills two different tiles, and one if only one is free', () => {
@@ -213,19 +214,19 @@ test('Shadowspawn fills two different tiles, and one if only one is free', () =>
     assert.equal(spawned(), 4);
     s.end(4).spell(at(5, 0));
     assert.equal(spawned(), 5);
-  }, [301, 101]);
+  }, [CARD.LilitheBlightchaser, CARD.KaleosXaan]);
 });
 
 test('player 2\'s King\'s Guard appears on the other side', () => {
   scenario([SQUIRE], [SQUIRE], (s) => {
     s.end(5).spell(at(0, 0));
     assert.equal(s.unit(at(7, 2))?.id, KNIGHT);
-  }, [1, 51]);
+  }, [CARD.ArgeonHighmayne, CARD.BromeWarcrest]);
 });
 
 test('Seeking Eye: an opponent without cards left is hurt', () => {
   const small = (general: number) => [general, ...Array<number>(9).fill(SQUIRE)];
-  const pair = new Pair({ decks: [[418, ...Array<number>(39).fill(SQUIRE)], small(101)], seed: 1, startingMana: 9 });
+  const pair = new Pair({ decks: [[CARD.StarhornTheSeeker, ...Array<number>(39).fill(SQUIRE)], small(CARD.KaleosXaan)], seed: 1, startingMana: 9 });
   pair.apply({ type: 'mulligan', player: 1, indices: [] });
   pair.apply({ type: 'mulligan', player: 2, indices: [] });
   const health = () => Object.values(pair.state.cards).filter((c) => c.general).map((c) => c.damage);
@@ -251,7 +252,7 @@ test('Blink: up to two tiles, and cancelling gives the spell back', () => {
     s.spell(at(1, 2)).choose(at(3, 2));
     assert.equal(s.unit(at(3, 2))?.id, SQUIRE);
     assert.equal(s.state.players[0].spellActive, false);
-  }, [101, 1]);
+  }, [CARD.KaleosXaan, CARD.ArgeonHighmayne]);
 });
 
 test('a lure that kills its target leaves nothing to move', () => {
@@ -269,14 +270,14 @@ test('Sacrifice: a Husk beside the tile, unless it kills you first', () => {
   scenario([SQUIRE, SPIRAL_TECHNIQUE], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).end(4).spell(at(1, 2)).choose(at(2, 3));
     assert.equal(s.unit(at(2, 3))?.id, HUSK);
-  }, [355, 101]);
+  }, [CARD.MaehvSkinsolder, CARD.KaleosXaan]);
   scenario([SPIRAL_TECHNIQUE, SPIRAL_TECHNIQUE, SQUIRE], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).end(2);
     for (let i = 0; i < 3; i += 1) s.play(SPIRAL_TECHNIQUE, at(0, 2)).end(2);
     s.spell(at(1, 2)).choose(at(2, 2));
     assert.equal(s.state.status, 'over');
     assert.ok(s.state.players[1].winner);
-  }, [355, 101]);
+  }, [CARD.MaehvSkinsolder, CARD.KaleosXaan]);
 });
 
 test('Five Arts gives a sword that cannot be replaced', () => {
@@ -286,7 +287,7 @@ test('Five Arts gives a sword that cannot be replaced', () => {
     assert.notEqual(slot, -1);
     assert.ok(!s.pair.legal().some((c) => c.type === 'replace' && c.hand === slot));
     assert.ok(s.pair.legal().some((c) => c.type === 'replace'));
-  }, [152, 101]);
+  }, [CARD.ShidaiStormblossom, CARD.KaleosXaan]);
 });
 
 test('Elemental Fury: no damage this turn', () => {
@@ -329,8 +330,8 @@ test('a keyword given twice works once, and losing one copy keeps the other', ()
 });
 
 test('Backstab adds its bonus before a Bluetip Scorpion doubles the damage', () => {
-  const SCORPION = 19029; // 3/1, double damage to minions
-  const BACKSTAB_SWORD = 20310;
+  const SCORPION = CARD.BluetipScorpion; // 3/1, double damage to minions
+  const BACKSTAB_SWORD = CARD.Kotetsu;
   scenario([SCORPION, BACKSTAB_SWORD], [RIPPER, PULVERIZER], (s) => {
     s.play(SCORPION, at(0, 1)).play(SCORPION, at(1, 1)).end(2);
     s.play(BACKSTAB_SWORD, at(0, 1)).attack(at(0, 1), at(1, 1));

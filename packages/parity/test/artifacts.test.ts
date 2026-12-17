@@ -1,28 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { at, scenario, type Scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
 
-const SQUIRE = 14; // 1/4, no abilities
-const HEARTSEEKER = 108; // 1/1 Ranged
-const SEER = 11027; // 2/2 Forcefield
-const WRAITHLING = 315;
-const PHOENIX_FIRE = 20081; // 3 damage to anything
-const TRUE_STRIKE = 20066; // 2 damage to a minion
-const SUN_BLOOM = 20064; // dispels 2x2
-const WAR_SURGE = 20047; // +1/+1 to all your minions
-const NUMB = 20138; // moves an enemy 1 tile
-const GLAIVES = 30001; // nearby friendly minions +2 attack
-const GRIMWAR = 30002; // +2 attack whenever another unit dies
-const BRACERS = 30004; // +1 attack
-const HORN = 30005; // Wraithling whenever the general deals damage
-const CYCLONE_MASK = 30009; // Ranged
-const BLOODRAGE_MASK = 30010; // 1 damage to the enemy general per spell
-const HEXBLADE = 30011; // +3 attack, damaged minions drop to 1 attack
-const SPECTRAL_BLADE = 30014; // +2 attack, heal 2 per kill
-const COLDBITER = 30016; // 2 damage to nearby enemy minions each turn
-const TWIN_FANG = 30017; // +2 attack whenever your side is damaged
-const REGALIA = 30018; // +2 attack, absorb 2 of the first damage each turn
-const WINTERBLADE = 30019; // +2 attack, stuns damaged minions
+const SQUIRE = CARD.SilverguardSquire; // 1/4, no abilities
+const HEARTSEEKER = CARD.Heartseeker; // 1/1 Ranged
+const SEER = CARD.SapphireSeer; // 2/2 Forcefield
+const WRAITHLING = CARD.Wraithling;
+const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage to anything
+const TRUE_STRIKE = CARD.TrueStrike; // 2 damage to a minion
+const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
+const WAR_SURGE = CARD.WarSurge; // +1/+1 to all your minions
+const NUMB = CARD.Mesmerize; // moves an enemy 1 tile
+const GLAIVES = CARD.SkywindGlaives; // nearby friendly minions +2 attack
+const GRIMWAR = CARD.SoulGrimwar; // +2 attack whenever another unit dies
+const BRACERS = CARD.SunstoneBracers; // +1 attack
+const HORN = CARD.HornOfTheForsaken; // Wraithling whenever the general deals damage
+const CYCLONE_MASK = CARD.CycloneMask; // Ranged
+const BLOODRAGE_MASK = CARD.BloodrageMask; // 1 damage to the enemy general per spell
+const HEXBLADE = CARD.Hexblade; // +3 attack, damaged minions drop to 1 attack
+const SPECTRAL_BLADE = CARD.SpectralBlade; // +2 attack, heal 2 per kill
+const COLDBITER = CARD.Coldbiter; // 2 damage to nearby enemy minions each turn
+const TWIN_FANG = CARD.TwinFang; // +2 attack whenever your side is damaged
+const REGALIA = CARD.ArclyteRegalia; // +2 attack, absorb 2 of the first damage each turn
+const WINTERBLADE = CARD.Winterblade; // +2 attack, stuns damaged minions
 
 const ME = at(0, 2);
 const FOE = at(8, 2);
@@ -187,7 +188,7 @@ test('Bloodrage Mask counts Bloodbound Spells, but not artifacts or enemy spells
     assert.equal(s.unit(FOE)!.damage, 2);
     s.spell(at(5, 0));
     assert.equal(s.unit(FOE)!.damage, 4);
-  }, [401, 101]);
+  }, [CARD.VaathTheImmortal, CARD.KaleosXaan]);
 });
 
 test('Coldbiter: at the end of your turn only, sparing generals and friends', () => {

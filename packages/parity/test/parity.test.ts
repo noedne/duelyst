@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FINAL_RULES, type Command } from '../../kernel/src/index.ts';
 import { Pair, randomGame, shrink } from '../src/compare.ts';
+import { CARD } from '../../cards/src/index.ts';
 
-const deck = (general: number, minion = 14): number[] => [general, ...Array<number>(39).fill(minion)];
+const deck = (general: number, minion: number = CARD.SilverguardSquire): number[] => [general, ...Array<number>(39).fill(minion)];
 const OPENING: Command[] = [
   { type: 'mulligan', player: 1, indices: [] },
   { type: 'mulligan', player: 2, indices: [] },
@@ -17,7 +18,7 @@ function play(pair: Pair, commands: Command[]): void {
 }
 
 test('both generals dying to the same exchange is a draw', () => {
-  const pair = new Pair({ decks: [deck(1), deck(101)], seed: 1 });
+  const pair = new Pair({ decks: [deck(CARD.ArgeonHighmayne), deck(CARD.KaleosXaan)], seed: 1 });
   const end: Command = { type: 'endTurn' };
   play(pair, [
     ...OPENING,
@@ -39,7 +40,7 @@ test('both generals dying to the same exchange is a draw', () => {
 });
 
 test('a mana tile gives nothing to a player already at full mana', () => {
-  const pair = new Pair({ decks: [deck(1, 11147), deck(101, 11147)], seed: 1 });
+  const pair = new Pair({ decks: [deck(CARD.ArgeonHighmayne, CARD.WorldcoreGolem), deck(CARD.KaleosXaan, CARD.WorldcoreGolem)], seed: 1 });
   const end: Command = { type: 'endTurn' };
   play(pair, [
     ...OPENING,
@@ -53,7 +54,7 @@ test('a mana tile gives nothing to a player already at full mana', () => {
 });
 
 test('both engines accept attacks on your own units', () => {
-  const pair = new Pair({ decks: [deck(1), deck(101)], seed: 1 });
+  const pair = new Pair({ decks: [deck(CARD.ArgeonHighmayne), deck(CARD.KaleosXaan)], seed: 1 });
   play(pair, [...OPENING, { type: 'play', hand: 0, at: { x: 0, y: 1 } }]);
   const attack: Command = { type: 'attack', from: { x: 0, y: 2 }, to: { x: 0, y: 1 } };
   assert.ok(pair.legal().some((c) => c.type === 'attack'));

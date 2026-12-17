@@ -1,41 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { at, scenario, type Scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
 
-const SQUIRE = 14; // 1/4
-const GOLEM = 10205; // 4/3
-const IRON_DERVISH = 225; // 2/2
-const PHOENIX_FIRE = 20081; // 3 damage
-const TRUE_STRIKE = 20066; // 2 damage to a minion
-const SUN_BLOOM = 20064; // dispels 2x2
-const FORTITUDE = 20116; // +2/+2
-const SHADOW_REFLECTION = 20065; // +5 Attack
-const WRAITHLING = 315;
-const ONYX_BEAR = 113;
+const SQUIRE = CARD.SilverguardSquire; // 1/4
+const GOLEM = CARD.BloodshardGolem; // 4/3
+const IRON_DERVISH = CARD.IronDervish; // 2/2
+const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage
+const TRUE_STRIKE = CARD.TrueStrike; // 2 damage to a minion
+const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
+const FORTITUDE = CARD.GreaterFortitude; // +2/+2
+const SHADOW_REFLECTION = CARD.ShadowReflection; // +5 Attack
+const WRAITHLING = CARD.Wraithling;
+const ONYX_BEAR = CARD.Panddo;
 
-const MIRROR_MASTER = 219;
-const HEARTH_SISTER = 517;
-const REPULSOR_BEAST = 10016;
-const EPHEMERAL_SHROUD = 10020;
-const SILHOUETTE_TRACER = 19044;
-const ZENRUI = 10994;
-const GHOST_LYNX = 11009;
-const KEEPER = 11018;
-const GROVEKEEPER = 11024;
-const FRACTAL = 20063;
-const JUXTAPOSITION = 20129;
-const BEAR_SEAL = 20087;
-const SWARM = 20072;
-const GRAVITY_WELL = 20147;
-const SPINES = 20148;
-const BARRIER = 20149;
+const MIRROR_MASTER = CARD.MirageMaster;
+const HEARTH_SISTER = CARD.HearthSister;
+const REPULSOR_BEAST = CARD.RepulsorBeast;
+const EPHEMERAL_SHROUD = CARD.EphemeralShroud;
+const SILHOUETTE_TRACER = CARD.SilhouetteTracer;
+const ZENRUI = CARD.ZenRuiTheBlightspawned;
+const GHOST_LYNX = CARD.GhostLynx;
+const KEEPER = CARD.KeeperOfTheVale;
+const GROVEKEEPER = CARD.HollowGrovekeeper;
+const FRACTAL = CARD.FractalReplication;
+const JUXTAPOSITION = CARD.Juxtaposition;
+const BEAR_SEAL = CARD.OnyxBearSeal;
+const SWARM = CARD.WraithlingSwarm;
+const GRAVITY_WELL = CARD.GravityWell;
+const SPINES = CARD.BlazingSpines;
+const BARRIER = CARD.BonechillBarrier;
 
 const ME = at(0, 2);
 const FOE = at(8, 2);
 
-const units = (s: Scenario, id: number, player?: 0 | 1) => s.state.board.map((i) => s.state.cards[i]!)
-  .filter((c) => c.id === id && (player === undefined || c.owner === player));
-const spots = (s: Scenario, id: number, player?: 0 | 1) => units(s, id, player).map((c) => `${c.x},${c.y}`).sort();
+const spots = (s: Scenario, id: number, player?: 0 | 1) => s.units(id, player).map((c) => `${c.x},${c.y}`).sort();
 const waiting = (s: Scenario) => s.state.followUp !== null;
 const has = (s: Scenario, p: { x: number; y: number }, type: string) => s.unit(p)!.modifiers.some((m) => m.type === type && m.active);
 /** Puts one of the opponent's minions next to your general, who walks to (4,2). */
@@ -52,11 +51,11 @@ test('Mirror Master becomes a copy as the minion is now: hurt, buffed and dispel
     s.choose(at(7, 2));
     assert.equal(s.stats(at(1, 2)), '3/4');
     assert.equal(s.unit(at(1, 2))!.damage, 2);
-    assert.deepEqual(units(s, MIRROR_MASTER), []);
+    assert.deepEqual(s.units(MIRROR_MASTER), []);
     assert.equal(s.state.fallen.flat().length, 0); // turning into something isn't dying
   });
-  scenario([MIRROR_MASTER, SUN_BLOOM], [514], (s) => { // Ancient Grove: Provoke
-    s.end().play(514, at(7, 2)).end().play(SUN_BLOOM, at(7, 2)).end(2).play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2));
+  scenario([MIRROR_MASTER, SUN_BLOOM], [CARD.AncientGrove], (s) => { // Ancient Grove: Provoke
+    s.end().play(CARD.AncientGrove, at(7, 2)).end().play(SUN_BLOOM, at(7, 2)).end(2).play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2));
     assert.ok(!has(s, at(1, 2), 'ModifierProvoke'));
   });
 });
@@ -70,7 +69,7 @@ test('a copy makes no choice of its own, and can’t act yet', () => {
 });
 
 test('aura bonuses are not copied, but stay if the copy is in range too', () => {
-  const FIRST_SWORD = 10984; // your other minions have +1 Attack
+  const FIRST_SWORD = CARD.FirstSwordOfAkrane; // your other minions have +1 Attack
   scenario([MIRROR_MASTER], [FIRST_SWORD, SQUIRE], (s) => {
     s.end().play(FIRST_SWORD, at(7, 2)).play(SQUIRE, at(7, 3));
     assert.equal(s.stats(at(7, 3)), '2/4');
@@ -80,7 +79,7 @@ test('aura bonuses are not copied, but stay if the copy is in range too', () => 
 });
 
 test('a Forcefield is copied whole, even if the original has just lost its own', () => {
-  const SEER = 11027;
+  const SEER = CARD.SapphireSeer;
   scenario([MIRROR_MASTER, PHOENIX_FIRE, TRUE_STRIKE], [SEER], (s) => {
     s.end().play(SEER, at(7, 2)).end().play(TRUE_STRIKE, at(7, 2)).play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2));
     assert.ok(!has(s, at(7, 2), 'ModifierForcefieldAbsorb'));
@@ -107,58 +106,58 @@ test('cancelling the second copy takes back the whole card', () => {
     s.play(SQUIRE, at(1, 1)).play(FRACTAL, at(1, 1)).choose(at(2, 2)).do({ type: 'cancelFollowup' });
     assert.deepEqual(spots(s, SQUIRE, 0), ['1,1']);
     s.play(FRACTAL, at(1, 1)).choose(at(1, 2)).choose(at(2, 1));
-    assert.equal(units(s, SQUIRE, 0).length, 3);
+    assert.equal(s.units(SQUIRE, 0).length, 3);
   });
 });
 
 test('copied eggs hatch too, starting afresh', () => {
-  scenario([412, FRACTAL, PHOENIX_FIRE], [SQUIRE], (s) => { // Young Silithar: Rebirth
-    s.play(412, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2));
-    assert.equal(s.unit(at(1, 2))!.id, 411);
+  scenario([CARD.YoungSilithar, FRACTAL, PHOENIX_FIRE], [SQUIRE], (s) => { // Young Silithar: Rebirth
+    s.play(CARD.YoungSilithar, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.unit(at(1, 2))!.id, CARD.ChrysalisEgg);
     s.play(FRACTAL, at(1, 2)).choose(at(1, 1)).choose(at(1, 3)).end();
-    assert.equal(units(s, 411).length, 3);
+    assert.equal(s.units(CARD.ChrysalisEgg).length, 3);
     s.end();
-    assert.equal(units(s, 412).length, 3);
+    assert.equal(s.units(CARD.YoungSilithar).length, 3);
   });
 });
 
 test('a copy of an enemy egg hatches for you, a turn after the original', () => {
-  scenario([MIRROR_MASTER], [412, PHOENIX_FIRE], (s) => {
-    s.end().play(412, at(7, 2)).end(2).play(PHOENIX_FIRE, at(7, 2)).end();
+  scenario([MIRROR_MASTER], [CARD.YoungSilithar, PHOENIX_FIRE], (s) => {
+    s.end().play(CARD.YoungSilithar, at(7, 2)).end(2).play(PHOENIX_FIRE, at(7, 2)).end();
     s.play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2)).end();
-    assert.deepEqual([s.unit(at(1, 2))!.id, s.unit(at(7, 2))!.id], [411, 412]);
+    assert.deepEqual([s.unit(at(1, 2))!.id, s.unit(at(7, 2))!.id], [CARD.ChrysalisEgg, CARD.YoungSilithar]);
     s.end();
-    assert.equal(s.unit(at(1, 2))!.id, 412);
+    assert.equal(s.unit(at(1, 2))!.id, CARD.YoungSilithar);
   });
 });
 
 test('an egg keeps its place behind any buffs when copied', () => {
-  scenario([412, FRACTAL, PHOENIX_FIRE, FORTITUDE], [SQUIRE], (s) => {
-    s.play(412, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2)).play(FORTITUDE, at(1, 2));
+  scenario([CARD.YoungSilithar, FRACTAL, PHOENIX_FIRE, FORTITUDE], [SQUIRE], (s) => {
+    s.play(CARD.YoungSilithar, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2)).play(FORTITUDE, at(1, 2));
     if (s.state.players[0].mana < 6) s.end(2);
-    if (s.unit(at(1, 2))!.id !== 411) s.skip();
+    if (s.unit(at(1, 2))!.id !== CARD.ChrysalisEgg) s.skip();
     s.play(FRACTAL, at(1, 2)).choose(at(1, 1)).choose(at(1, 3));
     assert.equal(s.stats(at(1, 1)), s.stats(at(1, 2)));
   });
 });
 
 test('copied eggs after a cancelled choice', () => {
-  scenario([412, FRACTAL, PHOENIX_FIRE, GHOST_LYNX], [SQUIRE], (s) => {
-    s.play(412, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2)).play(FRACTAL, at(1, 2)).choose(at(1, 1)).choose(at(1, 3)).end();
+  scenario([CARD.YoungSilithar, FRACTAL, PHOENIX_FIRE, GHOST_LYNX], [SQUIRE], (s) => {
+    s.play(CARD.YoungSilithar, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2)).play(FRACTAL, at(1, 2)).choose(at(1, 1)).choose(at(1, 3)).end();
     s.end().play(GHOST_LYNX, at(2, 2)).do({ type: 'cancelFollowup' });
   });
-  scenario([412, FRACTAL, TRUE_STRIKE, GHOST_LYNX], [SQUIRE], (s) => {
-    s.play(412, at(1, 2)).play(TRUE_STRIKE, at(1, 2)).end(2);
-    if (s.unit(at(1, 2))!.id === 412) s.play(TRUE_STRIKE, at(1, 2));
-    if (s.unit(at(1, 2))!.id !== 411) s.skip();
+  scenario([CARD.YoungSilithar, FRACTAL, TRUE_STRIKE, GHOST_LYNX], [SQUIRE], (s) => {
+    s.play(CARD.YoungSilithar, at(1, 2)).play(TRUE_STRIKE, at(1, 2)).end(2);
+    if (s.unit(at(1, 2))!.id === CARD.YoungSilithar) s.play(TRUE_STRIKE, at(1, 2));
+    if (s.unit(at(1, 2))!.id !== CARD.ChrysalisEgg) s.skip();
     s.play(FRACTAL, at(1, 2)).choose(at(1, 1)).choose(at(1, 3));
     if (s.state.players[0].mana < 2) s.skip();
     s.play(GHOST_LYNX, at(2, 2)).do({ type: 'cancelFollowup' }).end(2);
-    assert.equal(units(s, 412).length, 3);
+    assert.equal(s.units(CARD.YoungSilithar).length, 3);
   });
 });
 
-const HIDDEN_RAKUSHI = 142; // played as a token; revealed when the opponent summons
+const HIDDEN_RAKUSHI = CARD.HundredHandedRakushi; // played as a token; revealed when the opponent summons
 
 test('a copied hidden card points at the original when it is revealed', () => {
   for (const cancel of [false, true]) {
@@ -176,7 +175,7 @@ test('Kinetic Surge skips what Mirror Master became this turn', () => {
     s.end().play(GOLEM, at(7, 2)).end(3).play(SQUIRE, at(1, 1)).play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2)).spell(ME);
     assert.equal(s.stats(at(1, 1)), '2/5');
     assert.equal(s.stats(at(1, 2)), '4/3');
-  }, [527, 101]);
+  }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
 });
 
 // ---- Moving things ----
@@ -196,7 +195,7 @@ test('Repulsor Beast: an enemy next to it, then anywhere at all', () => {
   scenario([REPULSOR_BEAST], [SQUIRE], (s) => {
     meet(s, SQUIRE);
     s.play(REPULSOR_BEAST, at(4, 3)).choose(at(5, 2)).do({ type: 'cancelFollowup' });
-    assert.equal(units(s, REPULSOR_BEAST).length, 0); // both choices undone
+    assert.equal(s.units(REPULSOR_BEAST).length, 0); // both choices undone
     s.play(REPULSOR_BEAST, at(3, 1)); // nobody in reach
     assert.ok(!waiting(s));
   });
@@ -251,14 +250,14 @@ test('Ghost Lynx: any minion next to it, yours included, to a random tile', () =
 // ---- Taking things away ----
 
 test('Ephemeral Shroud: one tile next to it, generals and empty tiles included', () => {
-  scenario([EPHEMERAL_SHROUD, 20118], [SQUIRE], (s) => {
+  scenario([EPHEMERAL_SHROUD, CARD.BoundedLifeforce], [SQUIRE], (s) => {
     s.play(EPHEMERAL_SHROUD, at(1, 2));
     assert.equal(s.choices('followup').length, 8);
     s.choose(at(2, 3)); // nothing there
     assert.ok(!waiting(s));
   });
-  scenario([EPHEMERAL_SHROUD, 514], [SQUIRE], (s) => {
-    s.play(514, at(1, 2)).end(2).play(EPHEMERAL_SHROUD, at(1, 1)).choose(at(1, 2));
+  scenario([EPHEMERAL_SHROUD, CARD.AncientGrove], [SQUIRE], (s) => {
+    s.play(CARD.AncientGrove, at(1, 2)).end(2).play(EPHEMERAL_SHROUD, at(1, 1)).choose(at(1, 2));
     assert.ok(!has(s, at(1, 2), 'ModifierProvoke'));
   });
 });
@@ -278,8 +277,8 @@ test('Zen’Rui: an enemy next to it with 2 Attack or less', () => {
 });
 
 test('Hollow Grovekeeper: destroys Provoke or Frenzy next to it, even yours, and takes both', () => {
-  scenario([GROVEKEEPER, SQUIRE, 514], [SQUIRE], (s) => {
-    s.play(514, at(1, 1)).end(2).play(SQUIRE, at(1, 3)).play(GROVEKEEPER, at(1, 2));
+  scenario([GROVEKEEPER, SQUIRE, CARD.AncientGrove], [SQUIRE], (s) => {
+    s.play(CARD.AncientGrove, at(1, 1)).end(2).play(SQUIRE, at(1, 3)).play(GROVEKEEPER, at(1, 2));
     assert.deepEqual(s.choices('followup'), ['1,1']);
     s.choose(at(1, 1));
     assert.ok(has(s, at(1, 2), 'ModifierProvoke') && has(s, at(1, 2), 'ModifierFrenzy'));
@@ -292,7 +291,7 @@ test('Hollow Grovekeeper: destroys Provoke or Frenzy next to it, even yours, and
 });
 
 test('Hollow Grovekeeper finds Zeal: Provoke even while it isn’t working', () => {
-  const SILVERGUARD = 43;
+  const SILVERGUARD = CARD.Crestfallen;
   scenario([SILVERGUARD, GROVEKEEPER], [SQUIRE], (s) => {
     s.play(SILVERGUARD, at(1, 2)).end(2).move(at(1, 2), at(2, 3)).end(2).play(GROVEKEEPER, at(2, 2));
     assert.ok(!has(s, at(2, 3), 'ModifierBandedProvoke'));
@@ -329,24 +328,24 @@ test('Keeper of the Vale: one of your own dead minions, no tokens', () => {
 });
 
 test('the dead are listed in the same order', () => {
-  const [FIRST_SWORD, TEMPEST] = [10984, 20044]; // the first gives your other minions +1 Attack
-  scenario([SQUIRE, GOLEM, FIRST_SWORD, KEEPER], [TEMPEST, 11043, 10980], (s) => {
+  const [FIRST_SWORD, TEMPEST] = [CARD.FirstSwordOfAkrane, CARD.Tempest]; // the first gives your other minions +1 Attack
+  scenario([SQUIRE, GOLEM, FIRST_SWORD, KEEPER], [TEMPEST, CARD.BlisteringSkorn, CARD.Deathblighter], (s) => {
     s.play(GOLEM, at(1, 1)).play(SQUIRE, at(1, 2)).end().play(TEMPEST, at(4, 4)).play(TEMPEST, at(4, 4)).end();
     assert.ok(s.state.fallen.flat().length >= 2);
     s.play(KEEPER, at(0, 1)).choose(at(0, 0));
   });
-  scenario([216, 225, 11085, SQUIRE], [TEMPEST, PHOENIX_FIRE], (s) => { // losing Windstorm Obelysk's health kills too
-    s.play(216, at(1, 1)).play(225, at(1, 2)).end().play(TEMPEST, at(4, 4)).play(TEMPEST, at(4, 4));
-    assert.deepEqual(units(s, 225), []);
+  scenario([CARD.WindstormObelysk, CARD.IronDervish, CARD.Ironclad, SQUIRE], [TEMPEST, PHOENIX_FIRE], (s) => { // losing Windstorm Obelysk's health kills too
+    s.play(CARD.WindstormObelysk, at(1, 1)).play(CARD.IronDervish, at(1, 2)).end().play(TEMPEST, at(4, 4)).play(TEMPEST, at(4, 4));
+    assert.deepEqual(s.units(CARD.IronDervish), []);
   });
 });
 
 test('Keeper of the Vale picks from everyone who died, however long ago, and may pick the same one twice', () => {
-  scenario([KEEPER, SQUIRE, GOLEM], [PHOENIX_FIRE, 11043], (s) => {
+  scenario([KEEPER, SQUIRE, GOLEM], [PHOENIX_FIRE, CARD.BlisteringSkorn], (s) => {
     s.play(GOLEM, at(1, 2)).end().play(PHOENIX_FIRE, at(1, 2)).end(3);
     s.play(KEEPER, at(1, 1)).choose(at(2, 2)).end(2);
     s.play(KEEPER, at(0, 1)).choose(at(1, 2));
-    assert.equal(units(s, GOLEM, 0).length, 2);
+    assert.equal(s.units(GOLEM, 0).length, 2);
   });
 });
 
@@ -380,7 +379,7 @@ test('Gravity Well: four walls that can’t move, and vanish when dispelled', ()
     s.play(GRAVITY_WELL, at(1, 3)).choose(at(1, 2)).choose(at(1, 1)).choose(at(1, 0));
     assert.ok(!waiting(s));
     s.end().play(SUN_BLOOM, at(1, 1));
-    assert.deepEqual(spots(s, 523), ['1,0', '1,3']);
+    assert.deepEqual(spots(s, CARD.GravityWellUnit), ['1,0', '1,3']);
     assert.ok(!s.lastEvents().some((e) => e.type === 'DieAction'));
     s.end();
     assert.ok(!s.canMove(at(1, 0)));
@@ -404,8 +403,8 @@ test('Bonechill Barrier stuns minions that attack it from next to it', () => {
     s.attack(at(6, 2), at(5, 2)); // generals are safe
     assert.ok(!has(s, at(6, 2), 'ModifierStunnedVanar'));
   });
-  scenario([BARRIER], [109], (s) => { // nor do shots from afar count
-    s.play(BARRIER, at(1, 1)).choose(at(1, 2)).choose(at(1, 3)).end().play(109, at(7, 2)).end(2).attack(at(7, 2), at(1, 2));
+  scenario([BARRIER], [CARD.Widowmaker], (s) => { // nor do shots from afar count
+    s.play(BARRIER, at(1, 1)).choose(at(1, 2)).choose(at(1, 3)).end().play(CARD.Widowmaker, at(7, 2)).end(2).attack(at(7, 2), at(1, 2));
     assert.ok(!has(s, at(7, 2), 'ModifierStunnedVanar'));
   });
 });
@@ -413,18 +412,18 @@ test('Bonechill Barrier stuns minions that attack it from next to it', () => {
 // ---- Found by themed games while adding these ----
 
 test('a dead unit’s aura still covers the unit itself until it is cleaned up', () => {
-  const ELYX = 18; // +1 speed for your whole side, and Provoke
+  const ELYX = CARD.ElyxStormblade; // +1 speed for your whole side, and Provoke
   scenario([ELYX, GROVEKEEPER], [SQUIRE], (s) => {
     s.play(ELYX, at(1, 1)).end(2).play(GROVEKEEPER, at(1, 2)).choose(at(1, 1));
-    assert.equal(units(s, ELYX).length, 0);
+    assert.equal(s.units(ELYX).length, 0);
     assert.ok(has(s, at(1, 2), 'ModifierProvoke'));
   });
 });
 
 test('Deathstrike Seal on a minion whose random damage finds nobody', () => {
-  const JADE_MONK = 114; // whenever it takes damage, 1 damage to a random enemy minion
-  scenario([JADE_MONK, 20094], [TRUE_STRIKE], (s) => {
-    s.play(JADE_MONK, at(1, 2)).play(20094, at(1, 2)).end().play(TRUE_STRIKE, at(1, 2));
+  const JADE_MONK = CARD.JadeMonk; // whenever it takes damage, 1 damage to a random enemy minion
+  scenario([JADE_MONK, CARD.DeathstrikeSeal], [TRUE_STRIKE], (s) => {
+    s.play(JADE_MONK, at(1, 2)).play(CARD.DeathstrikeSeal, at(1, 2)).end().play(TRUE_STRIKE, at(1, 2));
     assert.ok(s.lastEvents().some((e) => e.type === 'KillAction' && e.target === null));
   });
 });

@@ -1,6 +1,6 @@
 // Reads cards out of the original engine: every playable general, every unit with no
 // abilities or only keywords, and printed stats for the cards listed below, whose
-// abilities are written by hand.
+// abilities are written by hand. Then writes names.ts: the ID of each of those cards by name.
 const fs = require('node:fs');
 const path = require('node:path');
 const { SDK } = require('../../oracle/src/sdk');
@@ -110,3 +110,51 @@ write('plain-units.json', CardFactory.getAllCards(session)
 write('keyword-units.json', CardFactory.getAllCards(session)
   .filter((card) => !WITH_ABILITIES.includes(card.getId()) && onlyKeywords(card)));
 write('printed-stats.json', WITH_ABILITIES.map((id) => CardFactory.cardForIdentifier(id, session)));
+
+// Tiles aren't in the files above, but cards make them.
+const TILES = [40004];
+const ENGLISH = JSON.parse(fs.readFileSync(path.join(__dirname, '../../oracle/vendor/duelyst/app/localization/locales/en/cards.json'), 'utf8'));
+const KIND = { [CardType.Unit]: 'Unit', [CardType.Spell]: 'Spell', [CardType.Artifact]: 'Artifact', [CardType.Tile]: 'Tile' };
+
+/**
+ * Each card's English name as one word: "Ki'rin Ascendant" is KirinAscendant. When several cards share
+ * a name and only one can be put in a deck, that one keeps it. The others get their kind added, or
+ * their ID if that is not enough. Boss-battle copies always carry their ID.
+ */
+function writeNames() {
+  const written = ['plain-units.json', 'keyword-units.json', 'printed-stats.json']
+    .flatMap((file) => JSON.parse(fs.readFileSync(path.join(__dirname, '../src', file), 'utf8')).map((c) => c.id));
+  const cards = [...written, ...TILES].map((id) => {
+    const card = CardFactory.cardForIdentifier(id, session);
+    const english = ENGLISH[card.getName().replace(/^cards\./, '')] ?? card.getName(); // hidden cards have no translation
+    const word = english.normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').split(/ +/).filter(Boolean)
+      .map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+    return { id, word: id >= 100000 ? `${word}${id}` : word, kind: KIND[card.getType()], hidden: card.getIsHiddenInCollection() };
+  });
+  const sharing = (word) => cards.filter((c) => c.word === word);
+  const named = cards.map((card) => {
+    const others = sharing(card.word);
+    const collectible = others.filter((c) => !c.hidden);
+    if (others.length === 1 || (collectible.length === 1 && !card.hidden)) return [card.word, card.id];
+    const byKind = others.filter((c) => c.kind === card.kind).length === 1;
+    return [`${card.word}${byKind ? card.kind : card.id}`, card.id];
+  }).sort(([a], [b]) => a.localeCompare(b));
+  const twice = named.map(([name]) => name).filter((name, i, all) => all.indexOf(name) !== i);
+  if (twice.length) throw new Error(`Two cards named ${twice.join(', ')}`);
+  const file = path.join(__dirname, '../src/names.ts');
+  fs.writeFileSync(file, [
+    '// Written by `npm run extract-cards`, from the English names in the original. Do not edit.',
+    '// A name several cards share is followed by their kind, or by their ID if that is not enough,',
+    '// except on the one card of them that can be put in a deck.',
+    '',
+    'const IDS = {',
+    ...named.map(([name, id]) => `  ${name}: ${id},`),
+    '};',
+    '',
+    '/** Each ported card\'s ID, by name. */',
+    'export const CARD: { readonly [Name in keyof typeof IDS]: number } = IDS;',
+    '',
+  ].join('\n'));
+  console.log(`${named.length} names written to ${path.relative(process.cwd(), file)}`);
+}
+writeNames();

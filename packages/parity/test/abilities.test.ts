@@ -4,11 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { at, scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
 
-const TEMPLAR = 10; const SENTINEL_TOKEN = 141; const RAKUSHI = 142; const GAZER = 410; const FENRIR = 503;
-const FIRST_SWORD = 10984; const ALCHEMIST = 19052; const ENSLAVE = 20028; const LIFEFORCE = 20118;
+const TEMPLAR = CARD.SunstoneTemplar; const SENTINEL_TOKEN = CARD.WatchfulSentinel141; const RAKUSHI = CARD.HundredHandedRakushi; const GAZER = CARD.PrimordialGazer; const FENRIR = CARD.FenrirWarmaster;
+const FIRST_SWORD = CARD.FirstSwordOfAkrane; const ALCHEMIST = CARD.BloodtearAlchemist; const ENSLAVE = CARD.DominateWill; const LIFEFORCE = CARD.BoundedLifeforce;
 test('a dispelled buff no longer counts towards the counterattack', () => {
-  scenario([TEMPLAR, GAZER], [14], (s) => {
+  scenario([TEMPLAR, GAZER], [CARD.SilverguardSquire], (s) => {
     s.play(TEMPLAR, at(1, 2)).play(TEMPLAR, at(1, 1));
     s.play(GAZER, at(0, 1)).do({ type: 'followup', at: at(1, 1) }).end(2);
     s.attack(at(1, 2), at(1, 1)); // 3/6 after the buff, printed as 1/4
@@ -18,8 +19,8 @@ test('a dispelled buff no longer counts towards the counterattack', () => {
 });
 
 test('ending the turn while choosing undoes the play', () => {
-  scenario([GAZER, 14], [14], (s) => {
-    s.play(14, at(0, 1)).play(GAZER, at(1, 2)).end();
+  scenario([GAZER, CARD.SilverguardSquire], [CARD.SilverguardSquire], (s) => {
+    s.play(CARD.SilverguardSquire, at(0, 1)).play(GAZER, at(1, 2)).end();
     assert.equal(s.unit(at(1, 2)), undefined);
     assert.equal(s.state.players[0].hand.filter((c) => c !== null).length, 5); // 4 kept, 1 drawn
   });
@@ -45,15 +46,15 @@ test('two hidden cards can both hit a minion that the first one already killed',
     const types = s.lastEvents().map((e) => e.type);
     assert.equal(types.filter((t) => t === 'RevealHiddenCardAction').length, 2);
     assert.equal(types.filter((t) => t === 'DieAction').length, 1);
-    assert.equal(s.unit(at(7, 2))?.id, 504, 'it leaves one wolf behind');
+    assert.equal(s.unit(at(7, 2))?.id, CARD.GhostWolf, 'it leaves one wolf behind');
   });
 });
 
 test('stealing an aura moves its bonus to the other side', () => {
-  scenario([FIRST_SWORD, 14], [ENSLAVE, 14], (s) => {
+  scenario([FIRST_SWORD, CARD.SilverguardSquire], [ENSLAVE, CARD.SilverguardSquire], (s) => {
     for (let x = 1; x <= 4; x += 1) {
       const { hand } = s.state.players[0];
-      if (hand.some((i) => i !== null && s.state.cards[i]!.id === 14)) s.play(14, at(x, 2));
+      if (hand.some((i) => i !== null && s.state.cards[i]!.id === CARD.SilverguardSquire)) s.play(CARD.SilverguardSquire, at(x, 2));
       else break;
     }
     s.end(2);
@@ -89,7 +90,7 @@ test('cancelling after control has changed hands restores the same game', () => 
 });
 
 test('a dispel cannot undo Bounded Lifeforce', () => {
-  scenario([LIFEFORCE, TEMPLAR], [14], (s) => {
+  scenario([LIFEFORCE, TEMPLAR], [CARD.SilverguardSquire], (s) => {
     s.play(LIFEFORCE, at(4, 4)).end(2).play(TEMPLAR, at(1, 2)).end(2);
     s.attack(at(1, 2), at(0, 2));
     const counter = s.lastEvents().filter((e) => e.type === 'AttackAction')[1];

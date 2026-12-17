@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { statsOf, type Card, type Command, type Position } from '../../kernel/src/index.ts';
 import { Pair } from '../src/compare.ts';
+import { CARD } from '../../cards/src/index.ts';
 
 export const at = (x: number, y: number): Position => ({ x, y });
 const place = ({ x, y }: Position) => at(x, y); // so that a unit will do for where it is
@@ -12,7 +13,7 @@ class NotInHand extends Error {}
 
 /** Runs a script with the first seed that deals the cards it needs. */
 export function scenario(
-  mine: number[], theirs: number[], script: (s: Scenario) => void, generals: [number, number] = [1, 101],
+  mine: number[], theirs: number[], script: (s: Scenario) => void, generals: [number, number] = [CARD.ArgeonHighmayne, CARD.KaleosXaan],
 ): void {
   for (let seed = 1; seed <= 200; seed += 1) {
     try {
@@ -76,6 +77,33 @@ export class Scenario {
 
   tile(p: Position): Card | undefined {
     return this.state.board.map((i) => this.state.cards[i]!).find((c) => c.kind === 'tile' && c.x === p.x && c.y === p.y);
+  }
+
+  /** Units of this card on the board, of one player or of both. */
+  units(id: number, player?: 0 | 1): Card[] {
+    return this.state.board.map((i) => this.state.cards[i]!).filter((c) => c.id === id && (player === undefined || c.owner === player));
+  }
+
+  damageTo(p: Position): number { return this.unit(p)!.damage; }
+
+  /** How many cards a player holds. */
+  handSize(player: 0 | 1): number { return this.state.players[player].hand.filter((i) => i !== null).length; }
+
+  /** How many copies of this card a player holds. */
+  copiesInHand(player: 0 | 1, id: number): number {
+    return this.state.players[player].hand.filter((i) => i !== null && this.state.cards[i]!.id === id).length;
+  }
+
+  /** Whether the current player may play this card on that tile. */
+  isLegal(id: number, p: Position): boolean {
+    const { hand } = this.state.players[this.state.current];
+    return this.pair.legal().some((c) => c.type === 'play' && c.at.x === p.x && c.at.y === p.y && this.state.cards[hand[c.hand]!]!.id === id);
+  }
+
+  /** Gives up on this seed unless the current player holds all these cards. */
+  skipUnlessHolding(...ids: number[]): void {
+    const hand = this.state.players[this.state.current].hand.filter((i) => i !== null).map((i) => this.state.cards[i]!.id);
+    if (!ids.every((id) => hand.includes(id))) this.skip();
   }
 
   stats(p: Position): string {
