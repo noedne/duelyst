@@ -213,14 +213,26 @@ export function runScript(script: Script, rules?: Ruleset): Result {
   return { script: { ...script, commands: played }, mismatch: pair.mismatch, coverage: pair.coverage };
 }
 
-/** Removes commands, in ever smaller blocks, for as long as the engines still disagree. */
-export function shrink(script: Script, rules?: Ruleset): Result {
+/**
+ * The step and the field a difference is in. Positions in lists are left out: they move as commands
+ * are removed, and the field is still the same one.
+ */
+const kindOf = ({ what, differences: [first = ''] }: Mismatch) =>
+  `${what} / ${first.slice(0, first.indexOf(':')).replace(/(^|\.)\d+(?=\.|$)/g, '$1#')}`;
+
+/**
+ * Removes commands, in ever smaller blocks, for as long as the engines still disagree in the same way
+ * as `mismatch`, so that the example still shows the same bug. Null if replaying it doesn't.
+ */
+export function shrink(script: Script, mismatch: Mismatch, rules?: Ruleset): Result | null {
+  const same = (result: Result) => result.mismatch !== null && kindOf(result.mismatch) === kindOf(mismatch);
   let best = runScript(script, rules);
+  if (!same(best)) return null;
   for (let size = Math.ceil(best.script.commands.length / 2); size >= 1; size = size === 1 ? 0 : Math.ceil(size / 2)) {
     for (let at = best.script.commands.length - 1; at >= 0; at -= size) {
       const commands = best.script.commands.toSpliced(Math.max(0, at - size + 1), size);
       const attempt = runScript({ ...script, commands }, rules);
-      if (attempt.mismatch && attempt.script.commands.length < best.script.commands.length) best = attempt;
+      if (same(attempt) && attempt.script.commands.length < best.script.commands.length) best = attempt;
     }
   }
   return best;
