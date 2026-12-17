@@ -1,5 +1,5 @@
 // Loads the original CoffeeScript engine, unmodified, into this process.
-const path = require('path');
+const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', 'vendor', 'duelyst');
 require('app-module-path').addPath(ROOT);

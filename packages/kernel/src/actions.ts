@@ -42,7 +42,7 @@ function dealDamage(r: Resolver, action: Action): void {
 /** Puts a card in a hand slot (the first free one by default). Burns it if there is none. */
 function putInHand(r: Resolver, card: Card, slot?: number): void {
   const { hand } = r.state.players[ownerOf(card)];
-  const at = slot ?? hand.findIndex((i) => i === null);
+  const at = slot ?? hand.indexOf(null);
   r.detach(card);
   if (at === -1) {
     card.removed = true;

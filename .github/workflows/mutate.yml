@@ -1,0 +1,16 @@
+# Plants every bug in scripts/mutations and checks that each is noticed. Takes an hour or more.
+name: Weekly mutations
+on:
+  schedule:
+    - cron: '41 5 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mutate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm run mutate

@@ -3,8 +3,8 @@
 // node src/cli.js --replay FILE       re-run a replay and compare it with its trace
 // node src/cli.js --check 20          play 20 seeds and verify each one replays exactly
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 const { playGame, replay } = require('./game');
 
 const COMMIT = 'df697549cad25dae6f7a2a863989e2e380841a5b';

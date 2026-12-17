@@ -4,7 +4,8 @@
 // npm run parity -- "shapeshifting" 50   only that theme
 // npm run parity -- check                one game for each theme and six random ones, as npm test does
 //
-// Uses every core. A difference is saved to out/ so that `npm run replay` can show it.
+// Uses every core. A difference is saved to out/ so that `npm run replay` can show it, and described
+// in out/difference.json for the nightly workflow.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { shrink, type Mismatch, type Script } from './compare.ts';
@@ -61,15 +62,19 @@ if (failure.played) {
   console.error(`Seed ${job.seed}${theme ? ` (${theme})` : ''} differs at command ${mismatch!.command}`);
   if (brief) process.exit(1);
   show(mismatch!);
-  console.error(`See it with: npm run replay -- ${save(`${job.seed}.json`, script)}\nLooking for a shorter example. This can take minutes.`);
+  const report = { seed: job.seed, theme: theme ?? null, game: save(`${job.seed}.json`, script), mismatch, short: null as string | null };
+  console.error(`See it with: npm run replay -- ${report.game}\nLooking for a shorter example. This can take minutes.`);
   const small = shrink(script, mismatch!);
   if (small) {
-    console.error(`${small.script.commands.length} commands, saved as ${save(`${job.seed}-short.json`, small.script)}:`);
+    report.short = save(`${job.seed}-short.json`, small.script);
+    console.error(`${small.script.commands.length} commands, saved as ${report.short}:`);
     for (const command of small.script.commands) console.error(`  ${JSON.stringify(command)}`);
     show(small.mismatch!);
+    console.error('Once it is fixed, keep it: copy it to packages/parity/corpus, with a "found" field saying what it found.');
   } else {
     console.error('Replaying it does not show the same difference.');
   }
+  writeFileSync('out/difference.json', JSON.stringify(report, null, 1));
   process.exit(1);
 }
 

@@ -11,19 +11,6 @@ appears under "Known debt" in CLAUDE.md, remove it there too.
 Each is one pull request, done in the order listed. D touches different files from the rest and
 can be done alongside them.
 
-### B. Saved games and CI
-
-The repository is public, so CI is free.
-
-- Shrunk games that once differed are saved in `packages/parity/corpus` and replayed by
-  `npm test`. Add one with each fix found by random games.
-- GitHub Actions runs `npm test` on every push, with the original engine cached.
-- Every night, a few hundred themed games with seeds taken from the date, so that no two nights
-  share one. A difference opens an issue with the seed, the theme and the shrunk game, unless one
-  is already open for that theme. The workflow needs permission to write issues.
-- Every week, a full `npm run mutate`.
-- A linter, run with the tests. Remove "There is no linter" from CLAUDE.md with it.
-
 ### C. Card names
 
 Touches every test file, so do it alone. No rules change.

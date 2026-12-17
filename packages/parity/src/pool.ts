@@ -11,8 +11,8 @@ export interface Played extends Result { job: Job; theme?: string }
 
 export const CORES = availableParallelism();
 
-/** Results arrive in no particular order. Return false from `onResult` to stop early. */
-export function playAll(jobs: Job[], onResult: (played: Played) => boolean | void, workers = CORES): Promise<void> {
+/** Results arrive in no particular order. `onResult` returns false to stop early. */
+export function playAll(jobs: Job[], onResult: (played: Played) => boolean, workers = CORES): Promise<void> {
   const waiting = [...jobs];
   return new Promise((resolve, reject) => {
     let running = Math.min(workers, jobs.length);

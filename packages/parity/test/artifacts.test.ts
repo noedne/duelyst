@@ -53,7 +53,7 @@ test('a hit that is absorbed completely does no wear, and absorbing renews every
 test('fatigue ignores absorption', () => {
   scenario([REGALIA], [SQUIRE], (s) => {
     let before = 0;
-    for (let turn = 0; s.state.players[0].deck.length > 0; turn += 1) s.end();
+    while (s.state.players[0].deck.length > 0) s.end();
     s.end(s.state.current);
     s.play(REGALIA, at(5, 4));
     before = s.unit(ME)!.damage;

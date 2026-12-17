@@ -1,0 +1,40 @@
+# A few hundred themed games a night. The seeds come from the date, so no two nights share one.
+# A difference opens an issue, unless one is already open for that theme.
+name: Nightly themed games
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  themed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Play themed games
+        run: |
+          first=$(( $(date -u +%s) / 86400 * 1000 ))
+          npm run parity -- themes 500 "$first"
+      - name: Keep the games
+        if: failure() && hashFiles('out/difference.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: differences
+          path: out/
+      - name: Open an issue
+        if: failure() && hashFiles('out/difference.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title=$(node scripts/difference-issue.ts)
+          gh label create parity --color d93f0b --description "The two engines differ" 2>/dev/null || true
+          if gh issue list --state open --label parity --limit 500 --json title --jq '.[].title' | grep -Fxq "$title"; then
+            echo "Already open: $title"
+          else
+            gh issue create --title "$title" --label parity --body-file out/issue.md
+          fi

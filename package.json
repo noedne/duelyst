@@ -16,9 +16,11 @@
     "test:quick": "node scripts/test.ts --quick",
     "replay": "node packages/parity/src/replay.ts",
     "mutate": "node scripts/mutate.ts",
-    "missing": "node packages/cards/scripts/missing.cjs"
+    "missing": "node packages/cards/scripts/missing.cjs",
+    "lint": "biome lint --error-on-warnings"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@types/node": "^22.20.8",
     "typescript": "5.9"
   }
