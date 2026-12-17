@@ -28,7 +28,7 @@
   },
   {
    "name": "followup counts as cast",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "if (spell.followUpOf === undefined) r.state.spellsCast",
    "to": "r.state.spellsCast"
   },
@@ -119,7 +119,7 @@
   },
   {
    "name": "curse crowded",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "if (!effect.ifCrowded || freeTilesAround(r, enemy).length === 0)",
    "to": "if (true)"
   },
@@ -180,13 +180,13 @@
   },
   {
    "name": "undervault count",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "if (slot === null) r.submit({ type: 'DrawCardAction', player });",
    "to": "r.submit({ type: 'DrawCardAction', player });"
   },
   {
    "name": "prison to caster",
-   "file": "actions.ts",
+   "file": "spells.ts",
    "from": "player: ownerOf(unit), summon: unit.id",
    "to": "player, summon: unit.id"
   },
