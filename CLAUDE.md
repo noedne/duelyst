@@ -50,9 +50,11 @@ seeds that haven't been used, on the exact code being committed.
 
 ## Where things are
 
-- `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order,
-  `actions.ts` says what each does, `spells.ts` what a spell's effects do, `watchers.ts` and `modifiers.ts` are abilities, `legality.ts` decides
-  what a player may do, `queries.ts` answers questions about a state.
+- `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order, with
+  help from `lifecycle.ts` (modifiers coming and going), `board.ts` (cards and where they are), `events.ts`
+  (phases and buffering) and `rollback.ts` (cancelling a choice). `actions.ts` says what each action does,
+  `spells.ts` what a spell's effects do. `watchers.ts` and `modifiers.ts` are abilities, `legality.ts`
+  decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped.
 - `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`.
 - `packages/parity` compares the two.
@@ -60,7 +62,7 @@ seeds that haven't been used, on the exact code being committed.
 ## Traps
 
 - A cancelled choice restores a saved game, and the original rebuilds itself from JSON when it does. Shared
-  lists stop being shared and some counters start over. `rollBack()` copies this. Test new state that
+  lists stop being shared and some counters start over. `restoreSnapshot()` copies this. Test new state that
   lives on a modifier with a cancelled choice.
 - Abilities act in different phases, and which one is visible. Check whether the original uses `onAction`,
   `onAfterCleanupAction`, `onBeforeAction` and so on.
@@ -78,7 +80,10 @@ seeds that haven't been used, on the exact code being committed.
 
 ## Known debt
 
-- `applyEffect` in `actions.ts` is one very long switch. It should be a table, as `EXECUTE` is.
-- `resolver.ts` does several jobs: steps, buffering, undoing, modifiers, cards and the board.
-- `whyIllegal` in `legality.ts` could be a function for each command.
+- The resolver's working fields, such as `queue` and `executing`, are public so that the modules it is split
+  into can use them. Nothing stops other files from changing them too.
+- The resolver has 27 one-line methods that only pass a call on to `board.ts`, `lifecycle.ts` or `events.ts`,
+  so that other files can keep calling `r.unitAt()` and the like.
+- A mutation names the exact text it changes, indentation included. Moving or reindenting code makes it
+  "out of date", and its `file`, `from` and `to` have to be updated by hand to plant the same bug.
 - There is no linter, and nothing runs the tests automatically on each change.
