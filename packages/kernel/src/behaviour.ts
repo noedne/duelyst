@@ -1,6 +1,6 @@
 // What an ability can hook into, and questions abilities ask about the action in front of them.
 
-import type { Action, Aura, Card, Modifier, Position } from './types.ts';
+import type { Action, Aura, Card, Modifier, ModifierSpec, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { allTiles, cardAt, has, raceOf, statsOf } from './queries.ts';
 import { tileAt, unitStillAt } from './board.ts';
@@ -48,7 +48,7 @@ export interface ModifierBehaviour {
   /** A general is gone, and the game is about to end. */
   generalLost?(resolver: Resolver, card: Card, modifier: Modifier): void;
   /** Part of what its card is, so turning into something and back keeps it, as does going back to hand. */
-  identity?: boolean;
+  identity?: boolean | ((modifier: ModifierSpec) => boolean);
   /** Copies of it share one list. See Resolver.listOf. */
   sharesList?: boolean;
   /** While working, as auras let go of cards and then as they take hold. */

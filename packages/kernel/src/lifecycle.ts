@@ -67,7 +67,7 @@ export function specOf(modifier: Modifier): ModifierSpec {
 /** What a copy of a unit gets: everything on it that isn't there because of an aura. */
 export function copiesOf(r: Resolver, card: Card): ModifierSpec[] {
   return card.modifiers.filter((m) => !m.fromAura && (m.cloneable ?? BEHAVIOURS[m.type].cloneable ?? true))
-    .sort((a, b) => Number(BEHAVIOURS[a.type].identity ?? false) - Number(BEHAVIOURS[b.type].identity ?? false))
+    .sort((a, b) => Number(isIdentity(a)) - Number(isIdentity(b)))
     .map((m) => {
       const shared = BEHAVIOURS[m.type].sharesList;
       if (shared) r.state.lists[m.index] ??= savedListOf(m);
@@ -94,7 +94,12 @@ export function listOf(r: Resolver, modifier: Modifier): SharedList {
 }
 
 /** What makes a card this card beyond what is printed on it: such as what hatches from an egg. */
-export function identityOf(r: Resolver, card: Card): ModifierSpec[] { return copiesOf(r, card).filter(({ type }) => BEHAVIOURS[type].identity); }
+export function identityOf(r: Resolver, card: Card): ModifierSpec[] { return copiesOf(r, card).filter(isIdentity); }
+
+function isIdentity(modifier: ModifierSpec): boolean {
+  const { identity = false } = BEHAVIOURS[modifier.type];
+  return typeof identity === 'function' ? identity(modifier) : identity;
+}
 
 export function attach(r: Resolver, card: Card, modifier: Modifier): void {
   if (card.removed) return;
@@ -158,7 +163,7 @@ export function shouldBeActive(r: Resolver, card: Card, modifier: Modifier): boo
   if (limit === undefined) return true;
   // One that is already working only gives way to earlier ones. Otherwise any of them keeps it out.
   const rivals = modifier.active ? card.modifiers.slice(0, card.modifiers.indexOf(modifier)) : card.modifiers;
-  return rivals.filter((m) => m !== modifier && m.active && m.type === modifier.type).length < limit;
+  return rivals.filter((m) => m !== modifier && m.active && m.type === modifier.type && m.originalCard === modifier.originalCard).length < limit;
 }
 
 export function checkCondition(r: Resolver, card: Card, modifier: Modifier): void {

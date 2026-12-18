@@ -251,6 +251,7 @@ export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: Pl
   && (!unit.general || filter.generals === true)
   && (filter.side === 'any' || (filter.side === 'ally') === (unit.owner === player))
   && (!filter.only || filter.only.includes(unit.id))
+  && (!filter.except || !filter.except.includes(unit.id))
   && (filter.maxAtk === undefined || statsOf(ctx, unit).atk <= filter.maxAtk)
   && (filter.maxCost === undefined || costOf(ctx, unit) <= filter.maxCost)
   && (filter.race === undefined || raceOf(ctx, unit) === filter.race)

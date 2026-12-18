@@ -348,6 +348,9 @@ export const CORE_SPELLS: SpellDefinition[] = [
 const OBELYSKS = [214, 215, 216, 230, 242, 243, 253];
 const STRUCTURE = 6; // the race
 const SHADOW_CREEP = 40004;
+const KIN = 427;
+const EGG = 411;
+const MAGMAR_PETS: PoolFilter = { faction: 5, race: 7, token: false };
 const WRAITHLING = 315;
 const PET_TOKENS: PoolFilter = { faction: 100, race: 7, token: true };
 /** Silverguard Knights beside your general, as many as there are clones to make. */
@@ -414,6 +417,20 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
     targets: 'anywhere', area: { units: { side: 'any', maxCost: 2 } }, effects: [{ type: 'transform', card: WRAITHLING, justAsTired: true }],
   }),
   spell(20205, { targets: ENEMY, effects: [apply(buff(-3, 0)), { type: 'around', side: 'ally', effects: [apply(buff(3, 0))] }] }), // Void Steal
+  // Magmar
+  spell(20202, allMinions('ally', apply(buff(1, 0)), { // Razor Skin, and a Magmar or token Battle Pet
+    type: 'randomFromPool', summonFrom: [MAGMAR_PETS, PET_TOKENS],
+  })),
+  spell(20203, { targets: ANY_MINION, effects: [{ type: 'damageMoreWithEgg', amount: 2, withEgg: 4 }] }), // Lava Lance
+  spell(20206, { // Nature's Confluence: the same Magmar or token Battle Pet on each tile
+    targets: 'square', area: 'square', effects: [{ type: 'summonSameFromPool', summonFrom: [MAGMAR_PETS, PET_TOKENS] }],
+  }),
+  spell(20218, { // Thumping Wave: +5 attack, and a Kin at the end of the turn
+    targets: ANY_MINION, effects: [apply(buff(5, 0), { type: 'ModifierRemoveAndReplaceEntity', summon: KIN, ...THIS_TURN })],
+  }),
+  spell(20219, { // Flaming Stampede: 8 damage to everyone but Eggs
+    targets: 'anywhere', area: { units: { side: 'any', generals: true, except: [EGG] } }, effects: [damage(8)],
+  }),
   spell(20213, { // Obliterate: as much damage to every enemy as you had shadow creep
     targets: 'anywhere', area: { units: { side: 'enemy', generals: true } }, effects: [{ type: 'damageByOwnCreep', creep: SHADOW_CREEP }],
   }),

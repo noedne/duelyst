@@ -577,6 +577,73 @@
    "file": "packages/kernel/src/spells.ts",
    "from": "    if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: action.counted });",
    "to": "    if (unit && action.counted) r.submit({ type: 'DamageAction', player, target: unit, amount: action.counted });"
+  },
+  {
+   "name": "Razor Skin buffs health",
+   "file": "packages/cards/src/spells.ts",
+   "from": "spell(20202, allMinions('ally', apply(buff(1, 0)),",
+   "to": "spell(20202, allMinions('ally', apply(buff(0, 1)),"
+  },
+  {
+   "name": "Razor Skin draws Lyonar pets",
+   "file": "packages/cards/src/spells.ts",
+   "from": "const MAGMAR_PETS: PoolFilter = { faction: 5, race: 7, token: false };",
+   "to": "const MAGMAR_PETS: PoolFilter = { faction: 1, race: 7, token: false };"
+  },
+  {
+   "name": "Lava Lance counts the enemy's Eggs",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "unitsOnBoard(r).some((u) => u.owner === player && u.id === EGG);",
+   "to": "unitsOnBoard(r).some((u) => u.id === EGG);"
+  },
+  {
+   "name": "Lava Lance ignores Eggs",
+   "file": "packages/cards/src/spells.ts",
+   "from": "[{ type: 'damageMoreWithEgg', amount: 2, withEgg: 4 }]",
+   "to": "[{ type: 'damageMoreWithEgg', amount: 2, withEgg: 2 }]"
+  },
+  {
+   "name": "Nature's Confluence rolls on every tile",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "    if (action.counted === undefined) action.counted = pickFromPool(r, effect.summonFrom);\n    else summon();",
+   "to": "    action.counted = pickFromPool(r, effect.summonFrom);"
+  },
+  {
+   "name": "Nature's Confluence summons once a tile",
+   "known": true,
+   "file": "packages/kernel/src/spells.ts",
+   "from": "    if (action.counted === undefined) action.counted = pickFromPool(r, effect.summonFrom);\n    else summon();",
+   "to": "    if (action.counted === undefined) action.counted = pickFromPool(r, effect.summonFrom);"
+  },
+  {
+   "name": "Thumping Wave lasts a turn more",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'ModifierRemoveAndReplaceEntity', summon: KIN, ...THIS_TURN }",
+   "to": "{ type: 'ModifierRemoveAndReplaceEntity', summon: KIN, durationEndTurn: 2 }"
+  },
+  {
+   "name": "Flaming Stampede burns Eggs",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'any', generals: true, except: [EGG] } }",
+   "to": "area: { units: { side: 'any', generals: true } }"
+  },
+  {
+   "name": "Flaming Stampede spares generals",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'any', generals: true, except: [EGG] } }",
+   "to": "area: { units: { side: 'any', except: [EGG] } }"
+  },
+  {
+   "name": "temporary transforms limit Thumping Wave",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "m.type === modifier.type && m.originalCard === modifier.originalCard).length < limit;",
+   "to": "m.type === modifier.type).length < limit;"
+  },
+  {
+   "name": "Thumping Wave carried into an Egg",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "identity: (modifier) => modifier.originalCard !== undefined,",
+   "to": "identity: true,"
   }
  ]
 }

@@ -274,7 +274,8 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   // For units that turn into something else for a while.
   ModifierRemoveAndReplaceEntity: {
     removable: false,
-    identity: true,
+    // A temporary transform's is part of the card. Thumping Wave's is applied like a buff.
+    identity: (modifier) => modifier.originalCard !== undefined,
     limit: 1,
     expired(resolver, card, modifier) {
       const player = card.owner!;
