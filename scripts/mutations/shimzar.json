@@ -344,9 +344,9 @@
    "known": true
   },
   {
-   "name": "Shadow Waltz on every minion",
+   "name": "Shadow Waltz and Lurking Fear on every minion",
    "file": "packages/kernel/src/spells.ts",
-   "from": "if (held?.kind !== 'unit' || !held.modifiers.some((m) => m.type === effect.carrying)) continue;",
+   "from": "if (held?.kind !== 'unit' || !held.modifiers.some(carries)) continue;",
    "to": "if (held?.kind !== 'unit') continue;"
   },
   {
@@ -481,6 +481,102 @@
    "file": "packages/cards/src/spells.ts",
    "from": "effects: [{ type: 'kill', when: { notRace: STRUCTURE } }]",
    "to": "effects: [{ type: 'kill' }]"
+  },
+  {
+   "name": "Lurking Fear leaves the deck alone",
+   "file": "packages/cards/src/spells.ts",
+   "from": "carrying: 'dyingWish', alsoDeck: true,",
+   "to": "carrying: 'dyingWish',"
+  },
+  {
+   "name": "Inkhorn Gaze rewards the minion's owner",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "r.submit({ type: 'PutCardInHandAction', player: m.summonFor!, summon: pickFromPool(r, m.summonFrom!) })",
+   "to": "r.submit({ type: 'PutCardInHandAction', player: _card.owner!, summon: pickFromPool(r, m.summonFrom!) })"
+  },
+  {
+   "name": "Inkhorn Gaze lasts",
+   "file": "packages/cards/src/spells.ts",
+   "from": "PET_TOKENS], removable: false, ...THIS_TURN })]",
+   "to": "PET_TOKENS], removable: false })]"
+  },
+  {
+   "name": "Inkhorn Gaze picks Lyonar pets",
+   "file": "packages/cards/src/spells.ts",
+   "from": "summonFrom: [{ faction: 4, race: 7, token: false }, PET_TOKENS], removable: false",
+   "to": "summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS], removable: false"
+  },
+  {
+   "name": "Inkhorn Gaze deals no damage",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [damage(2), apply({ type: 'ModifierInkhornGaze'",
+   "to": "effects: [damage(0), apply({ type: 'ModifierInkhornGaze'"
+  },
+  {
+   "name": "Sphere of Darkness draws nothing",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [{ type: 'summon', card: SHADOW_CREEP }, DRAW] }), // Sphere of Darkness",
+   "to": "effects: [{ type: 'summon', card: SHADOW_CREEP }] }), // Sphere of Darkness"
+  },
+  {
+   "name": "Echoing Shriek reaches 3",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'any', maxCost: 2 } }",
+   "to": "area: { units: { side: 'any', maxCost: 3 } }"
+  },
+  {
+   "name": "Echoing Shriek leaves them fresh",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [{ type: 'transform', card: WRAITHLING, justAsTired: true }]",
+   "to": "effects: [{ type: 'transform', card: WRAITHLING }]"
+  },
+  {
+   "name": "Echoing Shriek lasts two turns",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [{ type: 'transform', card: WRAITHLING, justAsTired: true }]",
+   "to": "effects: [{ type: 'transform', card: WRAITHLING, justAsTired: true, turns: 2 }]"
+  },
+  {
+   "name": "Void Steal feeds enemies",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'around', side: 'ally', effects: [apply(buff(3, 0))] }",
+   "to": "{ type: 'around', side: 'enemy', effects: [apply(buff(3, 0))] }"
+  },
+  {
+   "name": "Void Steal feeds generals",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'around', side: 'ally', effects: [apply(buff(3, 0))] }",
+   "to": "{ type: 'around', side: 'ally', generals: true, effects: [apply(buff(3, 0))] }"
+  },
+  {
+   "name": "Obliterate spares generals",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'enemy', generals: true } }, effects: [{ type: 'damageByOwnCreep'",
+   "to": "area: { units: { side: 'enemy' } }, effects: [{ type: 'damageByOwnCreep'"
+  },
+  {
+   "name": "Obliterate counts the enemy's creep",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "c.kind === 'tile' && c.id === effect.creep && c.owner === player);",
+   "to": "c.kind === 'tile' && c.id === effect.creep);"
+  },
+  {
+   "name": "Obliterate keeps the creep",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "      for (const tile of creep) applyModifier(r, tile, { type: 'ModifierSilence' });\n",
+   "to": ""
+  },
+  {
+   "name": "Obliterate counts again for each enemy",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "    if (action.counted === undefined) {\n      const creep",
+   "to": "    if (true) {\n      const creep"
+  },
+  {
+   "name": "Obliterate deals nothing without creep",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "    if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: action.counted });",
+   "to": "    if (unit && action.counted) r.submit({ type: 'DamageAction', player, target: unit, amount: action.counted });"
   }
  ]
 }

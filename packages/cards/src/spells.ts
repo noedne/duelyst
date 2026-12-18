@@ -347,6 +347,8 @@ export const CORE_SPELLS: SpellDefinition[] = [
 /** Every Obelysk. The original also names a Duplicator Obelysk, which has no card. */
 const OBELYSKS = [214, 215, 216, 230, 242, 243, 253];
 const STRUCTURE = 6; // the race
+const SHADOW_CREEP = 40004;
+const WRAITHLING = 315;
 const PET_TOKENS: PoolFilter = { faction: 100, race: 7, token: true };
 /** Silverguard Knights beside your general, as many as there are clones to make. */
 const cloneNearGeneral = (count: number): FollowUp => ({
@@ -397,6 +399,23 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   spell(20198, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'reviveDyingWishes' }] }), // Corpse Combustion
   spell(20216, { // Circle of Desiccation: every minion but Structures
     targets: 'anywhere', area: { units: { side: 'any' } }, effects: [{ type: 'kill', when: { notRace: STRUCTURE } }],
+  }),
+  // Abyssian
+  spell(20199, { // Lurking Fear: minions with Dying Wish in your hand and deck cost 1 less
+    targets: 'anywhere', area: 'nowhere',
+    effects: [{ type: 'applyToHand', carrying: 'dyingWish', alsoDeck: true, modifiers: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -1 } }] }],
+  }),
+  spell(20200, { // Inkhorn Gaze: and an Abyssian or token Battle Pet in your hand if it dies this turn
+    targets: ANY_MINION,
+    effects: [damage(2), apply({ type: 'ModifierInkhornGaze', summonFrom: [{ faction: 4, race: 7, token: false }, PET_TOKENS], removable: false, ...THIS_TURN })],
+  }),
+  spell(20201, { targets: ENEMY, effects: [{ type: 'summon', card: SHADOW_CREEP }, DRAW] }), // Sphere of Darkness
+  spell(20204, { // Echoing Shriek: every minion that costs 2 or less becomes a Wraithling. The original ignores the two turns it was given.
+    targets: 'anywhere', area: { units: { side: 'any', maxCost: 2 } }, effects: [{ type: 'transform', card: WRAITHLING, justAsTired: true }],
+  }),
+  spell(20205, { targets: ENEMY, effects: [apply(buff(-3, 0)), { type: 'around', side: 'ally', effects: [apply(buff(3, 0))] }] }), // Void Steal
+  spell(20213, { // Obliterate: as much damage to every enemy as you had shadow creep
+    targets: 'anywhere', area: { units: { side: 'enemy', generals: true } }, effects: [{ type: 'damageByOwnCreep', creep: SHADOW_CREEP }],
   }),
 ];
 

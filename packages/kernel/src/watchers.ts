@@ -350,6 +350,8 @@ export const WATCHERS = {
   }),
   ModifierDyingWishSpawnTileAnywhere: dyingWish((r, card, m) => summonTilesAmong(r, card, m.summon!, m.count ?? 1, everywhereElse(r, card))),
   ModifierDyingWishDrawRandomBattlePet: dyingWish((r, card, m) => putInHand(r, card, pickFromPool(r, m.summonFrom!))),
+  // Inkhorn Gaze's: the pet goes to whoever cast it.
+  ModifierInkhornGaze: dyingWish((r, _card, m) => r.submit({ type: 'PutCardInHandAction', player: m.summonFor!, summon: pickFromPool(r, m.summonFrom!) })),
   ModifierDyingWishReSpawnEntityAnywhere: dyingWish((r, card, m) => summonAmong(r, card, card.id, m.count ?? 1, everywhereElse(r, card))),
   ModifierDyingWishSpawnEntityAnywhere: dyingWish((r, card, m) => summonAmong(r, card, m.summon!, m.count ?? 1, everywhereElse(r, card))),
   ModifierDyingWishSpawnEntityInCorner: dyingWish((r, card, m) => summonAmong(r, card, m.summon!, 1, corners(r.ctx))),

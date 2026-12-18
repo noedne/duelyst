@@ -1,6 +1,6 @@
 // What a spell does: which tiles it reaches, and what each of its effects does there.
 
-import type { Action, Card, Casting, Effect, ModifierSpec, PlayerIndex, Position, When } from './types.ts';
+import type { Action, Card, Casting, Effect, ModifierSpec, ModifierType, PlayerIndex, Position, When } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
   allTiles, blockAround, boardCards, EGG, inFrontOf, isAdjacent, raceOf, type Context, cardAt, definitionOf, fallenMinions, generalOf, matches, must, onBoard,
@@ -113,6 +113,9 @@ interface Spot { r: Resolver; action: Action; player: PlayerIndex; at: Position;
 type EffectOf<T extends Effect['type']> = Extract<Effect, { type: T }>;
 type Effects = { [T in Effect['type']]: (spot: Spot, effect: EffectOf<T>) => void };
 
+/** Dying Wishes that act for whoever cast the spell that gave them. */
+const FOR_CASTER: ReadonlySet<ModifierType> = new Set(['ModifierShadowScar', 'ModifierInkhornGaze']);
+
 const EFFECTS: Effects = {
   damage({ r, player, unit }, effect) { if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: effect.amount }); },
   damageMoreIfHealed({ r, player, unit }, effect) {
@@ -124,7 +127,7 @@ const EFFECTS: Effects = {
   apply({ r, player, unit }, effect) {
     if (!unit) return;
     for (const spec of effect.modifiers) {
-      applyModifier(r, unit, spec.type === 'ModifierShadowScar' ? { ...spec, summonFor: player } : spec);
+      applyModifier(r, unit, FOR_CASTER.has(spec.type) ? { ...spec, summonFor: player } : spec);
     }
   },
   applyToOwnGeneral({ r, player }, effect) { for (const spec of effect.modifiers) applyModifier(r, generalOf(r.state, player), spec); },
@@ -308,11 +311,22 @@ const EFFECTS: Effects = {
     }
   },
   applyToHand({ r, player }, effect) {
-    for (const i of r.state.players[player].hand) {
+    const { hand, deck } = r.state.players[player];
+    const carries = (m: Card['modifiers'][number]) => (effect.carrying === 'dyingWish' ? BEHAVIOURS[m.type].keyword === 'dyingWish' : m.type === effect.carrying);
+    for (const i of [...hand, ...effect.alsoDeck ? deck : []]) {
       const held = i === null ? undefined : cardAt(r.state, i);
-      if (held?.kind !== 'unit' || !held.modifiers.some((m) => m.type === effect.carrying)) continue;
+      if (held?.kind !== 'unit' || !held.modifiers.some(carries)) continue;
       for (const spec of effect.modifiers) applyModifier(r, held, spec);
     }
+  },
+  // The original counts and dispels the creep as it reaches the first enemy.
+  damageByOwnCreep({ r, action, player, unit }, effect) {
+    if (action.counted === undefined) {
+      const creep = boardCards(r.state).filter((c) => c.kind === 'tile' && c.id === effect.creep && c.owner === player);
+      for (const tile of creep) applyModifier(r, tile, { type: 'ModifierSilence' });
+      action.counted = creep.length;
+    }
+    if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: action.counted });
   },
   cloneNearby({ r, player, unit }) {
     if (!unit) return;
