@@ -316,6 +316,10 @@ export type Effect = { when?: When } & (
   | { type: 'damageByOwnCreep'; creep: number }
   /** On every tile, the same card at random, picked at the first. */
   | { type: 'summonSameFromPool'; summonFrom: PoolFilter[] }
+  /** Destroys it, to come back on a random tile as the turn ends. */
+  | { type: 'echo' }
+  /** A random card from each deck goes to the other player's hand, the opponent's first. */
+  | { type: 'swapDeckCards' }
   /** Lets a wall move. */
   | { type: 'freeWall' }
   /** To a random free tile on the half its owner doesn't start on. */
@@ -446,6 +450,8 @@ export type ModifierType =
   | 'ModifierCounterMechazorBuildProgressDescription' | 'ModifierMechazorWatchPutMechazorInHand'
   | 'ModifierWall' | 'ModifierStunWhenAttacked'
   | 'ModifierPortal' | 'ModifierStartTurnWatchSummonDervish' | 'ModifierEphemeral'
+  // Bloodborn and Ancient Bonds.
+  | 'ModifierToggleStructure' | 'ModifierDoubleHealthStat' | 'PlayerModifierEndTurnRespawnEntityAnywhere'
   // Artifacts, decks and hands.
   | 'ModifierOpeningGambitDrawArtifactFromDeck' | 'ModifierOpeningGambitRefreshArtifacts'
   | 'ModifierOpeningGambitRemoveRandomArtifact' | 'ModifierOpeningGambitRetrieveMostRecentSpell'
@@ -719,8 +725,8 @@ export interface Action {
   healed?: number;
   /** For teleports: the unit to land in front of. */
   inFrontOf?: number;
-  /** Random teleports: corners only. Random damage: generals too. */
-  option?: 'corners' | 'generals' | 'otherHalf';
+  /** Random teleports: corners only. Random damage: generals too. Leaving a deck: about to go to a hand. */
+  option?: 'corners' | 'generals' | 'otherHalf' | 'changingHands';
   exhaustion?: Exhaustion;
   modifier?: Modifier;
 }

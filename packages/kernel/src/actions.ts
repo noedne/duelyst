@@ -234,10 +234,21 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     if (action.target === null) return; // after random damage with nobody to hit
     r.submit({ type: 'DieAction', source: action.source === null ? null : sourceOf(r, action), target: targetOf(r, action) });
   },
-  PutCardInHandAction(r, action) { putInHand(r, targetOf(r, action)); },
+  PutCardInHandAction(r, action) {
+    const card = targetOf(r, action);
+    card.owner = action.player; // a card can change hands, as Joseki's do
+    putInHand(r, card);
+  },
   PutCardInDeckAction(r, action) { putInDeck(r, targetOf(r, action)); },
   RemoveCardFromHandAction: discard,
-  RemoveCardFromDeckAction: discard,
+  RemoveCardFromDeckAction(r, action) {
+    // The original only marks a card leaving a deck as removed. One that goes on to a hand keeps its
+    // abilities working on the way, so they don't start again.
+    if (action.option !== 'changingHands') return discard(r, action);
+    const card = targetOf(r, action);
+    detach(r, card);
+    card.removed = true;
+  },
 
   RefreshArtifactChargesAction(r, action) {
     const { artifactDurability } = r.ctx.rules;

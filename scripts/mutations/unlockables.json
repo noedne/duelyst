@@ -1,6 +1,7 @@
 {
  "themes": [
-  "spells from Bloodborn and Ancient Bonds"
+  "spells from Bloodborn and Ancient Bonds",
+  "Bloodborn spells with a twist"
  ],
  "mutations": [
   {
@@ -70,6 +71,54 @@
    "file": "packages/cards/src/spells.ts",
    "from": "targets: { side: 'any', damaged: true }, effects: [{ type: 'kill' }] }), // Punish",
    "to": "targets: ANY_MINION, effects: [{ type: 'kill' }] }), // Punish"
+  },
+  {
+   "name": "Life Coil adds full health",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "modifier.buffs = { maxHP: statsOf(resolver.ctx, card).hp };",
+   "to": "modifier.buffs = { maxHP: statsOf(resolver.ctx, card).hp + card.damage };"
+  },
+  {
+   "name": "Life Coil works out its health on activation",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "attaching(resolver, card, modifier) { modifier.buffs = { maxHP",
+   "to": "activated(resolver, card, modifier) { modifier.buffs = { maxHP"
+  },
+  {
+   "name": "Stone to Spears frees movement only",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "for (const part of parts.filter((m) => m.buffs?.[stat] !== undefined)) removeModifier(resolver, card, part);",
+   "to": "for (const part of parts.filter((m) => stat === 'speed' && m.buffs?.[stat] !== undefined)) removeModifier(resolver, card, part);"
+  },
+  {
+   "name": "a freed structure stays free",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "if (portal) stopStructure(resolver, card, portal);",
+   "to": "if (portal?.removed) stopStructure(resolver, card, portal);"
+  },
+  {
+   "name": "Blood Echoes on the first free tile",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "to: free[r.randomInt(free.length)]!",
+   "to": "to: free[0]!"
+  },
+  {
+   "name": "Joseki takes your card first",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "[[theirCard, player], [myCard, opponent]]",
+   "to": "[[myCard, opponent], [theirCard, player]]"
+  },
+  {
+   "name": "Joseki's cards start their abilities again",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "target: cardAt(r.state, index), option: 'changingHands' });",
+   "to": "target: cardAt(r.state, index) });"
+  },
+  {
+   "name": "a card keeps its owner in another hand",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "card.owner = action.player; // a card can change hands, as Joseki's do",
+   "to": ""
   }
  ]
 }

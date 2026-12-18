@@ -732,6 +732,15 @@ export const WATCHERS = {
       r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: m.at!, summon: m.summon!, summonWith: m.summonWith ?? [] });
     },
   },
+  PlayerModifierEndTurnRespawnEntityAnywhere: {
+    activeIn: 'everywhere',
+    removable: false,
+    endTurn(r, card, m) {
+      const free = allTiles(r.ctx).filter((at) => !isBlocked(r, at));
+      if (free.length === 0) return;
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: free[r.randomInt(free.length)]!, summon: m.summon!, summonWith: m.summonWith ?? [] });
+    },
+  },
   PlayerModiferCanSummonAnywhere: { activeIn: 'everywhere', removable: false }, // an aura. (The original's spelling)
   ModifierCannotStrikeback: {
     modify(_r, card, _m, action) { if (action.type === 'AttackAction' && action.target === card.index) action.noStrikeback = true; },

@@ -67,6 +67,7 @@ const WITH_ABILITIES = [
   20208, 20211, 20212,
   // Bloodborn and Ancient Bonds: spells that need nothing new
   20225, 20226, 20227, 20228, 20229, 20231, 20232, 20233, 20234, 20235, 20237, 20240, 20241, 20242, 20243, 20261,
+  20246, 20249, 20256, 20257,
 ];
 
 const session = SDK.GameSession.create();

@@ -448,13 +448,18 @@ const UNLOCKABLE_SPELLS: SpellDefinition[] = [
   // Lyonar
   spell(20232, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'heal', amount: 3 }, DRAW, DRAW, DRAW] }), // Trinity Oath
   spell(20233, { targets: ANY_MINION, area: { plus: 'ownGeneral' }, effects: [damage(4)] }), // Draining Wave
+  spell(20249, { targets: ANY_MINION, effects: [apply({ type: 'ModifierDoubleHealthStat' })] }), // Life Coil
   spell(20235, { targets: ALLY, effects: [apply(keywords.FORCEFIELD)] }), // Prism Barrier
   // Songhai
   spell(20231, { targets: ALLY, area: { plus: 'ownGeneral' }, effects: [apply(buff(2, 0, THIS_TURN))] }), // Ethereal Blades
   spell(20240, { targets: ENEMY, area: { plus: 'enemyGeneral' }, effects: [damage(3)] }), // Cobra Strike
   spell(20241, { targets: { side: 'ally', generals: true }, effects: [apply(keywords.backstab(2))] }), // Obscuring Blow
+  spell(20256, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'swapDeckCards' }] }), // Joseki
   // Vetruvian
   spell(20242, { targets: 'anywhere', area: 'nowhere', effects: [DRAW, DRAW] }), // Divine Spark
+  spell(20246, { // Stone to Spears: an obelysk can move and attack this turn
+    targets: { side: 'ally', only: OBELYSKS }, effects: [apply(buff(3, 0, THIS_TURN), { type: 'ModifierToggleStructure', ...THIS_TURN })],
+  }),
   // Abyssian
   spell(20226, { // Aphotic Drain: destroy your minion, and heal your general
     targets: ALLY, area: { plus: 'ownGeneral' }, effects: [{ type: 'kill', when: { minion: true } }, { type: 'heal', amount: 5, when: { general: true } }],
@@ -465,6 +470,7 @@ const UNLOCKABLE_SPELLS: SpellDefinition[] = [
     effects: [{ type: 'kill' }, { type: 'summon', card: WRAITHLING, silent: true }],
   }),
   spell(20243, { targets: { side: 'any', damaged: true }, effects: [{ type: 'kill' }] }), // Punish
+  spell(20257, allMinions('ally', { type: 'echo' })), // Blood Echoes: your minions die and come back as the turn ends
   // Magmar
   spell(20225, { targets: 'anywhere', area: 'enemyGeneral', effects: [damage(2), { type: 'draw', who: 'opponentThenMe' }] }), // Entropic Gaze
   spell(20234, { // Tectonic Spikes: both draw three, then both generals take 3
