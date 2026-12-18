@@ -1,7 +1,7 @@
 // Read-only questions about a game: stats, positions, reach and targets.
 
 import type {
-  Card, CardDefinition, GameState, Modifier, ModifierType, PlayerIndex, Position, Ruleset, SpellDefinition,
+  Card, CardDefinition, GameState, Modifier, ModifierType, PlayerIndex, PoolEntry, PoolFilter, Position, Ruleset, SpellDefinition,
   Stat, Targets,
   UnitDefinition, UnitFilter,
 } from './types.ts';
@@ -9,6 +9,8 @@ import type {
 export interface Context {
   rules: Ruleset;
   cards: ReadonlyMap<number, CardDefinition>;
+  /** In the order of the original's card cache. */
+  pool: readonly PoolEntry[];
 }
 
 /** For something an action can't do without. */
@@ -45,6 +47,11 @@ export function cardAt(state: GameState, index: number): Card {
   if (!card) throw new Error(`No card with index ${index}`);
   return card;
 }
+
+/** IDs of the cards in the pool with these details, in the pool's order. A detail set to false must be missing. */
+export const poolOf = ({ pool }: Pick<Context, 'pool'>, filter: PoolFilter): number[] => pool.filter((entry) => (
+  Object.entries(filter).every(([detail, value]) => (entry[detail as keyof PoolEntry] ?? false) === value)
+)).map(({ id }) => id);
 
 export function definitionOf(ctx: Context, id: number): CardDefinition {
   const definition = ctx.cards.get(id);

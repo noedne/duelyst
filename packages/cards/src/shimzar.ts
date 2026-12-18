@@ -7,7 +7,7 @@ import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
 import { HIDDEN } from './printed.ts';
 
-const { PROVOKE, RANGED, CELERITY, FLYING } = keywords;
+const { PROVOKE, RANGED, CELERITY, FLYING, FORCEFIELD } = keywords;
 
 const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
 const targeted = (id: number, followUp: FollowUp, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities, followUp });
@@ -20,6 +20,11 @@ const [VESPYR, STRUCTURE, BATTLE_PET] = [5, 6, 7];
 const WRAITHLING = 315;
 const EGG = 411;
 const IRON_DERVISH = 225;
+const NEUTRAL = 100;
+/** The original's class sets these, not its card data. */
+const CANT_MOVE: ModifierSpec = { type: 'ModifierCantMove', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] };
+/** Fog, Ubo, Sai, Rok, Dex and Oni, which only other cards make. */
+const NEUTRAL_PET_TOKEN = { summonFrom: { faction: NEUTRAL, race: BATTLE_PET, token: true } } as const;
 
 export const SHIMZAR_MINIONS: UnitDefinition[] = [
   // ---- Battle Pets ----
@@ -41,15 +46,23 @@ export const SHIMZAR_MINIONS: UnitDefinition[] = [
     targets: { side: 'enemy', generals: true, near: 'source' },
     effects: [{ type: 'apply', modifiers: [{ type: 'ModifierStunnedVanar' }] }],
   }, PET),
+  minion(10998, { type: 'ModifierDyingWishDrawRandomBattlePet', ...NEUTRAL_PET_TOKEN }, PET), // Fog
+  minion(10999, PET, FLYING), // Ubo
+  minion(11003, PET), // Sai
+  minion(11050, PET, CANT_MOVE), // Rok
+  minion(11067, PET, CELERITY), // Dex
+  minion(11074, PET, FORCEFIELD), // Oni
+  minion(11060, PET, { type: 'ModifierTakeDamageWatchSpawnRandomBattlePet', ...NEUTRAL_PET_TOKEN }), // Rawr
   quietly(targeted(11066, { spell: HIDDEN.callPet, targets: { side: 'ally', race: BATTLE_PET }, effects: [{ type: 'callPet' }] }, PET)), // Sol
 
   // ---- Opening Gambits ----
+  minion(11056, { type: 'ModifierOpeningGambitDrawRandomBattlePet', ...NEUTRAL_PET_TOKEN }), // Golden Mantella
   targeted(128, { // Ki Beholder: an enemy minion can't move next turn
     spell: HIDDEN.applyModifiers,
     targets: { side: 'enemy' },
     effects: [{
       type: 'apply',
-      modifiers: [{ type: 'ModifierCantMove', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'], durationEndTurn: 2 }],
+      modifiers: [{ ...CANT_MOVE, durationEndTurn: 2 }],
     }],
   }, RANGED),
   targeted(532, { // Huldra: a friendly Vespyr gains Celerity

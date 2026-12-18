@@ -9,7 +9,9 @@ import {
 import {
   allTiles, boardCards, cardAt, definitionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, raceOf, samePlace, statsOf, wornArtifacts,
 } from './queries.ts';
-import { aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickSome, summonAmong, summonBeside } from './spawning.ts';
+import {
+  aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside,
+} from './spawning.ts';
 import { startBuffering } from './events.ts';
 import { applyModifier, listOf, removeModifier } from './lifecycle.ts';
 import { cloneUnit, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
@@ -253,6 +255,7 @@ export const WATCHERS = {
       for (const found of [unitStillAt(r, at), tileAt(r, at)]) if (found) give(r, found, [{ type: 'ModifierSilence' }]);
     }
   }),
+  ModifierOpeningGambitDrawRandomBattlePet: openingGambit((r, card, m) => putInHand(r, card, pickFromPool(r, m.summonFrom!))),
   ModifierOpeningGambitDrawCardBothPlayers: openingGambit((r, card) => {
     draw(r, card.owner);
     draw(r, card.owner === 0 ? 1 : 0);
@@ -284,6 +287,7 @@ export const WATCHERS = {
     for (const unit of unitsOnBoard(r)) if (unit.owner !== card.owner && !unit.general) give(r, unit, [{ type: 'ModifierSilence' }]);
   }),
   ModifierDyingWishDrawCard: dyingWish(drawForMe),
+  ModifierDyingWishDrawRandomBattlePet: dyingWish((r, card, m) => putInHand(r, card, pickFromPool(r, m.summonFrom!))),
   ModifierDyingWishReSpawnEntityAnywhere: dyingWish((r, card, m) => summonAmong(r, card, card.id, m.count ?? 1, everywhereElse(r, card))),
   ModifierDyingWishSpawnEntityAnywhere: dyingWish((r, card, m) => summonAmong(r, card, m.summon!, m.count ?? 1, everywhereElse(r, card))),
   ModifierDyingWishSpawnEntityInCorner: dyingWish((r, card, m) => summonAmong(r, card, m.summon!, 1, corners(r.ctx))),
@@ -358,6 +362,7 @@ export const WATCHERS = {
   }),
   ModifierTakeDamageWatchPutCardInHand: damaged((r, card, m) => putInHand(r, card, m.summon!)),
   ModifierTakeDamageWatchSpawnRandomToken: damaged(summonNext),
+  ModifierTakeDamageWatchSpawnRandomBattlePet: damaged(summonNext),
   ModifierSurviveDamageWatchReturnToHand: survivingDamage((r, card, m) => {
     if (m.used) return;
     m.used = true;

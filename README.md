@@ -7,8 +7,9 @@ action against the original. The original is CC0 and pinned to OpenDuelyst `df69
 summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
 Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
 All 18 Core artifacts, with durability and the limit of three.
-243 of the 245 collectible Core minions. From Shimzar, 26 of 91 cards so far: the Battle Pets that need
-no card pool, and the minions and artifacts that need little that is new (`packages/cards/src/shimzar.ts`).
+243 of the 245 collectible Core minions. From Shimzar, 28 of 91 cards so far, with the tokens they bring: the Battle Pets, the
+minions and artifacts that need little that is new, and the first cards that pick a card at random from
+the original's card pool (`packages/cards/src/shimzar.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -50,6 +51,7 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
     npm run replay -- out/7.json   # show where a game that differed goes wrong
     npm run mutate -- corespells   # plant known bugs and check that each is noticed
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
+    npm run missing -- pool '{"race":7}'   # list the cards a random pick could give
 
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
 
@@ -141,12 +143,23 @@ hidden card uses the same buffering.
 A choice can lead to another (`then`), or be asked more than once (`times`). Cancelling any of
 them undoes the whole card.
 
+## Cards picked at random
+
+Some cards pick at random from every card in the original that matches a few details, such as
+"a neutral Battle Pet token". The original keeps all its cards in a cache, in an order of its own,
+and a random number picks a place in that list. `npm run extract-cards` writes the list to
+`packages/cards/src/pool.json`, with the details cards filter it by, and the kernel's `poolOf`
+filters it. A card that picks from it can be ported only once every card it could pick is.
+`npm run missing` says which those are.
+
 ## Ported but not yet provable
 
 These follow the original's code, but no card here makes them visible. Breaking them
 changes nothing the comparison can see, so check them again as cards are added:
 
 - actions carried over to the next step (`GameState.unresolved`)
+- the order of the card pool. The only pool used so far, the six neutral Battle Pet tokens, is in
+  the same order as their IDs
 - delivering an event a second time after something interrupts it
 - keeping random progress when a follow-up is cancelled
 - applying aura bonuses after all others, which needs a rebased minion

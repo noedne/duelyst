@@ -59,6 +59,45 @@ test('Pax leaves two Iron Dervishes around where it died', () => {
   });
 });
 
+// ---- Random Battle Pets ----
+
+/** What Golden Mantella, Fog and Rawr pick from, in the original's card cache. */
+const PET_TOKENS = [CARD.Fog, CARD.Ubo, CARD.Sai, CARD.Rok, CARD.Dex, CARD.Oni];
+const petTokensInHand = (s: Scenario) => PET_TOKENS.reduce((sum, id) => sum + s.copiesInHand(0, id), 0);
+const petTokensOnBoard = (s: Scenario) => PET_TOKENS.reduce((sum, id) => sum + s.units(id, 0).length, 0);
+
+test('Golden Mantella puts a random Battle Pet token in your hand', () => {
+  scenario([CARD.GoldenMantella], [SQUIRE], (s) => {
+    s.play(CARD.GoldenMantella, at(1, 2));
+    assert.equal(petTokensInHand(s), 1);
+  });
+});
+
+test('Fog puts a random Battle Pet token in your hand when it dies', () => {
+  scenario([CARD.Fog], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.Fog, at(1, 2)).end();
+    const before = petTokensInHand(s);
+    s.play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(petTokensInHand(s), before + 1);
+  });
+});
+
+// Khymera does the same as Rawr from another list. The original plans their summons together,
+// so Khymera uses up random numbers when only Rawr is damaged.
+test('Rawr summons a random Battle Pet token when damaged, planning with Khymera', () => {
+  scenario([CARD.Rawr, CARD.Khymera], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.Khymera, at(1, 3)).end(2).play(CARD.Rawr, at(1, 2)).end().play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(petTokensOnBoard(s), 1);
+  });
+});
+
+test('Rok never moves', () => {
+  scenario([CARD.Rok], [SQUIRE], (s) => {
+    s.play(CARD.Rok, at(1, 2)).end(2);
+    assert.equal(s.canMove(at(1, 2)), false);
+  });
+});
+
 // ---- Opening Gambits ----
 
 test('Ki Beholder stops an enemy minion moving in its next turn only', () => {

@@ -6,7 +6,7 @@
 //   if (result.ok) game = result.state; else console.log(result.reason);
 
 import type {
-  Card, CardDefinition, Command, GameEvent, GameState, ModifierSpec, Observer, PlayerIndex,
+  Card, CardDefinition, Command, GameEvent, GameState, ModifierSpec, Observer, PlayerIndex, PoolEntry,
   PlayerState, Ruleset,
 } from './types.ts';
 import { bloodboundSpell, cardAt, costOf, definitionOf, pendingChoice, unitAt, unitDefinition, type Context } from './queries.ts';
@@ -18,7 +18,7 @@ import { arrive, createCard, createTile, placeOnBoard, readySpell } from './boar
 export type * from './types.ts';
 export { FINAL_RULES } from './rules.ts';
 export * as keywords from './keywords.ts';
-export { costOf, definitionOf, fallenMinions, statsOf, type Context, type Stats } from './queries.ts';
+export { costOf, definitionOf, fallenMinions, poolOf, statsOf, type Context, type Stats } from './queries.ts';
 
 export type StepResult =
   | { ok: true; state: GameState; events: GameEvent[] }
@@ -33,11 +33,13 @@ export interface Engine {
   legalCommands(state: GameState): Command[];
 }
 
-export function createEngine({ cards, rules = FINAL_RULES }: {
+export function createEngine({ cards, rules = FINAL_RULES, pool = [] }: {
   cards: Iterable<CardDefinition>;
   rules?: Ruleset;
+  /** Needed only by cards that pick one of the original's cards at random. */
+  pool?: readonly PoolEntry[];
 }): Engine {
-  const ctx: Context = { rules, cards: new Map([...cards].map((c) => [c.id, c])) };
+  const ctx: Context = { rules, cards: new Map([...cards].map((c) => [c.id, c])), pool };
   return {
     context: ctx,
     createGame: (setup, observer) => createGame(ctx, setup, observer),

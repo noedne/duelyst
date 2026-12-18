@@ -1,8 +1,8 @@
 // Choosing random tiles to summon on.
 
-import type { Card, Modifier, ModifierType, PlayerIndex, Position } from './types.ts';
+import type { Card, Modifier, ModifierType, PlayerIndex, PoolFilter, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
-import { allTiles, boardCards, cardAt, definitionOf, generalOf, onBoard, raceOf, samePlace, type Context } from './queries.ts';
+import { allTiles, boardCards, cardAt, definitionOf, generalOf, onBoard, poolOf, raceOf, samePlace, type Context } from './queries.ts';
 import { isBlocked, isTileComing, tileAt } from './board.ts';
 
 /** The order the original lists the tiles around a unit in. */
@@ -38,12 +38,23 @@ const PLANS_WITH: Partial<Record<ModifierType, string>> = {
   ModifierEndTurnWatchSpawnEgg: 'endTurn',
   ModifierEndTurnWatchSpawnRandomEntity: 'endTurn',
   ModifierEndTurnWatchSpawnTile: 'endTurn',
+  ModifierTakeDamageWatchSpawnRandomToken: 'damaged',
+  ModifierTakeDamageWatchSpawnRandomBattlePet: 'damaged',
 };
 const kindOf = ({ type }: Modifier) => PLANS_WITH[type] ?? type;
 
+/** One of the original's cards with these details, at random. */
+export function pickFromPool(r: Resolver, filter: PoolFilter): number {
+  const ids = poolOf(r.ctx, filter);
+  if (ids.length === 0) throw new Error(`No card in the pool matches ${JSON.stringify(filter)}`);
+  return ids[r.randomInt(ids.length)]!;
+}
+
 /** The card an ability summons. If that is random, every look is a new roll. */
-const cardFor = (r: Resolver, { summon, summonOneOf }: Modifier): number => (
-  summonOneOf ? summonOneOf[r.randomInt(summonOneOf.length)]! : summon!);
+function cardFor(r: Resolver, { summon, summonOneOf, summonFrom }: Modifier): number {
+  if (summonFrom) return pickFromPool(r, summonFrom);
+  return summonOneOf ? summonOneOf[r.randomInt(summonOneOf.length)]! : summon!;
+}
 
 /** Tiles an ability could summon on. A Dying Wish summons where its unit died, unless it summons nearby. */
 function candidates(r: Resolver, card: Card, modifier: Modifier, summon: number): Position[] {

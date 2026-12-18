@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { costOf } from '../../kernel/src/index.ts';
+import { costOf, poolOf, type PoolFilter } from '../../kernel/src/index.ts';
 import { at, scenario, type Scenario } from './scenario.ts';
-import { CARD } from '../../cards/src/index.ts';
+import { ALL_CARDS, CARD, POOL } from '../../cards/src/index.ts';
 
 const SQUIRE = CARD.SilverguardSquire; // 1/4
 const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage
@@ -425,4 +425,24 @@ test('a dispelled Dying Wish does nothing', () => {
     s.play(REAPER, at(1, 2)).end().play(SUN_BLOOM, at(1, 2)).play(PHOENIX_FIRE, at(1, 2));
     assert.equal(s.unit(at(1, 2)), undefined);
   });
+});
+
+// ---- Cards picked at random ----
+
+/** Every filter a ported card picks cards with, however deep in its definition. */
+function poolFilters(value: unknown): PoolFilter[] {
+  if (Array.isArray(value)) return value.flatMap(poolFilters);
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, inner]) => (key === 'summonFrom' ? [inner as PoolFilter] : poolFilters(inner)));
+}
+
+test('every card a ported card can pick at random is ported too', () => {
+  const have = new Set(ALL_CARDS.map((card) => card.id));
+  const filters = poolFilters(ALL_CARDS);
+  assert.ok(filters.length > 0);
+  for (const filter of filters) {
+    const ids = poolOf({ pool: POOL }, filter);
+    assert.ok(ids.length > 0, `nothing matches ${JSON.stringify(filter)}`);
+    assert.deepEqual(ids.filter((id) => !have.has(id)), [], `not ported, from ${JSON.stringify(filter)}`);
+  }
 });

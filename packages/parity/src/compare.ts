@@ -5,7 +5,7 @@ import {
   type RandomDraw, type Ruleset,
 } from '../../kernel/src/index.ts';
 import {
-  ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS, SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS,
+  ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS, POOL, SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS,
 } from '../../cards/src/index.ts';
 import { Oracle, SeededRng, type ActionEntry, type OracleGame, type View } from './oracle.ts';
 import { THEMES } from './themes.ts';
@@ -57,7 +57,7 @@ export class Pair {
   private seen = { trace: 0, draws: 0, started: 0 };
 
   constructor({ decks, seed, startingMana = FINAL_RULES.startingMana }: Omit<Script, 'commands'>, rules: Ruleset = FINAL_RULES) {
-    const engine = createEngine({ cards: ALL_CARDS, rules: { ...rules, startingMana } });
+    const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...rules, startingMana } });
     this.engine = engine;
     this.oracle = new Oracle({ decks, startingMana, rng: new SeededRng(seed) });
     this.state = engine.createGame({ decks, seed }, { onDraw: (d) => this.draws.push(d) });
