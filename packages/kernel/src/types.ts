@@ -184,7 +184,11 @@ export type Area =
     awayFromGenerals?: true;
     /** In the order of the tiles, not the order the units arrived in. */
     byTile?: true;
+    /** Only next to your general. */
+    aroundGeneral?: true;
   }
+  /** The tile aimed at, then a general's, once if they are the same. */
+  | { plus: 'ownGeneral' | 'enemyGeneral' }
   /** The tile and its eight neighbours. */
   | 'middle'
   /** The enemy's, then yours. */
@@ -207,6 +211,7 @@ export interface When {
   side?: 'ally' | 'enemy';
   /** Not a general. */
   minion?: true;
+  general?: true;
   race?: number;
   notRace?: number;
   carrying?: ModifierType;
@@ -286,7 +291,9 @@ export type Effect = { when?: When } & (
   /** Silently summons a random minion out of the opponent's deck. */
   | { type: 'summonFromEnemyDeck' }
   // These happen once, however many tiles are affected.
-  | { type: 'draw'; who: 'me' | 'both' }
+  | { type: 'draw'; who: 'me' | 'both' | 'opponentThenMe' }
+  /** The enemy general, then yours. */
+  | { type: 'damageGenerals'; amount: number }
   | { type: 'drawUntilFull' }
   /** Your minions of one kind that don't have this already. */
   | { type: 'applyToAllOf'; card: number; modifier: ModifierSpec }

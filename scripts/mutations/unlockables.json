@@ -1,0 +1,75 @@
+{
+ "themes": [
+  "spells from Bloodborn and Ancient Bonds"
+ ],
+ "mutations": [
+  {
+   "name": "Entropic Gaze draws for you first",
+   "file": "packages/cards/src/spells.ts",
+   "from": "damage(2), { type: 'draw', who: 'opponentThenMe' }",
+   "to": "damage(2), { type: 'draw', who: 'both' }"
+  },
+  {
+   "name": "Tectonic Spikes hits your general first",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "for (const owner of [player === 0 ? 1 : 0, player] as const)",
+   "to": "for (const owner of [player, player === 0 ? 1 : 0] as const)"
+  },
+  {
+   "name": "Tectonic Spikes draws twice",
+   "file": "packages/cards/src/spells.ts",
+   "from": "...Array(3).fill({ type: 'draw', who: 'both' })",
+   "to": "...Array(2).fill({ type: 'draw', who: 'both' })"
+  },
+  {
+   "name": "a general aimed at is hit twice",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "return samePlace(other, at) ? [other] : [place(at), other];",
+   "to": "return [place(at), other];",
+   "known": true
+  },
+  {
+   "name": "Necrotic Sphere around the tile aimed at",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "allTiles(ctx).filter((t) => isAdjacent(t, mine))",
+   "to": "allTiles(ctx).filter((t) => isAdjacent(t, at))"
+  },
+  {
+   "name": "Necrotic Sphere in the order minions arrived",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'any' }, aroundGeneral: true, byTile: true },",
+   "to": "area: { units: { side: 'any' }, aroundGeneral: true },"
+  },
+  {
+   "name": "Aphotic Drain heals the minion too",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "&& (!general || unit.general)",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "Mana Deathgrip's crystal for the minion's owner",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "player: m.affects?.[0] === 'opponent' ? (card.owner === 0 ? 1 : 0) : card.owner!",
+   "to": "player: card.owner!"
+  },
+  {
+   "name": "a Dying Wish reaches its own tile",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": ".filter((unit) => withSelf || !samePlace(unit, card))",
+   "to": ".filter(() => true)"
+  },
+  {
+   "name": "Enfeeble leaves the damage",
+   "file": "packages/cards/src/spells.ts",
+   "from": "apply(buff(1, 1, { absolute: ['atk', 'maxHP'], heals: true, removable: false }))",
+   "to": "apply(buff(1, 1, { absolute: ['atk', 'maxHP'], removable: false }))"
+  },
+  {
+   "name": "Punish on any minion",
+   "file": "packages/cards/src/spells.ts",
+   "from": "targets: { side: 'any', damaged: true }, effects: [{ type: 'kill' }] }), // Punish",
+   "to": "targets: ANY_MINION, effects: [{ type: 'kill' }] }), // Punish"
+  }
+ ]
+}

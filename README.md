@@ -10,7 +10,8 @@ All 18 Core artifacts, with durability and the limit of three.
 243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
 Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets.
+that reach later sets. From Bloodborn and Ancient Bonds, 16 of 72 cards so far: the spells that
+need nothing new.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -211,6 +212,10 @@ changes nothing the comparison can see, so check them again as cards are added:
   ignoring its own general's death
 - an heir giving up its own gifts to its general as it takes over. Zir has none, so this is
   not ported
+- Aphotic Drain healing only the general among the tiles it reaches. The minion it kills is gone
+  before a heal could land
+- a spell that reaches the tile aimed at and a general acting once when they are the same. No card
+  ported can aim one of these at a general
 - Battle Pets called by Sol: waiting while something is held back, then being the only ones to act
   if their owner's turn starts first; and counting a Celerity that isn't working
 - Arcane Devourer's cost of 1 holding against a cost aura that arrives after it the same turn
@@ -287,6 +292,8 @@ has dealt damage, which is not ported either.
 - A Wind Dervish that leaves at the end of the turn doesn't die, so nothing that watches for
   deaths notices. Dispelling it doesn't keep it. Dunecaster does.
 - Star's Fury has to be aimed at a free tile, though it makes no difference which.
+- A Dying Wish that reaches units nearby leaves out the tile the unit died on, even once another
+  unit stands there, such as the Wraithling Necrotic Sphere leaves in Azure Horn Shaman's place.
 - A copy is as hurt as the original, has its buffs, and lacks whatever it has lost. Bonuses from
   auras aren't copied, and a used Forcefield comes back.
 - Copies of one egg share a list, so what hatches from them carries extra, idle labels.

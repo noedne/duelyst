@@ -442,8 +442,46 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   }),
 ];
 
+// ---- Bloodborn and Ancient Bonds ----
+
+const UNLOCKABLE_SPELLS: SpellDefinition[] = [
+  // Lyonar
+  spell(20232, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'heal', amount: 3 }, DRAW, DRAW, DRAW] }), // Trinity Oath
+  spell(20233, { targets: ANY_MINION, area: { plus: 'ownGeneral' }, effects: [damage(4)] }), // Draining Wave
+  spell(20235, { targets: ALLY, effects: [apply(keywords.FORCEFIELD)] }), // Prism Barrier
+  // Songhai
+  spell(20231, { targets: ALLY, area: { plus: 'ownGeneral' }, effects: [apply(buff(2, 0, THIS_TURN))] }), // Ethereal Blades
+  spell(20240, { targets: ENEMY, area: { plus: 'enemyGeneral' }, effects: [damage(3)] }), // Cobra Strike
+  spell(20241, { targets: { side: 'ally', generals: true }, effects: [apply(keywords.backstab(2))] }), // Obscuring Blow
+  // Vetruvian
+  spell(20242, { targets: 'anywhere', area: 'nowhere', effects: [DRAW, DRAW] }), // Divine Spark
+  // Abyssian
+  spell(20226, { // Aphotic Drain: destroy your minion, and heal your general
+    targets: ALLY, area: { plus: 'ownGeneral' }, effects: [{ type: 'kill', when: { minion: true } }, { type: 'heal', amount: 5, when: { general: true } }],
+  }),
+  spell(20227, { // Necrotic Sphere: every minion next to your general becomes a Wraithling
+    targets: 'anywhere',
+    area: { units: { side: 'any' }, aroundGeneral: true, byTile: true },
+    effects: [{ type: 'kill' }, { type: 'summon', card: WRAITHLING, silent: true }],
+  }),
+  spell(20243, { targets: { side: 'any', damaged: true }, effects: [{ type: 'kill' }] }), // Punish
+  // Magmar
+  spell(20225, { targets: 'anywhere', area: 'enemyGeneral', effects: [damage(2), { type: 'draw', who: 'opponentThenMe' }] }), // Entropic Gaze
+  spell(20234, { // Tectonic Spikes: both draw three, then both generals take 3
+    targets: 'anywhere', area: 'nowhere', effects: [...Array(3).fill({ type: 'draw', who: 'both' }), { type: 'damageGenerals', amount: 3 }],
+  }),
+  // Vanar
+  spell(20228, { targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'ModifierImmuneToDamage', durationEndTurn: 2 })] }), // Concealing Shroud
+  spell(20229, allMinions('any', apply(buff(1, 1, { absolute: ['atk', 'maxHP'], heals: true, removable: false })))), // Enfeeble
+  spell(20237, { targets: ENEMY, effects: [apply({ type: 'ModifierStunnedVanar' }), DRAW] }), // Frigid Corona
+  spell(20261, { // Mana Deathgrip: if the minion dies this turn, you gain a mana crystal
+    targets: ENEMY,
+    effects: [damage(1), apply({ type: 'ModifierDyingWishBonusManaCrystal', affects: ['opponent'], removable: false, ...THIS_TURN })],
+  }),
+];
+
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({
   kind: 'spell', id, name, cost: 0, targets: 'anywhere', effects: [], ...(printed(id).direct ? { direct: true } : {}),
 }));
 
-export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...HIDDEN_SPELLS];
+export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...HIDDEN_SPELLS];

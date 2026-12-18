@@ -159,8 +159,10 @@ const around = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).filter((at) 
   .map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined);
 const enemiesAround = (r: Resolver, card: Card) => around(r, card).filter((unit) => unit.owner !== card.owner);
 /** Your other minions within reach. */
+// The original leaves out the card's own tile, so once it has died the unit that took its place is left out too.
 const myMinionsNear = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => (
-  coveredBy(r, card, { to: 'allies', radius, generals: false, self: withSelf === true }).map((i) => cardAt(r.state, i)));
+  coveredBy(r, card, { to: 'allies', radius, generals: false, self: withSelf === true }).map((i) => cardAt(r.state, i))
+    .filter((unit) => withSelf || !samePlace(unit, card)));
 const enemyUnits = (r: Resolver, card: Card): Card[] => unitsOnBoard(r).filter((unit) => unit.owner !== card.owner);
 const SHADOW_CREEP = 40004;
 const isMyCreep = (tile: Card | undefined, card: Card) => tile?.id === SHADOW_CREEP && tile.owner === card.owner;
@@ -835,7 +837,9 @@ export const WATCHERS = {
       (a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction') && a.player === card.owner
       && targetOf(r, a)?.kind === 'spell' && wishesGranted(r, card, m)))((r, card) => applyModifier(r, card, FREE)),
   },
-  ModifierDyingWishBonusManaCrystal: dyingWish((r, card) => r.submit({ type: 'BonusManaCoreAction', player: card.owner!, source: card })),
+  ModifierDyingWishBonusManaCrystal: dyingWish((r, card, m) => r.submit({
+    type: 'BonusManaCoreAction', player: m.affects?.[0] === 'opponent' ? (card.owner === 0 ? 1 : 0) : card.owner!, source: card,
+  })),
   ModifierDyingWishDamageNearbyEnemies: dyingWish((r, card, m) => {
     for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);
   }),
