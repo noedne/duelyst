@@ -6,7 +6,8 @@
   "tamed and taught pets",
   "Shimzar minions at work",
   "creep, eggs and growth",
-  "Shimzar artifacts"
+  "Shimzar artifacts",
+  "Lyonar spells from Shimzar"
  ],
  "mutations": [
   {
@@ -284,6 +285,48 @@
    "file": "packages/kernel/src/watchers.ts",
    "from": "ModifierEndTurnWatchRefreshArtifacts: endOfTurn(",
    "to": "ModifierEndTurnWatchRefreshArtifacts: endOfEveryTurn("
+  },
+  {
+   "name": "heals remembered after a cancel",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "    healedThisTurn: false, // the original forgets the amounts healed when it rebuilds itself\n",
+   "to": ""
+  },
+  {
+   "name": "heals carry over to the next turn",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "    state.healedThisTurn = false; // the original's turn starts here, so heals as it starts count\n",
+   "to": ""
+  },
+  {
+   "name": "Lucent Beam ignores heals",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "amount: r.state.healedThisTurn ? effect.healed : effect.amount",
+   "to": "amount: effect.amount"
+  },
+  {
+   "name": "Sky Burial next to generals",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "  if (targets.awayFromGenerals && ([0, 1] as const).some((p) => isAdjacent(generalOf(state, p), at))) return false;\n",
+   "to": ""
+  },
+  {
+   "name": "Afterblaze ignores Zeal",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "&& (!zeal || unit.modifiers.some((m) => m.type.startsWith('ModifierBanding')))",
+   "to": "&& (!zeal || unit.modifiers.some((m) => m.type === 'ModifierBandingHeal'))"
+  },
+  {
+   "name": "Fighting Spirit without Lyonar pets",
+   "file": "packages/cards/src/spells.ts",
+   "from": "summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS],",
+   "to": "summonFrom: [PET_TOKENS],"
+  },
+  {
+   "name": "Sky Phalanx clones near the Knight",
+   "file": "packages/cards/src/spells.ts",
+   "from": "  targets: { empty: true, near: 'general' },\n  effects: [{ type: 'cloneSource' }],",
+   "to": "  targets: { empty: true, near: 'source' },\n  effects: [{ type: 'cloneSource' }],"
   }
  ]
 }

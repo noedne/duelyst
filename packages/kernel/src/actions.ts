@@ -219,6 +219,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     if (isActive(unit)) unit.damage = Math.max(0, unit.damage - must(action.amount));
     action.healed = statsOf(r.ctx, unit).hp - before;
     if (action.healed > 0) r.state.heals[action.player] += 1;
+    if (action.healed > 0) r.state.healedThisTurn = true;
   },
   KillAction(r, action) {
     if (action.target === null) return; // after random damage with nobody to hit
@@ -293,6 +294,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
 
   StartTurnAction(r) {
     const { state, ctx } = r;
+    state.healedThisTurn = false; // the original's turn starts here, so heals as it starts count
     state.current = state.current === 0 ? 1 : 0;
     for (const card of boardCards(state)) refresh(card);
     const left = availableMana(state, state.current === 0 ? 1 : 0);

@@ -358,3 +358,56 @@ test('Morin-Khur hatches its wearer\'s eggs when it deals damage', () => {
     assert.equal(s.unit(at(7, 2))?.id, CARD.Rex);
   });
 });
+
+// ---- Lyonar spells ----
+
+/** Hurts our Squire at (1, 2) and heals it again. */
+const hurtAndHeal = (s: Scenario) => s.play(SQUIRE, at(1, 2)).play(CARD.TrueStrike, at(1, 2)).play(CARD.SundropElixir, at(1, 2));
+
+test('Lucent Beam does 4 damage once something has been healed this turn', () => {
+  scenario([SQUIRE, CARD.TrueStrike, CARD.SundropElixir, CARD.LucentBeam], [SQUIRE], (s) => {
+    hurtAndHeal(s).play(CARD.LucentBeam, THEM);
+    assert.equal(s.damageTo(THEM), 4);
+  });
+});
+
+// The original keeps how much a heal did only in memory, which it loses when it rebuilds itself.
+test('Lucent Beam forgets earlier heals once a choice is cancelled', () => {
+  scenario([SQUIRE, CARD.TrueStrike, CARD.SundropElixir, CARD.LucentBeam, CARD.BlazingSpines], [SQUIRE], (s) => {
+    hurtAndHeal(s).play(CARD.BlazingSpines, at(2, 2)).do({ type: 'cancelFollowup' });
+    s.play(CARD.LucentBeam, THEM);
+    assert.equal(s.damageTo(THEM), 2);
+  });
+});
+
+test('Sky Burial can\'t reach a minion next to a general', () => {
+  scenario([SQUIRE, CARD.SkyBurial], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2));
+    s.skipUnlessHolding(CARD.SkyBurial);
+    assert.equal(s.isLegal(CARD.SkyBurial, at(1, 2)), false);
+  });
+});
+
+test('Afterblaze draws a card when it lands on a minion with Zeal', () => {
+  scenario([CARD.WindbladeAdept, CARD.Afterblaze], [SQUIRE], (s) => {
+    s.play(CARD.WindbladeAdept, at(1, 2));
+    const before = s.handSize(0);
+    s.play(CARD.Afterblaze, at(1, 2));
+    assert.equal(s.handSize(0), before);
+  });
+});
+
+test('Fighting Spirit puts a Battle Pet in your hand', () => {
+  scenario([CARD.FightingSpirit], [SQUIRE], (s) => {
+    const before = s.handSize(0);
+    s.play(CARD.FightingSpirit, ME);
+    assert.equal(s.handSize(0), before);
+  });
+});
+
+test('Sky Phalanx summons three Silverguard Knights beside your general', () => {
+  scenario([CARD.SkyPhalanx], [SQUIRE], (s) => {
+    s.play(CARD.SkyPhalanx, at(1, 2)).choose(at(1, 1)).choose(at(1, 3));
+    assert.equal(s.units(CARD.SilverguardKnight, 0).length, 3);
+  });
+});

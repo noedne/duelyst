@@ -8,7 +8,7 @@ import {
 } from './queries.ts';
 import { hatch } from './modifiers.ts';
 import { callPet } from './pets.ts';
-import { freeTilesAround, pickFromDeck, pickSome } from './spawning.ts';
+import { freeTilesAround, pickFromDeck, pickFromPool, pickSome } from './spawning.ts';
 import { arrivedThisTurn, cloneUnit, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 import { applyModifier, identityOf, removeModifier } from './lifecycle.ts';
 
@@ -65,18 +65,19 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
+const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'randomFromPool', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
 function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): boolean {
   const unit = unitStillAt(r, at);
   if (!unit) return false;
-  const { side, minion, race, notRace, carrying } = when;
+  const { side, minion, race, notRace, carrying, zeal } = when;
   return (!side || (unit.owner === player) === (side === 'ally'))
     && (!minion || !unit.general)
     && (race === undefined || raceOf(r.ctx, unit) === race)
     && (notRace === undefined || raceOf(r.ctx, unit) !== notRace)
-    && (!carrying || unit.modifiers.some((m) => m.type === carrying));
+    && (!carrying || unit.modifiers.some((m) => m.type === carrying))
+    && (!zeal || unit.modifiers.some((m) => m.type.startsWith('ModifierBanding'))); // every kind of ModifierBanding
 }
 
 export function cast(r: Resolver, action: Action, spell: Card): void {
@@ -112,6 +113,9 @@ type Effects = { [T in Effect['type']]: (spot: Spot, effect: EffectOf<T>) => voi
 
 const EFFECTS: Effects = {
   damage({ r, player, unit }, effect) { if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: effect.amount }); },
+  damageMoreIfHealed({ r, player, unit }, effect) {
+    if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: r.state.healedThisTurn ? effect.healed : effect.amount });
+  },
   damageOwnGeneral({ r, player }, effect) { r.submit({ type: 'DamageAction', player, target: generalOf(r.state, player), amount: effect.amount }); },
   heal({ r, player, unit }, effect) { if (unit) r.submit({ type: 'HealAction', player, target: unit, amount: effect.amount }); },
   healOwnGeneral({ r, player }, effect) { r.submit({ type: 'HealAction', player, target: generalOf(r.state, player), amount: effect.amount }); },
@@ -295,6 +299,7 @@ const EFFECTS: Effects = {
     r.submit({ type: 'DrawCardAction', player });
     if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: player === 0 ? 1 : 0 });
   },
+  randomFromPool({ r, player }, effect) { r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, effect.summonFrom) }); },
   randomCard({ r, player }, effect) {
     r.submit({
       type: 'PutCardInHandAction', player, summon: effect.from[r.randomInt(effect.from.length)]!,

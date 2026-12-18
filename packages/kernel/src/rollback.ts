@@ -16,6 +16,7 @@ export function restoreSnapshot(r: Resolver): void {
   if (!followUp) return;
   const state = Object.assign(r.state, followUp.snapshot, {
     rng, followUp: null, buffering: false, buffer: [], unresolved: [],
+    healedThisTurn: false, // the original forgets the amounts healed when it rebuilds itself
   });
 
   // The original rebuilds its lists from the board, so event order can change here.

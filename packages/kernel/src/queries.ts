@@ -306,6 +306,7 @@ export function canTarget(
   }
   if (targets.pair && those(targets).length < 2) return false;
   if (targets.notSpentEggs && unit?.id === EGG && !unit.modifiers.some((m) => m.type === 'ModifierEgg')) return false;
+  if (targets.awayFromGenerals && ([0, 1] as const).some((p) => isAdjacent(generalOf(state, p), at))) return false;
   if (targets.weakest && unit && those(targets).some((c) => statsOf(ctx, c).atk < statsOf(ctx, unit).atk)) return false;
   return unit !== undefined && matches(ctx, unit, targets, player);
 }

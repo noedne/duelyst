@@ -58,6 +58,8 @@ const WITH_ABILITIES = [
   11052, 11058, 11059, 11063, 11064, 230,
   // Shimzar: artifacts, and Spinecleaver's Plague Totem
   30021, 30022, 30024, 30025, 234,
+  // Shimzar spells, and what they carry out or summon
+  20186, 20187, 20188, 20189, 20190, 20220, 20221, 20222,
 ];
 
 const session = SDK.GameSession.create();

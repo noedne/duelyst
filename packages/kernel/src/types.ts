@@ -152,7 +152,10 @@ export type Targets =
   /** As for `near: 'general'`, the free tile in front of your general decides this: without one, nothing. */
   | (UnitFilter & { intoFrontOfGeneral: true })
   /** A unit, optionally next to the card making the choice or next to your general. */
-  | (UnitFilter & { near?: 'source' | 'general'; /** Only if there are two such units. */ pair?: true; /** Only those with the least Attack. */ weakest?: true; notSpentEggs?: true })
+  | (UnitFilter & {
+    near?: 'source' | 'general'; /** Only if there are two such units. */ pair?: true; /** Only those with the least Attack. */ weakest?: true; notSpentEggs?: true;
+    /** Not next to either general. */ awayFromGenerals?: true;
+  })
   /** Any tile at all next to the source. */
   | { anyTile: true; near: 'source' }
   /** A tile with no unit on it. */
@@ -202,10 +205,14 @@ export interface When {
   race?: number;
   notRace?: number;
   carrying?: ModifierType;
+  /** Has a Zeal ability, working or not. */
+  zeal?: true;
 }
 
 export type Effect = { when?: When } & (
   | { type: 'damage'; amount: number }
+  /** More if anything was healed this turn. */
+  | { type: 'damageMoreIfHealed'; amount: number; healed: number }
   | { type: 'damageOwnGeneral'; amount: number }
   | { type: 'heal'; amount: number }
   | { type: 'healOwnGeneral'; amount: number }
@@ -281,6 +288,7 @@ export type Effect = { when?: When } & (
   | { type: 'drawKind'; kind: Card['kind']; count: number; race?: number }
   | { type: 'giveOpponent'; card: number }
   | { type: 'randomCard'; from: number[]; with?: ModifierSpec[] }
+  | { type: 'randomFromPool'; summonFrom: PoolFilter[] }
 );
 
 // ---- Modifiers: abilities, buffs and ongoing effects ----
@@ -734,6 +742,8 @@ export interface GameState {
   fallenByCause: number[][];
   /** How often each player has healed something. */
   heals: [number, number];
+  /** Whether anything has been healed this turn. Forgotten when a choice is cancelled, as in the original. */
+  healedThisTurn: boolean;
   /** Spells cast, oldest first. Second choices don't count. */
   spellsCast: number[];
   /** Minions played from a hand by either player, oldest first. */
