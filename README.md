@@ -10,8 +10,8 @@ All 18 Core artifacts, with durability and the limit of three.
 243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
 Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets. From Bloodborn and Ancient Bonds, 20 of 72 cards so far: all but three of
-its spells.
+that reach later sets. From Bloodborn and Ancient Bonds, 21 of 72 cards so far: all but two of its
+spells, and Spirit of Valknu, which Valknus Seal hatches (`packages/cards/src/unlockables.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -214,6 +214,7 @@ changes nothing the comparison can see, so check them again as cards are added:
   not ported
 - Aphotic Drain healing only the general among the tiles it reaches. The minion it kills is gone
   before a heal could land
+- Spirit of Valknu passing over the abilities that make its general what it is. No general has any
 - a spell that reaches the tile aimed at and a general acting once when they are the same. No card
   ported can aim one of these at a general
 - Battle Pets called by Sol: waiting while something is held back, then being the only ones to act
@@ -296,6 +297,8 @@ has dealt damage, which is not ported either.
   unit stands there, such as the Wraithling Necrotic Sphere leaves in Azure Horn Shaman's place.
 - Joseki hands over the very cards it takes, not copies, with whatever was done to them in the deck.
   Taking each out of its deck is done in the caster's name, and its abilities keep working throughout.
+- Spirit of Valknu's health is its general's printed health less its damage, with the general's health
+  buffs then copied on top. Copies of the general's artifacts can't break and can be dispelled.
 - Life Coil's extra health is worked out again on every copy of the minion, from the copy's own health.
 - A copy is as hurt as the original, has its buffs, and lacks whatever it has lost. Bonuses from
   auras aren't copied, and a used Forcefield comes back.

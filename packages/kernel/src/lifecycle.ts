@@ -66,7 +66,8 @@ export function specOf(modifier: Modifier): ModifierSpec {
 
 /** What a copy of a unit gets: everything on it that isn't there because of an aura. */
 export function copiesOf(r: Resolver, card: Card): ModifierSpec[] {
-  return card.modifiers.filter((m) => !m.fromAura && (m.cloneable ?? BEHAVIOURS[m.type].cloneable ?? true))
+  // The original never copies a player's modifiers, which live on the general.
+  return card.modifiers.filter((m) => !m.fromAura && !m.type.startsWith('PlayerModif') && (m.cloneable ?? BEHAVIOURS[m.type].cloneable ?? true))
     .sort((a, b) => Number(isIdentity(a)) - Number(isIdentity(b)))
     .map((m) => {
       const shared = BEHAVIOURS[m.type].sharesList;
@@ -96,7 +97,7 @@ export function listOf(r: Resolver, modifier: Modifier): SharedList {
 /** What makes a card this card beyond what is printed on it: such as what hatches from an egg. */
 export function identityOf(r: Resolver, card: Card): ModifierSpec[] { return copiesOf(r, card).filter(isIdentity); }
 
-function isIdentity(modifier: ModifierSpec): boolean {
+export function isIdentity(modifier: ModifierSpec): boolean {
   const { identity = false } = BEHAVIOURS[modifier.type];
   return typeof identity === 'function' ? identity(modifier) : identity;
 }

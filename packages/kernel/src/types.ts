@@ -452,6 +452,7 @@ export type ModifierType =
   | 'ModifierPortal' | 'ModifierStartTurnWatchSummonDervish' | 'ModifierEphemeral'
   // Bloodborn and Ancient Bonds.
   | 'ModifierToggleStructure' | 'ModifierDoubleHealthStat' | 'PlayerModifierEndTurnRespawnEntityAnywhere'
+  | 'ModifierOnSpawnCopyMyGeneral'
   // Artifacts, decks and hands.
   | 'ModifierOpeningGambitDrawArtifactFromDeck' | 'ModifierOpeningGambitRefreshArtifacts'
   | 'ModifierOpeningGambitRemoveRandomArtifact' | 'ModifierOpeningGambitRetrieveMostRecentSpell'
@@ -656,6 +657,8 @@ export interface Card {
   wasGeneral?: true;
   /** For a general: its Bloodbound Spell, if not the printed one. */
   spell?: number;
+  /** Health that replaces the printed health, as Spirit of Valknu's does. */
+  baseHp?: number;
   played: boolean;
   removed: boolean;
   /** Set when removed by an action. The card keeps reacting until that action's cleanup. */

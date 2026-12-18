@@ -113,7 +113,8 @@ export const creepDamage = (card: Card): number => card.modifiers
 
 export function statsOf(ctx: Context, card: Card, withAuras = true): Stats {
   if (card.kind !== 'unit') return { atk: has(card, 'ModifierStackingShadows') ? creepDamage(card) : 0, maxHp: 0, hp: 0, speed: 0, reach: 0, attacks: 1, moves: 1 };
-  const { atk, hp, speed, reach } = unitDefinition(ctx, card.id);
+  const { atk, hp: printedHp, speed, reach } = unitDefinition(ctx, card.id);
+  const hp = card.baseHp ?? printedHp;
   const active = card.modifiers.filter((m) => m.active);
   const own = active.filter((m) => !m.fromAura);
   const granted = active.filter((m) => withAuras && m.fromAura); // auras always come last

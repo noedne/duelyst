@@ -173,3 +173,25 @@ test('an obelysk that Joseki moves to your hand keeps its abilities working on t
     assert.equal(s.copiesInHand(0, CARD.EtherealObelysk), 1);
   });
 });
+
+// ---- Copies of your general ----
+
+test('Valknus Seal hatches into a copy of your general, with the health it has left', () => {
+  scenario([CARD.ValknusSeal, CARD.TectonicSpikes, CARD.BloodtearAlchemist], [SQUIRE], (s) => {
+    s.play(CARD.TectonicSpikes, at(4, 2)).play(CARD.ValknusSeal, at(1, 2)).end(2);
+    assert.equal(s.unit(at(1, 2))?.id, CARD.SpiritOfValknu);
+    assert.equal(s.stats(at(1, 2)), '2/22');
+    s.play(CARD.BloodtearAlchemist, at(1, 1)).do({ type: 'cancelFollowup' });
+    assert.equal(s.stats(at(1, 2)), '2/22');
+  });
+});
+
+test('Spirit of Valknu copies your general\'s artifact, which can\'t break but can be dispelled', () => {
+  scenario([CARD.ValknusSeal, CARD.SunstoneBracers, CARD.EphemeralShroud], [SQUIRE], (s) => {
+    s.play(CARD.SunstoneBracers, ME).play(CARD.ValknusSeal, at(1, 2)).end(2);
+    assert.equal(s.stats(at(1, 2)).split('/')[0], '3');
+    assert.ok(s.unit(at(1, 2))!.modifiers.every((m) => m.durability === undefined));
+    s.play(CARD.EphemeralShroud, at(1, 1)).choose(at(1, 2));
+    assert.equal(s.stats(at(1, 2)).split('/')[0], '2');
+  });
+});

@@ -12,9 +12,9 @@ import {
 import { summonBeside } from './spawning.ts';
 import { WATCHERS } from './watchers.ts';
 import {
-  allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isBehind, mechaz0rProgress, samePlace, statsOf,
+  allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isBehind, mechaz0rProgress, samePlace, statsOf, unitDefinition,
 } from './queries.ts';
-import { applyModifier, listOf, removeModifier } from './lifecycle.ts';
+import { applyModifier, copiesOf, isIdentity, listOf, removeModifier } from './lifecycle.ts';
 import { arrivedThisTurn, createCard, isBlocked, isDoomed, unitStillAt, unitsOnBoard } from './board.ts';
 
 /** Whether a player has just played a card that this made cheaper or dearer. */
@@ -460,6 +460,19 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     deactivated(resolver, card) {
       const portal = card.modifiers.find((m) => m.type === 'ModifierPortal');
       if (portal) stopStructure(resolver, card, portal);
+    },
+  },
+  // Spirit of Valknu: the health its general has left replaces its own, and it gets copies of the
+  // general's abilities and artifacts. Copied artifacts can't break, and can be dispelled.
+  ModifierOnSpawnCopyMyGeneral: {
+    attaching(resolver, card) {
+      const general = generalOf(resolver.state, card.owner!);
+      card.baseHp = (general.baseHp ?? unitDefinition(resolver.ctx, general.id).hp) - general.damage;
+      for (const spec of copiesOf(resolver, general)) {
+        if (isIdentity(spec) || spec.type === 'ModifierSilence') continue;
+        const { durability, ...rest } = spec;
+        applyModifier(resolver, card, durability === undefined ? rest : { ...rest, removable: true });
+      }
     },
   },
   ModifierDoubleHealthStat: { // adds the health the unit has when it arrives, worked out afresh on every copy
