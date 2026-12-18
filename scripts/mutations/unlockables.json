@@ -1,7 +1,8 @@
 {
  "themes": [
   "spells from Bloodborn and Ancient Bonds",
-  "Bloodborn spells with a twist"
+  "Bloodborn spells with a twist",
+  "copies of your general"
  ],
  "mutations": [
   {
@@ -119,6 +120,49 @@
    "file": "packages/kernel/src/actions.ts",
    "from": "card.owner = action.player; // a card can change hands, as Joseki's do",
    "to": ""
+  },
+  {
+   "name": "Spirit of Valknu with the general's full health",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "card.baseHp = (general.baseHp ?? unitDefinition(resolver.ctx, general.id).hp) - general.damage;",
+   "to": "card.baseHp = general.baseHp ?? unitDefinition(resolver.ctx, general.id).hp;"
+  },
+  {
+   "name": "health that replaces the printed one ignored",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "const hp = card.baseHp ?? printedHp;",
+   "to": "const hp = printedHp;"
+  },
+  {
+   "name": "copied artifacts keep their durability",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "applyModifier(resolver, card, durability === undefined ? rest : { ...rest, removable: true });",
+   "to": "applyModifier(resolver, card, spec);"
+  },
+  {
+   "name": "copied artifacts can't be dispelled",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "applyModifier(resolver, card, durability === undefined ? rest : { ...rest, removable: true });",
+   "to": "applyModifier(resolver, card, rest);"
+  },
+  {
+   "name": "a player's modifiers copied",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "!m.fromAura && !m.type.startsWith('PlayerModif') && ",
+   "to": "!m.fromAura && "
+  },
+  {
+   "name": "what makes a general what it is copied",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "if (isIdentity(spec) || spec.type === 'ModifierSilence') continue;",
+   "to": "if (spec.type === 'ModifierSilence') continue;",
+   "known": true
+  },
+  {
+   "name": "a dispel on the general copied",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "if (isIdentity(spec) || spec.type === 'ModifierSilence') continue;",
+   "to": "if (isIdentity(spec)) continue;"
   }
  ]
 }

@@ -472,6 +472,9 @@ const UNLOCKABLE_SPELLS: SpellDefinition[] = [
   spell(20243, { targets: { side: 'any', damaged: true }, effects: [{ type: 'kill' }] }), // Punish
   spell(20257, allMinions('ally', { type: 'echo' })), // Blood Echoes: your minions die and come back as the turn ends
   // Magmar
+  spell(20245, { // Valknus Seal: an Egg that hatches into a copy of your general
+    targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: EGG, with: [{ type: 'ModifierEgg', summon: 431 }] }],
+  }),
   spell(20225, { targets: 'anywhere', area: 'enemyGeneral', effects: [damage(2), { type: 'draw', who: 'opponentThenMe' }] }), // Entropic Gaze
   spell(20234, { // Tectonic Spikes: both draw three, then both generals take 3
     targets: 'anywhere', area: 'nowhere', effects: [...Array(3).fill({ type: 'draw', who: 'both' }), { type: 'damageGenerals', amount: 3 }],
