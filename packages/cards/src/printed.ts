@@ -32,4 +32,7 @@ export const HIDDEN = {
   rashasCurse: 20169,
   cloneSourceTwice: 20107,
   cloneSourceThrice: 20108,
+  doubleStats: 20210,
+  hatch: 20215,
+  callPet: 20223,
 };

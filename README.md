@@ -7,7 +7,8 @@ action against the original. The original is CC0 and pinned to OpenDuelyst `df69
 summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
 Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
 All 18 Core artifacts, with durability and the limit of three.
-243 of the 245 collectible Core minions.
+243 of the 245 collectible Core minions. From Shimzar, 26 of 91 cards so far: the Battle Pets that need
+no card pool, and the minions and artifacts that need little that is new (`packages/cards/src/shimzar.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -33,8 +34,8 @@ The spells cover buffs, damage, healing, stuns, dispels, destroying, mind contro
 card draw, costs, summoning, copying, transforming and eggs. `packages/cards/src/spells.ts` lists them all.
 
 **Not yet:** the last two Core minions (Sworn Sister L'Kian and Grincher, which pick from every card in
-the game), the last Core spell (Chrysalis Bloom, whose eggs can hold Magmar minions from every set), later
-sets and the remaining keywords. Resigning, turn timers,
+the game), the last Core spell (Chrysalis Bloom, whose eggs can hold Magmar minions from every set), the
+rest of Shimzar, later sets and the remaining keywords. `CARDS.md` plans them. Resigning, turn timers,
 and hiding the opponent's cards.
 
 ## Use
@@ -192,6 +193,9 @@ changes nothing the comparison can see, so check them again as cards are added:
   keeping only one of each marker; and Dance of Dreams ignoring its own general's death
 - an heir giving up its own gifts to its general as it takes over. Zir has none, so this is
   not ported
+- Battle Pets called by Sol: waiting while something is held back, then being the only ones to act
+  if their owner's turn starts first; and counting a Celerity that isn't working
+- Arcane Devourer's cost of 1 holding against a cost aura that arrives after it the same turn
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -304,5 +308,10 @@ has dealt damage, which is not ported either.
   and being put in an egg.
 - An egg that returns to hand is timed afresh, by whose turn it is.
 - Consuming Rebirth loses the minion if something else is standing on its tile as the turn ends.
+- Once the game is over, Battle Pets still plan their moves. The first with no enemy left to go to rolls a
+  random number for a move to nowhere, and no pet acts after it.
+- Sol and Blood Baronette don't count as Opening Gambit minions for other cards, such as Araki Headhunter.
+  Every other minion with a second choice does.
+- Blood Baronette's doubling leaves out a stat that is 0, so the buff it gives has no Attack at all.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
   Mark of Solitude, but the ban on attacking generals can.

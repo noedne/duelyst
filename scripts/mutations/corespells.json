@@ -74,7 +74,7 @@
   {
    "name": "pet general",
    "file": "packages/kernel/src/pets.ts",
-   "from": "\n  && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));",
+   "from": " && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));",
    "to": ";"
   },
   {
@@ -299,8 +299,8 @@
   {
    "name": "egg trigger",
    "file": "packages/kernel/src/spells.ts",
-   "from": "r.trigger(unit, egg, () => hatch(r, unit, egg));",
-   "to": "hatch(r, unit, egg);"
+   "from": "else if (egg) r.trigger(unit, egg, () => hatch(r, unit, egg));",
+   "to": "else if (egg) hatch(r, unit, egg);"
   },
   {
    "name": "consume identity",

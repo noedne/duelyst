@@ -4,11 +4,13 @@ import withKeywords from './keyword-units.json' with { type: 'json' };
 import { ABILITY_CARDS } from './abilities.ts';
 import { CORE_ARTIFACTS } from './artifacts.ts';
 import { CORE_MINIONS } from './minions.ts';
+import { SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS } from './shimzar.ts';
 import { SPELLS } from './spells.ts';
 
 export { ABILITY_CARDS } from './abilities.ts';
 export { CORE_ARTIFACTS } from './artifacts.ts';
 export { CORE_MINIONS } from './minions.ts';
+export { SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS } from './shimzar.ts';
 export { BLOODBOUND_SPELLS, CORE_SPELLS } from './spells.ts';
 export { CARD } from './names.ts';
 
@@ -40,4 +42,4 @@ export const KEYWORD_UNITS: UnitDefinition[] = withKeywords.map(({ keywords: nam
   }),
 }));
 
-export const ALL_CARDS: CardDefinition[] = [...PLAIN_UNITS, ...KEYWORD_UNITS, ...ABILITY_CARDS, ...CORE_MINIONS, ...SPELLS, ...CORE_ARTIFACTS];
+export const ALL_CARDS: CardDefinition[] = [...PLAIN_UNITS, ...KEYWORD_UNITS, ...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...SPELLS, ...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS];

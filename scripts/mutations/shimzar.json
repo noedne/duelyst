@@ -1,0 +1,101 @@
+{
+ "themes": [
+  "battle pets",
+  "odds and ends from Shimzar"
+ ],
+ "mutations": [
+  {
+   "name": "called celerity working only",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "cardAt(r.state, i).modifiers.some((m) => m.type === 'ModifierTranscendance')",
+   "to": "has(cardAt(r.state, i), 'ModifierTranscendance')",
+   "known": true
+  },
+  {
+   "name": "called while held back",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "(!r.state.buffering && called.length > 0)",
+   "to": "(called.length > 0)",
+   "known": true
+  },
+  {
+   "name": "called pet ignored",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "if (manager) (manager.petsCalled ??= []).push(pet.index);",
+   "to": ""
+  },
+  {
+   "name": "no roll for nowhere",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "    r.randomInt(0);\n    return NOWHERE;",
+   "to": "    return NOWHERE;"
+  },
+  {
+   "name": "others act after nowhere",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "    r.randomInt(0);\n    return NOWHERE;",
+   "to": "    r.randomInt(0);\n    return undefined;"
+  },
+  {
+   "name": "only the first plan picks",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "const [mine = []] = plans.map(({ source, tiles }) => pickSome(r, tiles, source.count ?? 1));",
+   "to": "const mine = pickSome(r, plans[0]!.tiles, plans[0]!.source.count ?? 1);"
+  },
+  {
+   "name": "dying wish nearby ignored",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "modifier.type === 'ModifierDyingWishSpawnEntity' && !modifier.nearby",
+   "to": "modifier.type === 'ModifierDyingWishSpawnEntity'"
+  },
+  {
+   "name": "one summon each",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "pickSome(r, tiles, source.count ?? 1)",
+   "to": "pickSome(r, tiles, 1)"
+  },
+  {
+   "name": "quiet second choice counts",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "definition.followUp !== undefined && !('notOpeningGambit' in definition)",
+   "to": "definition.followUp !== undefined"
+  },
+  {
+   "name": "hand discount for any tribe",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": " && (!m.race || raceOf(r.ctx, held) === m.race)",
+   "to": ""
+  },
+  {
+   "name": "fixed cost ignored in auras",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "upToFixed(active.filter((m) => m.fromAura), 'manaCost')",
+   "to": "active.filter((m) => m.fromAura)",
+   "known": true
+  },
+  {
+   "name": "movement ban too short",
+   "file": "packages/cards/src/shimzar.ts",
+   "from": "worksIn: ['board'], durationEndTurn: 2 }",
+   "to": "worksIn: ['board'], durationEndTurn: 1 }"
+  },
+  {
+   "name": "Gor summons elsewhere",
+   "file": "packages/cards/src/shimzar.ts",
+   "from": "{ type: 'ModifierDyingWishSpawnEntityInCorner', summon: 326 }",
+   "to": "{ type: 'ModifierDyingWishSpawnEntity', summon: 326 }"
+  },
+  {
+   "name": "double keeps 0",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "buffs: { ...(atk ? { atk } : {}), ...(hp ? { maxHP: hp } : {}) }",
+   "to": "buffs: { atk, maxHP: hp }"
+  },
+  {
+   "name": "pet attacks the dead",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "unit.owner !== pet.owner && statsOf(r.ctx, unit).hp > 0",
+   "to": "unit.owner !== pet.owner"
+  }
+ ]
+}

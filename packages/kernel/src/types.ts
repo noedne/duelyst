@@ -44,6 +44,8 @@ export interface UnitDefinition {
   token?: boolean;
   /** A second choice made after the unit arrives, such as a targeted Opening Gambit. */
   followUp?: FollowUp;
+  /** Its second choice isn't an Opening Gambit, as far as other cards can tell. */
+  notOpeningGambit?: true;
 }
 
 /** What a spell or follow-up does, and where. */
@@ -219,6 +221,11 @@ export type Effect = { when?: When } & (
   /** Destroys it and heals its general by its health. */
   | { type: 'martyr' }
   | { type: 'ready' }
+  /** Makes a Battle Pet act now, or readies anything else. */
+  | { type: 'callPet' }
+  /** Adds its Attack and current Health again. */
+  | { type: 'doubleStats' }
+  | { type: 'hatch' }
   | { type: 'healFully' }
   | { type: 'damageByHand' }
   | { type: 'addHealthToAttack' }
@@ -294,6 +301,7 @@ export type ModifierType =
   | 'ModifierBackstab'
   // Used by spells and what they summon.
   | 'ModifierStunned' | 'ModifierStunnedVanar'
+  | 'ModifierCantMove'
   | 'ModifierImmuneToDamage'
   | 'ModifierWraithlingFury'
   | 'ModifierCannotBeReplaced'
@@ -470,9 +478,12 @@ export interface ModifierSpec {
   summonOneOf?: number[];
   /** How many cards to summon or units to affect. */
   count?: number;
+  /** Summons on random tiles around its unit, not where it died. */
+  nearby?: true;
   /** How far it reaches, for abilities that affect units around them. */
   radius?: number;
-  /** The tribe or card it looks out for. */
+  /** The kind of card, tribe or card it looks out for. */
+  kind?: Card['kind'];
   race?: number;
   card?: number;
   /** Who the summoned card belongs to, if not this card's owner. */
@@ -523,6 +534,8 @@ export interface Modifier extends ModifierSpec {
   savedWith?: ModifierSpec[];
   /** For the one that runs uncontrollable units: whose turn it still is, and what they mean to do. */
   pets?: { toAct: number[]; plan: PetAction[] };
+  /** Units told to act at once, which they do after the step that told them. */
+  petsCalled?: number[];
   /** For auras: cards affected now, cards about to lose it, and whether to look again. */
   coverage?: { cards: number[]; leaving: number[]; stale: boolean };
 }

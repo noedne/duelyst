@@ -7,6 +7,7 @@ import {
   samePlace, squareFrom, statsOf, wornArtifacts,
 } from './queries.ts';
 import { hatch } from './modifiers.ts';
+import { callPet } from './pets.ts';
 import { freeTilesAround, pickFromDeck, pickSome } from './spawning.ts';
 import { arrivedThisTurn, cloneUnit, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 import { applyModifier, identityOf, removeModifier } from './lifecycle.ts';
@@ -176,6 +177,16 @@ const EFFECTS: Effects = {
     const { hp } = statsOf(r.ctx, unit);
     r.submit({ type: 'KillAction', player, target: unit });
     r.submit({ type: 'HealAction', player, target: generalOf(r.state, ownerOf(unit)), amount: hp });
+  },
+  callPet({ r, player, unit }) { if (unit) callPet(r, unit, player); },
+  doubleStats({ r, unit }) { // the original leaves out a stat that is 0
+    if (!unit) return;
+    const { atk, hp } = statsOf(r.ctx, unit);
+    applyModifier(r, unit, { type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(hp ? { maxHP: hp } : {}) } });
+  },
+  hatch({ r, unit }) {
+    const egg = unit?.modifiers.find((m) => m.type === 'ModifierEgg' && !m.removed);
+    if (unit && egg) r.trigger(unit, egg, () => hatch(r, unit, egg));
   },
   ready({ r, player, unit }) { if (unit) r.submit({ type: 'RefreshExhaustionAction', player, target: unit }); },
   healFully({ r, player, unit }) { if (unit && unit.damage > 0) r.submit({ type: 'HealAction', player, target: unit, amount: unit.damage }); },

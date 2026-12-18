@@ -3,7 +3,7 @@
 import { keywords, type ArtifactDefinition, type ModifierSpec } from '../../kernel/src/index.ts';
 import { printed } from './printed.ts';
 
-const artifact = (id: number, ...gives: ModifierSpec[]): ArtifactDefinition => {
+export const artifact = (id: number, ...gives: ModifierSpec[]): ArtifactDefinition => {
   const { name, cost } = printed(id);
   return { kind: 'artifact', id, name, cost, gives };
 };

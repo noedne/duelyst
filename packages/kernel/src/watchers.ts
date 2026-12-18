@@ -160,11 +160,12 @@ const cloneOnto = (r: Resolver, card: Card, tiles: Position[]) => {
   for (const to of tiles) r.submit({ type: 'CloneEntityAction', player: card.owner!, source: card, to, target: cloneUnit(r, card, card.owner!) });
 };
 const keywordOf = ({ type }: Modifier): ModifierBehaviour['keyword'] => (WATCHERS as Partial<Record<ModifierType, ModifierBehaviour>>)[type]?.keyword;
-/** A second choice counts as well, unless the minion has been dispelled. */
+/** A second choice counts as well, unless the minion has been dispelled or the card says otherwise. */
 const hasOpeningGambit = (r: Resolver, card: Card): boolean => {
   const definition = definitionOf(r.ctx, card.id);
   return card.modifiers.some((m) => keywordOf(m) === 'openingGambit')
-    || ('followUp' in definition && definition.followUp !== undefined && !card.modifiers.some((m) => m.type === 'ModifierSilence'));
+    || ('followUp' in definition && definition.followUp !== undefined && !('notOpeningGambit' in definition)
+      && !card.modifiers.some((m) => m.type === 'ModifierSilence'));
 };
 
 export const WATCHERS = {
@@ -194,9 +195,10 @@ export const WATCHERS = {
     const played = a.player === card.owner && a.type.startsWith('PlayCard') ? targetOf(r, a)?.id : undefined;
     return played === m.card || (played === m.summon && a.type === 'PlayCardFromHandAction');
   })((r, card, m) => putInHand(r, card, m.summon!)),
-  ModifierOpeningGambitApplyModifiersToHand: openingGambit((r, card, m) => { // spells only, so far
+  ModifierOpeningGambitApplyModifiersToHand: openingGambit((r, card, m) => { // your own hand, so far
     for (const i of r.state.players[card.owner!].hand) {
-      if (i !== null && cardAt(r.state, i).kind === 'spell') give(r, cardAt(r.state, i), m.gives);
+      const held = i === null ? undefined : cardAt(r.state, i);
+      if (held && (!m.kind || held.kind === m.kind) && (!m.race || raceOf(r.ctx, held) === m.race)) give(r, held, m.gives);
     }
   }),
   ModifierBuffSelfOnReplace: { // by now it is back in the deck

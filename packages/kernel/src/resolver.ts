@@ -127,6 +127,9 @@ export class Resolver {
     this.steps = [];
     this.runStep(request, player);
     if (this.rollbackRequested) this.rollBack();
+    this.deliver((card, modifier) => {
+      if (modifier.type === 'PlayerModifierBattlePetManager') letPetsAct(this, card, modifier, { type: request.type, player }, true);
+    });
     if (request.type === 'EndTurnAction' && this.state.status !== 'over') {
       this.state.turnEnded = false;
       this.steps.push({ request: { type: 'StartTurnAction' }, player: player === 0 ? 1 : 0 });
@@ -135,7 +138,7 @@ export class Resolver {
       const step = { type: next.request.type, player: next.player };
       this.runStep(next.request, next.player);
       this.deliver((card, modifier) => {
-        if (modifier.type === 'PlayerModifierBattlePetManager') letPetsAct(this, card, modifier, step);
+        if (modifier.type === 'PlayerModifierBattlePetManager') letPetsAct(this, card, modifier, step, false);
       });
     }
   }

@@ -5,7 +5,7 @@ import {
 } from '../../kernel/src/index.ts';
 import { HIDDEN, printed } from './printed.ts';
 
-export function unit(id: number, extra: Pick<UnitDefinition, 'abilities' | 'followUp'>): UnitDefinition {
+export function unit(id: number, extra: Pick<UnitDefinition, 'abilities' | 'followUp' | 'notOpeningGambit'>): UnitDefinition {
   const { name, cost, atk, hp, speed, reach, race, token } = printed(id);
   if (atk === undefined || hp === undefined) throw new Error(`${name} is not a unit`);
   return { id, name, cost, atk, hp, speed: speed!, reach: reach!, ...(race ? { race } : {}), ...(token ? { token } : {}), ...extra };

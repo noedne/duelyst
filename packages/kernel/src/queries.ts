@@ -87,6 +87,12 @@ function applyBuffs(base: number, stat: Stat, modifiers: Modifier[]): number {
     .reduce((value, m) => (m.absolute?.includes(stat) ? 0 : value) + m.buffs![stat]!, rebase ? rebase.buffs![stat]! : base);
 }
 
+/** The first modifier that fixes a stat is the last one that counts, within its group. */
+function upToFixed(modifiers: Modifier[], stat: Stat): Modifier[] {
+  const first = modifiers.findIndex((m) => m.fixed?.includes(stat));
+  return first === -1 ? modifiers : modifiers.slice(0, first + 1);
+}
+
 /** Shadow creep's damage, which is also shown as its Attack. */
 export const creepDamage = (card: Card): number => card.modifiers
   .reduce((total, m) => (m.active && m.type === 'ModifierStackingShadowsBonusDamage' ? total * m.amount! : total), 1);
@@ -98,8 +104,8 @@ export function statsOf(ctx: Context, card: Card, withAuras = true): Stats {
   const own = active.filter((m) => !m.fromAura);
   const granted = active.filter((m) => withAuras && m.fromAura); // auras always come last
   const stat = (name: Stat, base: number) => {
-    const last = own.findIndex((m) => m.fixed?.includes(name));
-    const value = last === -1 ? applyBuffs(applyBuffs(base, name, own), name, granted) : applyBuffs(base, name, own.slice(0, last + 1));
+    const fixedHere = own.some((m) => m.fixed?.includes(name)); // then auras don't count
+    const value = fixedHere ? applyBuffs(base, name, upToFixed(own, name)) : applyBuffs(applyBuffs(base, name, own), name, upToFixed(granted, name));
     return Math.max(0, value);
   };
   const maxHp = stat('maxHP', hp);
@@ -120,8 +126,10 @@ export function costOf(ctx: Context, card: Card): number {
   const active = card.modifiers.filter((m) => m.active);
   const fixed = active.find((m) => m.type === 'ModifierCostEqualGeneralHealth'); // nothing else counts
   if (fixed) return fixed.cost ?? 0;
-  const own = applyBuffs(definition.kind === 'tile' ? 0 : definition.cost, 'manaCost', active.filter((m) => !m.fromAura));
-  return Math.max(0, applyBuffs(own, 'manaCost', active.filter((m) => m.fromAura)));
+  const own = active.filter((m) => !m.fromAura);
+  const printed = definition.kind === 'tile' ? 0 : definition.cost;
+  if (own.some((m) => m.fixed?.includes('manaCost'))) return Math.max(0, applyBuffs(printed, 'manaCost', upToFixed(own, 'manaCost')));
+  return Math.max(0, applyBuffs(applyBuffs(printed, 'manaCost', own), 'manaCost', upToFixed(active.filter((m) => m.fromAura), 'manaCost')));
 }
 
 export function replacesAllowed(ctx: Context, state: GameState, player: PlayerIndex): number {
