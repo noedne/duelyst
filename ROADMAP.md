@@ -6,21 +6,6 @@ listed here: README.md says what is ported and what is not.
 Remove an item in the pull request that finishes it. Git keeps the record. When an item also
 appears under "Known debt" in CLAUDE.md, remove it there too.
 
-## Next
-
-### E. Resolver structure
-
-Must change no behaviour: check it with `npm test`, a few hundred themed games
-with new seeds and a full `npm run mutate`. A bug that stops being noticed means something changed.
-
-- The modules the resolver is split into take a narrow interface instead of the whole resolver,
-  so that only they can change `queue`, `executing` and the like.
-- Callers use `board.ts`, `lifecycle.ts` and `events.ts` directly, and the 27 methods that only
-  pass a call on go.
-- Mutations whose text this changes, such as calls to `r.unitAt()`, are rewritten to plant the
-  same bug. Ignoring indentation does not cover this. The full `npm run mutate` must end with
-  none out of date.
-
 ## Ongoing
 
 - Mutation lists for the test files that have none: `costs` and `spells` first, then

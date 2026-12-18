@@ -15,14 +15,14 @@
   {
    "name": "blocked keeps place",
    "file": "packages/kernel/src/actions.ts",
-   "from": "    r.detach(card); // lost, even if it came from a deck or a hand\n",
+   "from": "    detach(r, card); // lost, even if it came from a deck or a hand\n",
    "to": "",
    "known": true
   },
   {
    "name": "pointless existing",
    "file": "packages/kernel/src/resolver.ts",
-   "from": "    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && this.unitAt(to) !== undefined;\n",
+   "from": "    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && board.unitStillAt(this, to) !== undefined;\n",
    "to": "",
    "known": true
   },

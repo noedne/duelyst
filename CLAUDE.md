@@ -92,10 +92,6 @@ pull request that finishes it, here too if it is listed below.
 
 ## Known debt
 
-- The resolver's working fields, such as `queue` and `executing`, are public so that the modules it is split
-  into can use them. Nothing stops other files from changing them too.
-- The resolver has 27 one-line methods that only pass a call on to `board.ts`, `lifecycle.ts` or `events.ts`,
-  so that other files can keep calling `r.unitAt()` and the like.
 - A mutation names the text it changes, ignoring indentation. Moving code to another file or rewording it
   makes the mutation out of date, and `npm run test:quick` fails until its `file`, `from` and `to` are
   updated by hand to plant the same bug.

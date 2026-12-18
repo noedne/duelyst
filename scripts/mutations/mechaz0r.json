@@ -138,7 +138,7 @@
   {
    "name": "clone blocked",
    "file": "packages/kernel/src/spells.ts",
-   "from": "if (source && !r.isBlocked(at)) r.submit",
+   "from": "if (source && !isBlocked(r, at)) r.submit",
    "to": "if (source) r.submit",
    "known": true
   },
@@ -152,15 +152,15 @@
   {
    "name": "fury blocked",
    "file": "packages/kernel/src/spells.ts",
-   "from": "onBoard(ctx, tile) && !r.isBlocked(tile)",
+   "from": "onBoard(ctx, tile) && !isBlocked(r, tile)",
    "to": "onBoard(ctx, tile)",
    "known": true
   },
   {
    "name": "fury onboard",
    "file": "packages/kernel/src/spells.ts",
-   "from": "onBoard(ctx, tile) && !r.isBlocked(tile)",
-   "to": "!r.isBlocked(tile)"
+   "from": "onBoard(ctx, tile) && !isBlocked(r, tile)",
+   "to": "!isBlocked(r, tile)"
   },
   {
    "name": "fury side",

@@ -79,8 +79,8 @@
   {
    "name": "deaths turn",
    "file": "packages/kernel/src/resolver.ts",
-   "from": "const { turn } = this.state;\n    this.queue",
-   "to": "const turn = 0;\n    this.queue"
+   "from": "const { turn } = this.state;\n    this.#queue",
+   "to": "const turn = 0;\n    this.#queue"
   },
   {
    "name": "source kept",
@@ -151,8 +151,8 @@
   {
    "name": "stun ranged",
    "file": "packages/kernel/src/modifiers.ts",
-   "from": "if (isAdjacent(card, attacker) && resolver.unitAt(attacker) === attacker) resolver.applyModifier(attacker, { type: 'ModifierStunnedVanar' });",
-   "to": "resolver.applyModifier(attacker, { type: 'ModifierStunnedVanar' });"
+   "from": "if (isAdjacent(card, attacker) && unitStillAt(resolver, attacker) === attacker) applyModifier(resolver, attacker, { type: 'ModifierStunnedVanar' });",
+   "to": "applyModifier(resolver, attacker, { type: 'ModifierStunnedVanar' });"
   },
   {
    "name": "stun implicit",
