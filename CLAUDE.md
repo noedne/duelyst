@@ -88,7 +88,8 @@ seeds that haven't been used, on the exact code being committed.
 ## Roadmap
 
 `ROADMAP.md` lists the work planned on tooling, tests and structure, in order. Remove an item in the
-pull request that finishes it, here too if it is listed below.
+pull request that finishes it, here too if it is listed below. `CARDS.md` is the plan for the cards
+not yet ported: which sets and mechanisms come first, and why.
 
 ## Known debt
 
