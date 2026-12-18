@@ -72,6 +72,15 @@ function remove(r: Resolver, action: Action): void {
   card.awaitingCleanup = action.index;
 }
 
+/** Takes a card out of a hand or deck, for good. */
+function discard(r: Resolver, action: Action): void {
+  const card = targetOf(r, action);
+  detach(r, card);
+  card.location = 'void';
+  card.removed = true;
+  arrive(r, card);
+}
+
 /** The tile was chosen before execution. If it is no longer free, nothing happens. */
 function teleport(r: Resolver, action: Action): void {
   const unit = sourceOf(r, action);
@@ -226,6 +235,9 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     r.submit({ type: 'DieAction', source: action.source === null ? null : sourceOf(r, action), target: targetOf(r, action) });
   },
   PutCardInHandAction(r, action) { putInHand(r, targetOf(r, action)); },
+  PutCardInDeckAction(r, action) { putInDeck(r, targetOf(r, action)); },
+  RemoveCardFromHandAction: discard,
+  RemoveCardFromDeckAction: discard,
 
   RefreshArtifactChargesAction(r, action) {
     const { artifactDurability } = r.ctx.rules;

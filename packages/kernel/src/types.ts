@@ -128,6 +128,8 @@ export interface UnitFilter {
   generals?: boolean;
   only?: number[];
   maxAtk?: number;
+  /** What it would cost to play now. */
+  maxCost?: number;
   race?: number;
   /** Must have one of these abilities, working or not. */
   carrying?: ModifierType[];
@@ -289,6 +291,14 @@ export type Effect = { when?: When } & (
   | { type: 'giveOpponent'; card: number }
   | { type: 'randomCard'; from: number[]; with?: ModifierSpec[] }
   | { type: 'randomFromPool'; summonFrom: PoolFilter[] }
+  /** Your Battle Pets act at once. Other units of that race are readied. */
+  | { type: 'callAllPets' }
+  /** Minions in your hand that have this ability. */
+  | { type: 'applyToHand'; carrying: ModifierType; modifiers: ModifierSpec[] }
+  /** A copy beside it, on a random free tile. */
+  | { type: 'cloneNearby' }
+  /** Every minion in your hand, then in your deck, becomes this card. */
+  | { type: 'replaceMinionsHeld'; card: number; with: ModifierSpec[] }
 );
 
 // ---- Modifiers: abilities, buffs and ongoing effects ----
@@ -781,7 +791,8 @@ export type ActionType =
   | 'SwapUnitsAction'
   | 'SwapGeneralAction' | 'BonusManaCoreAction' | 'DrawToXCardsAction'
   | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
-  | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction';
+  | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction'
+  | 'RemoveCardFromHandAction' | 'RemoveCardFromDeckAction' | 'PutCardInDeckAction';
 
 export interface CardRef { id: number; x?: number; y?: number }
 
