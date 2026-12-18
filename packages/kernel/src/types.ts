@@ -290,7 +290,11 @@ export type Effect = { when?: When } & (
   | { type: 'drawKind'; kind: Card['kind']; count: number; race?: number }
   | { type: 'giveOpponent'; card: number }
   | { type: 'randomCard'; from: number[]; with?: ModifierSpec[] }
-  | { type: 'randomFromPool'; summonFrom: PoolFilter[] }
+  | { type: 'randomFromPool'; summonFrom: PoolFilter[]; count?: number }
+  /** One beside each of your units of these kinds. */
+  | { type: 'summonBesideEach'; card: number; beside: number[] }
+  /** Your minions with a Dying Wish that died this turn or in the opponent's last, on random tiles. */
+  | { type: 'reviveDyingWishes' }
   /** Your Battle Pets act at once. Other units of that race are readied. */
   | { type: 'callAllPets' }
   /** Minions in your hand that have this ability. */
@@ -307,7 +311,7 @@ export type Effect = { when?: When } & (
 export type ModifierType =
   | 'Modifier'
   // Shimzar minions.
-  | 'ModifierKillWatchSpawnEntity' | 'ModifierKillWatchSpawnEnemyEntity' | 'ModifierEndTurnWatchRefreshArtifacts'
+  | 'ModifierEndTurnWatchSwapAllegiance' | 'ModifierKillWatchSpawnEntity' | 'ModifierKillWatchSpawnEnemyEntity' | 'ModifierEndTurnWatchRefreshArtifacts'
   | 'ModifierDealDamageWatchHatchEggs' | 'ModifierEndEveryTurnWatchDamageOwner'
   | 'ModifierOpeningGambitDrawCard' | 'ModifierEndTurnWatchApplyModifiersRandomly' | 'ModifierBandingChangeCardDraw'
   | 'ModifierMyTeamMoveWatchAnyReasonBuffTarget' | 'ModifierTakeDamageWatchDamageAllEnemies'

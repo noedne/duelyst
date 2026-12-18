@@ -4,13 +4,13 @@ import type { Action, Card, Casting, Effect, ModifierSpec, PlayerIndex, Position
 import type { Resolver } from './resolver.ts';
 import {
   allTiles, blockAround, boardCards, EGG, inFrontOf, isAdjacent, raceOf, type Context, cardAt, definitionOf, fallenMinions, generalOf, matches, must, onBoard,
-  samePlace, squareFrom, statsOf, wornArtifacts,
+  samePlace, squareFrom, statsOf, unitDefinition, wornArtifacts,
 } from './queries.ts';
-import { hatch } from './modifiers.ts';
+import { BEHAVIOURS, hatch } from './modifiers.ts';
 
 const BATTLE_PET = 7; // the race
 import { callPet } from './pets.ts';
-import { freeTilesAround, pickFromDeck, pickFromPool, pickSome } from './spawning.ts';
+import { freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
 import { arrivedThisTurn, cloneUnit, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 import { applyModifier, identityOf, removeModifier } from './lifecycle.ts';
 
@@ -67,7 +67,7 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'randomFromPool', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
+const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
 function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): boolean {
@@ -333,7 +333,21 @@ const EFFECTS: Effects = {
       r.submit({ type: 'PutCardInDeckAction', player, summon: effect.card, summonWith: effect.with });
     }
   },
-  randomFromPool({ r, player }, effect) { r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, effect.summonFrom) }); },
+  randomFromPool({ r, player }, effect) {
+    for (let i = 0; i < (effect.count ?? 1); i += 1) r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, effect.summonFrom) });
+  },
+  summonBesideEach({ r, action }, effect) {
+    const spell = cardAt(r.state, must(action.target));
+    summonBesideEach(r, spell, effect.card, unitsOnBoard(r).filter((u) => u.owner === spell.owner && effect.beside.includes(u.id)));
+  },
+  // Tiles first, then which minion goes on each.
+  reviveDyingWishes({ r, player }) {
+    const dead = dyingWishesLost(r, player);
+    for (const to of pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), dead.length)) {
+      const [card] = dead.splice(r.randomInt(dead.length), 1);
+      r.submit({ type: 'PlayCardSilentlyAction', player, to, summon: card!.id });
+    }
+  },
   randomCard({ r, player }, effect) {
     r.submit({
       type: 'PutCardInHandAction', player, summon: effect.from[r.randomInt(effect.from.length)]!,
@@ -341,6 +355,17 @@ const EFFECTS: Effects = {
     });
   },
 };
+
+/**
+ * Your minions that died this turn or in the opponent's turn before it and are still gone, in the order
+ * they died, each straight after what killed it. A minion is there once for every Dying Wish it was made with.
+ */
+function dyingWishesLost(r: Resolver, player: PlayerIndex): Card[] {
+  const { fallenByCause, turn } = r.state;
+  return [...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []].map((i) => cardAt(r.state, i))
+    .filter((card) => card.removed && card.owner === player)
+    .flatMap((card) => (unitDefinition(r.ctx, card.id).abilities ?? []).filter((spec) => BEHAVIOURS[spec.type].keyword === 'dyingWish').map(() => card));
+}
 
 /** Looks up the entry for this kind of effect, with the effect typed to match. */
 const run = <T extends Effect['type']>(type: T, spot: Spot, effect: EffectOf<T>): void => EFFECTS[type](spot, effect);

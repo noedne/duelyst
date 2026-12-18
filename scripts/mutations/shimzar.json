@@ -46,8 +46,8 @@
   {
    "name": "only the first plan picks",
    "file": "packages/kernel/src/spawning.ts",
-   "from": "const [mine = []] = plans.map(({ source, tiles }) => pickSome(r, tiles, source.count ?? 1));",
-   "to": "const mine = pickSome(r, plans[0]!.tiles, plans[0]!.source.count ?? 1);"
+   "from": "const [mine = []] = plans.map(({ count, tiles }) => pickSome(r, tiles, count));",
+   "to": "const mine = pickSome(r, plans[0]!.tiles, plans[0]!.count);"
   },
   {
    "name": "dying wish nearby ignored",
@@ -58,8 +58,8 @@
   {
    "name": "one summon each",
    "file": "packages/kernel/src/spawning.ts",
-   "from": "pickSome(r, tiles, source.count ?? 1)",
-   "to": "pickSome(r, tiles, 1)"
+   "from": "source: m, count: m.count ?? 1,",
+   "to": "source: m, count: 1,"
   },
   {
    "name": "quiet second choice counts",
@@ -378,6 +378,109 @@
    "file": "packages/cards/src/spells.ts",
    "from": "[{ type: 'transform', card: 113, justAsTired: true, turns: 1 }]",
    "to": "[{ type: 'transform', card: 113, justAsTired: true, turns: 2 }]"
+  },
+  {
+   "name": "Astral Flood gives one pet",
+   "file": "packages/cards/src/spells.ts",
+   "from": "PET_TOKENS], count: 3 }]",
+   "to": "PET_TOKENS], count: 1 }]"
+  },
+  {
+   "name": "Astral Flood draws Lyonar pets",
+   "file": "packages/cards/src/spells.ts",
+   "from": "summonFrom: [{ faction: 3, race: 7, token: false }, PET_TOKENS]",
+   "to": "summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS]"
+  },
+  {
+   "name": "Whisper heeds the enemy's Obelysks",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "unitsOnBoard(r).filter((u) => u.owner === spell.owner && effect.beside.includes(u.id))",
+   "to": "unitsOnBoard(r).filter((u) => effect.beside.includes(u.id))"
+  },
+  {
+   "name": "Whisper doesn't share tiles",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "  if (plans.length > 1) settle(plans);\n  for (const tiles of plans.map((plan) => pickSome(r, plan.tiles, 1))) {",
+   "to": "  for (const tiles of plans.map((plan) => pickSome(r, plan.tiles, 1))) {"
+  },
+  {
+   "name": "Whisper plans in the wrong order",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "  plans.sort((a, b) => (comesFirst(a.source, b.source) ? -1 : 1));\n  if (plans.length > 1) settle(plans);\n  for (const tiles of plans.map((plan) => pickSome(r, plan.tiles, 1))) {",
+   "to": "  plans.sort((a, b) => (comesFirst(a.source, b.source) ? 1 : -1));\n  if (plans.length > 1) settle(plans);\n  for (const tiles of plans.map((plan) => pickSome(r, plan.tiles, 1))) {"
+  },
+  {
+   "name": "Psychic Conduit keeps the minion",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [apply({ type: 'ModifierEndTurnWatchSwapAllegiance', removable: false, ...THIS_TURN }), { type: 'takeControl' }",
+   "to": "effects: [{ type: 'takeControl' }"
+  },
+  {
+   "name": "Psychic Conduit can be dispelled",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'ModifierEndTurnWatchSwapAllegiance', removable: false, ...THIS_TURN }",
+   "to": "{ type: 'ModifierEndTurnWatchSwapAllegiance', ...THIS_TURN }"
+  },
+  {
+   "name": "Psychic Conduit leaves it tired",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'takeControl' }, { type: 'ready' }],\n  }),\n  spell(20198",
+   "to": "{ type: 'takeControl' }],\n  }),\n  spell(20198"
+  },
+  {
+   "name": "Psychic Conduit takes stronger minions",
+   "file": "packages/cards/src/spells.ts",
+   "from": "targets: { side: 'enemy', maxAtk: 2 },",
+   "to": "targets: { side: 'enemy', maxAtk: 3 },"
+  },
+  {
+   "name": "Corpse Combustion forgets the opponent's turn",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []]",
+   "to": "[...fallenByCause[turn] ?? []]"
+  },
+  {
+   "name": "Corpse Combustion reaches back too far",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []]",
+   "to": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? [], ...fallenByCause[turn - 2] ?? []]"
+  },
+  {
+   "name": "Corpse Combustion takes the dead in another order",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []]",
+   "to": "[...fallenByCause[turn - 1] ?? [], ...fallenByCause[turn] ?? []]"
+  },
+  {
+   "name": "Corpse Combustion brings back the enemy's",
+   "file": "packages/kernel/src/spells.ts",
+   "from": ".filter((card) => card.removed && card.owner === player)",
+   "to": ".filter((card) => card.removed)"
+  },
+  {
+   "name": "Corpse Combustion brings back the living",
+   "known": true,
+   "file": "packages/kernel/src/spells.ts",
+   "from": ".filter((card) => card.removed && card.owner === player)",
+   "to": ".filter((card) => card.owner === player)"
+  },
+  {
+   "name": "Corpse Combustion brings back any minion",
+   "file": "packages/kernel/src/spells.ts",
+   "from": ".flatMap((card) => (unitDefinition(r.ctx, card.id).abilities ?? []).filter((spec) => BEHAVIOURS[spec.type].keyword === 'dyingWish').map(() => card));",
+   "to": ".flatMap((card) => [card]);"
+  },
+  {
+   "name": "Corpse Combustion picks minions in order",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "const [card] = dead.splice(r.randomInt(dead.length), 1);",
+   "to": "const [card] = dead.splice(0, 1);"
+  },
+  {
+   "name": "Circle of Desiccation spares nothing",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [{ type: 'kill', when: { notRace: STRUCTURE } }]",
+   "to": "effects: [{ type: 'kill' }]"
   }
  ]
 }

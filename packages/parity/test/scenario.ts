@@ -29,6 +29,25 @@ export function scenario(
   assert.fail('No seed dealt the cards this script needs');
 }
 
+/** Runs a script with every one of these seeds that deals the cards it needs, for outcomes that depend on the rolls. */
+export function everySeed(
+  seeds: number, mine: number[], theirs: number[], script: (s: Scenario) => void, generals: [number, number] = [CARD.ArgeonHighmayne, CARD.KaleosXaan],
+): void {
+  let ran = 0;
+  for (let seed = 1; seed <= seeds; seed += 1) {
+    try {
+      const s = new Scenario(mine, theirs, seed, generals);
+      script(s);
+      s.pair.legal();
+      assert.equal(s.pair.mismatch, null, `seed ${seed}`);
+      ran += 1;
+    } catch (error) {
+      if (!(error instanceof NotInHand)) throw error;
+    }
+  }
+  assert.ok(ran > 0, 'No seed dealt the cards this script needs');
+}
+
 export class Scenario {
   readonly pair: Pair;
 

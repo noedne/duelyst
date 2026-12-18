@@ -70,9 +70,11 @@ function isOurTile(r: Resolver, at: Position, card: Card): boolean {
   return tile ? tile.owner === card.owner : isTileComing(r, at, card.owner);
 }
 
-interface Plan { source: Modifier; tiles: Position[]; contested: { tile: Position; rivals: Plan[] }[]; free: number }
+/** What plans a summon: an ability, or a unit. The earlier arrival goes first. */
+interface Ranked { appliedBy: number; index: number }
+interface Plan { source: Ranked; count: number; tiles: Position[]; contested: { tile: Position; rivals: Plan[] }[]; free: number }
 
-const comesFirst = (a: Modifier, b: Modifier) => (
+const comesFirst = (a: Ranked, b: Ranked) => (
   a.appliedBy < b.appliedBy || (a.appliedBy === -1 && b.appliedBy === -1 && a.index < b.index));
 const includes = (tiles: Position[], tile: Position) => tiles.some((t) => samePlace(t, tile));
 const drop = (plan: Plan, tile: Position) => { plan.tiles = plan.tiles.filter((t) => !samePlace(t, tile)); };
@@ -91,13 +93,13 @@ export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent
     .filter(({ m }) => kindOf(m) === kindOf(modifier) && m.active && m !== modifier && comesFirst(modifier, m));
   const all = [{ card, m: modifier }, ...later].map((one) => ({ ...one, summon: cardFor(r, one.m) }));
   const plans: Plan[] = all.map(({ card: c, m, summon }) => ({
-    source: m, tiles: candidates(r, c, m, summon), contested: [], free: 0,
+    source: m, count: m.count ?? 1, tiles: candidates(r, c, m, summon), contested: [], free: 0,
   }));
   plans.sort((a, b) => (comesFirst(a.source, b.source) ? -1 : 1));
   if (plans.length > 1) settle(plans);
 
   // Every plan picks its tiles, though only the first is used.
-  const [mine = []] = plans.map(({ source, tiles }) => pickSome(r, tiles, source.count ?? 1));
+  const [mine = []] = plans.map(({ count, tiles }) => pickSome(r, tiles, count));
   for (const to of mine) {
     r.submit({
       type: silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
@@ -107,6 +109,18 @@ export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent
       summon: cardFor(r, modifier),
       ...(modifier.type === 'ModifierEndTurnWatchSpawnEgg' ? { summonWith: [{ type: 'ModifierEgg', summon: card.id }] } : {}),
     });
+  }
+}
+
+/** Silently summons one of a card beside each of these units, sharing out the tiles they all want. */
+export function summonBesideEach(r: Resolver, source: Card, summon: number, units: Card[]): void {
+  const plans: Plan[] = units.map((unit) => ({
+    source: { appliedBy: unit.playedBy ?? -1, index: unit.index }, count: 1, tiles: freeTilesAround(r, unit), contested: [], free: 0,
+  }));
+  plans.sort((a, b) => (comesFirst(a.source, b.source) ? -1 : 1));
+  if (plans.length > 1) settle(plans);
+  for (const tiles of plans.map((plan) => pickSome(r, plan.tiles, 1))) {
+    for (const to of tiles) r.submit({ type: 'PlayCardSilentlyAction', player: source.owner!, source, to, summon });
   }
 }
 

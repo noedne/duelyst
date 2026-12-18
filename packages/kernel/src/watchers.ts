@@ -447,6 +447,8 @@ export const WATCHERS = {
       if (egg) r.trigger(unit, egg, () => hatch(r, unit, egg));
     }
   }),
+  // Psychic Conduit's: gives the unit back as the turn ends.
+  ModifierEndTurnWatchSwapAllegiance: endOfTurn((r, card) => r.submit({ type: 'SwapUnitAllegianceAction', target: card })),
   ModifierEndTurnWatchRefreshArtifacts: endOfTurn((r, card) => {
     r.submit({ type: 'RefreshArtifactChargesAction', player: card.owner!, source: card, target: myGeneral(r, card) });
   }),

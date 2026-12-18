@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { costOf } from '../../kernel/src/index.ts';
 import { runScript, type Script } from '../src/compare.ts';
-import { at, scenario, type Scenario } from './scenario.ts';
+import { at, everySeed, scenario, type Scenario } from './scenario.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 const SQUIRE = CARD.SilverguardSquire; // 1/4
@@ -470,5 +470,129 @@ test('Koan of Horns turns the minions in your hand and deck into Gore Horns', ()
     assert.equal(held.some((card) => card.id === SQUIRE), false);
     assert.ok(held.some((card) => card.id === CARD.GoreHorn));
     assert.equal(s.state.players[0].deck.some((i) => s.state.cards[i]!.id === SQUIRE), false);
+  });
+});
+
+// ---- Vetruvian spells ----
+
+test('Astral Flood puts three Battle Pets in your hand', () => {
+  scenario([SQUIRE, CARD.AstralFlood], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2));
+    const before = s.handSize(0);
+    s.play(CARD.AstralFlood, ME);
+    assert.equal(s.handSize(0), before + 2);
+  });
+});
+
+test('Whisper of the Sands summons a Wind Dervish beside each of your Obelysks', () => {
+  scenario([CARD.EtherealObelysk, CARD.WindstormObelysk, CARD.WhisperOfTheSands], [SQUIRE], (s) => {
+    s.play(CARD.EtherealObelysk, at(1, 1)).play(CARD.WindstormObelysk, at(1, 3)).play(CARD.WhisperOfTheSands, ME);
+    assert.equal(s.units(CARD.WindDervish, 0).length, 2);
+  });
+});
+
+// Every tile beside the first Obelysk is beside the second too, so the second must leave it one.
+// Plans only change when an Obelysk has no tile of its own, and even then two can want the same tile.
+test('Whisper of the Sands plans the tiles around Obelysks that share them', () => {
+  everySeed(20, [CARD.EtherealObelysk, CARD.WindstormObelysk, CARD.WhisperOfTheSands], [SQUIRE], (s) => {
+    s.play(CARD.EtherealObelysk, at(0, 1)).play(CARD.WindstormObelysk, at(1, 1)).play(CARD.WhisperOfTheSands, ME);
+    assert.ok(s.units(CARD.WindDervish, 0).length > 0);
+  });
+});
+
+test('Whisper of the Sands ignores the opponent\'s Obelysks', () => {
+  scenario([CARD.WhisperOfTheSands], [CARD.WindstormObelysk], (s) => {
+    s.end().play(CARD.WindstormObelysk, at(7, 2)).end();
+    s.play(CARD.WhisperOfTheSands, ME);
+    assert.equal(s.units(CARD.WindDervish).length, 0);
+  });
+});
+
+test('Psychic Conduit takes a weak enemy minion until the end of the turn, ready to act', () => {
+  scenario([CARD.PsychicConduit], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    assert.equal(s.isLegal(CARD.PsychicConduit, at(8, 2)), false);
+    s.play(CARD.PsychicConduit, at(7, 2));
+    assert.equal(s.unit(at(7, 2))?.owner, 0);
+    assert.equal(s.canMove(at(7, 2)), true);
+    s.end();
+    assert.equal(s.unit(at(7, 2))?.owner, 1);
+  });
+});
+
+test('Psychic Conduit gives the minion back even if it is dispelled', () => {
+  scenario([CARD.PsychicConduit, CARD.EphemeralShroud], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.skipUnlessHolding(CARD.EphemeralShroud);
+    s.play(CARD.PsychicConduit, at(7, 2)).play(CARD.EphemeralShroud, besides(s, CARD.EphemeralShroud, at(7, 2))).choose(at(7, 2)).end();
+    assert.equal(s.unit(at(7, 2))?.owner, 1);
+  });
+});
+
+test('Psychic Conduit can\'t take a minion with 3 attack', () => {
+  scenario([CARD.PsychicConduit], [CARD.Lightchaser], (s) => {
+    s.end().play(CARD.Lightchaser, at(7, 2)).end();
+    s.skipUnlessHolding(CARD.PsychicConduit);
+    assert.equal(s.isLegal(CARD.PsychicConduit, at(7, 2)), false);
+  });
+});
+
+test('Corpse Combustion brings back your minions with Dying Wish that died this turn', () => {
+  scenario([CARD.Jaxi, PHOENIX_FIRE, CARD.CorpseCombustion], [SQUIRE], (s) => {
+    s.play(CARD.Jaxi, at(1, 2)).play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.units(CARD.Jaxi, 0).length, 0);
+    s.play(CARD.CorpseCombustion, ME);
+    assert.equal(s.units(CARD.Jaxi, 0).length, 1);
+  });
+});
+
+test('Corpse Combustion brings back what died in the opponent\'s turn', () => {
+  scenario([CARD.Jaxi, CARD.CorpseCombustion], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.Jaxi, at(1, 2)).play(CARD.Jaxi, at(1, 3)).end();
+    s.play(PHOENIX_FIRE, at(1, 3)).end();
+    s.play(CARD.CorpseCombustion, ME);
+    assert.equal(s.units(CARD.Jaxi, 0).length, 2);
+  });
+});
+
+test('Corpse Combustion leaves minions without Dying Wish', () => {
+  scenario([CARD.Lightchaser, PHOENIX_FIRE, CARD.CorpseCombustion], [SQUIRE], (s) => {
+    s.play(CARD.Lightchaser, at(1, 2)).play(PHOENIX_FIRE, at(1, 2)).play(CARD.CorpseCombustion, ME);
+    assert.equal(s.units(CARD.Lightchaser).length, 0);
+  });
+});
+
+test('Corpse Combustion leaves the opponent\'s minions', () => {
+  scenario([PHOENIX_FIRE, CARD.CorpseCombustion], [CARD.Jaxi], (s) => {
+    s.end().play(CARD.Jaxi, at(7, 2)).end();
+    s.play(PHOENIX_FIRE, at(7, 2)).play(CARD.CorpseCombustion, ME);
+    assert.equal(s.units(CARD.Jaxi).length, 0);
+  });
+});
+
+test('Corpse Combustion takes this turn\'s dead before the opponent\'s', () => {
+  everySeed(20, [CARD.Jaxi, CARD.Pax, PHOENIX_FIRE, CARD.CorpseCombustion], [PHOENIX_FIRE], (s) => {
+    s.skipUnlessHolding(CARD.Jaxi, CARD.Pax);
+    s.play(CARD.Jaxi, at(1, 2)).play(CARD.Pax, at(1, 3)).end();
+    s.play(PHOENIX_FIRE, at(1, 2)).end();
+    s.play(PHOENIX_FIRE, where(s, CARD.Pax)).play(CARD.CorpseCombustion, ME);
+    assert.deepEqual([s.units(CARD.Jaxi, 0).length, s.units(CARD.Pax, 0).length], [1, 1]);
+  });
+});
+
+test('Corpse Combustion forgets what died in your last turn', () => {
+  scenario([CARD.Jaxi, PHOENIX_FIRE, CARD.CorpseCombustion], [SQUIRE], (s) => {
+    s.play(CARD.Jaxi, at(1, 2)).play(PHOENIX_FIRE, at(1, 2)).end(2);
+    s.play(CARD.CorpseCombustion, ME);
+    assert.equal(s.units(CARD.Jaxi, 0).length, 0);
+  });
+});
+
+test('Circle of Desiccation destroys every minion but Structures', () => {
+  scenario([CARD.WindstormObelysk, SQUIRE, CARD.CircleOfDesiccation], [SQUIRE], (s) => {
+    s.play(CARD.WindstormObelysk, at(1, 1)).play(SQUIRE, at(1, 2)).end();
+    s.play(SQUIRE, at(7, 2)).end();
+    s.play(CARD.CircleOfDesiccation, ME);
+    assert.deepEqual([s.units(SQUIRE).length, s.units(CARD.WindstormObelysk).length], [0, 1]);
   });
 });
