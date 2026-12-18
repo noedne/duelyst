@@ -49,11 +49,11 @@ so a wrong order can't show yet.
 
 Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 and a complete pool.
 
-1. **Shimzar.** 62 of 91 done, in `packages/cards/src/shimzar.ts`: the Battle Pets and Sol, Zukong's
+1. **Shimzar.** 67 of 91 done, in `packages/cards/src/shimzar.ts`: the Battle Pets and Sol, Zukong's
    taming, Golden Mantella, Rawr and Bur with the pet tokens they pick from, all minions but three, and
-   all six artifacts, and the Lyonar spells. Themes: battle pets, random battle pets, odds and ends from Shimzar, tamed and
-   taught pets, Shimzar minions at work, creep, eggs and growth, Shimzar artifacts, Lyonar spells from
-   Shimzar. Left: 26 one-off spells (`SpellSkyBurial`, `SpellAstralFlood` and the like), and three minions whose pools
+   all six artifacts, and the Lyonar and Songhai spells. Themes: battle pets, random battle pets, odds and ends from Shimzar, tamed and
+   taught pets, Shimzar minions at work, creep, eggs and growth, Shimzar artifacts, Lyonar and Songhai
+   spells from Shimzar. Left: 21 one-off spells (`SpellAstralFlood`, `SpellCircleOfDesiccation` and the like), and three minions whose pools
    reach later sets: Allomancer (a Wartech Build obelysk), Z0r (any Mech) and Xho (any Songhai spell).
    They wait for step 6.
 2. **CombinedUnlockables (Bloodborn and Ancient Bonds).** This set introduces mechanisms that

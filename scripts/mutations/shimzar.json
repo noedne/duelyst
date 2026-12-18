@@ -7,7 +7,8 @@
   "Shimzar minions at work",
   "creep, eggs and growth",
   "Shimzar artifacts",
-  "Lyonar spells from Shimzar"
+  "Lyonar spells from Shimzar",
+  "Songhai spells from Shimzar"
  ],
  "mutations": [
   {
@@ -327,6 +328,56 @@
    "file": "packages/cards/src/spells.ts",
    "from": "  targets: { empty: true, near: 'general' },\n  effects: [{ type: 'cloneSource' }],",
    "to": "  targets: { empty: true, near: 'source' },\n  effects: [{ type: 'cloneSource' }],"
+  },
+  {
+   "name": "Crimson Coil calls generals",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "if (!unit.general && unit.modifiers.some((m) => m.type === 'ModifierBattlePet')) callPet",
+   "to": "if (unit.modifiers.some((m) => m.type === 'ModifierBattlePet')) callPet",
+   "known": true
+  },
+  {
+   "name": "Crimson Coil readies nothing else",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "      else if (raceOf(r.ctx, unit) === BATTLE_PET) r.submit({ type: 'RefreshExhaustionAction', player, target: unit });\n",
+   "to": "",
+   "known": true
+  },
+  {
+   "name": "Shadow Waltz on every minion",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "if (held?.kind !== 'unit' || !held.modifiers.some((m) => m.type === effect.carrying)) continue;",
+   "to": "if (held?.kind !== 'unit') continue;"
+  },
+  {
+   "name": "Mirror Meld at any cost",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "  && (filter.maxCost === undefined || costOf(ctx, unit) <= filter.maxCost)\n",
+   "to": ""
+  },
+  {
+   "name": "Mirror Meld without a roll",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "for (const to of pickSome(r, freeTilesAround(r, unit), 1)) {\n      r.submit({ type: 'CloneEntityAction'",
+   "to": "for (const to of freeTilesAround(r, unit).slice(0, 1)) {\n      r.submit({ type: 'CloneEntityAction'"
+  },
+  {
+   "name": "Koan leaves the deck alone",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "    for (const card of minions(deck)) {",
+   "to": "    for (const card of minions([])) {"
+  },
+  {
+   "name": "Koan names its removals",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "      target: bySlot ? null : refTo(action.target),",
+   "to": "      target: refTo(action.target),"
+  },
+  {
+   "name": "Pandamonium lasts a turn more",
+   "file": "packages/cards/src/spells.ts",
+   "from": "[{ type: 'transform', card: 113, justAsTired: true, turns: 1 }]",
+   "to": "[{ type: 'transform', card: 113, justAsTired: true, turns: 2 }]"
   }
  ]
 }

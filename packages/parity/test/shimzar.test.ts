@@ -411,3 +411,64 @@ test('Sky Phalanx summons three Silverguard Knights beside your general', () => 
     assert.equal(s.units(CARD.SilverguardKnight, 0).length, 3);
   });
 });
+
+// ---- Songhai spells ----
+
+test('Crimson Coil makes your Battle Pets act at once', () => {
+  scenario([CARD.Amu, CARD.CrimsonCoil], [SQUIRE], (s) => {
+    s.play(CARD.Amu, at(1, 2)).end(2);
+    const before = where(s, CARD.Amu);
+    s.play(CARD.CrimsonCoil, before);
+    assert.notDeepEqual(where(s, CARD.Amu), before);
+  });
+});
+
+test('Crimson Coil readies a Battle Pet that Zukong has tamed', () => {
+  scenario([CARD.Amu, CARD.Zukong, CARD.CrimsonCoil], [SQUIRE], (s) => {
+    s.play(CARD.Zukong, at(1, 3)).play(CARD.Amu, at(1, 2));
+    assert.equal(s.canMove(at(1, 2)), false);
+    s.play(CARD.CrimsonCoil, at(1, 2));
+    assert.equal(s.canMove(at(1, 2)), true);
+  });
+});
+
+test('Shadow Waltz makes minions with Backstab in your hand stronger and cheaper', () => {
+  scenario([CARD.ShadowWaltz, CARD.KaidoAssassin, SQUIRE], [SQUIRE], (s) => {
+    s.skipUnlessHolding(CARD.KaidoAssassin, SQUIRE);
+    const cost = (id: number) => costOf(s.pair.engine.context, s.state.players[0].hand.map((i) => (i === null ? undefined : s.state.cards[i]!)).find((card) => card?.id === id)!);
+    const before = [cost(CARD.KaidoAssassin), cost(SQUIRE)];
+    s.play(CARD.ShadowWaltz, ME);
+    assert.deepEqual([cost(CARD.KaidoAssassin), cost(SQUIRE)], [before[0]! - 1, before[1]]);
+  });
+});
+
+test('Pandamonium turns every minion into a Panddo until the end of the turn', () => {
+  scenario([SQUIRE, CARD.Pandamonium], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.play(SQUIRE, at(1, 2)).play(CARD.Pandamonium, ME);
+    assert.deepEqual([s.unit(at(1, 2))?.id, s.unit(at(7, 2))?.id, s.unit(ME)?.id], [CARD.Panddo, CARD.Panddo, CARD.ArgeonHighmayne]);
+    s.end();
+    assert.deepEqual([s.unit(at(1, 2))?.id, s.unit(at(7, 2))?.id], [SQUIRE, SQUIRE]);
+  });
+});
+
+test('Mirror Meld copies a minion that costs 2 or less, and no other', () => {
+  scenario([SQUIRE, CARD.Zukong, CARD.MirrorMeld], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(CARD.Zukong, at(1, 3));
+    s.skipUnlessHolding(CARD.MirrorMeld);
+    assert.equal(s.isLegal(CARD.MirrorMeld, at(1, 3)), false);
+    s.play(CARD.MirrorMeld, at(1, 2));
+    assert.equal(s.units(SQUIRE, 0).length, 2);
+  });
+});
+
+test('Koan of Horns turns the minions in your hand and deck into Gore Horns', () => {
+  scenario([CARD.KoanOfHorns, SQUIRE], [SQUIRE], (s) => {
+    s.skipUnlessHolding(SQUIRE);
+    s.play(CARD.KoanOfHorns, ME);
+    const held = s.state.players[0].hand.flatMap((i) => (i === null ? [] : [s.state.cards[i]!]));
+    assert.equal(held.some((card) => card.id === SQUIRE), false);
+    assert.ok(held.some((card) => card.id === CARD.GoreHorn));
+    assert.equal(s.state.players[0].deck.some((i) => s.state.cards[i]!.id === SQUIRE), false);
+  });
+});

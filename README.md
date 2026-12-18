@@ -7,8 +7,8 @@ action against the original. The original is CC0 and pinned to OpenDuelyst `df69
 summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
 Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
 All 18 Core artifacts, with durability and the limit of three.
-243 of the 245 collectible Core minions. From Shimzar, 62 of 91 cards so far, with the tokens they bring: the Battle Pets and
-Zukong, who tames them, all but three of its minions, all six artifacts, the Lyonar spells, and the first cards that pick a card at random
+243 of the 245 collectible Core minions. From Shimzar, 67 of 91 cards so far, with the tokens they bring: the Battle Pets and
+Zukong, who tames them, all but three of its minions, all six artifacts, the Lyonar and Songhai spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The three minions left pick from pools
 that reach later sets.
 
@@ -212,6 +212,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Arcane Devourer's cost of 1 holding against a cost aura that arrives after it the same turn
 - Bur turning into another pet only once, if it survives a second hit before it has changed
 - Dreadnought sparing the egg it leaves itself. It has left the board by the time the egg comes
+- Crimson Coil readying a unit of the Battle Pet race that lacks the Battle Pet ability, and passing over a
+  general that has it. No card here makes either
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.

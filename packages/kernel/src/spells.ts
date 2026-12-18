@@ -7,6 +7,8 @@ import {
   samePlace, squareFrom, statsOf, wornArtifacts,
 } from './queries.ts';
 import { hatch } from './modifiers.ts';
+
+const BATTLE_PET = 7; // the race
 import { callPet } from './pets.ts';
 import { freeTilesAround, pickFromDeck, pickFromPool, pickSome } from './spawning.ts';
 import { arrivedThisTurn, cloneUnit, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
@@ -65,7 +67,7 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'randomFromPool', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
+const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'randomFromPool', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
 function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): boolean {
@@ -298,6 +300,38 @@ const EFFECTS: Effects = {
   draw({ r, player }, effect) {
     r.submit({ type: 'DrawCardAction', player });
     if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: player === 0 ? 1 : 0 });
+  },
+  callAllPets({ r, player }) {
+    for (const unit of unitsOnBoard(r).filter((u) => u.owner === player)) {
+      if (!unit.general && unit.modifiers.some((m) => m.type === 'ModifierBattlePet')) callPet(r, unit, player);
+      else if (raceOf(r.ctx, unit) === BATTLE_PET) r.submit({ type: 'RefreshExhaustionAction', player, target: unit });
+    }
+  },
+  applyToHand({ r, player }, effect) {
+    for (const i of r.state.players[player].hand) {
+      const held = i === null ? undefined : cardAt(r.state, i);
+      if (held?.kind !== 'unit' || !held.modifiers.some((m) => m.type === effect.carrying)) continue;
+      for (const spec of effect.modifiers) applyModifier(r, held, spec);
+    }
+  },
+  cloneNearby({ r, player, unit }) {
+    if (!unit) return;
+    for (const to of pickSome(r, freeTilesAround(r, unit), 1)) {
+      r.submit({ type: 'CloneEntityAction', player, source: unit, to, target: cloneUnit(r, unit, player) });
+    }
+  },
+  // Hand first, slot by slot, then the deck. Each new card goes where the hand or deck has room.
+  replaceMinionsHeld({ r, player }, effect) {
+    const { hand, deck } = r.state.players[player];
+    const minions = (list: (number | null)[]) => list.flatMap((i) => (i === null || cardAt(r.state, i).kind !== 'unit' ? [] : [cardAt(r.state, i)]));
+    for (const card of minions(hand)) {
+      r.submit({ type: 'RemoveCardFromHandAction', player, target: card });
+      r.submit({ type: 'PutCardInHandAction', player, summon: effect.card, summonWith: effect.with });
+    }
+    for (const card of minions(deck)) {
+      r.submit({ type: 'RemoveCardFromDeckAction', player, target: card });
+      r.submit({ type: 'PutCardInDeckAction', player, summon: effect.card, summonWith: effect.with });
+    }
   },
   randomFromPool({ r, player }, effect) { r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, effect.summonFrom) }); },
   randomCard({ r, player }, effect) {

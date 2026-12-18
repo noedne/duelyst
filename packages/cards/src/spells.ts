@@ -365,6 +365,20 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   spell(20220, { // Sky Phalanx: three Silverguard Knights beside your general
     targets: { empty: true, near: 'general' }, effects: [{ type: 'summon', card: 11 }], followUp: cloneNearGeneral(2),
   }),
+  // Songhai
+  spell(20191, { targets: ANY_MINION, effects: [damage(2), { type: 'callAllPets' }] }), // Crimson Coil
+  spell(20192, { // Shadow Waltz: minions with Backstab in your hand
+    targets: 'anywhere', area: 'nowhere',
+    effects: [{ type: 'applyToHand', carrying: 'ModifierBackstab', modifiers: [buff(1, 1), { type: 'ModifierManaCostChange', buffs: { manaCost: -1 } }] }],
+  }),
+  spell(20193, { // Pandamonium: every minion is a Panddo until the end of the turn
+    targets: 'anywhere', area: { units: { side: 'any' } }, effects: [{ type: 'transform', card: 113, justAsTired: true, turns: 1 }],
+  }),
+  spell(20194, { targets: { side: 'ally', maxCost: 2 }, effects: [{ type: 'cloneNearby' }] }), // Mirror Meld
+  spell(20217, { // Koan of Horns: every minion in your hand and deck becomes a Gore Horn that costs 3 less
+    targets: 'anywhere', area: 'nowhere',
+    effects: [{ type: 'replaceMinionsHeld', card: 112, with: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -3 } }] }, DRAW, DRAW, DRAW],
+  }),
 ];
 
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({

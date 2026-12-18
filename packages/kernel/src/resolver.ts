@@ -32,6 +32,9 @@ import { sync } from './lifecycle.ts';
 import { restoreSnapshot } from './rollback.ts';
 import { letPetsAct } from './pets.ts';
 import { nextRandom } from './rng.ts';
+
+/** The original finds these cards by their place in a hand or deck, and names no target. */
+const FOUND_BY_SLOT: ReadonlySet<ActionType> = new Set(['RemoveCardFromHandAction', 'RemoveCardFromDeckAction']);
 import { turnsUntilSpell } from './rules.ts';
 
 export interface ActionRequest {
@@ -365,6 +368,7 @@ export class Resolver {
       const card = cardAt(this.state, index);
       return card.played ? { id: card.id, ...placeOf(card) } : { id: card.id };
     };
+    const bySlot = FOUND_BY_SLOT.has(action.type);
     const inHand = action.target !== null && !cardAt(this.state, action.target).played;
     const event: GameEvent = {
       type: action.type,
@@ -373,8 +377,8 @@ export class Resolver {
       parent: action.parent?.type ?? null,
       player: action.player === 0 ? 1 : 2,
       source: refTo(action.source),
-      target: refTo(action.target),
-      to: action.to ?? (inHand ? { x: -1, y: -1 } : null),
+      target: bySlot ? null : refTo(action.target),
+      to: bySlot ? null : action.to ?? (inHand ? { x: -1, y: -1 } : null),
     };
     if (action.damage !== undefined) event.damage = action.damage;
     if (action.modifier) event.modifier = action.modifier.type;
