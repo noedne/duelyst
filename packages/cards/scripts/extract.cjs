@@ -53,6 +53,11 @@ const WITH_ABILITIES = [
   229, 328, 329, 422, 533, 11066, 30020, 30023, 20210, 20215, 20223,
   // Shimzar: the neutral Battle Pet tokens, and the cards that pick one at random
   10998, 10999, 11003, 11050, 11067, 11074, 11056, 11060,
+  // Shimzar: the rest of the minions, and the tokens they bring
+  27, 28, 30, 127, 130, 226, 227, 232, 233, 325, 327, 330, 423, 424, 425, 426, 529, 531, 534,
+  11052, 11058, 11059, 11063, 11064, 230,
+  // Shimzar: artifacts, and Spinecleaver's Plague Totem
+  30021, 30022, 30024, 30025, 234,
 ];
 
 const session = SDK.GameSession.create();

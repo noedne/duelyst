@@ -135,8 +135,8 @@ export interface UnitFilter {
   having?: ModifierType;
   /** Must have lost some health. */
   damaged?: true;
-  /** Not one that acts by itself. */
-  controllable?: true;
+  /** Not a Battle Pet, even a tamed one. */
+  notBattlePet?: true;
 }
 
 export type Targets =
@@ -288,6 +288,19 @@ export type Effect = { when?: When } & (
 /** Names match the original engine's, so states can be compared directly. */
 export type ModifierType =
   | 'Modifier'
+  // Shimzar minions.
+  | 'ModifierKillWatchSpawnEntity' | 'ModifierKillWatchSpawnEnemyEntity' | 'ModifierEndTurnWatchRefreshArtifacts'
+  | 'ModifierDealDamageWatchHatchEggs' | 'ModifierEndEveryTurnWatchDamageOwner'
+  | 'ModifierOpeningGambitDrawCard' | 'ModifierEndTurnWatchApplyModifiersRandomly' | 'ModifierBandingChangeCardDraw'
+  | 'ModifierMyTeamMoveWatchAnyReasonBuffTarget' | 'ModifierTakeDamageWatchDamageAllEnemies'
+  | 'ModifierOpeningGambitApplyModifiersToGeneral' | 'ModifierDyingWishDispelNearestEnemy'
+  | 'ModifierTakeDamageWatchSpawnEntity' | 'ModifierTakeDamageWatchDestroy' | 'ModifierPantheran'
+  | 'ModifierOpeningGambitDamageEnemiesNearShadowCreep' | 'ModifierTakeDamageWatchSpawnShadowCreep'
+  | 'ModifierDyingWishSpawnTileAnywhere' | 'ModifierGrowOnBothTurns' | 'ModifierSummonWatchDreadnaught'
+  | 'ModifierAnySummonWatchFromActionBarApplyModifiersToSelf' | 'ModifierAnyDrawCardWatchBuffSelf'
+  | 'ModifierSnowRippler' | 'ModifierSurviveDamageWatchBur' | 'ModifierMyAttackOrAttackedWatchSpawnMinionNearby'
+  | 'ModifierFriendlyDeathWatchForBattlePetDrawCard' | 'ModifierDealDamageWatchKillNeutralTarget'
+  | 'ModifierTamedBattlePet' | 'ModifierOpeningGambitBuffSelfByBattlePetsHandStats' | 'ModifierInquisitorKron'
   | 'PlayerModifierBattlePetManager'
   | 'PlayerModifierManaModifier'
   // Changing what cards cost, and other abilities that act on a player.
@@ -495,8 +508,12 @@ export interface ModifierSpec {
   exhaustion?: Exhaustion;
   /** Cards to choose from at random. */
   summonOneOf?: number[];
-  /** Or a random card of the original's whose details match these. */
-  summonFrom?: PoolFilter;
+  /** Or a random card of the original's whose details match one of these, the matches listed in this order. */
+  summonFrom?: PoolFilter[];
+  /** Includes the unit it is on, for abilities that act on units around it. */
+  withSelf?: true;
+  /** Cards it looks out for. */
+  cards?: number[];
   /** How many cards to summon or units to affect. */
   count?: number;
   /** Summons on random tiles around its unit, not where it died. */
@@ -509,6 +526,8 @@ export interface ModifierSpec {
   card?: number;
   /** Who the summoned card belongs to, if not this card's owner. */
   summonFor?: PlayerIndex;
+  /** Counts the death of your own units too. */
+  alsoAllies?: true;
   /** For a hidden card: what it is played as, and what that does when it is revealed. */
   sentinel?: { token: number; ability: ModifierSpec };
   reveal?: { card: number; damage: number };
@@ -717,6 +736,8 @@ export interface GameState {
   heals: [number, number];
   /** Spells cast, oldest first. Second choices don't count. */
   spellsCast: number[];
+  /** Minions played from a hand by either player, oldest first. */
+  minionsPlayed: number[];
   /** Lists that copies share, by the modifier that was copied. */
   lists: Record<number, SharedList>;
   nextIndex: number;

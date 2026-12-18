@@ -429,11 +429,11 @@ test('a dispelled Dying Wish does nothing', () => {
 
 // ---- Cards picked at random ----
 
-/** Every filter a ported card picks cards with, however deep in its definition. */
+/** Every filter a ported card picks cards with, however deep in its definition. Each is checked on its own. */
 function poolFilters(value: unknown): PoolFilter[] {
   if (Array.isArray(value)) return value.flatMap(poolFilters);
   if (!value || typeof value !== 'object') return [];
-  return Object.entries(value).flatMap(([key, inner]) => (key === 'summonFrom' ? [inner as PoolFilter] : poolFilters(inner)));
+  return Object.entries(value).flatMap(([key, inner]) => (key === 'summonFrom' ? inner as PoolFilter[] : poolFilters(inner)));
 }
 
 test('every card a ported card can pick at random is ported too', () => {

@@ -47,7 +47,8 @@ export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | 
   return {
     ...own, index: r.nextIndex(), active: false, wasActive: false,
     removed: false, endTurnsElapsed: copyOf?.ends ?? 0, startTurnsElapsed: copyOf?.starts ?? 0, parent: parent?.index ?? null,
-    fromAura: parent !== null && (parent.aura !== undefined || BEHAVIOURS[parent.type].met !== undefined), appliedBy: -1, sourceCard: copyOf?.sourceCard ?? null,
+    // The original asks the whole line of parents, so what an aura's gift gives counts too.
+    fromAura: parent !== null && (parent.aura !== undefined || BEHAVIOURS[parent.type].met !== undefined || parent.fromAura), appliedBy: -1, sourceCard: copyOf?.sourceCard ?? null,
     ...(copyOf?.list === undefined ? {} : { listFrom: copyOf.list, savedList: structuredClone(r.state.lists[copyOf.list]!) }),
     ...(usesLists(spec.summonWith) ? { savedWith: withNewLists(r, spec.summonWith, r.state.lists) } : {}),
     ...(spec.aura ? { coverage: { cards: [], leaving: [], stale: true } } : {}),

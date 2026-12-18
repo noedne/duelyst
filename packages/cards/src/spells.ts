@@ -230,7 +230,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
 
   // Readying units and moving them
   spell(20078, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'ready' }] }), // Maelstrom
-  spell(20086, { targets: { side: 'ally', maxAtk: 3, controllable: true }, effects: [{ type: 'ready' }] }), // Inner Focus
+  spell(20086, { targets: { side: 'ally', maxAtk: 3, notBattlePet: true }, effects: [{ type: 'ready' }] }), // Inner Focus
   spell(20163, { targets: 'anywhere', area: { units: { side: 'ally' }, half: 'theirs' }, effects: [{ type: 'ready' }] }), // Spirit of the Wild
   spell(20167, { targets: { empty: true, within: 2, from: 'general' }, effects: [{ type: 'teleportOwnGeneral' }] }), // Mist Walking
   spell(20161, { targets: { side: 'any', intoFrontOfGeneral: true }, effects: [{ type: 'toFrontOfGeneral' }] }), // Magnetize

@@ -53,6 +53,13 @@ export const poolOf = ({ pool }: Pick<Context, 'pool'>, filter: PoolFilter): num
   Object.entries(filter).every(([detail, value]) => (entry[detail as keyof PoolEntry] ?? false) === value)
 )).map(({ id }) => id);
 
+/** A card's faction, as the original's card cache records it. */
+export function factionOf({ pool }: Context, card: Card): number {
+  const entry = pool.find(({ id }) => id === card.id);
+  if (!entry) throw new Error(`Card ${card.id} is not in the pool`);
+  return entry.faction;
+}
+
 export function definitionOf(ctx: Context, id: number): CardDefinition {
   const definition = ctx.cards.get(id);
   if (!definition) throw new Error(`Unknown card: ${id}`);
@@ -162,8 +169,12 @@ export function availableMana(state: GameState, player: PlayerIndex): number {
 
 // ---- Movement, reach and targets ----
 
-/** Acts by itself at the start of its owner's turn, and takes no orders. */
-export const isUncontrollable = (card: Card): boolean => card.modifiers.some((m) => m.type === 'ModifierBattlePet');
+/**
+ * Acts by itself at the start of its owner's turn, and takes no orders: a Battle Pet, unless tamed.
+ * A general that has become one can't be tamed.
+ */
+export const isUncontrollable = (card: Card): boolean => card.modifiers.some((m) => m.type === 'ModifierBattlePet')
+  && (card.general || !card.modifiers.some((m) => m.type === 'ModifierTamedBattlePet'));
 
 export const isReady = (ctx: Context, card: Card): boolean => !card.exhausted
   && card.attacksMade < statsOf(ctx, card).attacks;
@@ -245,7 +256,7 @@ export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: Pl
   && (!filter.carrying || unit.modifiers.some((m) => filter.carrying!.includes(m.type)))
   && (!filter.having || has(unit, filter.having))
   && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)
-  && (!filter.controllable || !isUncontrollable(unit));
+  && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'));
 
 /** The 2x2 square starting at a tile, or null if it doesn't fit. */
 export function squareFrom(ctx: Context, { x, y }: Position): Position[] | null {

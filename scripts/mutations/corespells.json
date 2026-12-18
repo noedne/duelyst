@@ -19,7 +19,7 @@
   {
    "name": "filter controllable",
    "file": "packages/kernel/src/queries.ts",
-   "from": "\n  && (!filter.controllable || !isUncontrollable(unit));",
+   "from": "\n  && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'));",
    "to": ";",
    "known": true
   },

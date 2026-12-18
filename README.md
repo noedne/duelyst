@@ -7,9 +7,10 @@ action against the original. The original is CC0 and pinned to OpenDuelyst `df69
 summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
 Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
 All 18 Core artifacts, with durability and the limit of three.
-243 of the 245 collectible Core minions. From Shimzar, 28 of 91 cards so far, with the tokens they bring: the Battle Pets, the
-minions and artifacts that need little that is new, and the first cards that pick a card at random from
-the original's card pool (`packages/cards/src/shimzar.ts`).
+243 of the 245 collectible Core minions. From Shimzar, 56 of 91 cards so far, with the tokens they bring: the Battle Pets and
+Zukong, who tames them, all but three of its minions, all six artifacts, and the first cards that pick a card at random
+from the original's card pool (`packages/cards/src/shimzar.ts`). The three minions left pick from pools
+that reach later sets.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -158,7 +159,7 @@ These follow the original's code, but no card here makes them visible. Breaking 
 changes nothing the comparison can see, so check them again as cards are added:
 
 - actions carried over to the next step (`GameState.unresolved`)
-- the order of the card pool. The only pool used so far, the six neutral Battle Pet tokens, is in
+- the order of the card pool. The pools used so far, Battle Pet tokens and Vanar Battle Pets, are in
   the same order as their IDs
 - delivering an event a second time after something interrupts it
 - keeping random progress when a follow-up is cancelled
@@ -209,6 +210,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Battle Pets called by Sol: waiting while something is held back, then being the only ones to act
   if their owner's turn starts first; and counting a Celerity that isn't working
 - Arcane Devourer's cost of 1 holding against a cost aura that arrives after it the same turn
+- Bur turning into another pet only once, if it survives a second hit before it has changed
+- Dreadnought sparing the egg it leaves itself. It has left the board by the time the egg comes
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -326,5 +329,11 @@ has dealt damage, which is not ported either.
 - Sol and Blood Baronette don't count as Opening Gambit minions for other cards, such as Araki Headhunter.
   Every other minion with a second choice does.
 - Blood Baronette's doubling leaves out a stat that is 0, so the buff it gives has no Attack at all.
+  Calculator does the same when the Battle Pets in your hand add up to 0 of something.
+- Inner Focus refuses any Battle Pet, even one that Zukong has tamed.
+- What a minion gives through an aura counts as given by the aura, however many steps away. So the
+  extra draw Solarius gives your general can't be dispelled, and goes when Solarius leaves its side.
+- Mandrake and Pantheran count what happened before they were drawn: every minion played from a hand by
+  either player, and every Scion's Wish you have cast. Minions summoned any other way don't count.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
   Mark of Solitude, but the ban on attacking generals can.

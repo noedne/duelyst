@@ -137,6 +137,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   },
 
   PlayCardFromHandAction(r, action) {
+    if (targetOf(r, action).kind === 'unit') r.state.minionsPlayed.push(must(action.target));
     if (action.playedAs !== undefined) {
       const original = cardAt(r.state, action.playedAs);
       detach(r, original);

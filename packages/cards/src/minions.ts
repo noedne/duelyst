@@ -53,13 +53,14 @@ const mechaz0rPart = (id: number, ...abilities: ModifierSpec[]): UnitDefinition 
 
 /** Gone at the end of the turn. */
 const WIND_DERVISH = 217;
-const obelysk = (id: number, forDervishes?: ModifierSpec): UnitDefinition => minion(
+export const obelysk = (id: number, forDervishes?: ModifierSpec, ...more: ModifierSpec[]): UnitDefinition => minion(
   id,
   { type: 'ModifierStartTurnWatchSummonDervish', summon: WIND_DERVISH },
   { type: 'ModifierPortal' },
   ...(forDervishes ? [{
     type: 'Modifier', aura: { to: 'allies', radius: EVERYWHERE, generals: false, race: DERVISH, grants: [forDervishes] },
   } satisfies ModifierSpec] : []),
+  ...more,
 );
 
 const rebirth = (): ModifierSpec => ({ type: 'ModifierRebirth', summon: EGG });
