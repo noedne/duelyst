@@ -3,6 +3,7 @@
 import type { Card, Modifier, ModifierType, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { allTiles, boardCards, cardAt, definitionOf, generalOf, onBoard, raceOf, samePlace, type Context } from './queries.ts';
+import { isBlocked, isTileComing, tileAt } from './board.ts';
 
 /** The order the original lists the tiles around a unit in. */
 const AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]] as const;
@@ -16,7 +17,7 @@ const tilesAround = (r: Resolver, { x, y }: Position): Position[] => AROUND
   .map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter((tile) => onBoard(r.ctx, tile));
 
 export const freeTilesAround = (r: Resolver, centre: Position): Position[] => tilesAround(r, centre)
-  .filter((tile) => !r.isBlocked(tile));
+  .filter((tile) => !isBlocked(r, tile));
 
 /** Picks up to this many at random, never the same one twice. */
 export function pickSome<T>(r: Resolver, from: T[], count: number): T[] {
@@ -46,11 +47,11 @@ const cardFor = (r: Resolver, { summon, summonOneOf }: Modifier): number => (
 
 /** Tiles an ability could summon on. A Dying Wish summons where its unit died. */
 function candidates(r: Resolver, card: Card, modifier: Modifier, summon: number): Position[] {
-  if (modifier.type === 'ModifierDyingWishSpawnEntity') return r.isBlocked(card) ? [] : [{ x: card.x, y: card.y }];
+  if (modifier.type === 'ModifierDyingWishSpawnEntity') return isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }];
   if (definitionOf(r.ctx, summon).kind !== 'tile') return freeTilesAround(r, card);
   const isOurs = (at: Position) => { // one that is on its way counts only if there is none yet
-    const tile = r.tileAt(at);
-    return tile ? tile.owner === card.owner : r.isTileComing(at, card.owner);
+    const tile = tileAt(r, at);
+    return tile ? tile.owner === card.owner : isTileComing(r, at, card.owner);
   };
   return tilesAround(r, card).filter((at) => !isOurs(at)); // tiles and units don't get in each other's way
 }
@@ -146,7 +147,7 @@ function insertByRivals(list: Plan['contested'], item: Plan['contested'][number]
 
 /** Silently summons copies of a card on random tiles out of these. */
 export function summonAmong(r: Resolver, card: Card, summon: number, count: number, tiles: Position[]): void {
-  for (const to of pickSome(r, tiles.filter((at) => !r.isBlocked(at)), count)) {
+  for (const to of pickSome(r, tiles.filter((at) => !isBlocked(r, at)), count)) {
     r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });
   }
 }

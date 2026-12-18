@@ -13,6 +13,7 @@ import { bloodboundSpell, cardAt, costOf, definitionOf, pendingChoice, unitAt, u
 import { legalCommands, whyIllegal } from './legality.ts';
 import { Resolver, type ActionRequest } from './resolver.ts';
 import { FINAL_RULES, MANA_TILE_ID } from './rules.ts';
+import { arrive, createCard, createTile, placeOnBoard, readySpell } from './board.ts';
 
 export type * from './types.ts';
 export { FINAL_RULES } from './rules.ts';
@@ -77,7 +78,7 @@ function toAction(resolver: Resolver, command: Command): ActionRequest {
     }
     case 'followup': {
       const { card, followUp } = pendingChoice(state)!;
-      return { type: 'PlayCardAction', source: card, to: command.at, target: resolver.createCard(followUp.spell, state.current), cast: followUp };
+      return { type: 'PlayCardAction', source: card, to: command.at, target: createCard(resolver, followUp.spell, state.current), cast: followUp };
     }
     case 'cancelFollowup': return { type: 'RollbackToSnapshotAction' };
     case 'replace': return { type: 'ReplaceCardFromHandAction', slots: [command.hand] };
@@ -124,7 +125,7 @@ function createGame(
   const resolver = new Resolver(ctx, state, observer);
 
   const create = (id: number, owner: PlayerIndex, extra: Partial<Card>, first: ModifierSpec[] = []): Card => {
-    const card = Object.assign(resolver.createCard(id, owner), extra);
+    const card = Object.assign(createCard(resolver, id, owner), extra);
     card.unattached.unshift(...first);
     return card;
   };
@@ -134,7 +135,7 @@ function createGame(
     const [id] = decks[owner];
     if (id === undefined || !unitDefinition(ctx, id).general) throw new Error('A deck must start with a general');
     const general = create(id, owner, { general: true, exhausted: false }, [{ type: 'PlayerModifierBattlePetManager' }]);
-    resolver.placeOnBoard(general, { x: owner === 0 ? 0 : rules.board.columns - 1, y: middle });
+    placeOnBoard(resolver, general, { x: owner === 0 ? 0 : rules.board.columns - 1, y: middle });
   });
 
   ([0, 1] as const).forEach((owner) => {
@@ -144,18 +145,18 @@ function createGame(
     ids.forEach((id) => definitionOf(ctx, id)); // reject unknown cards now, not mid-game
     const add = (id: number, location: 'hand' | 'deck') => {
       const card = create(id, owner, { location });
-      resolver.arrive(card);
+      arrive(resolver, card);
       return card.index;
     };
     for (let slot = 0; slot < rules.openingHand; slot += 1) {
       hand[slot] = add(ids.splice(resolver.randomInt(ids.length), 1)[0]!, 'hand');
     }
     deck.push(...ids.map((id) => add(id, 'deck')));
-    resolver.readySpell(owner);
+    readySpell(resolver, owner);
   });
 
   for (const at of rules.manaTiles) {
-    resolver.placeOnBoard(resolver.createTile(MANA_TILE_ID, { type: 'ModifierCollectableBonusMana' }), at);
+    placeOnBoard(resolver, createTile(resolver, MANA_TILE_ID, { type: 'ModifierCollectableBonusMana' }), at);
   }
   return state;
 }

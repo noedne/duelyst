@@ -245,8 +245,8 @@
   {
    "name": "twin general",
    "file": "packages/kernel/src/spells.ts",
-   "from": "r.units().filter((unit) => unit.owner !== player && !unit.general), area.randomEnemies",
-   "to": "r.units().filter((unit) => unit.owner !== player), area.randomEnemies"
+   "from": "unitsOnBoard(r).filter((unit) => unit.owner !== player && !unit.general), area.randomEnemies",
+   "to": "unitsOnBoard(r).filter((unit) => unit.owner !== player), area.randomEnemies"
   },
   {
    "name": "once",
@@ -287,13 +287,13 @@
   {
    "name": "egg identity",
    "file": "packages/kernel/src/spells.ts",
-   "from": "[{ type: 'ModifierEgg', summon: unit.id, summonWith: r.identityOf(unit) }]",
+   "from": "[{ type: 'ModifierEgg', summon: unit.id, summonWith: identityOf(r, unit) }]",
    "to": "[{ type: 'ModifierEgg', summon: unit.id }]"
   },
   {
    "name": "meta identity",
    "file": "packages/kernel/src/spells.ts",
-   "from": "summon: unit.id, summonWith: r.identityOf(unit), durationEndTurn",
+   "from": "summon: unit.id, summonWith: identityOf(r, unit), durationEndTurn",
    "to": "summon: unit.id, durationEndTurn"
   },
   {
@@ -305,14 +305,14 @@
   {
    "name": "consume identity",
    "file": "packages/kernel/src/spells.ts",
-   "from": "summonWith: [...r.identityOf(unit), effect.buff]",
+   "from": "summonWith: [...identityOf(r, unit), effect.buff]",
    "to": "summonWith: [effect.buff]"
   },
   {
    "name": "consume general",
    "file": "packages/kernel/src/spells.ts",
-   "from": "    r.applyModifier(generalOf(r.state, ownerOf(unit)), {\n      type: 'PlayerModifierEnd",
-   "to": "    r.applyModifier(generalOf(r.state, player), {\n      type: 'PlayerModifierEnd",
+   "from": "    applyModifier(r, generalOf(r.state, ownerOf(unit)), {\n      type: 'PlayerModifierEnd",
+   "to": "    applyModifier(r, generalOf(r.state, player), {\n      type: 'PlayerModifierEnd",
    "known": true
   },
   {
@@ -348,8 +348,8 @@
   {
    "name": "no artifacts",
    "file": "packages/kernel/src/spells.ts",
-   "from": "if (worn > 0) r.apply",
-   "to": "if (unit) r.apply"
+   "from": "if (worn > 0) applyModifier(r, ",
+   "to": "if (unit) applyModifier(r, "
   },
   {
    "name": "around generals",

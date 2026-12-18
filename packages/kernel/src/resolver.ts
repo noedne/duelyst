@@ -12,11 +12,14 @@
 //
 // The resolver is split into modules whose functions take it as `r`: lifecycle.ts for modifiers,
 // board.ts for cards and the board, events.ts for phases and buffering, rollback.ts for
-// cancelling a choice. The methods below that only pass on a call are what other files use.
+// cancelling a choice. Other files call those functions directly.
+//
+// Where the resolver has got to (what is queued, executing, arriving) is private to it. Other
+// files can read it, and change it only through whileArriving() and whileResolving().
 
 import type {
   Action, ActionType, Card, CardRef, Casting, Exhaustion, GameEvent, GameState, Modifier, ModifierSpec,
-  Observer, PlayerIndex, Position, SharedList,
+  Observer, PlayerIndex, Position,
 } from './types.ts';
 import {
   canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, unitDefinition, type Context,
@@ -24,9 +27,7 @@ import {
 import { BEHAVIOURS } from './modifiers.ts';
 import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
 import * as board from './board.ts';
-import * as events from './events.ts';
 import { emit } from './events.ts';
-import * as lifecycle from './lifecycle.ts';
 import { sync } from './lifecycle.ts';
 import { restoreSnapshot } from './rollback.ts';
 import { letPetsAct } from './pets.ts';
@@ -75,15 +76,12 @@ export class Resolver {
   /** Abilities currently triggering, innermost last. */
   private triggering: { card: Card; modifier: Modifier }[] = [];
 
-  // Where the resolver has got to. The modules it is split into read and change these, and
-  // nothing else should: lifecycle.ts, board.ts and events.ts.
-  running = false;
-  queue: Action[] = [];
-  executing: Action | null = null;
-  /** The action whose consequences are being worked out. */
-  resolving: Action | null = null;
-  /** Cards currently arriving on the board, innermost last. */
-  readonly arriving: Card[] = [];
+  // Where the resolver has got to. Read through the getters below.
+  #running = false;
+  #queue: Action[] = [];
+  #executing: Action | null = null;
+  #resolving: Action | null = null;
+  readonly #arriving: Card[] = [];
   private rollbackRequested = false;
   /** The action the current one interrupted. */
   private interrupted: Action | null = null;
@@ -94,6 +92,31 @@ export class Resolver {
     this.ctx = ctx;
     this.state = state;
     this.observer = observer;
+  }
+
+  /** Whether a step is being worked out. Outside one, nothing can be submitted. */
+  get running(): boolean { return this.#running; }
+  /** Actions still to run in this step. The one running now is at the front, unless it jumped the queue. */
+  get queue(): readonly Action[] { return this.#queue; }
+  get executing(): Action | null { return this.#executing; }
+  /** The action whose consequences are being worked out. */
+  get resolving(): Action | null { return this.#resolving; }
+  /** Cards currently arriving on the board, innermost last. */
+  get arriving(): readonly Card[] { return this.#arriving; }
+
+  /** Runs `then` with this card arriving: what its abilities do on the way comes from it. */
+  whileArriving(card: Card, then: () => void): void {
+    this.#arriving.push(card);
+    then();
+    this.#arriving.pop();
+  }
+
+  /** Runs `then` with this action as the one whose consequences are being worked out. */
+  whileResolving(action: Action, then: () => void): void {
+    const outer = this.#resolving;
+    this.#resolving = action;
+    then();
+    this.#resolving = outer;
   }
 
   // ---- Steps ----
@@ -123,23 +146,23 @@ export class Resolver {
   }
 
   private runStep(request: ActionRequest, player: PlayerIndex): void {
-    this.running = true;
+    this.#running = true;
     const { turn } = this.state;
-    this.queue = [this.newAction(request, player, null)];
-    this.submitted = [this.queue[0]!];
+    this.#queue = [this.newAction(request, player, null)];
+    this.submitted = [this.#queue[0]!];
     this.hatching.clear();
     const done: TurnPhases = { drawn: false, aged: false, spellChecked: false };
-    while (this.queue.length > 0) {
-      this.execute(this.queue[0]!); // stays at the front of the queue while it runs
+    while (this.#queue.length > 0) {
+      this.execute(this.#queue[0]!); // stays at the front of the queue while it runs
       if (this.onlyOneLeft()) {
         this.resolve();
         if (this.onlyOneLeft()) this.whenQueueEmpty(request.type, done);
       }
-      this.queue.shift();
+      this.#queue.shift();
     }
     this.recordDeaths(turn);
-    this.running = false;
-    this.executing = null;
+    this.#running = false;
+    this.#executing = null;
   }
 
   /**
@@ -171,7 +194,7 @@ export class Resolver {
     list.push(card.index);
   }
 
-  private onlyOneLeft(): boolean { return this.queue.length === 1; }
+  private onlyOneLeft(): boolean { return this.#queue.length === 1; }
 
   private whenQueueEmpty(root: ActionType, done: TurnPhases): void {
     const { state } = this;
@@ -189,7 +212,7 @@ export class Resolver {
       }
       if (!done.aged && this.onlyOneLeft()) {
         done.aged = true;
-        emit(this, 'endTurnAging', this.executing!);
+        emit(this, 'endTurnAging', this.#executing!);
       }
     } else if (root === 'StartTurnAction') {
       const { current, turn, players } = state;
@@ -201,7 +224,7 @@ export class Resolver {
       }
       if (!done.aged && this.onlyOneLeft()) {
         done.aged = true;
-        emit(this, 'startTurnAging', this.executing!);
+        emit(this, 'startTurnAging', this.#executing!);
       }
     }
   }
@@ -222,14 +245,14 @@ export class Resolver {
   /** Queues an action caused by the current one, or runs it at once if it is depth-first. */
   submit(request: ActionRequest): void {
     if (this.state.status === 'over') return;
-    if (!this.running) throw new Error('Actions can only be submitted while resolving');
+    if (!this.#running) throw new Error('Actions can only be submitted while resolving');
     if (this.isPointless(request)) return;
-    const { executing } = this;
+    const executing = this.#executing;
     const action = this.newAction(request, this.state.current, executing && { index: executing.index, type: executing.type });
     const trigger = this.triggering.at(-1);
     action.trigger = trigger?.modifier.type ?? null;
-    action.causes = [...(trigger ? [trigger.modifier.index] : []), ...(this.resolving?.causes ?? [])];
-    const cause = trigger?.card ?? this.arriving.at(-1);
+    action.causes = [...(trigger ? [trigger.modifier.index] : []), ...(this.#resolving?.causes ?? [])];
+    const cause = trigger?.card ?? this.#arriving.at(-1);
     if (action.type === 'DamageAction' && action.causes.length === 0 && executing) executing.damaging = true;
     if (action.source === null && cause) {
       action.source = cause.index;
@@ -240,13 +263,13 @@ export class Resolver {
     }
     this.submitted.push(action);
     if (action.immediate) this.execute(action);
-    else this.queue.push(action);
+    else this.#queue.push(action);
   }
 
   private newAction(request: ActionRequest, player: PlayerIndex, parent: Action['parent']): Action {
     const owner = request.player ?? player;
     const target = request.summon === undefined
-      ? request.target ?? null : this.createCard(request.summon, owner, request.summonWith);
+      ? request.target ?? null : board.createCard(this, request.summon, owner, request.summonWith);
     const action: Action = {
       index: -1, // numbered when it runs, not when it is queued
       type: request.type,
@@ -278,11 +301,11 @@ export class Resolver {
   /** Effects can't target a unit that is gone or doomed, or summon onto an occupied tile. */
   private isPointless(request: ActionRequest): boolean {
     const { type, target, to, summon } = request;
-    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && this.unitAt(to) !== undefined;
-    if (summon !== undefined) return to != null && this.makesUnit(summon) && this.unitAt(to) !== undefined;
+    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && board.unitStillAt(this, to) !== undefined;
+    if (summon !== undefined) return to != null && this.makesUnit(summon) && board.unitStillAt(this, to) !== undefined;
     if (type === 'RefreshExhaustionAction' && this.isRushPrevented(target!)) return true;
     if (type === 'RemoveModifierAction' || type === 'RevealHiddenCardAction' || !target?.played) return false;
-    return target.removed || (!(request.immediate ?? DEPTH_FIRST.has(type)) && this.isDoomed(target));
+    return target.removed || (!(request.immediate ?? DEPTH_FIRST.has(type)) && board.isDoomed(this, target));
   }
 
   /** Night Watcher holds back Rush, but not other things that ready a unit. */
@@ -300,10 +323,12 @@ export class Resolver {
 
   private execute(action: Action): void {
     const depthFirst = action.immediate;
-    const { executing: outer, interrupted, resolving } = this;
-    this.executing = action;
+    const { interrupted } = this;
+    const outer = this.#executing;
+    const resolving = this.#resolving;
+    this.#executing = action;
     this.interrupted = depthFirst ? outer : null;
-    this.resolving = action;
+    this.#resolving = action;
     action.index = this.nextIndex(); // clean-up order depends on this
     if (depthFirst) this.depth += 1;
     const { started, state } = this;
@@ -325,9 +350,9 @@ export class Resolver {
 
     if (depthFirst) {
       this.depth -= 1;
-      this.executing = outer;
+      this.#executing = outer;
       this.interrupted = interrupted;
-      this.resolving = resolving;
+      this.#resolving = resolving;
     }
   }
 
@@ -365,7 +390,7 @@ export class Resolver {
 
     if (actions[0]?.type === 'EndTurnAction' || actions[0]?.type === 'StartTurnAction') actions.shift();
     if (actions.length > 0) {
-      const last = this.executing!;
+      const last = this.#executing!;
       for (const action of actions) emit(this, 'cleanup', action);
       for (const action of actions) emit(this, 'afterCleanup', action);
       emit(this, 'active', last);
@@ -393,11 +418,7 @@ export class Resolver {
     state.status = 'over';
   }
 
-  // ---- Events: see events.ts ----
-
-  announce(moment: 'startTurn' | 'endTurn'): void { events.announce(this, moment); }
-  startBuffering(): void { events.startBuffering(this); }
-  stopBuffering(): void { events.stopBuffering(this); }
+  // ---- Events ----
 
   /** Visits cards in event order: current player, opponent, then neutral. */
   deliver(
@@ -440,42 +461,12 @@ export class Resolver {
     restoreSnapshot(this);
   }
 
-  // ---- Modifiers: see lifecycle.ts ----
-
-  applyModifier(card: Card, spec: ModifierSpec, parent: Modifier | null = null): void { lifecycle.applyModifier(this, card, spec, parent); }
-  removeModifier(card: Card, modifier: Modifier): void { lifecycle.removeModifier(this, card, modifier); }
-  attach(card: Card, modifier: Modifier): void { lifecycle.attach(this, card, modifier); }
-  unattach(card: Card, modifier: Modifier): void { lifecycle.unattach(this, card, modifier); }
-  moveModifier(modifier: Modifier, from: Card, to: Card): void { lifecycle.moveModifier(this, modifier, from, to); }
-  swapGenerals(modifier: Modifier): void { lifecycle.swapGenerals(this, modifier); }
-  parentOf(modifier: Modifier): Modifier | null { return lifecycle.parentOf(this, modifier); }
-  specOf(modifier: Modifier): ModifierSpec { return lifecycle.specOf(modifier); }
-  listOf(modifier: Modifier): SharedList { return lifecycle.listOf(this, modifier); }
-  identityOf(card: Card): ModifierSpec[] { return lifecycle.identityOf(this, card); }
-
-  // ---- Cards and the board: see board.ts ----
-
-  createCard(id: number, owner: PlayerIndex, extra: ModifierSpec[] = []): Card { return board.createCard(this, id, owner, extra); }
-  createTile(id: number, ability: ModifierSpec): Card { return board.createTile(this, id, ability); }
-  cloneUnit(unit: Card, owner: PlayerIndex): Card { return board.cloneUnit(this, unit, owner); }
-  readySpell(owner: PlayerIndex): void { board.readySpell(this, owner); }
-  detach(card: Card): void { board.detach(this, card); }
-  arrive(card: Card): void { board.arrive(this, card); }
-  placeOnBoard(card: Card, at: Position, onArrival?: () => void): void { board.placeOnBoard(this, card, at, onArrival); }
-  units(): Card[] { return board.units(this); }
-  unitAt(at: Position): Card | undefined { return board.unitAt(this, at); }
-  tileAt(at: Position): Card | undefined { return board.tileAt(this, at); }
-  isBlocked(at: Position): boolean { return board.isBlocked(this, at); }
-  isTileComing(at: Position, owner: Card['owner']): boolean { return board.isTileComing(this, at, owner); }
-  isDoomed(card: Card): boolean { return board.isDoomed(this, card); }
-  arrivedThisTurn(card: Card): boolean { return board.arrivedThisTurn(this, card); }
-
   // ---- The step in progress ----
 
   /** The turn has ended, and not because of the action running now. Units played since don't count. */
   isEndingTurn(card: Card): boolean {
     const [step] = this.submitted;
-    return this.running && this.state.turnEnded && step?.type === 'EndTurnAction' && this.executing !== null && this.executing !== step
+    return this.#running && this.state.turnEnded && step?.type === 'EndTurnAction' && this.#executing !== null && this.#executing !== step
       && (card.playedBy === undefined || card.playedBy < step.index);
   }
 
@@ -490,7 +481,8 @@ export class Resolver {
 
   /** The card being played right now, unless it is being summoned silently. */
   cardBeingPlayed(): Card | null {
-    const { executing, interrupted } = this;
+    const executing = this.#executing;
+    const { interrupted } = this;
     const action = executing?.type === 'ApplyModifierAction' && interrupted && PLAYED.has(interrupted.type) ? interrupted : executing;
     return action && PLAYED.has(action.type) && action.target !== null ? cardAt(this.state, action.target) : null;
   }

@@ -65,12 +65,12 @@ export function readySpell(r: Resolver, owner: PlayerIndex): void {
 
 /** Brings a card's modifiers up to date with a new location, attaching them if needed. */
 export function arrive(r: Resolver, card: Card): void {
-  r.arriving.push(card);
-  for (const modifier of [...card.modifiers]) sync(r, card, modifier);
-  const specs = card.unattached;
-  card.unattached = [];
-  for (const spec of specs) applyModifier(r, card, spec);
-  r.arriving.pop();
+  r.whileArriving(card, () => {
+    for (const modifier of [...card.modifiers]) sync(r, card, modifier);
+    const specs = card.unattached;
+    card.unattached = [];
+    for (const spec of specs) applyModifier(r, card, spec);
+  });
 }
 
 export function placeOnBoard(r: Resolver, card: Card, { x, y }: Position, onArrival?: () => void): void {
@@ -78,12 +78,12 @@ export function placeOnBoard(r: Resolver, card: Card, { x, y }: Position, onArri
   r.state.board.push(card.index);
   Object.assign(card, { location: 'board', x, y, played: true, removed: false, awaitingCleanup: null });
   card.arrived = r.running ? turnNow(r) : null;
-  r.arriving.push(card);
-  arrive(r, card);
-  receiverList(r, card).push(card.index);
-  if (!card.general) card.exhausted = true;
-  onArrival?.();
-  r.arriving.pop();
+  r.whileArriving(card, () => {
+    arrive(r, card);
+    receiverList(r, card).push(card.index);
+    if (!card.general) card.exhausted = true;
+    onArrival?.();
+  });
 }
 
 export function receiverList(r: Resolver, card: Card): number[] {
@@ -110,7 +110,7 @@ export function arrivedThisTurn(r: Resolver, card: Card): boolean {
   return card.arrived === turnNow(r) && isActive(card) && !isDoomed(r, card);
 }
 
-export function units(r: Resolver): Card[] {
+export function unitsOnBoard(r: Resolver): Card[] {
   return r.state.board.map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'unit');
 }
 
@@ -119,8 +119,9 @@ export function isDoomed(r: Resolver, card: Card): boolean {
   return r.queue.some((a) => a !== r.executing && LEAVING.has(a.type) && a.target === card.index);
 }
 
-export function unitAt(r: Resolver, at: Position): Card | undefined {
-  return units(r).find((c) => samePlace(c, at) && !isDoomed(r, c));
+/** A unit on this tile that is not queued to leave. `unitAt` in queries.ts counts those too. */
+export function unitStillAt(r: Resolver, at: Position): Card | undefined {
+  return unitsOnBoard(r).find((c) => samePlace(c, at) && !isDoomed(r, c));
 }
 
 export function tileAt(r: Resolver, at: Position): Card | undefined {
@@ -136,7 +137,7 @@ export function isTileComing(r: Resolver, at: Position, owner: Card['owner']): b
 
 /** Occupied, or about to be by something queued. */
 export function isBlocked(r: Resolver, at: Position): boolean {
-  return unitAt(r, at) !== undefined || r.queue.some((a) => a !== r.executing
+  return unitStillAt(r, at) !== undefined || r.queue.some((a) => a !== r.executing
     && PLAYS.has(a.type) && a.to !== null && samePlace(a.to, at)
     && a.target !== null && cardAt(r.state, a.target).kind === 'unit');
 }

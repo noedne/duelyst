@@ -7,6 +7,7 @@ import {
   allTiles, cardAt, canMove, has, hasBlast, isActive, isAdjacent, isUncontrollable, reachableTiles, samePlace, statsOf, unitAt,
 } from './queries.ts';
 import { whyCantAttack, whyCantMove } from './legality.ts';
+import { unitsOnBoard } from './board.ts';
 
 const stepsBetween = (a: Position, b: Position) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
@@ -25,7 +26,7 @@ const unitsAround = (r: Resolver, at: Position): Card[] => allTiles(r.ctx).filte
 /** The nearest units it could attack from a tile. Units that provoke come first. */
 function targetsFrom(r: Resolver, pet: Card, at: Position, meleeOnly: boolean): Card[] {
   const ranged = has(pet, 'ModifierRanged');
-  const units = r.units();
+  const units = unitsOnBoard(r);
   const inSight = [...new Set([
     ...(ranged ? units : unitsAround(r, at)),
     ...(hasBlast(pet) ? [...units.filter(({ y }) => y === at.y), ...units.filter(({ x }) => x === at.x)] : []),
@@ -52,7 +53,7 @@ function whereToGo(r: Resolver, pet: Card): Position | undefined {
     const options = closest(beside, (at) => stepsBetween(pet, at));
     return options[r.randomInt(options.length)]!;
   }
-  const enemies = r.units().filter((unit) => unit.owner !== pet.owner);
+  const enemies = unitsOnBoard(r).filter((unit) => unit.owner !== pet.owner);
   const pairs = tiles.flatMap((at) => enemies.map((enemy) => ({ at, steps: stepsBetween(enemy, at) })));
   if (pairs.length === 0) return undefined;
   const options = closest(pairs, ({ steps }) => steps);
@@ -102,7 +103,7 @@ function act(r: Resolver, pets: NonNullable<Modifier['pets']>): void {
  */
 export function letPetsAct(r: Resolver, general: Card, manager: Modifier, step: Pick<Action, 'type' | 'player'>): void {
   if (step.type === 'StartTurnAction' && step.player === general.owner) {
-    const toAct = r.units().filter((unit) => unit.owner === general.owner && isUncontrollable(unit))
+    const toAct = unitsOnBoard(r).filter((unit) => unit.owner === general.owner && isUncontrollable(unit))
       .flatMap((unit) => (has(unit, 'ModifierTranscendance') ? [unit.index, unit.index] : [unit.index]));
     if (toAct.length === 0) delete manager.pets;
     else act(r, manager.pets = { toAct, plan: [] });

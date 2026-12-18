@@ -15,12 +15,9 @@ export function emit(r: Resolver, phase: Phase, action: Action): void {
 }
 
 function emitNow(r: Resolver, event: PhaseEvent): void {
-  const { resolving } = r;
-  r.resolving = event.action;
-  r.deliver((card, modifier) => react(r, event, card, modifier), (card) => {
+  r.whileResolving(event.action, () => r.deliver((card, modifier) => react(r, event, card, modifier), (card) => {
     if (event.phase === 'cleanup') cleanUp(r, card, event.action.index);
-  });
-  r.resolving = resolving;
+  }));
   // Something started buffering in response, so everyone hears this again afterwards.
   if (r.state.buffering) r.state.buffer.push(event);
 }

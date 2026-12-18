@@ -45,7 +45,7 @@
   {
    "name": "zir gifts",
    "file": "packages/kernel/src/actions.ts",
-   "from": "      || r.parentOf(m)?.type === 'ModifierCardControlledPlayerModifiers');",
+   "from": "      || parentOf(r, m)?.type === 'ModifierCardControlledPlayerModifiers');",
    "to": ");"
   },
   {
@@ -341,7 +341,7 @@
   {
    "name": "ending itself",
    "file": "packages/kernel/src/resolver.ts",
-   "from": " && this.executing !== step",
+   "from": " && this.#executing !== step",
    "to": ""
   },
   {

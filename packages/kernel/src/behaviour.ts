@@ -3,6 +3,7 @@
 import type { Action, Aura, Card, Modifier, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { allTiles, cardAt, has, raceOf, statsOf } from './queries.ts';
+import { tileAt, unitStillAt } from './board.ts';
 
 type Hook = (resolver: Resolver, card: Card, modifier: Modifier, action: Action) => void;
 
@@ -100,7 +101,7 @@ export function coveredBy(resolver: Resolver, card: Card, aura: Omit<Aura, 'gran
   const { reaches = ['board'] } = aura;
   const inRange = ({ x, y }: Position) => Math.abs(x - card.x) <= aura.radius && Math.abs(y - card.y) <= aura.radius;
   const found: (Card | undefined)[] = [];
-  if (reaches.includes('board')) found.push(...allTiles(ctx).filter(inRange).map((at) => (aura.kind === 'tile' ? resolver.tileAt(at) : resolver.unitAt(at))));
+  if (reaches.includes('board')) found.push(...allTiles(ctx).filter(inRange).map((at) => (aura.kind === 'tile' ? tileAt(resolver, at) : unitStillAt(resolver, at))));
   const held = (indices: (number | null)[]) => indices.filter((i) => i !== null).map((i) => cardAt(state, i));
   if (reaches.includes('hand')) found.push(...state.players.flatMap((p) => held(p.hand)));
   if (reaches.includes('spell')) found.push(...held(state.players.map((p) => p.spell)));

@@ -10,6 +10,9 @@ import { damageOf } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { cast } from './spells.ts';
 import { corners } from './spawning.ts';
+import { arrive, detach, isBlocked, placeOnBoard, readySpell, tileAt, unitStillAt } from './board.ts';
+import { applyModifier, attach, moveModifier, parentOf, removeModifier, specOf, swapGenerals, unattach } from './lifecycle.ts';
+import { announce, stopBuffering } from './events.ts';
 
 /** These run at once, in the middle of whatever queued them. */
 export const DEPTH_FIRST: ReadonlySet<ActionType> = new Set([
@@ -43,7 +46,7 @@ function dealDamage(r: Resolver, action: Action): void {
 function putInHand(r: Resolver, card: Card, slot?: number): void {
   const { hand } = r.state.players[ownerOf(card)];
   const at = slot ?? hand.indexOf(null);
-  r.detach(card);
+  detach(r, card);
   if (at === -1) {
     card.removed = true;
     return;
@@ -51,20 +54,20 @@ function putInHand(r: Resolver, card: Card, slot?: number): void {
   hand[at] = card.index;
   card.location = 'hand';
   card.removed = false;
-  r.arrive(card);
+  arrive(r, card);
 }
 
 function putInDeck(r: Resolver, card: Card): void {
-  r.detach(card);
+  detach(r, card);
   card.location = 'deck';
   card.removed = false;
   r.state.players[ownerOf(card)].deck.push(card.index);
-  r.arrive(card);
+  arrive(r, card);
 }
 
 function remove(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
-  r.detach(card);
+  detach(r, card);
   card.removed = true;
   card.awaitingCleanup = action.index;
 }
@@ -73,7 +76,7 @@ function remove(r: Resolver, action: Action): void {
 function teleport(r: Resolver, action: Action): void {
   const unit = sourceOf(r, action);
   const to = must(action.to);
-  if (isActive(unit) && onBoard(r.ctx, to) && !r.isBlocked(to)) Object.assign(unit, to);
+  if (isActive(unit) && onBoard(r.ctx, to) && !isBlocked(r, to)) Object.assign(unit, to);
   else action.to = action.from;
 }
 
@@ -81,23 +84,23 @@ function play(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
   const at = must(action.to);
   if (isActive(card)) return; // two abilities picked the same one
-  if (card.kind === 'unit' && r.isBlocked(at)) { // something got there first
-    r.detach(card); // lost, even if it came from a deck or a hand
+  if (card.kind === 'unit' && isBlocked(r, at)) { // something got there first
+    detach(r, card); // lost, even if it came from a deck or a hand
     Object.assign(card, { removed: true, location: 'void' });
     return;
   }
   if (card.kind === 'tile') {
-    const old = r.tileAt(at);
+    const old = tileAt(r, at);
     if (old) r.submit({ type: 'DieAction', source: card, target: old });
   }
   card.summoned = action.type !== 'PlayCardAsTransformAction' && action.type !== 'CloneEntityAsTransformAction';
   card.playedBy = action.index;
-  r.placeOnBoard(card, at, () => {
+  placeOnBoard(r, card, at, () => {
     if (card.kind === 'spell') cast(r, action, card);
     if (card.kind === 'artifact') equip(r, card);
   });
   if (card.kind === 'spell' || card.kind === 'artifact') { // these leave as soon as they have taken effect
-    r.detach(card);
+    detach(r, card);
     card.removed = true;
     card.awaitingCleanup = action.index;
   }
@@ -112,9 +115,9 @@ function equip(r: Resolver, card: Card): void {
   const { maxArtifacts, artifactDurability } = r.ctx.rules;
   const general = generalOf(r.state, ownerOf(card));
   const worn = wornArtifacts(r.state, general);
-  if (worn.length >= maxArtifacts) for (const modifier of worn[0]!) r.removeModifier(general, modifier);
+  if (worn.length >= maxArtifacts) for (const modifier of worn[0]!) removeModifier(r, general, modifier);
   for (const spec of definition.gives) {
-    r.applyModifier(general, { ...spec, removable: false, durability: artifactDurability });
+    applyModifier(r, general, { ...spec, removable: false, durability: artifactDurability });
   }
 }
 
@@ -136,7 +139,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   PlayCardFromHandAction(r, action) {
     if (action.playedAs !== undefined) {
       const original = cardAt(r.state, action.playedAs);
-      r.detach(original);
+      detach(r, original);
       Object.assign(original, { removed: true, location: 'void' });
     }
     play(r, action);
@@ -147,7 +150,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     r.state.players[action.player].spellActive = false;
     r.submit({ type: 'GenerateSignatureCardAction', player: action.player });
   },
-  GenerateSignatureCardAction(r, action) { r.readySpell(action.player); },
+  GenerateSignatureCardAction(r, action) { readySpell(r, action.player); },
 
   PlayCardAction: play,
   PlayCardSilentlyAction: play,
@@ -230,11 +233,11 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const general = targetOf(r, action);
     const worn = wornArtifacts(r.state, general);
     if (worn.length === 0) return;
-    for (const modifier of [...worn[r.randomInt(worn.length)]!].reverse()) r.removeModifier(general, modifier);
+    for (const modifier of [...worn[r.randomInt(worn.length)]!].reverse()) removeModifier(r, general, modifier);
   },
   RemoveArtifactsAction(r, action) {
     const general = targetOf(r, action);
-    for (const modifier of general.modifiers.filter((m) => m.durability !== undefined).reverse()) r.removeModifier(general, modifier);
+    for (const modifier of general.modifiers.filter((m) => m.durability !== undefined).reverse()) removeModifier(r, general, modifier);
   },
 
   /** Another unit takes over from a fallen general, along with everything that acts on the player. */
@@ -242,13 +245,13 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const [old, heir] = [sourceOf(r, action), targetOf(r, action)];
     // (One of the heir's own gifts to its general would go instead. No unit has both yet.)
     const moving = old.modifiers.filter((m) => m.type.startsWith('PlayerModif')
-      || r.parentOf(m)?.type === 'ModifierCardControlledPlayerModifiers');
+      || parentOf(r, m)?.type === 'ModifierCardControlledPlayerModifiers');
     Object.assign(old, { general: false, wasGeneral: true });
     heir.general = true;
     heir.spell = spellOf(r.ctx, old);
     const { receivers } = r.state.players[ownerOf(heir)];
     receivers.unshift(receivers.splice(receivers.indexOf(heir.index), 1)[0]!);
-    for (const modifier of moving) r.moveModifier(modifier, old, heir);
+    for (const modifier of moving) moveModifier(r, modifier, old, heir);
   },
 
   DieAction: remove,
@@ -273,10 +276,10 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     if (has(unit, 'ModifierFirstBlood')) r.submit({ type: 'RefreshExhaustionAction', source: unit, target: unit });
     for (const modifier of [...unit.modifiers]) {
       BEHAVIOURS[modifier.type].ownerChanged?.(r, unit, modifier);
-      r.swapGenerals(modifier);
+      swapGenerals(r, modifier);
       if (!BEHAVIOURS[modifier.type].hidden) continue;
-      r.removeModifier(unit, modifier);
-      r.applyModifier(unit, r.specOf(modifier));
+      removeModifier(r, unit, modifier);
+      applyModifier(r, unit, specOf(modifier));
     }
   },
 
@@ -284,7 +287,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     r.state.turnEnded = true;
     r.state.turn += 1;
     r.state.players[r.state.current].replacesMade = 0;
-    r.announce('endTurn');
+    announce(r, 'endTurn');
   },
 
   StartTurnAction(r) {
@@ -301,7 +304,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
         player.mana = Math.min(left, player.maxMana);
       }
     });
-    r.announce('startTurn');
+    announce(r, 'startTurn');
   },
 
   RefreshExhaustionAction(r, action) { refresh(targetOf(r, action)); },
@@ -317,7 +320,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const { owner } = targetOf(r, action);
     if (owner === null) return;
     const bonusMana = Math.min(1, r.ctx.rules.maxMana - availableMana(r.state, owner));
-    r.applyModifier(generalOf(r.state, owner), { type: 'PlayerModifierManaModifier', bonusMana, durationEndTurn: 1 });
+    applyModifier(r, generalOf(r.state, owner), { type: 'PlayerModifierManaModifier', bonusMana, durationEndTurn: 1 });
   },
 
   BonusManaCoreAction(r, action) {
@@ -333,26 +336,26 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   ApplyModifierAction(r, action) {
     const modifier = must(action.modifier);
     modifier.appliedBy = action.index;
-    r.attach(targetOf(r, action), modifier);
+    attach(r, targetOf(r, action), modifier);
   },
 
-  RemoveModifierAction(r, action) { r.unattach(targetOf(r, action), must(action.modifier)); },
+  RemoveModifierAction(r, action) { unattach(r, targetOf(r, action), must(action.modifier)); },
 
   RevealHiddenCardAction() {}, // only tells the opponent's client what the card was
-  EndFollowupAction(r) { r.stopBuffering(); },
-  StopBufferingEventsAction(r) { r.stopBuffering(); },
+  EndFollowupAction(r) { stopBuffering(r); },
+  StopBufferingEventsAction(r) { stopBuffering(r); },
   RollbackToSnapshotAction(r) { r.requestRollback(); },
 };
 
 /** Choices an action makes just before it executes, ahead of any modifier. */
 export function prepare(r: Resolver, action: Action): void {
   if (action.type === 'RandomTeleportAction') {
-    const free = (action.option === 'corners' ? corners(r.ctx) : allTiles(r.ctx)).filter((at) => !r.isBlocked(at));
+    const free = (action.option === 'corners' ? corners(r.ctx) : allTiles(r.ctx)).filter((at) => !isBlocked(r, at));
     action.to = free.length > 0 ? free[r.randomInt(free.length)]! : action.from;
   }
   if (action.type === 'RandomDamageAction') {
     const { owner } = sourceOf(r, action);
-    const enemies = allTiles(r.ctx).map((at) => r.unitAt(at)).filter((unit) => unit !== undefined)
+    const enemies = allTiles(r.ctx).map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined)
       .filter((unit) => unit.owner !== owner && (!unit.general || action.option === 'generals'));
     const unit = enemies.length > 0 ? enemies[r.randomInt(enemies.length)]! : null;
     action.target = unit && unit.index;
