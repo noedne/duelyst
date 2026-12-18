@@ -35,4 +35,6 @@ export const HIDDEN = {
   doubleStats: 20210,
   hatch: 20215,
   callPet: 20223,
+  cloneNearGeneral: 20221,
+  cloneNearGeneralTwice: 20222,
 };

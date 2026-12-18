@@ -1,7 +1,7 @@
 // Spells. Names and costs are extracted; what the spells do is written here.
 
 import {
-  keywords, type Casting, type Effect, type ModifierSpec, type SpellDefinition, type Targets,
+  keywords, type Casting, type Effect, type FollowUp, type ModifierSpec, type PoolFilter, type SpellDefinition, type Targets,
 } from '../../kernel/src/index.ts';
 import { thenClone, thenTeleport } from './abilities.ts';
 import { HIDDEN, printed } from './printed.ts';
@@ -342,8 +342,33 @@ export const CORE_SPELLS: SpellDefinition[] = [
 ];
 
 /** Never in a deck. Follow-ups say what these do each time. */
+// ---- Shimzar ----
+
+const PET_TOKENS: PoolFilter = { faction: 100, race: 7, token: true };
+/** Silverguard Knights beside your general, as many as there are clones to make. */
+const cloneNearGeneral = (count: number): FollowUp => ({
+  spell: count > 1 ? HIDDEN.cloneNearGeneralTwice : HIDDEN.cloneNearGeneral,
+  targets: { empty: true, near: 'general' },
+  effects: [{ type: 'cloneSource' }],
+  ...(count > 1 ? { then: cloneNearGeneral(count - 1) } : {}),
+});
+
+const SHIMZAR_SPELLS: SpellDefinition[] = [
+  // Lyonar
+  spell(20186, { targets: ALLY, effects: [{ type: 'transform', card: 17, justAsTired: true }] }), // Ironcliffe Heart
+  spell(20187, { targets: { side: 'any', awayFromGenerals: true }, effects: [{ type: 'kill' }] }), // Sky Burial
+  spell(20188, { targets: ALLY, effects: [apply(buff(2, 4)), { ...DRAW, when: { zeal: true } }] }), // Afterblaze
+  spell(20189, allMinions('ally', apply(buff(0, 1)), { // Fighting Spirit, and a Lyonar or token Battle Pet
+    type: 'randomFromPool', summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS],
+  })),
+  spell(20190, { targets: { side: 'enemy', generals: true }, effects: [{ type: 'damageMoreIfHealed', amount: 2, healed: 4 }] }), // Lucent Beam
+  spell(20220, { // Sky Phalanx: three Silverguard Knights beside your general
+    targets: { empty: true, near: 'general' }, effects: [{ type: 'summon', card: 11 }], followUp: cloneNearGeneral(2),
+  }),
+];
+
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({
   kind: 'spell', id, name, cost: 0, targets: 'anywhere', effects: [], ...(printed(id).direct ? { direct: true } : {}),
 }));
 
-export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...HIDDEN_SPELLS];
+export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...HIDDEN_SPELLS];
