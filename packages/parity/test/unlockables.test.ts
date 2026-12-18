@@ -1,0 +1,123 @@
+// Bloodborn and Ancient Bonds.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { at, scenario } from './scenario.ts';
+import { CARD } from '../../cards/src/index.ts';
+
+const SQUIRE = CARD.SilverguardSquire; // 1/4
+const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage
+const ME = at(0, 2);
+const THEM = at(8, 2);
+
+// ---- Spells that also reach a general ----
+
+test('Draining Wave hits your own general as well as the minion', () => {
+  scenario([CARD.DrainingWave, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(CARD.DrainingWave, at(1, 2));
+    assert.equal(s.unit(at(1, 2)), undefined);
+    assert.equal(s.damageTo(ME), 4);
+  });
+});
+
+test('Cobra Strike hits the enemy general as well as the minion', () => {
+  scenario([CARD.CobraStrike], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end().play(CARD.CobraStrike, at(7, 2));
+    assert.equal(s.damageTo(at(7, 2)), 3);
+    assert.equal(s.damageTo(THEM), 3);
+  });
+});
+
+test('Ethereal Blades gives your general +2 Attack for the turn too', () => {
+  scenario([CARD.EtherealBlades, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(CARD.EtherealBlades, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '3/4');
+    assert.equal(s.stats(ME), '4/25');
+    s.end(2);
+    assert.equal(s.stats(ME), '2/25');
+  });
+});
+
+test('Aphotic Drain destroys your minion and heals your general', () => {
+  scenario([CARD.TectonicSpikes, SQUIRE, CARD.AphoticDrain], [SQUIRE], (s) => {
+    s.play(CARD.TectonicSpikes, at(4, 2));
+    assert.equal(s.damageTo(ME), 3);
+    assert.equal(s.damageTo(THEM), 3);
+    s.play(SQUIRE, at(1, 2)).play(CARD.AphoticDrain, at(1, 2));
+    assert.equal(s.unit(at(1, 2)), undefined);
+    assert.equal(s.damageTo(ME), 0);
+  });
+});
+
+test('Entropic Gaze damages the enemy general and both players draw', () => {
+  scenario([CARD.EntropicGaze], [SQUIRE], (s) => {
+    const hands = [s.handSize(0), s.handSize(1)];
+    s.play(CARD.EntropicGaze, at(4, 2));
+    assert.equal(s.damageTo(THEM), 2);
+    assert.deepEqual([s.handSize(0), s.handSize(1)], [hands[0]!, hands[1]! + 1]); // one played, one drawn
+  });
+});
+
+test('Concealing Shroud keeps your general from harm through the opponent\'s turn', () => {
+  scenario([CARD.ConcealingShroud], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.ConcealingShroud, at(4, 2)).end().play(PHOENIX_FIRE, ME);
+    assert.equal(s.damageTo(ME), 0);
+    s.end().end().play(PHOENIX_FIRE, ME);
+    assert.equal(s.damageTo(ME), 3);
+  });
+});
+
+test('Obscuring Blow can give your general Backstab', () => {
+  scenario([CARD.ObscuringBlow], [SQUIRE], (s) => {
+    s.play(CARD.ObscuringBlow, ME);
+    assert.ok(s.unit(ME)!.modifiers.some((m) => m.type === 'ModifierBackstab'));
+  });
+});
+
+// ---- Spells on minions ----
+
+test('Necrotic Sphere turns the minions next to your general into Wraithlings, before a Rebirth can take the tile', () => {
+  scenario([CARD.NecroticSphere, SQUIRE, CARD.Rex], [SQUIRE], (s) => {
+    s.play(CARD.Rex, at(1, 2)).play(SQUIRE, at(1, 1)).play(SQUIRE, at(2, 2)).play(CARD.NecroticSphere, at(4, 2));
+    assert.equal(s.unit(at(1, 1))?.id, CARD.Wraithling);
+    assert.equal(s.unit(at(1, 2))?.id, CARD.Wraithling);
+    assert.equal(s.units(CARD.ChrysalisEgg).length, 0);
+    assert.equal(s.unit(at(2, 2))?.id, SQUIRE);
+  });
+});
+
+test('Azure Horn Shaman\'s Dying Wish passes over the Wraithling Necrotic Sphere leaves on its tile', () => {
+  scenario([CARD.NecroticSphere, SQUIRE, CARD.AzureHornShaman], [SQUIRE], (s) => {
+    s.play(CARD.AzureHornShaman, at(1, 2)).play(SQUIRE, at(2, 2)).play(CARD.NecroticSphere, at(4, 2));
+    assert.equal(s.stats(at(1, 2)), '1/1');
+    assert.equal(s.stats(at(2, 2)), '1/8');
+  });
+});
+
+test('Punish can only aim at a damaged minion', () => {
+  scenario([CARD.Punish, SQUIRE, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2));
+    assert.ok(!s.isLegal(CARD.Punish, at(1, 2)));
+    s.play(PHOENIX_FIRE, at(1, 2));
+    assert.ok(s.isLegal(CARD.Punish, at(1, 2)));
+    s.play(CARD.Punish, at(1, 2));
+    assert.equal(s.unit(at(1, 2)), undefined);
+  });
+});
+
+test('Enfeeble makes every minion 1/1, healing it', () => {
+  scenario([CARD.Enfeeble, SQUIRE, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(PHOENIX_FIRE, at(1, 2)).play(CARD.Enfeeble, at(4, 2));
+    assert.equal(s.stats(at(1, 2)), '1/1');
+    assert.equal(s.damageTo(at(1, 2)), 0);
+    assert.equal(s.stats(ME), '2/25');
+  });
+});
+
+test('Mana Deathgrip gives the caster a mana crystal if the minion dies', () => {
+  scenario([CARD.ManaDeathgrip, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end().play(PHOENIX_FIRE, at(7, 2)).play(CARD.ManaDeathgrip, at(7, 2));
+    assert.equal(s.unit(at(7, 2)), undefined);
+    assert.ok(s.lastEvents().some((e) => e.type === 'BonusManaCoreAction'));
+  });
+});

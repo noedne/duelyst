@@ -26,7 +26,9 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
     return unit && matches(ctx, unit, targets, player) ? [at] : [];
   }
   if (typeof area === 'object' && 'units' in area) {
-    const within = area.square ? squareFrom(ctx, at) ?? [] : allTiles(ctx);
+    const mine = generalOf(state, player);
+    const within = area.square ? squareFrom(ctx, at) ?? []
+      : area.aroundGeneral ? allTiles(ctx).filter((t) => isAdjacent(t, mine)) : allTiles(ctx);
     const generals = unitsOnBoard(r).filter((unit) => unit.general);
     const { half, awayFromGenerals, byTile } = area;
     const units = unitsOnBoard(r).filter((unit) => matches(ctx, unit, area.units, player) && within.some((t) => samePlace(t, unit))
@@ -56,6 +58,10 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
       return allTiles(ctx).filter((t) => t.x === enemy.x && unitStillAt(r, t)?.owner === enemy.owner);
     }
     default: {
+      if ('plus' in area) {
+        const other = place(generalOf(state, area.plus === 'ownGeneral' ? player : player === 0 ? 1 : 0));
+        return samePlace(other, at) ? [other] : [place(at), other];
+      }
       if ('ownTiles' in area) {
         return boardCards(state).filter((c) => c.kind === 'tile' && c.id === area.ownTiles && c.owner === player).map(place);
       }
@@ -67,15 +73,16 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
+const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
 function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): boolean {
   const unit = unitStillAt(r, at);
   if (!unit) return false;
-  const { side, minion, race, notRace, carrying, zeal } = when;
+  const { side, minion, general, race, notRace, carrying, zeal } = when;
   return (!side || (unit.owner === player) === (side === 'ally'))
     && (!minion || !unit.general)
+    && (!general || unit.general)
     && (race === undefined || raceOf(r.ctx, unit) === race)
     && (notRace === undefined || raceOf(r.ctx, unit) !== notRace)
     && (!carrying || unit.modifiers.some((m) => m.type === carrying))
@@ -311,8 +318,15 @@ const EFFECTS: Effects = {
   },
   giveOpponent({ r, player }, effect) { r.submit({ type: 'PutCardInHandAction', player: player === 0 ? 1 : 0, summon: effect.card }); },
   draw({ r, player }, effect) {
+    const opponent = player === 0 ? 1 : 0;
+    if (effect.who === 'opponentThenMe') r.submit({ type: 'DrawCardAction', player: opponent });
     r.submit({ type: 'DrawCardAction', player });
-    if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: player === 0 ? 1 : 0 });
+    if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: opponent });
+  },
+  damageGenerals({ r, player }, effect) {
+    for (const owner of [player === 0 ? 1 : 0, player] as const) {
+      r.submit({ type: 'DamageAction', player, target: generalOf(r.state, owner), amount: effect.amount });
+    }
   },
   callAllPets({ r, player }) {
     for (const unit of unitsOnBoard(r).filter((u) => u.owner === player)) {
