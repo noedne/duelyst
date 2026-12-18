@@ -685,3 +685,83 @@ test('Obliterate uses up your shadow creep to damage every enemy', () => {
     assert.deepEqual([s.damageTo(at(8, 2)), s.unit(at(7, 2)), s.tile(at(3, 1))], [4, undefined, undefined]);
   });
 });
+
+// ---- Magmar spells ----
+
+test('Razor Skin gives your minions 1 attack and you a Battle Pet', () => {
+  everySeed(10, [SQUIRE, CARD.RazorSkin], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2));
+    const before = s.handSize(0);
+    s.play(CARD.RazorSkin, ME);
+    assert.deepEqual([s.stats(at(1, 2)), s.handSize(0)], ['2/4', before]);
+  });
+});
+
+test('Lava Lance deals 2 damage, or 4 while you have an Egg', () => {
+  scenario([SQUIRE, CARD.EggMorph, CARD.LavaLance], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).play(SQUIRE, at(7, 3)).end();
+    s.skipUnlessHolding(CARD.LavaLance, SQUIRE, CARD.EggMorph);
+    s.play(CARD.LavaLance, at(7, 2));
+    assert.equal(s.damageTo(at(7, 2)), 2);
+    s.skipUnlessHolding(CARD.LavaLance);
+    s.play(SQUIRE, at(1, 2)).play(CARD.EggMorph, at(1, 2)).play(CARD.LavaLance, at(7, 3));
+    assert.equal(s.unit(at(7, 3)), undefined); // a 1/4
+  });
+});
+
+test('Nature\'s Confluence summons the same Battle Pet on each free tile of a square', () => {
+  everySeed(10, [CARD.NaturesConfluence], [SQUIRE], (s) => {
+    s.play(CARD.NaturesConfluence, at(0, 1));
+    const pets = [at(1, 1), at(0, 1), at(1, 2)].map((p) => s.unit(p)?.id);
+    assert.deepEqual([pets[0] !== undefined, new Set(pets).size, s.unit(ME)?.id], [true, 1, CARD.ArgeonHighmayne]);
+  });
+});
+
+test('Thumping Wave gives 5 attack, then turns the minion into a Kin at the end of the turn, dispelled or not', () => {
+  scenario([SQUIRE, CARD.ThumpingWave, CARD.EphemeralShroud], [SQUIRE], (s) => {
+    s.skipUnlessHolding(SQUIRE, CARD.ThumpingWave, CARD.EphemeralShroud);
+    s.play(SQUIRE, at(1, 2)).play(CARD.ThumpingWave, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '6/4');
+    s.play(CARD.EphemeralShroud, at(1, 3)).choose(at(1, 2)).end();
+    assert.deepEqual([s.unit(at(1, 2))?.id, s.unit(at(1, 2))?.owner], [427, 0]);
+  });
+});
+
+test('Flaming Stampede deals 8 damage to everyone but Eggs', () => {
+  scenario([SQUIRE, CARD.FlamingStampede], [SQUIRE, CARD.EggMorph], (s) => {
+    s.play(SQUIRE, at(1, 2)).end();
+    s.skipUnlessHolding(SQUIRE, CARD.EggMorph);
+    s.play(SQUIRE, at(7, 2)).play(CARD.EggMorph, at(7, 2)).end();
+    s.play(CARD.FlamingStampede, ME);
+    assert.deepEqual([s.damageTo(ME), s.damageTo(at(8, 2)), s.unit(at(7, 2))?.id, s.unit(at(1, 2))], [8, 8, 411, undefined]);
+  });
+});
+
+test('Thumping Wave and a temporary transform both work on one minion', () => {
+  scenario([SQUIRE, CARD.Pandamonium, CARD.ThumpingWave], [SQUIRE], (s) => {
+    s.skipUnlessHolding(SQUIRE, CARD.Pandamonium, CARD.ThumpingWave);
+    s.play(SQUIRE, at(1, 2)).play(CARD.Pandamonium, ME).play(CARD.ThumpingWave, at(1, 2));
+    assert.equal(s.unit(at(1, 2))?.modifiers.filter((m) => m.type === 'ModifierRemoveAndReplaceEntity' && m.active).length, 2);
+    s.end();
+  });
+});
+
+test('an Egg made from a minion forgets Thumping Wave', () => {
+  scenario([SQUIRE, CARD.ThumpingWave, CARD.EggMorph], [SQUIRE], (s) => {
+    s.skipUnlessHolding(SQUIRE, CARD.ThumpingWave, CARD.EggMorph);
+    s.play(SQUIRE, at(1, 2)).play(CARD.ThumpingWave, at(1, 2)).play(CARD.EggMorph, at(1, 2)).end(2);
+    assert.equal(s.unit(at(1, 2))?.id, SQUIRE);
+    s.end();
+    assert.equal(s.unit(at(1, 2))?.id, SQUIRE);
+  });
+});
+
+test('Lava Lance ignores the opponent\'s Eggs', () => {
+  scenario([CARD.LavaLance], [SQUIRE, CARD.EggMorph], (s) => {
+    s.end();
+    s.skipUnlessHolding(SQUIRE, CARD.EggMorph);
+    s.play(SQUIRE, at(7, 2)).play(CARD.EggMorph, at(7, 2)).play(SQUIRE, at(7, 3)).end();
+    s.play(CARD.LavaLance, at(7, 3));
+    assert.equal(s.damageTo(at(7, 3)), 2);
+  });
+});

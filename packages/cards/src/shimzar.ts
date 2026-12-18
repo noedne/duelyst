@@ -48,6 +48,7 @@ const SCIONS_WISHES = [20095, 20096, 20097];
 export const SHIMZAR_MINIONS: UnitDefinition[] = [
   // ---- Battle Pets ----
   minion(11001, PET), // Amu
+  minion(427, PET), // Kin, what Thumping Wave leaves
   minion(11004, PET), // Yun
   minion(26, PET, PROVOKE), // Slo
   minion(126, PET, RANGED), // Ace

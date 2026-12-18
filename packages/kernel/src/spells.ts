@@ -121,6 +121,10 @@ const EFFECTS: Effects = {
   damageMoreIfHealed({ r, player, unit }, effect) {
     if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: r.state.healedThisTurn ? effect.healed : effect.amount });
   },
+  damageMoreWithEgg({ r, player, unit }, effect) {
+    const egg = unitsOnBoard(r).some((u) => u.owner === player && u.id === EGG);
+    if (unit) r.submit({ type: 'DamageAction', player, target: unit, amount: egg ? effect.withEgg : effect.amount });
+  },
   damageOwnGeneral({ r, player }, effect) { r.submit({ type: 'DamageAction', player, target: generalOf(r.state, player), amount: effect.amount }); },
   heal({ r, player, unit }, effect) { if (unit) r.submit({ type: 'HealAction', player, target: unit, amount: effect.amount }); },
   healOwnGeneral({ r, player }, effect) { r.submit({ type: 'HealAction', player, target: generalOf(r.state, player), amount: effect.amount }); },
@@ -163,7 +167,7 @@ const EFFECTS: Effects = {
         type: 'ModifierTransformed', exhaustion: { exhausted: unit.exhausted, movesMade: unit.movesMade, attacksMade: unit.attacksMade },
       } satisfies ModifierSpec] : []),
       ...(effect.turns ? [{
-        type: 'ModifierRemoveAndReplaceEntity', summon: unit.id, summonWith: identityOf(r, unit), durationEndTurn: effect.turns,
+        type: 'ModifierRemoveAndReplaceEntity', summon: unit.id, summonWith: identityOf(r, unit), durationEndTurn: effect.turns, originalCard: unit.id,
       } satisfies ModifierSpec] : []),
     ]);
   },
@@ -318,6 +322,13 @@ const EFFECTS: Effects = {
       if (held?.kind !== 'unit' || !held.modifiers.some(carries)) continue;
       for (const spec of effect.modifiers) applyModifier(r, held, spec);
     }
+  },
+  // The original rolls at the first tile, and from the second on also summons twice. The second finds the tile taken.
+  summonSameFromPool({ r, action, player, at }, effect) {
+    const summon = () => { if (!isBlocked(r, at)) r.submit({ type: 'PlayCardAction', player, to: at, summon: action.counted! }); };
+    if (action.counted === undefined) action.counted = pickFromPool(r, effect.summonFrom);
+    else summon();
+    summon();
   },
   // The original counts and dispels the creep as it reaches the first enemy.
   damageByOwnCreep({ r, action, player, unit }, effect) {

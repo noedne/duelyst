@@ -92,8 +92,8 @@
   {
    "name": "identity replace",
    "file": "packages/kernel/src/modifiers.ts",
-   "from": "    removable: false,\n    identity: true,",
-   "to": "    removable: false,"
+   "from": "    identity: (modifier) => modifier.originalCard !== undefined,\n",
+   "to": ""
   },
   {
    "name": "new lists",
@@ -128,8 +128,8 @@
   {
    "name": "replace limit",
    "file": "packages/kernel/src/modifiers.ts",
-   "from": "    identity: true,\n    limit: 1,\n    expired(",
-   "to": "    identity: true,\n    expired(",
+   "from": "    identity: (modifier) => modifier.originalCard !== undefined,\n    limit: 1,\n    expired(",
+   "to": "    identity: (modifier) => modifier.originalCard !== undefined,\n    expired(",
    "known": true
   },
   {

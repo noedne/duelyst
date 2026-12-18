@@ -127,6 +127,7 @@ export interface UnitFilter {
   side: 'ally' | 'enemy' | 'any';
   generals?: boolean;
   only?: number[];
+  except?: number[];
   maxAtk?: number;
   /** What it would cost to play now. */
   maxCost?: number;
@@ -215,6 +216,8 @@ export type Effect = { when?: When } & (
   | { type: 'damage'; amount: number }
   /** More if anything was healed this turn. */
   | { type: 'damageMoreIfHealed'; amount: number; healed: number }
+  /** More damage while you have an Egg. */
+  | { type: 'damageMoreWithEgg'; amount: number; withEgg: number }
   | { type: 'damageOwnGeneral'; amount: number }
   | { type: 'heal'; amount: number }
   | { type: 'healOwnGeneral'; amount: number }
@@ -302,6 +305,8 @@ export type Effect = { when?: When } & (
   | { type: 'applyToHand'; carrying: ModifierType | 'dyingWish'; alsoDeck?: true; modifiers: ModifierSpec[] }
   /** Destroys your shadow creep, and deals a damage for each one. */
   | { type: 'damageByOwnCreep'; creep: number }
+  /** On every tile, the same card at random, picked at the first. */
+  | { type: 'summonSameFromPool'; summonFrom: PoolFilter[] }
   /** A copy beside it, on a random free tile. */
   | { type: 'cloneNearby' }
   /** Every minion in your hand, then in your deck, becomes this card. */
@@ -504,6 +509,11 @@ export interface ModifierSpec {
   copyOf?: { ends: number; starts: number; sourceCard: number | null; list?: number };
   /** Overrides whether a dispel removes this. */
   removable?: boolean;
+  /**
+   * For a temporary transform: the card it undoes. The original tells abilities apart by their description,
+   * and only this one names something, so it limits only others that name the same card.
+   */
+  originalCard?: number;
   /** Removed after this many turn ends. */
   durationEndTurn?: number;
   /** Removed after this many turn starts. */
@@ -677,7 +687,7 @@ export interface Action {
   cast?: Casting;
   /** For a spell: the minion it was aimed at, if it can only be aimed at yours or at anyone's. */
   aimedAt?: number;
-  /** For a spell that counts something once, before its first effect. */
+  /** For a spell that works something out once, at its first effect. */
   counted?: number;
   /** This dealt damage itself, rather than through an ability. */
   damaging?: true;
