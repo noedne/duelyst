@@ -178,8 +178,8 @@
   {
    "name": "respawn with",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "summon: m.summon!, summonWith: m.summonWith ?? [] });\n    },",
-   "to": "summon: m.summon!, summonWith: (m.summonWith ?? []).slice(-1) });\n    },"
+   "from": "to: m.at!, summon: m.summon!, summonWith: m.summonWith ?? [] });",
+   "to": "to: m.at!, summon: m.summon!, summonWith: (m.summonWith ?? []).slice(-1) });"
   },
   {
    "name": "strikeback",

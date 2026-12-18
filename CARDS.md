@@ -67,10 +67,12 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
 
    Themes: Blood Surge with every general's Bloodbound Spell, Bond.
 
-   Done: 16 spells that need nothing new beyond a few effects and areas (theme "spells from
-   Bloodborn and Ancient Bonds", `unlockables.test.ts`). Next: the rest of the spells (Life Coil,
-   Stone to Spears, Valknus Seal, Joseki, Blood Echoes, Cascading Rebirth, Autarch's Gifts), then the
-   mechanisms above with their minions, then the six artifacts.
+   Done: 20 spells (themes "spells from Bloodborn and Ancient Bonds" and "Bloodborn spells with a
+   twist", `unlockables.test.ts`). Three wait: Cascading Rebirth (any Magmar minion costing one more)
+   and Autarch's Gifts (two Vetruvian artifacts) pick from pools that reach later sets, so they go
+   with step 6. Valknus Seal hatches Spirit of Valknu, which becomes a copy of your general: its health
+   replaces the printed one, and it takes the general's abilities and artifacts without their
+   durability. Next: that, then the mechanisms above with their minions, then the six artifacts.
 3. **FirstWatch.** Sentinel is the main mechanism: a face-down card that turns into something
    when the opponent does something (attacks the general, casts a spell, summons). It builds on
    the hidden card from Hundred-Handed Rakushi and on transforms. There are 8 Sentinels, and their

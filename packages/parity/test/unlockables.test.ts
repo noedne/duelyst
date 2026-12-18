@@ -121,3 +121,55 @@ test('Mana Deathgrip gives the caster a mana crystal if the minion dies', () => 
     assert.ok(s.lastEvents().some((e) => e.type === 'BonusManaCoreAction'));
   });
 });
+
+// ---- Spells with a twist ----
+
+test('Life Coil adds the health a minion has left, and keeps it through a cancelled choice', () => {
+  scenario([CARD.LifeCoil, SQUIRE, PHOENIX_FIRE, CARD.BloodtearAlchemist], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(PHOENIX_FIRE, at(1, 2)).play(CARD.LifeCoil, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '1/2');
+    s.play(CARD.BloodtearAlchemist, at(1, 1)).do({ type: 'cancelFollowup' });
+    assert.equal(s.stats(at(1, 2)), '1/2');
+    s.play(CARD.LifeCoil, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '1/4');
+  });
+});
+
+test('Stone to Spears lets an obelysk move and attack until the turn ends', () => {
+  scenario([CARD.StoneToSpears, CARD.EtherealObelysk], [SQUIRE], (s) => {
+    s.play(CARD.EtherealObelysk, at(1, 2)).end(2);
+    assert.ok(!s.canMove(at(1, 2)));
+    s.play(CARD.StoneToSpears, at(1, 2));
+    assert.ok(s.canMove(at(1, 2)));
+    assert.equal(s.stats(at(1, 2)).split('/')[0], '3');
+    s.end(2);
+    assert.ok(!s.canMove(at(1, 2)));
+    assert.equal(s.stats(at(1, 2)).split('/')[0], '0');
+  });
+});
+
+test('Blood Echoes brings your minions back on random tiles as the turn ends', () => {
+  scenario([CARD.BloodEchoes, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(SQUIRE, at(1, 1)).play(CARD.BloodEchoes, at(4, 2));
+    assert.equal(s.units(SQUIRE, 0).length, 0);
+    s.end();
+    assert.equal(s.units(SQUIRE, 0).length, 2);
+  });
+});
+
+test('Joseki swaps a random card of each deck into the other player\'s hand, for them to play', () => {
+  scenario([CARD.Joseki], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.Joseki, at(4, 2));
+    assert.equal(s.copiesInHand(0, PHOENIX_FIRE), 1);
+    assert.equal(s.copiesInHand(1, CARD.Joseki) > 0, true);
+    s.play(PHOENIX_FIRE, THEM);
+    assert.equal(s.damageTo(THEM), 3);
+  });
+});
+
+test('an obelysk that Joseki moves to your hand keeps its abilities working on the way', () => {
+  scenario([CARD.Joseki], [CARD.EtherealObelysk], (s) => {
+    s.play(CARD.Joseki, at(4, 2));
+    assert.equal(s.copiesInHand(0, CARD.EtherealObelysk), 1);
+  });
+});

@@ -10,8 +10,8 @@ All 18 Core artifacts, with durability and the limit of three.
 243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
 Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets. From Bloodborn and Ancient Bonds, 16 of 72 cards so far: the spells that
-need nothing new.
+that reach later sets. From Bloodborn and Ancient Bonds, 20 of 72 cards so far: all but three of
+its spells.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -294,6 +294,9 @@ has dealt damage, which is not ported either.
 - Star's Fury has to be aimed at a free tile, though it makes no difference which.
 - A Dying Wish that reaches units nearby leaves out the tile the unit died on, even once another
   unit stands there, such as the Wraithling Necrotic Sphere leaves in Azure Horn Shaman's place.
+- Joseki hands over the very cards it takes, not copies, with whatever was done to them in the deck.
+  Taking each out of its deck is done in the caster's name, and its abilities keep working throughout.
+- Life Coil's extra health is worked out again on every copy of the minion, from the copy's own health.
 - A copy is as hurt as the original, has its buffs, and lacks whatever it has lost. Bonuses from
   auras aren't copied, and a used Forcefield comes back.
 - Copies of one egg share a list, so what hatches from them carries extra, idle labels.

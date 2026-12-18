@@ -73,7 +73,7 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
+const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'swapDeckCards', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent']);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
 function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): boolean {
@@ -191,6 +191,13 @@ const EFFECTS: Effects = {
     applyModifier(r, generalOf(r.state, ownerOf(unit)), {
       type: 'PlayerModifierEndTurnRespawnEntityWithBuff', durationEndTurn: 1, at, summon: unit.id, summonWith: [...identityOf(r, unit), effect.buff],
     });
+  },
+  echo({ r, player, unit }) {
+    if (!unit || unit.general) return;
+    applyModifier(r, generalOf(r.state, player), {
+      type: 'PlayerModifierEndTurnRespawnEntityAnywhere', durationEndTurn: 1, summon: unit.id, summonWith: identityOf(r, unit),
+    });
+    r.submit({ type: 'KillAction', player, target: unit });
   },
   martyr({ r, player, unit }) {
     if (!unit) return;
@@ -322,6 +329,19 @@ const EFFECTS: Effects = {
     if (effect.who === 'opponentThenMe') r.submit({ type: 'DrawCardAction', player: opponent });
     r.submit({ type: 'DrawCardAction', player });
     if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: opponent });
+  },
+  swapDeckCards({ r, player }) {
+    const opponent = player === 0 ? 1 : 0;
+    const theirs = r.state.players[opponent].deck;
+    const theirCard = theirs[r.randomInt(theirs.length)];
+    const mine = r.state.players[player].deck;
+    const myCard = mine[r.randomInt(mine.length)];
+    // The same card changes hands, not a copy: the original finds it again by its index.
+    for (const [index, to] of [[theirCard, player], [myCard, opponent]] as const) {
+      if (index === undefined) continue;
+      r.submit({ type: 'RemoveCardFromDeckAction', player, target: cardAt(r.state, index), option: 'changingHands' });
+      r.submit({ type: 'PutCardInHandAction', player: to, target: cardAt(r.state, index) });
+    }
   },
   damageGenerals({ r, player }, effect) {
     for (const owner of [player === 0 ? 1 : 0, player] as const) {

@@ -24,6 +24,12 @@ const changedCostOf = ({ state }: Resolver, { index }: Modifier, { type, target,
   return cardAt(state, playedAs ?? target).modifiers.some((m) => m.type === 'ModifierManaCostChange' && m.parent === index);
 };
 
+function stopStructure(resolver: Resolver, card: Card, portal: Modifier): void {
+  for (const stat of ['speed', 'atk'] as const) {
+    applyModifier(resolver, card, { type: 'Modifier', buffs: { [stat]: 0 }, absolute: [stat], fixed: [stat], worksIn: ['board'], cloneable: false }, portal);
+  }
+}
+
 /** Stuns last until the end of the owner's next turn. */
 const STUN: ModifierBehaviour = {
   limit: 1,
@@ -440,11 +446,24 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     activeIn: 'everywhere',
     removable: false,
     limit: 1,
-    activated(resolver, card, modifier) {
+    activated: stopStructure,
+  },
+  // Lets a structure move and attack while it lasts, by taking away what its ModifierPortal gave it.
+  ModifierToggleStructure: {
+    activated(resolver, card) {
+      const portal = card.modifiers.find((m) => m.type === 'ModifierPortal');
+      const parts = portal ? card.modifiers.filter((m) => m.parent === portal.index) : [];
       for (const stat of ['speed', 'atk'] as const) {
-        applyModifier(resolver, card, { type: 'Modifier', buffs: { [stat]: 0 }, absolute: [stat], fixed: [stat], worksIn: ['board'], cloneable: false }, modifier);
+        for (const part of parts.filter((m) => m.buffs?.[stat] !== undefined)) removeModifier(resolver, card, part);
       }
     },
+    deactivated(resolver, card) {
+      const portal = card.modifiers.find((m) => m.type === 'ModifierPortal');
+      if (portal) stopStructure(resolver, card, portal);
+    },
+  },
+  ModifierDoubleHealthStat: { // adds the health the unit has when it arrives, worked out afresh on every copy
+    attaching(resolver, card, modifier) { modifier.buffs = { maxHP: statsOf(resolver.ctx, card).hp }; },
   },
   ModifierEphemeral: { // gone when either player's turn ends
     removable: false,

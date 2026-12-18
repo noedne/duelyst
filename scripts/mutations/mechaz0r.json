@@ -58,14 +58,14 @@
   {
    "name": "portal hand",
    "file": "packages/kernel/src/modifiers.ts",
-   "from": "    activeIn: 'everywhere',\n    removable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat",
-   "to": "    removable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat"
+   "from": "    activeIn: 'everywhere',\n    removable: false,\n    limit: 1,\n    activated: stopStructure,",
+   "to": "    removable: false,\n    limit: 1,\n    activated: stopStructure,"
   },
   {
    "name": "portal removable",
    "file": "packages/kernel/src/modifiers.ts",
-   "from": "    activeIn: 'everywhere',\n    removable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat",
-   "to": "    activeIn: 'everywhere',\n    limit: 1,\n    activated(resolver, card, modifier) {\n      for (const stat"
+   "from": "    activeIn: 'everywhere',\n    removable: false,\n    limit: 1,\n    activated: stopStructure,",
+   "to": "    activeIn: 'everywhere',\n    limit: 1,\n    activated: stopStructure,"
   },
   {
    "name": "portal not fixed",
