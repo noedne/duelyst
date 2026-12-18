@@ -7,8 +7,8 @@ action against the original. The original is CC0 and pinned to OpenDuelyst `df69
 summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
 Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
 All 18 Core artifacts, with durability and the limit of three.
-243 of the 245 collectible Core minions. From Shimzar, 67 of 91 cards so far, with the tokens they bring: the Battle Pets and
-Zukong, who tames them, all but three of its minions, all six artifacts, the Lyonar and Songhai spells, and the first cards that pick a card at random
+243 of the 245 collectible Core minions. From Shimzar, 72 of 91 cards so far, with the tokens they bring: the Battle Pets and
+Zukong, who tames them, all but three of its minions, all six artifacts, the Lyonar, Songhai and Vetruvian spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The three minions left pick from pools
 that reach later sets.
 
@@ -165,6 +165,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - keeping random progress when a follow-up is cancelled
 - applying aura bonuses after all others, which needs a rebased minion
 - Rush doing nothing if gained after the turn a unit arrived
+- Corpse Combustion counting a minion once for each Dying Wish it was printed with. None ported has two
+- Corpse Combustion skipping a minion that died and is back. No card here puts a dead one back on the board
 - no Rebirth egg when something else is already on its way to that tile
 - Rebirth and Dying Wish waiting until the unit has really left the board
 - absorbing damage after doubling it, and using up the absorption on a hit that a Forcefield
@@ -250,6 +252,9 @@ has dealt damage, which is not ported either.
   Monks hit each other once and stop.
 - When several units are about to summon beside themselves, the original plans all their tiles
   together, uses the first unit's plan, and rolls again for the next. `spawning.ts` copies this.
+- Whisper of the Sands also plans all its Wind Dervishes together, but then uses every Obelysk's plan.
+- Corpse Combustion looks only at the Dying Wishes a minion was printed with, so one given by a spell
+  doesn't count. It rolls for every tile first, then for which minion goes on each.
 - Pandora and Khymera roll for what to summon once while planning and again when summoning.
 - A Spell Watch summon can take the tile a summoning spell was aimed at. The spell then fails.
 - Hank Hart's healing is worked out before he strikes, so it ignores the counterattack.

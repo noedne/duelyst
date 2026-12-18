@@ -344,6 +344,9 @@ export const CORE_SPELLS: SpellDefinition[] = [
 /** Never in a deck. Follow-ups say what these do each time. */
 // ---- Shimzar ----
 
+/** Every Obelysk. The original also names a Duplicator Obelysk, which has no card. */
+const OBELYSKS = [214, 215, 216, 230, 242, 243, 253];
+const STRUCTURE = 6; // the race
 const PET_TOKENS: PoolFilter = { faction: 100, race: 7, token: true };
 /** Silverguard Knights beside your general, as many as there are clones to make. */
 const cloneNearGeneral = (count: number): FollowUp => ({
@@ -378,6 +381,22 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   spell(20217, { // Koan of Horns: every minion in your hand and deck becomes a Gore Horn that costs 3 less
     targets: 'anywhere', area: 'nowhere',
     effects: [{ type: 'replaceMinionsHeld', card: 112, with: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -3 } }] }, DRAW, DRAW, DRAW],
+  }),
+  // Vetruvian
+  spell(20195, { // Astral Flood: three Vetruvian or token Battle Pets in your hand
+    targets: 'anywhere', area: 'nowhere',
+    effects: [{ type: 'randomFromPool', summonFrom: [{ faction: 3, race: 7, token: false }, PET_TOKENS], count: 3 }],
+  }),
+  spell(20196, { // Whisper of the Sands: a Wind Dervish beside each of your Obelysks
+    targets: 'anywhere', area: 'nowhere', effects: [{ type: 'summonBesideEach', card: 217, beside: OBELYSKS }],
+  }),
+  spell(20197, { // Psychic Conduit: yours until the end of the turn, and ready
+    targets: { side: 'enemy', maxAtk: 2 },
+    effects: [apply({ type: 'ModifierEndTurnWatchSwapAllegiance', removable: false, ...THIS_TURN }), { type: 'takeControl' }, { type: 'ready' }],
+  }),
+  spell(20198, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'reviveDyingWishes' }] }), // Corpse Combustion
+  spell(20216, { // Circle of Desiccation: every minion but Structures
+    targets: 'anywhere', area: { units: { side: 'any' } }, effects: [{ type: 'kill', when: { notRace: STRUCTURE } }],
   }),
 ];
 

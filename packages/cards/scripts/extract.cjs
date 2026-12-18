@@ -61,6 +61,7 @@ const WITH_ABILITIES = [
   // Shimzar spells, and what they carry out or summon
   20186, 20187, 20188, 20189, 20190, 20220, 20221, 20222,
   20191, 20192, 20193, 20194, 20217,
+  20195, 20196, 20197, 20198, 20216,
 ];
 
 const session = SDK.GameSession.create();
