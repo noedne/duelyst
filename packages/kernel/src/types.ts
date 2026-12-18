@@ -298,7 +298,10 @@ export type Effect = { when?: When } & (
   /** Your Battle Pets act at once. Other units of that race are readied. */
   | { type: 'callAllPets' }
   /** Minions in your hand that have this ability. */
-  | { type: 'applyToHand'; carrying: ModifierType; modifiers: ModifierSpec[] }
+  /** Minions held with this ability, or with any ability of this kind. */
+  | { type: 'applyToHand'; carrying: ModifierType | 'dyingWish'; alsoDeck?: true; modifiers: ModifierSpec[] }
+  /** Destroys your shadow creep, and deals a damage for each one. */
+  | { type: 'damageByOwnCreep'; creep: number }
   /** A copy beside it, on a random free tile. */
   | { type: 'cloneNearby' }
   /** Every minion in your hand, then in your deck, becomes this card. */
@@ -361,7 +364,7 @@ export type ModifierType =
   | 'ModifierCannotBeReplaced'
   | 'ModifierEgg' | 'ModifierRebirth' | 'ModifierSpawnedFromEgg'
   | 'ModifierBandingProvoke' | 'ModifierBandedProvoke'
-  | 'ModifierShadowScar'
+  | 'ModifierShadowScar' | 'ModifierInkhornGaze'
   | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff'
   | 'ModifierCounterShadowCreep' | 'ModifierCounterShadowCreepDescriptionProgressDescription'
   | 'PlayerModifierCardDrawModifier'
@@ -674,6 +677,8 @@ export interface Action {
   cast?: Casting;
   /** For a spell: the minion it was aimed at, if it can only be aimed at yours or at anyone's. */
   aimedAt?: number;
+  /** For a spell that counts something once, before its first effect. */
+  counted?: number;
   /** This dealt damage itself, rather than through an ability. */
   damaging?: true;
   /** Runs in the middle of whatever caused it, instead of queueing. */

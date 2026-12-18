@@ -7,8 +7,8 @@ action against the original. The original is CC0 and pinned to OpenDuelyst `df69
 summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
 Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
 All 18 Core artifacts, with durability and the limit of three.
-243 of the 245 collectible Core minions. From Shimzar, 72 of 91 cards so far, with the tokens they bring: the Battle Pets and
-Zukong, who tames them, all but three of its minions, all six artifacts, the Lyonar, Songhai and Vetruvian spells, and the first cards that pick a card at random
+243 of the 245 collectible Core minions. From Shimzar, 78 of 91 cards so far, with the tokens they bring: the Battle Pets and
+Zukong, who tames them, all but three of its minions, all six artifacts, the Lyonar, Songhai, Vetruvian and Abyssian spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The three minions left pick from pools
 that reach later sets.
 
@@ -255,6 +255,8 @@ has dealt damage, which is not ported either.
 - Whisper of the Sands also plans all its Wind Dervishes together, but then uses every Obelysk's plan.
 - Corpse Combustion looks only at the Dying Wishes a minion was printed with, so one given by a spell
   doesn't count. It rolls for every tile first, then for which minion goes on each.
+- Echoing Shriek's Wraithlings stay. The original gives the spell a duration of two turns and never reads it.
+- Obliterate still deals 0 damage to every enemy when you have no shadow creep.
 - Pandora and Khymera roll for what to summon once while planning and again when summoning.
 - A Spell Watch summon can take the tile a summoning spell was aimed at. The spell then fails.
 - Hank Hart's healing is worked out before he strikes, so it ignores the counterattack.

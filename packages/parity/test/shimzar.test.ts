@@ -596,3 +596,92 @@ test('Circle of Desiccation destroys every minion but Structures', () => {
     assert.deepEqual([s.units(SQUIRE).length, s.units(CARD.WindstormObelysk).length], [0, 1]);
   });
 });
+
+// ---- Abyssian spells ----
+
+test('Lurking Fear makes minions with Dying Wish in your hand and deck cheaper', () => {
+  scenario([CARD.LurkingFear, CARD.Jaxi, SQUIRE], [SQUIRE], (s) => {
+    s.skipUnlessHolding(CARD.Jaxi, SQUIRE);
+    const { context } = s.pair.engine;
+    const costs = (where: (number | null)[]) => where.flatMap((i) => (i === null ? [] : [s.state.cards[i]!]))
+      .filter((card) => card.id !== CARD.LurkingFear).map((card) => `${card.id}:${costOf(context, card)}`);
+    const before = [costs(s.state.players[0].hand), costs(s.state.players[0].deck)];
+    s.play(CARD.LurkingFear, ME);
+    const cheaper = (list: string[]) => list.map((entry) => (entry.startsWith(`${CARD.Jaxi}:`) ? `${CARD.Jaxi}:1` : entry));
+    assert.deepEqual([costs(s.state.players[0].hand), costs(s.state.players[0].deck)], before.map(cheaper));
+  });
+});
+
+test('Inkhorn Gaze gives you a Battle Pet when the minion dies', () => {
+  everySeed(10, [CARD.InkhornGaze], [CARD.Jaxi], (s) => {
+    s.end().play(CARD.Jaxi, at(7, 2)).end();
+    const before = s.handSize(0);
+    s.play(CARD.InkhornGaze, at(7, 2));
+    assert.equal(s.handSize(0), before);
+  });
+});
+
+test('Inkhorn Gaze gives nothing once the turn is over', () => {
+  scenario([CARD.InkhornGaze, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.skipUnlessHolding(PHOENIX_FIRE);
+    s.play(CARD.InkhornGaze, at(7, 2)).end(2);
+    const before = s.handSize(0);
+    s.play(PHOENIX_FIRE, at(7, 2));
+    assert.equal(s.handSize(0), before - 1);
+  });
+});
+
+test('Sphere of Darkness leaves your shadow creep under an enemy minion and draws a card', () => {
+  scenario([CARD.SphereOfDarkness], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    const before = s.handSize(0);
+    s.play(CARD.SphereOfDarkness, at(7, 2));
+    assert.deepEqual([s.tile(at(7, 2))?.owner, s.handSize(0)], [0, before]);
+  });
+});
+
+test('Echoing Shriek turns every minion that costs 2 or less into a Wraithling, for good', () => {
+  scenario([CARD.Lightchaser, CARD.RadiantDragoon, CARD.EchoingShriek], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.play(CARD.Lightchaser, at(1, 2)).play(CARD.RadiantDragoon, at(1, 3)).play(CARD.EchoingShriek, ME);
+    assert.deepEqual([at(1, 2), at(1, 3), at(7, 2), ME].map((p) => s.unit(p)?.id), [315, CARD.RadiantDragoon, 315, CARD.ArgeonHighmayne]);
+    s.end(2);
+    assert.equal(s.unit(at(1, 2))?.id, 315);
+  });
+});
+
+test('Void Steal takes 3 attack from an enemy minion and gives it to your minions around it', () => {
+  scenario([CARD.WindShrike, CARD.VoidSteal], [SQUIRE], (s) => {
+    s.play(CARD.WindShrike, at(1, 2)).end().play(SQUIRE, at(7, 2)).end();
+    s.move(at(1, 2), at(6, 2)).play(CARD.VoidSteal, at(7, 2));
+    assert.deepEqual([s.stats(at(6, 2)), s.stats(at(7, 2))], ['7/3', '0/4']);
+  });
+});
+
+test('Void Steal gives no attack to your general', () => {
+  scenario([CARD.VoidSteal], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.move(ME, at(2, 2)).end().move(at(7, 2), at(5, 2)).end();
+    waitFor(s, CARD.VoidSteal);
+    s.move(at(2, 2), at(4, 2)).play(CARD.VoidSteal, at(5, 2));
+    assert.equal(s.stats(at(4, 2)), '2/25');
+  });
+});
+
+test('Obliterate ignores the opponent\'s shadow creep, and still strikes for nothing', () => {
+  scenario([CARD.Obliterate], [CARD.ShadowNova], (s) => {
+    s.end().play(CARD.ShadowNova, at(6, 1)).end();
+    s.play(CARD.Obliterate, ME);
+    assert.deepEqual([s.damageTo(at(8, 2)), s.tile(at(6, 1))?.owner], [0, 1]);
+  });
+});
+
+test('Obliterate uses up your shadow creep to damage every enemy', () => {
+  scenario([CARD.ShadowNova, CARD.Obliterate], [SQUIRE], (s) => {
+    s.play(CARD.ShadowNova, at(3, 1)).end().play(SQUIRE, at(7, 2)).end();
+    s.skipUnlessHolding(CARD.Obliterate);
+    s.play(CARD.Obliterate, ME);
+    assert.deepEqual([s.damageTo(at(8, 2)), s.unit(at(7, 2)), s.tile(at(3, 1))], [4, undefined, undefined]);
+  });
+});
