@@ -431,6 +431,12 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   spell(20219, { // Flaming Stampede: 8 damage to everyone but Eggs
     targets: 'anywhere', area: { units: { side: 'any', generals: true, except: [EGG] } }, effects: [damage(8)],
   }),
+  // Vanar
+  spell(20208, { targets: { side: 'ally', onEnemyHalf: true }, effects: [apply(buff(5, 5))] }), // Wailing Overdrive
+  spell(20211, allMinions('ally', apply(buff(1, 1)), { type: 'teleportToOtherHalf' })), // Lightning Blitz
+  spell(20212, { // Winter's Wake: your walls can move, and get +4/+4
+    targets: 'anywhere', area: { units: { side: 'ally', carrying: ['ModifierWall'] } }, effects: [{ type: 'freeWall' }, apply(buff(4, 4))],
+  }),
   spell(20213, { // Obliterate: as much damage to every enemy as you had shadow creep
     targets: 'anywhere', area: { units: { side: 'enemy', generals: true } }, effects: [{ type: 'damageByOwnCreep', creep: SHADOW_CREEP }],
   }),

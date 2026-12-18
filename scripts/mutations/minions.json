@@ -1,0 +1,13 @@
+{
+ "themes": [
+  "striking everyone"
+ ],
+ "mutations": [
+  {
+   "name": "damage to nobody isn't an enemy's",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "(a.target === null || targetOf(r, a)!.owner !== card.owner)",
+   "to": "(a.target !== null && targetOf(r, a)!.owner !== card.owner)"
+  }
+ ]
+}

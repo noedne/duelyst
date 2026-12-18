@@ -242,6 +242,12 @@ const EFFECTS: Effects = {
     if (source && unit) r.submit({ type: 'SwapUnitsAction', player, source, target: unit });
   },
   teleportRandomly({ r, player, unit }) { if (unit) r.submit({ type: 'RandomTeleportAction', player, source: unit }); },
+  teleportToOtherHalf({ r, player, unit }) { if (unit) r.submit({ type: 'RandomTeleportAction', player, source: unit, option: 'otherHalf' }); },
+  // The wall's can't-move part is its own ability, which goes. The wall stays.
+  freeWall({ r, unit }) {
+    const wall = unit?.modifiers.find((m) => m.type === 'ModifierWall');
+    for (const part of unit && wall ? unit.modifiers.filter((m) => m.parent === wall.index) : []) removeModifier(r, unit!, part);
+  },
   teleportOwnGeneral({ r, player, at }) { r.submit({ type: 'TeleportAction', player, source: generalOf(r.state, player), to: at }); },
   revive({ r, player, at }) {
     const fallen = fallenMinions(r.state, player);

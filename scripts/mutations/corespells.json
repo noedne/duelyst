@@ -19,9 +19,8 @@
   {
    "name": "filter controllable",
    "file": "packages/kernel/src/queries.ts",
-   "from": "\n  && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'));",
-   "to": ";",
-   "known": true
+   "from": "\n  && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'))\n",
+   "to": "\n"
   },
   {
    "name": "middle target",

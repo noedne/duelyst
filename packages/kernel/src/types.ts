@@ -140,6 +140,8 @@ export interface UnitFilter {
   damaged?: true;
   /** Not a Battle Pet, even a tamed one. */
   notBattlePet?: true;
+  /** On the opponent's half of the board, the middle column left out. */
+  onEnemyHalf?: true;
 }
 
 export type Targets =
@@ -307,6 +309,10 @@ export type Effect = { when?: When } & (
   | { type: 'damageByOwnCreep'; creep: number }
   /** On every tile, the same card at random, picked at the first. */
   | { type: 'summonSameFromPool'; summonFrom: PoolFilter[] }
+  /** Lets a wall move. */
+  | { type: 'freeWall' }
+  /** To a random free tile on the half its owner doesn't start on. */
+  | { type: 'teleportToOtherHalf' }
   /** A copy beside it, on a random free tile. */
   | { type: 'cloneNearby' }
   /** Every minion in your hand, then in your deck, becomes this card. */
@@ -707,7 +713,7 @@ export interface Action {
   /** For teleports: the unit to land in front of. */
   inFrontOf?: number;
   /** Random teleports: corners only. Random damage: generals too. */
-  option?: 'corners' | 'generals';
+  option?: 'corners' | 'generals' | 'otherHalf';
   exhaustion?: Exhaustion;
   modifier?: Modifier;
 }

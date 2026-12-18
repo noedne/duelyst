@@ -258,7 +258,11 @@ export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: Pl
   && (!filter.carrying || unit.modifiers.some((m) => filter.carrying!.includes(m.type)))
   && (!filter.having || has(unit, filter.having))
   && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)
-  && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'));
+  && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'))
+  && (!filter.onEnemyHalf || isOnEnemyHalf(ctx, unit, player));
+
+const isOnEnemyHalf = ({ rules }: Context, { x }: Position, player: PlayerIndex): boolean => (
+  player === 0 ? x >= Math.floor(rules.board.columns / 2 + 1) : x <= Math.floor(rules.board.columns / 2 - 1));
 
 /** The 2x2 square starting at a tile, or null if it doesn't fit. */
 export function squareFrom(ctx: Context, { x, y }: Position): Position[] | null {

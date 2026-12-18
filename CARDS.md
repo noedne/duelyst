@@ -49,13 +49,14 @@ so a wrong order can't show yet.
 
 Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 and a complete pool.
 
-1. **Shimzar.** 83 of 91 done, in `packages/cards/src/shimzar.ts`: the Battle Pets and Sol, Zukong's
+1. **Shimzar.** 86 of 91 done, in `packages/cards/src/shimzar.ts`: the Battle Pets and Sol, Zukong's
    taming, Golden Mantella, Rawr and Bur with the pet tokens they pick from, all minions but three, and
-   all six artifacts, and the Lyonar, Songhai, Vetruvian, Abyssian and Magmar spells. Themes: battle pets, random battle pets, odds and ends from Shimzar, tamed and
+   all six artifacts, and all spells but two. Themes: battle pets, random battle pets, odds and ends from Shimzar, tamed and
    taught pets, Shimzar minions at work, creep, eggs and growth, Shimzar artifacts, Lyonar, Songhai,
-   Vetruvian, Abyssian and Magmar spells from Shimzar. Left: the five Vanar spells (`SpellAlteredBeast` and the like), and three minions whose pools
-   reach later sets: Allomancer (a Wartech Build obelysk), Z0r (any Mech) and Xho (any Songhai spell).
-   They wait for step 6.
+   Vetruvian, Abyssian, Magmar and Vanar spells from Shimzar. Left: five cards whose pools reach later sets.
+   Allomancer (a Wartech Build obelysk), Z0r (any Mech) and Xho (any Songhai spell). Vespyric Call
+   (any Vanar Vespyr, five of them from later sets) and Altered Beast (any Battle Pet but Rawr, Xho and
+   Z0r among them). They wait for step 6.
 2. **CombinedUnlockables (Bloodborn and Ancient Bonds).** This set introduces mechanisms that
    Wartech and Coreshatter reuse, so it comes before them:
    - Blood Surge (`ModifierSynergize*`, 15 kinds across this set and Wartech), which triggers on your Bloodbound Spell

@@ -765,3 +765,53 @@ test('Lava Lance ignores the opponent\'s Eggs', () => {
     assert.equal(s.damageTo(at(7, 3)), 2);
   });
 });
+
+// ---- Vanar spells ----
+
+test('Wailing Overdrive reaches only your minions on the opponent\'s half', () => {
+  scenario([CARD.WindShrike, CARD.WailingOverdrive], [SQUIRE], (s) => {
+    s.skipUnlessHolding(CARD.WindShrike);
+    s.play(CARD.WindShrike, at(1, 2)).end(2);
+    s.skipUnlessHolding(CARD.WindShrike);
+    s.play(CARD.WindShrike, at(1, 3)).move(at(1, 2), at(4, 2)).end(2);
+    waitFor(s, CARD.WailingOverdrive);
+    s.move(at(1, 3), at(5, 3));
+    assert.equal(s.isLegal(CARD.WailingOverdrive, at(4, 2)), false);
+    s.play(CARD.WailingOverdrive, at(5, 3));
+    assert.equal(s.stats(at(5, 3)), '9/8');
+  });
+});
+
+test('Lightning Blitz sends your minions to the opponent\'s half with +1/+1', () => {
+  everySeed(10, [SQUIRE, CARD.LightningBlitz], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(CARD.LightningBlitz, ME);
+    const [squire] = s.units(SQUIRE, 0);
+    assert.ok(squire && squire.x >= 5);
+    assert.equal(s.stats(squire), '2/5');
+    assert.equal(s.damageTo(ME), 0);
+  });
+});
+
+test('Wailing Overdrive and Lightning Blitz know the second player\'s halves', () => {
+  scenario([SQUIRE], [CARD.WindShrike, CARD.WailingOverdrive, CARD.LightningBlitz], (s) => {
+    s.end();
+    s.skipUnlessHolding(CARD.WindShrike);
+    s.play(CARD.WindShrike, at(7, 2)).end(2).move(at(7, 2), at(4, 2));
+    waitFor(s, CARD.WailingOverdrive, CARD.LightningBlitz);
+    assert.equal(s.isLegal(CARD.WailingOverdrive, at(4, 2)), false);
+    s.play(CARD.LightningBlitz, at(8, 2));
+    const [shrike] = s.units(CARD.WindShrike, 1);
+    assert.ok(shrike && shrike.x <= 3);
+  });
+});
+
+test('Winter\'s Wake lets your walls move, with +4/+4', () => {
+  scenario([CARD.BlazingSpines, SQUIRE, CARD.WintersWake], [SQUIRE], (s) => {
+    s.skipUnlessHolding(CARD.BlazingSpines, SQUIRE);
+    s.play(CARD.BlazingSpines, at(1, 2)).choose(at(1, 3)).play(SQUIRE, at(1, 1)).end(2);
+    waitFor(s, CARD.WintersWake);
+    assert.equal(s.canMove(at(1, 2)), false);
+    s.play(CARD.WintersWake, ME);
+    assert.deepEqual([s.stats(at(1, 2)), s.canMove(at(1, 2)), s.stats(at(1, 1))], ['7/7', true, '1/4']);
+  });
+});
