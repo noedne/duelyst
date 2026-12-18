@@ -1,10 +1,10 @@
 // Units that act by themselves at the start of their owner's turn. Each move or attack is a
 // step of its own, so everything it causes is over before the next one is decided.
 
-import type { Action, Card, Modifier, PetAction, Position } from './types.ts';
+import type { Action, Card, Modifier, PetAction, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, cardAt, canMove, has, hasBlast, isActive, isAdjacent, isUncontrollable, reachableTiles, samePlace, statsOf, unitAt,
+  allTiles, cardAt, canMove, generalOf, has, hasBlast, isActive, isAdjacent, isUncontrollable, reachableTiles, samePlace, statsOf, unitAt,
 } from './queries.ts';
 import { whyCantAttack, whyCantMove } from './legality.ts';
 import { unitsOnBoard } from './board.ts';
@@ -17,8 +17,9 @@ function closest<T>(options: T[], distance: (option: T) => number): T[] {
   return options.filter((option) => distance(option) === best);
 }
 
-const isTarget = (pet: Card, unit: Card) => unit.owner !== pet.owner && !has(unit, 'ModifierImmuneToAttacks')
-  && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));
+/** A unit with no health left can be still on the board, such as once the game is over. */
+const isTarget = (r: Resolver, pet: Card, unit: Card) => unit.owner !== pet.owner && statsOf(r.ctx, unit).hp > 0
+  && !has(unit, 'ModifierImmuneToAttacks') && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));
 
 const unitsAround = (r: Resolver, at: Position): Card[] => allTiles(r.ctx).filter((tile) => isAdjacent(tile, at))
   .map((tile) => unitAt(r.state, tile)).filter((unit) => unit !== undefined);
@@ -30,7 +31,7 @@ function targetsFrom(r: Resolver, pet: Card, at: Position, meleeOnly: boolean): 
   const inSight = [...new Set([
     ...(ranged ? units : unitsAround(r, at)),
     ...(hasBlast(pet) ? [...units.filter(({ y }) => y === at.y), ...units.filter(({ x }) => x === at.x)] : []),
-  ])].filter((unit) => isTarget(pet, unit));
+  ])].filter((unit) => isTarget(r, pet, unit));
   const near = (unit: Card) => isAdjacent(unit, at) || samePlace(unit, at);
   let options: Card[] = [];
   const found = { provoke: false, rangedProvoke: false };
@@ -45,17 +46,25 @@ function targetsFrom(r: Resolver, pet: Card, at: Position, meleeOnly: boolean): 
   return options.length > 0 ? closest(options, (unit) => stepsBetween(unit, at)) : [];
 }
 
+const NOWHERE: Position = { x: -1, y: -1 };
+
 /** The nearest tile beside an enemy, or failing that, the tile nearest to one. */
 function whereToGo(r: Resolver, pet: Card): Position | undefined {
   const tiles = reachableTiles(r.ctx, r.state, pet);
-  const beside = tiles.flatMap((at) => unitsAround(r, at).filter((unit) => isTarget(pet, unit)).map(() => at));
+  const beside = tiles.flatMap((at) => unitsAround(r, at).filter((unit) => isTarget(r, pet, unit)).map(() => at));
   if (beside.length > 0) {
     const options = closest(beside, (at) => stepsBetween(pet, at));
     return options[r.randomInt(options.length)]!;
   }
   const enemies = unitsOnBoard(r).filter((unit) => unit.owner !== pet.owner);
   const pairs = tiles.flatMap((at) => enemies.map((enemy) => ({ at, steps: stepsBetween(enemy, at) })));
-  if (pairs.length === 0) return undefined;
+  if (pairs.length === 0) {
+    // Only once the game is over is no enemy left. The original still rolls, plans a move to
+    // nowhere, and lets no other pet act after that move fails.
+    if (tiles.length === 0) return undefined;
+    r.randomInt(0);
+    return NOWHERE;
+  }
   const options = closest(pairs, ({ steps }) => steps);
   return options[r.randomInt(options.length)]!.at;
 }
@@ -97,15 +106,32 @@ function act(r: Resolver, pets: NonNullable<Modifier['pets']>): void {
   }
 }
 
+/** Units that act at once, outside the start of a turn. A tame one is readied instead. */
+export function callPet(r: Resolver, pet: Card, player: PlayerIndex): void {
+  if (!isUncontrollable(pet)) {
+    r.submit({ type: 'RefreshExhaustionAction', player, target: pet });
+    return;
+  }
+  const manager = generalOf(r.state, pet.owner!).modifiers.find((m) => m.type === 'PlayerModifierBattlePetManager');
+  if (manager) (manager.petsCalled ??= []).push(pet.index);
+}
+
 /**
  * After each step. A pet whose last plan came to nothing keeps any turn it has left, and
- * takes it after the next step nobody chose, which can be in the opponent's turn.
+ * takes it after the next step nobody chose, which can be in the opponent's turn. Pets that
+ * were called act after the next step that leaves nothing held back, and their owner's
+ * turn starting brings only them.
  */
-export function letPetsAct(r: Resolver, general: Card, manager: Modifier, step: Pick<Action, 'type' | 'player'>): void {
-  if (step.type === 'StartTurnAction' && step.player === general.owner) {
-    const toAct = unitsOnBoard(r).filter((unit) => unit.owner === general.owner && isUncontrollable(unit))
-      .flatMap((unit) => (has(unit, 'ModifierTranscendance') ? [unit.index, unit.index] : [unit.index]));
+export function letPetsAct(r: Resolver, general: Card, manager: Modifier, step: Pick<Action, 'type' | 'player'>, chosen: boolean): void {
+  const called = manager.petsCalled ?? [];
+  if ((step.type === 'StartTurnAction' && step.player === general.owner) || (!r.state.buffering && called.length > 0)) {
+    // Celerity counts for a called pet even when it isn't working, but not for the others.
+    const toAct = called.length > 0
+      ? called.flatMap((i) => (cardAt(r.state, i).modifiers.some((m) => m.type === 'ModifierTranscendance') ? [i, i] : [i]))
+      : unitsOnBoard(r).filter((unit) => unit.owner === general.owner && isUncontrollable(unit))
+        .flatMap((unit) => (has(unit, 'ModifierTranscendance') ? [unit.index, unit.index] : [unit.index]));
+    delete manager.petsCalled;
     if (toAct.length === 0) delete manager.pets;
     else act(r, manager.pets = { toAct, plan: [] });
-  } else if (manager.pets) act(r, manager.pets);
+  } else if (!chosen && manager.pets) act(r, manager.pets);
 }

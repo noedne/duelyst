@@ -70,14 +70,14 @@
   {
    "name": "portal not fixed",
    "file": "packages/kernel/src/queries.ts",
-   "from": "const last = own.findIndex((m) => m.fixed?.includes(name));",
-   "to": "const last = -1;"
+   "from": "const fixedHere = own.some((m) => m.fixed?.includes(name));",
+   "to": "const fixedHere = false;"
   },
   {
    "name": "fixed excl",
    "file": "packages/kernel/src/queries.ts",
-   "from": "own.slice(0, last + 1)",
-   "to": "own.slice(0, last)"
+   "from": "modifiers.slice(0, first + 1)",
+   "to": "modifiers.slice(0, first)"
   },
   {
    "name": "ephemeral removable",

@@ -144,7 +144,7 @@
   {
    "name": "gambit followup",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "    || ('followUp' in definition && definition.followUp !== undefined && !card.modifiers.some((m) => m.type === 'ModifierSilence'));",
+   "from": "    || ('followUp' in definition && definition.followUp !== undefined && !('notOpeningGambit' in definition)\n      && !card.modifiers.some((m) => m.type === 'ModifierSilence'));",
    "to": "    || false;"
   },
   {

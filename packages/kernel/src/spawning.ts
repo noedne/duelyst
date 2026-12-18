@@ -45,9 +45,9 @@ const kindOf = ({ type }: Modifier) => PLANS_WITH[type] ?? type;
 const cardFor = (r: Resolver, { summon, summonOneOf }: Modifier): number => (
   summonOneOf ? summonOneOf[r.randomInt(summonOneOf.length)]! : summon!);
 
-/** Tiles an ability could summon on. A Dying Wish summons where its unit died. */
+/** Tiles an ability could summon on. A Dying Wish summons where its unit died, unless it summons nearby. */
 function candidates(r: Resolver, card: Card, modifier: Modifier, summon: number): Position[] {
-  if (modifier.type === 'ModifierDyingWishSpawnEntity') return isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }];
+  if (modifier.type === 'ModifierDyingWishSpawnEntity' && !modifier.nearby) return isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }];
   if (definitionOf(r.ctx, summon).kind !== 'tile') return freeTilesAround(r, card);
   const isOurs = (at: Position) => { // one that is on its way counts only if there is none yet
     const tile = tileAt(r, at);
@@ -82,17 +82,18 @@ export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent
   plans.sort((a, b) => (comesFirst(a.source, b.source) ? -1 : 1));
   if (plans.length > 1) settle(plans);
 
-  const chosen = plans.map(({ tiles }) => (tiles.length > 0 ? tiles[r.randomInt(tiles.length)] : undefined));
-  const to = chosen[0];
-  if (!to) return;
-  r.submit({
-    type: silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
-    player: card.owner!,
-    source: card,
-    to,
-    summon: cardFor(r, modifier),
-    ...(modifier.type === 'ModifierEndTurnWatchSpawnEgg' ? { summonWith: [{ type: 'ModifierEgg', summon: card.id }] } : {}),
-  });
+  // Every plan picks its tiles, though only the first is used.
+  const [mine = []] = plans.map(({ source, tiles }) => pickSome(r, tiles, source.count ?? 1));
+  for (const to of mine) {
+    r.submit({
+      type: silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
+      player: card.owner!,
+      source: card,
+      to,
+      summon: cardFor(r, modifier),
+      ...(modifier.type === 'ModifierEndTurnWatchSpawnEgg' ? { summonWith: [{ type: 'ModifierEgg', summon: card.id }] } : {}),
+    });
+  }
 }
 
 /** Shares out tiles that several plans want. Only a plan with no tile to itself argues. */

@@ -5,7 +5,7 @@ import {
   type RandomDraw, type Ruleset,
 } from '../../kernel/src/index.ts';
 import {
-  ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS,
+  ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS, SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS,
 } from '../../cards/src/index.ts';
 import { Oracle, SeededRng, type ActionEntry, type OracleGame, type View } from './oracle.ts';
 import { THEMES } from './themes.ts';
@@ -137,9 +137,9 @@ export class Pair {
 const GENERALS = PLAIN_UNITS.filter((u) => u.general).map((u) => u.id);
 const MINIONS = PLAIN_UNITS.filter((u) => !u.general).map((u) => u.id);
 /** Everything a player could put in a deck. The rest only appear through other cards. */
-const PLAYABLE = [...ABILITY_CARDS, ...CORE_MINIONS, ...KEYWORD_UNITS, ...CORE_SPELLS, ...CORE_ARTIFACTS].filter((c) => c.kind !== 'tile')
+const PLAYABLE = [...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...KEYWORD_UNITS, ...CORE_SPELLS, ...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS].filter((c) => c.kind !== 'tile')
   .map((c) => c.id).filter((id) => ![141, 113].includes(id));
-const ARTIFACTS = CORE_ARTIFACTS.map((c) => c.id);
+const ARTIFACTS = [...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS].map((c) => c.id);
 /** Dispel, mind control and attack bonuses: what takes other abilities apart. */
 const DISRUPTIVE = [10, 20028, 10984, 20064, 20073];
 const WEIGHTS: Record<string, number> = {

@@ -43,11 +43,13 @@ Do this once as a kernel feature, test it with the first narrow pool card, then 
 
 Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 and a complete pool.
 
-1. **Shimzar.** Most of it needs nothing new (23 cards). Its keywords are mostly there already:
-   Grow, Rebirth and Backstab are ported, and Battle Pets can reuse the uncontrollable general from
-   Zendo (`ModifierTamedBattlePet` and the "Battle Pet AI" movement). New: about 25 one-off spells
-   (`SpellSkyBurial`, `SpellAstralFlood` and the like), shadow creep on taking damage, and Xho.
-   Themes: battle pets, growing, creep on damage.
+1. **Shimzar.** 26 of 91 done, in `packages/cards/src/shimzar.ts`: the Battle Pets that need no
+   card pool, Sol, and minions and artifacts that needed little that was new. Themes: battle pets,
+   odds and ends from Shimzar. Left: the pool cards (random Battle Pets and the like), Tamed Battle
+   Pets (`ModifierTamedBattlePet`), about 25 one-off spells (`SpellSkyBurial`, `SpellAstralFlood`
+   and the like), shadow creep on taking damage, Xho, and the rest of the watchers.
+   The "needs nothing new" count was optimistic: most of those 23 cards needed a small kernel change,
+   such as a Dying Wish that summons beside itself, or a hidden spell for a second choice.
 2. **CombinedUnlockables (Bloodborn and Ancient Bonds).** This set introduces mechanisms that
    Wartech and Coreshatter reuse, so it comes before them:
    - Blood Surge (`ModifierSynergize*`, 15 kinds across this set and Wartech), which triggers on your Bloodbound Spell

@@ -75,8 +75,8 @@
   {
    "name": "pet duplicates",
    "file": "packages/kernel/src/pets.ts",
-   "from": "tiles.flatMap((at) => unitsAround(r, at).filter((unit) => isTarget(pet, unit)).map(() => at))",
-   "to": "tiles.filter((at) => unitsAround(r, at).some((unit) => isTarget(pet, unit)))"
+   "from": "tiles.flatMap((at) => unitsAround(r, at).filter((unit) => isTarget(r, pet, unit)).map(() => at))",
+   "to": "tiles.filter((at) => unitsAround(r, at).some((unit) => isTarget(r, pet, unit)))"
   },
   {
    "name": "pet provoke",
@@ -155,7 +155,7 @@
   {
    "name": "pet leftover",
    "file": "packages/kernel/src/pets.ts",
-   "from": "  } else if (manager.pets) act(r, manager.pets);",
+   "from": "  } else if (!chosen && manager.pets) act(r, manager.pets);",
    "to": "  }"
   },
   {

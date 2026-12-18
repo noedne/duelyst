@@ -239,6 +239,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
 
   ModifierStunned: STUN,
   ModifierStunnedVanar: STUN,
+  ModifierCantMove: {}, // its card data fixes speed at 0
   ModifierWraithlingFury: { activeIn: 'everywhere' },
   ModifierCannotBeReplaced: { activeIn: 'everywhere' },
   PlayerModifierCardDrawModifier: { activeIn: 'everywhere', removable: false },

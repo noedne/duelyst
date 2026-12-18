@@ -276,7 +276,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
       grants: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -1 } }],
     },
   }),
-  minion(11039, { type: 'ModifierOpeningGambitApplyModifiersToHand', gives: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -1 } }] }), // Abjudicator
+  minion(11039, { type: 'ModifierOpeningGambitApplyModifiersToHand', kind: 'spell', gives: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -1 } }] }), // Abjudicator
   minion(11021, { type: 'ModifierBuffSelfOnReplace', gives: [{ type: 'Modifier', buffs: { atk: 3, maxHP: 3, manaCost: -3 } }] }), // Astral Crusader
   minion(11042, { // Chakkram
     type: 'ModifierCostChangeIfMyGeneralDamagedLastTurn', gives: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -2 }, durationEndTurn: 2 }],
