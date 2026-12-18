@@ -40,13 +40,14 @@ const PLANS_WITH: Partial<Record<ModifierType, string>> = {
   ModifierEndTurnWatchSpawnTile: 'endTurn',
   ModifierTakeDamageWatchSpawnRandomToken: 'damaged',
   ModifierTakeDamageWatchSpawnRandomBattlePet: 'damaged',
+  ModifierTakeDamageWatchSpawnEntity: 'damaged',
 };
 const kindOf = ({ type }: Modifier) => PLANS_WITH[type] ?? type;
 
 /** One of the original's cards with these details, at random. */
-export function pickFromPool(r: Resolver, filter: PoolFilter): number {
-  const ids = poolOf(r.ctx, filter);
-  if (ids.length === 0) throw new Error(`No card in the pool matches ${JSON.stringify(filter)}`);
+export function pickFromPool(r: Resolver, filters: PoolFilter[], except?: number): number {
+  const ids = filters.flatMap((filter) => poolOf(r.ctx, filter)).filter((id) => id !== except);
+  if (ids.length === 0) throw new Error(`No card in the pool matches ${JSON.stringify(filters)}`);
   return ids[r.randomInt(ids.length)]!;
 }
 
@@ -60,11 +61,13 @@ function cardFor(r: Resolver, { summon, summonOneOf, summonFrom }: Modifier): nu
 function candidates(r: Resolver, card: Card, modifier: Modifier, summon: number): Position[] {
   if (modifier.type === 'ModifierDyingWishSpawnEntity' && !modifier.nearby) return isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }];
   if (definitionOf(r.ctx, summon).kind !== 'tile') return freeTilesAround(r, card);
-  const isOurs = (at: Position) => { // one that is on its way counts only if there is none yet
-    const tile = tileAt(r, at);
-    return tile ? tile.owner === card.owner : isTileComing(r, at, card.owner);
-  };
-  return tilesAround(r, card).filter((at) => !isOurs(at)); // tiles and units don't get in each other's way
+  return tilesAround(r, card).filter((at) => !isOurTile(r, at, card)); // tiles and units don't get in each other's way
+}
+
+/** One that is on its way counts only if there is none yet. The original never replaces its own tiles at random. */
+function isOurTile(r: Resolver, at: Position, card: Card): boolean {
+  const tile = tileAt(r, at);
+  return tile ? tile.owner === card.owner : isTileComing(r, at, card.owner);
 }
 
 interface Plan { source: Modifier; tiles: Position[]; contested: { tile: Position; rivals: Plan[] }[]; free: number }
@@ -160,6 +163,13 @@ function insertByRivals(list: Plan['contested'], item: Plan['contested'][number]
 /** Silently summons copies of a card on random tiles out of these. */
 export function summonAmong(r: Resolver, card: Card, summon: number, count: number, tiles: Position[]): void {
   for (const to of pickSome(r, tiles.filter((at) => !isBlocked(r, at)), count)) {
+    r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });
+  }
+}
+
+/** Silently summons copies of a tile card on random tiles out of these, but not over its own kind. */
+export function summonTilesAmong(r: Resolver, card: Card, summon: number, count: number, tiles: Position[]): void {
+  for (const to of pickSome(r, tiles.filter((at) => !isOurTile(r, at, card)), count)) {
     r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });
   }
 }

@@ -2,7 +2,11 @@
  "themes": [
   "battle pets",
   "odds and ends from Shimzar",
-  "random battle pets"
+  "random battle pets",
+  "tamed and taught pets",
+  "Shimzar minions at work",
+  "creep, eggs and growth",
+  "Shimzar artifacts"
  ],
  "mutations": [
   {
@@ -134,6 +138,152 @@
    "file": "packages/kernel/src/watchers.ts",
    "from": "ModifierDyingWishDrawRandomBattlePet: dyingWish(",
    "to": "ModifierDyingWishDrawRandomBattlePet: dyingWish(() => {}, "
+  },
+  {
+   "name": "grow only on own turn",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (r.state.current === card.owner || card.modifiers.some((m) => m.type === 'ModifierGrowOnBothTurns')) run(r, card, modifier);",
+   "to": "if (r.state.current === card.owner) run(r, card, modifier);"
+  },
+  {
+   "name": "tamed pets act anyway",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "(card.general || !card.modifiers.some((m) => m.type === 'ModifierTamedBattlePet'))",
+   "to": "true"
+  },
+  {
+   "name": "Bur transforms every time",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "    if (m.used) return;\n    m.used = true;\n    r.submit({ type: 'RemoveAction'",
+   "to": "    r.submit({ type: 'RemoveAction'",
+   "known": true
+  },
+  {
+   "name": "Bur may become Bur",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "pickFromPool(r, m.summonFrom!, card.id)",
+   "to": "pickFromPool(r, m.summonFrom!)"
+  },
+  {
+   "name": "Hydrax counts any minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (raceOf(r.ctx, dead) === m.race || m.cards?.includes(dead.id)) drawForMe(r, card, m);",
+   "to": "drawForMe(r, card, m);"
+  },
+  {
+   "name": "Kron prisoner picked after tile",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const prisoner = m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!;\n    for (const to of pickSome(r, freeTilesAround(r, card), 1))",
+   "to": "for (const to of pickSome(r, freeTilesAround(r, card), 1))"
+  },
+  {
+   "name": "Dreadnought buffs its own egg",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "ofCard(r, card, m, a) && a.source !== card.index",
+   "to": "ofCard(r, card, m, a)",
+   "known": true
+  },
+  {
+   "name": "Mandrake forgets history",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const played of r.state.minionsPlayed) if (played !== card.index) give(r, card, m.gives);",
+   "to": ""
+  },
+  {
+   "name": "Pantheran counts the enemy spells",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": ".filter((spell) => spell.owner === card.owner).map((spell) => spell.id)",
+   "to": ".map((spell) => spell.id)"
+  },
+  {
+   "name": "Pantheran forgets history",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "activated(r, card, m) { if (wishesGranted(r, card, m)) applyModifier(r, card, FREE); },",
+   "to": ""
+  },
+  {
+   "name": "Solarius draw not from aura",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "|| parent.fromAura",
+   "to": ""
+  },
+  {
+   "name": "Soboro kills any faction",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "&& factionOf(r.ctx, target) === NEUTRAL",
+   "to": ""
+  },
+  {
+   "name": "Onyx Jaguar ignores swaps",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (a.type === 'SwapUnitsAction') return [...mine(sourceOf(r, a)), ...mine(targetOf(r, a))];",
+   "to": ""
+  },
+  {
+   "name": "Night Fiend only on creep",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "|| allTiles(r.ctx).some((at) => isAdjacent(unit, at) && isMyCreep(tileAt(r, at), card))",
+   "to": ""
+  },
+  {
+   "name": "Rae dispels a general",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "(unit) => !unit.general && isActive(unit)",
+   "to": "(unit) => isActive(unit)"
+  },
+  {
+   "name": "Calculator keeps zeros",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } }",
+   "to": "buffs: { atk, maxHP } }"
+  },
+  {
+   "name": "Panddo hits generals not",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of enemyUnits(r, card)) damage(r, card, unit, m.amount!);",
+   "to": "for (const unit of enemyUnits(r, card).filter((u) => !u.general)) damage(r, card, unit, m.amount!);"
+  },
+  {
+   "name": "Radiant Dragoon skips itself",
+   "file": "packages/cards/src/shimzar.ts",
+   "from": "radius: EVERYWHERE, withSelf: true",
+   "to": "radius: EVERYWHERE"
+  },
+  {
+   "name": "kills of allies never count",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "&& (m.alsoAllies === true || dead.owner !== card.owner)",
+   "to": "&& dead.owner !== card.owner"
+  },
+  {
+   "name": "Spinecleaver totem for the killer",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "killing(summonWhereItDied((_r, _card, dead) => dead.owner!))",
+   "to": "killing(summonWhereItDied((_r, card) => card.owner!))"
+  },
+  {
+   "name": "no roll for the dead's tile",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const to of pickSome(r, [{ x: dead.x, y: dead.y }].filter((at) => !isBlocked(r, at)), 1)) {",
+   "to": "for (const to of [{ x: dead.x, y: dead.y }].filter((at) => !isBlocked(r, at))) {"
+  },
+  {
+   "name": "Morin-Khur hatches enemy eggs",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of unitsOnBoard(r).filter((u) => u.owner === card.owner)) {\n      const egg",
+   "to": "for (const unit of unitsOnBoard(r)) {\n      const egg"
+  },
+  {
+   "name": "Plague Totem only on its owner's turn",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "({ ...endOfTurn(run), endTurn: run })",
+   "to": "({ ...endOfTurn(run) })"
+  },
+  {
+   "name": "Dawn's Eye on every turn",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "ModifierEndTurnWatchRefreshArtifacts: endOfTurn(",
+   "to": "ModifierEndTurnWatchRefreshArtifacts: endOfEveryTurn("
   }
  ]
 }

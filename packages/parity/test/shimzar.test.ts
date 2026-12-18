@@ -24,6 +24,13 @@ const besides = (s: Scenario, id: number, p: { x: number; y: number }) => {
   return s.skip();
 };
 
+/** Passes turns until the current player holds all these cards, or gives up on this seed. */
+const waitFor = (s: Scenario, ...ids: number[]) => {
+  const holding = () => ids.every((id) => s.copiesInHand(s.state.current, id) > 0);
+  for (let round = 0; round < 4 && !holding(); round += 1) s.end(2);
+  if (!holding()) s.skip();
+};
+
 // ---- Battle Pets ----
 
 test('Sol makes a Battle Pet act at once, as well as at the start of the turn', () => {
@@ -49,6 +56,11 @@ test('a Battle Pet called by Sol stays put if the choice is cancelled', () => {
 // which is hard to arrange in a script. So this one replays the game that found it, from the corpus.
 test('once the game is over, a Battle Pet passes over a unit with no health left', () => {
   const saved = JSON.parse(readFileSync(new URL('../corpus/battle-pet-ignores-unit-with-no-health.json', import.meta.url), 'utf8')) as Script;
+  assert.equal(runScript(saved).mismatch, null);
+});
+
+test('once the game is over, the first Battle Pet with nowhere to go stops the rest', () => {
+  const saved = JSON.parse(readFileSync(new URL('../corpus/battle-pets-stop-after-game-over.json', import.meta.url), 'utf8')) as Script;
   assert.equal(runScript(saved).mismatch, null);
 });
 
@@ -165,5 +177,184 @@ test('Wind Slicer makes Structures in your hand cheaper, and nothing else', () =
     const squire = (list: string[]) => list.find((c) => c.startsWith(`${SQUIRE}:`));
     assert.notEqual(bastion(after), bastion(before));
     assert.equal(squire(after), squire(before));
+  });
+});
+
+// ---- Minions that watch ----
+
+test('a Battle Pet tamed by Zukong waits for orders', () => {
+  scenario([CARD.Amu, CARD.Zukong], [SQUIRE], (s) => {
+    s.play(CARD.Amu, at(1, 2)).play(CARD.Zukong, at(1, 3)).end(2);
+    assert.deepEqual(where(s, CARD.Amu), at(1, 2));
+  });
+});
+
+test('Bur turns into another Battle Pet when it survives damage', () => {
+  scenario([CARD.Bur, CARD.TrueStrike], [SQUIRE], (s) => {
+    s.play(CARD.Bur, at(1, 2)).play(CARD.TrueStrike, at(1, 2));
+    assert.notEqual(s.unit(at(1, 2))?.id, CARD.Bur);
+  });
+});
+
+test('Hydrax draws a card when a friendly Battle Pet dies', () => {
+  scenario([CARD.Hydrax, CARD.Pax, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.Hydrax, at(1, 3)).play(CARD.Pax, at(1, 2));
+    const before = s.handSize(0);
+    s.play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.handSize(0), before);
+  });
+});
+
+test('Inquisitor Kron summons a prisoner when you replace a card', () => {
+  scenario([CARD.InquisitorKron], [SQUIRE], (s) => {
+    s.play(CARD.InquisitorKron, at(1, 2)).do({ type: 'replace', hand: s.state.players[0].hand.findIndex((i) => i !== null) });
+    const prisoners = [CARD.DispiritedPrisoner, CARD.BrokenCaptive, CARD.RuinedSlave, CARD.DrudgingServant, CARD.ToilingVassal];
+    assert.equal(prisoners.reduce((sum, id) => sum + s.units(id, 0).length, 0), 1);
+  });
+});
+
+test('under Moloki Huntress, minions grow at the start of either turn', () => {
+  scenario([CARD.MolokiHuntress], [SQUIRE], (s) => {
+    s.play(CARD.MolokiHuntress, at(1, 2)).end();
+    assert.equal(s.stats(at(1, 2)), '2/3');
+  });
+});
+
+test('Dreadnought makes an egg stronger', () => {
+  scenario([CARD.Dreadnought, CARD.Rex, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.Dreadnought, at(1, 3)).end(2).play(CARD.Rex, at(1, 2)).play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.unit(at(1, 2))?.id, CARD.ChrysalisEgg);
+    assert.equal(s.stats(at(1, 2)), '2/3');
+  });
+});
+
+test('Dreadnought leaves alone the egg it leaves behind itself', () => {
+  scenario([CARD.Dreadnought, CARD.TrueStrike, PHOENIX_FIRE, CARD.Tempest], [SQUIRE], (s) => {
+    s.play(CARD.Dreadnought, at(1, 2)).end(2);
+    s.play(CARD.TrueStrike, at(1, 2)).play(PHOENIX_FIRE, at(1, 2)).play(CARD.Tempest, at(4, 2));
+    assert.equal(s.unit(at(1, 2))?.id, CARD.ChrysalisEgg);
+    assert.equal(s.stats(at(1, 2)), '0/1');
+  });
+});
+
+// ---- Costs ----
+
+// A Mandrake that comes back to hand is a new card, which counts every minion played before it.
+test('Mandrake sent back to hand still counts the minions played before', () => {
+  scenario([SQUIRE, CARD.Mandrake, CARD.HailstonePrison], [SQUIRE], (s) => {
+    s.end();
+    for (const tile of [at(7, 1), at(7, 2), at(7, 3), at(8, 1), at(8, 3)]) s.play(SQUIRE, tile);
+    s.end().play(CARD.Mandrake, besides(s, CARD.Mandrake, ME));
+    s.play(CARD.HailstonePrison, where(s, CARD.Mandrake));
+    const mandrake = s.state.players[0].hand.map((i) => (i === null ? undefined : s.state.cards[i]!)).find((card) => card?.id === CARD.Mandrake)!;
+    assert.ok(costOf(s.pair.engine.context, mandrake) < 12);
+  });
+});
+
+test('Mandrake costs 1 less for each minion played so far, by either player', () => {
+  scenario([SQUIRE, CARD.Mandrake], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).end().play(SQUIRE, at(7, 2)).end();
+    s.skipUnlessHolding(CARD.Mandrake);
+    const hand = s.state.players[0].hand.flatMap((i) => (i === null ? [] : [s.state.cards[i]!]));
+    const mandrake = hand.find((card) => card.id === CARD.Mandrake)!;
+    assert.equal(costOf(s.pair.engine.context, mandrake), 10);
+  });
+});
+
+// Zirix's Wind Shroud summons an Iron Dervish, and all three wishes can go on it.
+test('Pantheran costs nothing once you have cast all three of Scion\'s Wishes, even back in hand', () => {
+  const wishes = [CARD.ScionsFirstWish, CARD.ScionsSecondWish, CARD.ScionsThirdWish];
+  scenario([...wishes, CARD.Pantheran, CARD.HailstonePrison], [SQUIRE], (s) => {
+    s.end(4);
+    waitFor(s, ...wishes, CARD.Pantheran, CARD.HailstonePrison);
+    s.spell(ME);
+    for (const wish of wishes) s.play(wish, where(s, CARD.IronDervish));
+    const mana = s.state.players[0].mana;
+    s.play(CARD.Pantheran, besides(s, CARD.Pantheran, ME));
+    assert.equal(s.state.players[0].mana, mana);
+    // Back in hand it is a new card, which looks back at the wishes already cast.
+    s.play(CARD.HailstonePrison, where(s, CARD.Pantheran));
+    const pantheran = s.state.players[0].hand.map((i) => (i === null ? undefined : s.state.cards[i]!)).find((card) => card?.id === CARD.Pantheran)!;
+    assert.equal(costOf(s.pair.engine.context, pantheran), 0);
+  }, [CARD.ZirixStarstrider, CARD.KaleosXaan]);
+});
+
+test('Solarius takes back the draws it gave when it leaves its general\'s side', () => {
+  const saved = JSON.parse(readFileSync(new URL('../corpus/solarius-draw-from-aura.json', import.meta.url), 'utf8')) as Script;
+  assert.equal(runScript(saved).mismatch, null);
+});
+
+test('Soboro destroys only neutral minions it damages', () => {
+  scenario([CARD.Soboro], [SQUIRE], (s) => {
+    s.play(CARD.Soboro, at(1, 2)).end().play(SQUIRE, at(7, 2)).end();
+    s.move(at(1, 2), at(3, 2)).end().move(at(7, 2), at(5, 2)).end();
+    s.move(at(3, 2), at(4, 2)).attack(at(4, 2), at(5, 2));
+    assert.equal(s.unit(at(5, 2))?.id, SQUIRE);
+  });
+});
+
+test('Night Fiend hurts enemies next to your shadow creep, as well as on it', () => {
+  scenario([CARD.Ooz, CARD.TrueStrike, CARD.NightFiend], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 1)).end();
+    s.play(CARD.Ooz, at(1, 2)).play(CARD.TrueStrike, at(1, 2));
+    s.play(CARD.NightFiend, besides(s, CARD.NightFiend, ME));
+    assert.equal(s.damageTo(at(7, 1)), 2);
+    assert.equal(s.damageTo(at(8, 2)), 2);
+  });
+});
+
+// ---- Artifacts ----
+// The opponent's general wears the artifact and walks up to kill a Squire that has stepped forward.
+
+const THEM = at(8, 2);
+/** Readies the opponent: their general wears these and stands two tiles from our Squire at (3, 2). */
+const walkUp = (s: Scenario, ...artifacts: number[]) => {
+  s.play(SQUIRE, at(1, 2)).end();
+  s.move(THEM, at(6, 2)).end();
+  s.move(at(1, 2), at(3, 2)).end();
+  for (const id of artifacts) s.play(id, at(6, 2));
+  s.move(at(6, 2), at(4, 2));
+};
+
+test('White Asp leaves Blazing Spines where its wearer kills a minion', () => {
+  scenario([SQUIRE], [CARD.WhiteAsp], (s) => {
+    walkUp(s, CARD.WhiteAsp);
+    s.attack(at(4, 2), at(3, 2));
+    assert.equal(s.unit(at(3, 2))?.id, CARD.BlazingSpinesUnit);
+    assert.equal(s.unit(at(3, 2))?.owner, 1);
+  });
+});
+
+test('Spinecleaver leaves a Plague Totem for the owner of the minion its wearer kills', () => {
+  scenario([SQUIRE], [CARD.Spinecleaver, CARD.SunstoneBracers], (s) => {
+    walkUp(s, CARD.Spinecleaver, CARD.SunstoneBracers, CARD.SunstoneBracers);
+    s.attack(at(4, 2), at(3, 2));
+    assert.equal(s.unit(at(3, 2))?.id, CARD.BloodfireTotem);
+    assert.equal(s.unit(at(3, 2))?.owner, 0);
+    s.end();
+    assert.equal(s.unit(ME)!.damage, 1);
+  });
+});
+
+test('Dawn\'s Eye mends artifacts at the end of its wearer\'s turn', () => {
+  scenario([SQUIRE], [CARD.DawnsEye], (s) => {
+    walkUp(s, CARD.DawnsEye);
+    s.attack(at(4, 2), at(3, 2));
+    const durability = () => s.unit(at(4, 2))!.modifiers.flatMap((m) => (m.durability === undefined ? [] : [m.durability]));
+    assert.deepEqual(durability(), [2, 2]); // one for each of its abilities
+    s.end();
+    assert.deepEqual(durability(), [3, 3]);
+  });
+});
+
+test('Morin-Khur hatches its wearer\'s eggs when it deals damage', () => {
+  scenario([SQUIRE], [CARD.MorinKhur, CARD.Rex, CARD.TrueStrike], (s) => {
+    s.play(SQUIRE, at(1, 2)).end();
+    s.move(THEM, at(6, 2)).end();
+    s.move(at(1, 2), at(3, 2)).end();
+    s.play(CARD.Rex, at(7, 2)).play(CARD.TrueStrike, at(7, 2)).play(CARD.MorinKhur, at(6, 2));
+    assert.equal(s.unit(at(7, 2))?.id, CARD.ChrysalisEgg);
+    s.move(at(6, 2), at(4, 2)).attack(at(4, 2), at(3, 2));
+    assert.equal(s.unit(at(7, 2))?.id, CARD.Rex);
   });
 });
