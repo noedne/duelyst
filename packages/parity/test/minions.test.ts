@@ -176,6 +176,16 @@ test('two Jade Monks hit each other once, not for ever', () => {
   });
 });
 
+// The original asks only that the target's owner isn't hers, and nobody has no owner.
+test('Shadow Sister heals her general for random damage that finds nobody to hit', () => {
+  scenario([CARD.ShadowSisterKelaino, CARD.JadeMonk], [PHOENIX_FIRE], (s) => {
+    s.skipUnlessHolding(CARD.ShadowSisterKelaino, CARD.JadeMonk);
+    s.play(CARD.ShadowSisterKelaino, at(1, 2)).play(CARD.JadeMonk, at(1, 3)).end();
+    s.play(PHOENIX_FIRE, ME).play(PHOENIX_FIRE, at(1, 3));
+    assert.equal(s.damageTo(ME), 2);
+  });
+});
+
 test('Earth Sister passes damage on to the enemies around her', () => {
   const EARTH_SISTER = CARD.EarthSisterTaygete;
   scenario([EARTH_SISTER, NUMB], [SQUIRE], (s) => {

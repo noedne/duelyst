@@ -644,6 +644,73 @@
    "file": "packages/kernel/src/modifiers.ts",
    "from": "identity: (modifier) => modifier.originalCard !== undefined,",
    "to": "identity: true,"
+  },
+  {
+   "name": "Wailing Overdrive counts the middle",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "player === 0 ? x >= Math.floor(rules.board.columns / 2 + 1) : x <= Math.floor(rules.board.columns / 2 - 1));",
+   "to": "player === 0 ? x >= Math.floor(rules.board.columns / 2) : x <= Math.floor(rules.board.columns / 2 - 1));"
+  },
+  {
+   "name": "Wailing Overdrive's half for the second player",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "player === 0 ? x >= Math.floor(rules.board.columns / 2 + 1) : x <= Math.floor(rules.board.columns / 2 - 1));",
+   "to": "player === 0 ? x >= Math.floor(rules.board.columns / 2 + 1) : x <= Math.floor(rules.board.columns / 2));"
+  },
+  {
+   "name": "Wailing Overdrive anywhere",
+   "file": "packages/cards/src/spells.ts",
+   "from": "targets: { side: 'ally', onEnemyHalf: true }",
+   "to": "targets: { side: 'ally' }"
+  },
+  {
+   "name": "Lightning Blitz lands anywhere",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "  if (action.option !== 'otherHalf') return allTiles(r.ctx);",
+   "to": "  return allTiles(r.ctx);"
+  },
+  {
+   "name": "Lightning Blitz takes the middle",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "(firstPlayers ? x >= Math.ceil(columns / 2) : x < Math.floor(columns / 2))",
+   "to": "(firstPlayers ? x >= Math.floor(columns / 2) : x < Math.floor(columns / 2))"
+  },
+  {
+   "name": "Lightning Blitz on the second player's own half",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "(firstPlayers ? x >= Math.ceil(columns / 2) : x < Math.floor(columns / 2))",
+   "to": "(firstPlayers ? x >= Math.ceil(columns / 2) : x >= Math.ceil(columns / 2))"
+  },
+  {
+   "name": "Lightning Blitz teleports first",
+   "known": true,
+   "file": "packages/cards/src/spells.ts",
+   "from": "spell(20211, allMinions('ally', apply(buff(1, 1)), { type: 'teleportToOtherHalf' })),",
+   "to": "spell(20211, allMinions('ally', { type: 'teleportToOtherHalf' }, apply(buff(1, 1)))),"
+  },
+  {
+   "name": "Winter's Wake leaves walls stuck",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [{ type: 'freeWall' }, apply(buff(4, 4))]",
+   "to": "effects: [apply(buff(4, 4))]"
+  },
+  {
+   "name": "Winter's Wake frees after the buff",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [{ type: 'freeWall' }, apply(buff(4, 4))]",
+   "to": "effects: [apply(buff(4, 4)), { type: 'freeWall' }]"
+  },
+  {
+   "name": "Winter's Wake on every minion",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'ally', carrying: ['ModifierWall'] } }",
+   "to": "area: { units: { side: 'ally' } }"
+  },
+  {
+   "name": "Winter's Wake removes the wall",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "unit.modifiers.filter((m) => m.parent === wall.index)",
+   "to": "unit.modifiers.filter((m) => m === wall)"
   }
  ]
 }

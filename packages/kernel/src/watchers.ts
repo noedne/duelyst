@@ -74,8 +74,9 @@ const summonWhereItDied = (owner: (r: Resolver, card: Card, dead: Card) => Playe
   }
 };
 const damaged = after('action', (_r, card, _m, a) => isDamage(a) && a.target === card.index && !!a.damage);
+// Damage that hits nobody counts: the original asks only that the target's owner isn't this card's.
 const enemyDamaged = after('action', (r, card, _m, a) => (
-  isDamage(a) && !!a.damage && a.target !== null && targetOf(r, a)!.owner !== card.owner));
+  isDamage(a) && !!a.damage && (a.target === null || targetOf(r, a)!.owner !== card.owner)));
 /** Unlike `damaged`, once everything else has happened and only if it is still there. */
 const survivingDamage = after('afterCleanup', (_r, card, _m, a) => isDamage(a) && a.target === card.index && !!a.damage);
 /** The original asks whether the target was ever a general, so a general that has just been replaced counts. */

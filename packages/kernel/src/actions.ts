@@ -1,7 +1,7 @@
 // What each action does when it executes. These only change state or queue more actions;
 // timing belongs to the resolver.
 
-import type { Action, ActionType, Card } from './types.ts';
+import type { Action, ActionType, Card, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
   allTiles, availableMana, boardCards, cardAt, definitionOf, generalOf, has, isActive, must, onBoard, spellOf, statsOf, wornArtifacts,
@@ -362,10 +362,19 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   RollbackToSnapshotAction(r) { r.requestRollback(); },
 };
 
+/** Where a random teleport may land. The other half starts past the middle for the first player's units. */
+function tilesFor(r: Resolver, action: Action): Position[] {
+  if (action.option === 'corners') return corners(r.ctx);
+  if (action.option !== 'otherHalf') return allTiles(r.ctx);
+  const { columns } = r.ctx.rules.board;
+  const firstPlayers = sourceOf(r, action).owner === 0;
+  return allTiles(r.ctx).filter(({ x }) => (firstPlayers ? x >= Math.ceil(columns / 2) : x < Math.floor(columns / 2)));
+}
+
 /** Choices an action makes just before it executes, ahead of any modifier. */
 export function prepare(r: Resolver, action: Action): void {
   if (action.type === 'RandomTeleportAction') {
-    const free = (action.option === 'corners' ? corners(r.ctx) : allTiles(r.ctx)).filter((at) => !isBlocked(r, at));
+    const free = tilesFor(r, action).filter((at) => !isBlocked(r, at));
     action.to = free.length > 0 ? free[r.randomInt(free.length)]! : action.from;
   }
   if (action.type === 'RandomDamageAction') {
