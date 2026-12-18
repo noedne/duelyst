@@ -20,34 +20,41 @@ measure: many new spells will turn out to be a list of effects that already exis
 All 18 generals are ported. The original files Bloodborn and Unity cards under
 `CombinedUnlockables`, which is why those two sets list 0 cards.
 
-## Step 0: card pools (before any set's pool cards)
+## Step 0: card pools (done)
 
 Sworn Sister L'Kian, Grincher, Chrysalis Bloom and about 30 later cards (Battle Pet summoners,
 Arcanyst and Tribal draws, faction draws, Zodiac Triad, Altered Beast, Godly Mulligan, legendary
 transforms and so on) pick with `getRandomIntegerForExecution(list.length)` from a list that the
-original builds from `getCardCaches()`. Matching the original needs:
+original builds from `getCardCaches()`. What is in place:
 
-1. **The same list in the same order.** `extract.cjs` should record cache order and the flags
-   the filters use (faction, race, rarity, token, hidden, legacy, set) for every card, not only
-   ported ones. The kernel then gets one pool query that is data driven, with no card IDs.
-2. **Every card a pool can return, ported.** A pool card is ready only when its whole pool is.
-   Extend `npm run missing` to print, for each pool card, how much of its pool is still missing.
-   Narrow pools (Battle Pets, Arcanysts in one faction) open early, and wide ones ("any faction card")
-   open last.
-3. **The game format.** Several filters branch on `GameFormat.Standard`. Check which format the
-   oracle's games use, and copy it.
+1. **The same list in the same order.** `extract.cjs` writes `packages/cards/src/pool.json`: every
+   card in the cache, in its order, with kind, faction, rarity, race, token, general and hidden.
+   Prismatic and skinned copies are left out. Prismatic cards keep the same order, so the one card
+   that wants a prismatic legendary can map IDs. The kernel's `poolOf` filters it with no card IDs,
+   and an ability names its filter in `summonFrom`.
+2. **Every card a pool can return, ported.** A test in `cards.test.ts` fails if a ported card can
+   pick one that isn't. `npm run missing -- pool '{"faction":100,"race":7,"token":true}'` lists a
+   filter's cards and marks those not ported. Narrow pools (Battle Pets, Arcanysts in one faction)
+   open early, and wide ones ("any faction card") open last.
+3. **The game format.** The oracle never sets one, so the filters take their non-Standard branch.
+   No card in the cache is legacy anyway, so `getIsLegacy(false)` would change nothing. With
+   `ALL_CARDS_AVAILABLE` set, and with nothing dated in the future either way, every card is available.
 
-Do this once as a kernel feature, test it with the first narrow pool card, then reuse it.
+Still to add when a card needs them: a filter by the playing card's own faction, a filter on set,
+and rejecting Mythron cards after filtering, as Sworn Sister does. The first pool cards are Golden
+Mantella, Fog and Rawr, which pick a neutral Battle Pet token. That pool happens to be in ID order,
+so a wrong order can't show yet.
 
 ## Order of sets
 
 Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 and a complete pool.
 
-1. **Shimzar.** 26 of 91 done, in `packages/cards/src/shimzar.ts`: the Battle Pets that need no
-   card pool, Sol, and minions and artifacts that needed little that was new. Themes: battle pets,
-   odds and ends from Shimzar. Left: the pool cards (random Battle Pets and the like), Tamed Battle
+1. **Shimzar.** 28 of 91 done, in `packages/cards/src/shimzar.ts`: the Battle Pets, Sol, minions and
+   artifacts that needed little that was new, and Golden Mantella and Rawr with the six pet tokens
+   they pick from. Themes: battle pets, random battle pets, odds and ends from Shimzar. Left: the
+   other pool cards (faction Battle Pets, Xho, Bur, Inkhorn Gaze and the like), Tamed Battle
    Pets (`ModifierTamedBattlePet`), about 25 one-off spells (`SpellSkyBurial`, `SpellAstralFlood`
-   and the like), shadow creep on taking damage, Xho, and the rest of the watchers.
+   and the like), shadow creep on taking damage, and the rest of the watchers.
    The "needs nothing new" count was optimistic: most of those 23 cards needed a small kernel change,
    such as a Dying Wish that summons beside itself, or a hidden spell for a second choice.
 2. **CombinedUnlockables (Bloodborn and Ancient Bonds).** This set introduces mechanisms that

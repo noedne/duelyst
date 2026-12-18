@@ -51,6 +51,8 @@ const WITH_ABILITIES = [
   // Shimzar: Battle Pets and other minions
   25, 26, 126, 128, 228, 326, 420, 421, 530, 532, 11001, 11004, 11051, 11053, 11057,
   229, 328, 329, 422, 533, 11066, 30020, 30023, 20210, 20215, 20223,
+  // Shimzar: the neutral Battle Pet tokens, and the cards that pick one at random
+  10998, 10999, 11003, 11050, 11067, 11074, 11056, 11060,
 ];
 
 const session = SDK.GameSession.create();
@@ -161,3 +163,27 @@ function writeNames() {
   console.log(`${named.length} names written to ${path.relative(process.cwd(), file)}`);
 }
 writeNames();
+
+/**
+ * Every card the original picks at random from, in the order of its card cache, with what its
+ * cards are filtered by. Prismatic and skinned copies are left out: they keep the same order.
+ * The original doesn't set a game format, so its filter on legacy cards is never used.
+ */
+function writePool() {
+  const cached = SDK.GameSession.getCardCaches().getCards()
+    .filter((card) => !Cards.getIsPrismaticCardId(card.getId()) && !Cards.getIsSkinnedCardId(card.getId()));
+  const pool = cached.map((card) => ({
+    id: card.getId(),
+    kind: KIND[card.getType()].toLowerCase(),
+    faction: card.getFactionId(),
+    rarity: card.getRarityId(),
+    ...(card.getRaceId?.() ? { race: card.getRaceId() } : {}),
+    ...(card.getRarityId() === Rarity.TokenUnit ? { token: true } : {}),
+    ...(card.getIsGeneral?.() ? { general: true } : {}),
+    ...(card.getIsHiddenInCollection() ? { hidden: true } : {}),
+  }));
+  const file = path.join(__dirname, '../src/pool.json');
+  fs.writeFileSync(file, `[\n${pool.map((c) => `  ${JSON.stringify(c)}`).join(',\n')}\n]\n`);
+  console.log(`${pool.length} cards written to ${path.relative(process.cwd(), file)}`);
+}
+writePool();

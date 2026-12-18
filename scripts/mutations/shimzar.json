@@ -1,7 +1,8 @@
 {
  "themes": [
   "battle pets",
-  "odds and ends from Shimzar"
+  "odds and ends from Shimzar",
+  "random battle pets"
  ],
  "mutations": [
   {
@@ -76,8 +77,8 @@
   {
    "name": "movement ban too short",
    "file": "packages/cards/src/shimzar.ts",
-   "from": "worksIn: ['board'], durationEndTurn: 2 }",
-   "to": "worksIn: ['board'], durationEndTurn: 1 }"
+   "from": "modifiers: [{ ...CANT_MOVE, durationEndTurn: 2 }],",
+   "to": "modifiers: [{ ...CANT_MOVE, durationEndTurn: 1 }],"
   },
   {
    "name": "Gor summons elsewhere",
@@ -96,6 +97,43 @@
    "file": "packages/kernel/src/pets.ts",
    "from": "unit.owner !== pet.owner && statsOf(r.ctx, unit).hp > 0",
    "to": "unit.owner !== pet.owner"
+  },
+  {
+   "name": "pool sorted by ID",
+   "file": "packages/kernel/src/queries.ts",
+   "from": ")).map(({ id }) => id);",
+   "to": ")).map(({ id }) => id).sort((a, b) => a - b);",
+   "known": true
+  },
+  {
+   "name": "pool misses its last card",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "return ids[r.randomInt(ids.length)]!;",
+   "to": "return ids[r.randomInt(ids.length - 1)]!;"
+  },
+  {
+   "name": "pool keeps cards it should leave out",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "(entry[detail as keyof PoolEntry] ?? false) === value",
+   "to": "(entry[detail as keyof PoolEntry] ?? value) === value"
+  },
+  {
+   "name": "Rawr plans alone",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "ModifierTakeDamageWatchSpawnRandomBattlePet: 'damaged',",
+   "to": ""
+  },
+  {
+   "name": "Rok moves",
+   "file": "packages/cards/src/shimzar.ts",
+   "from": "minion(11050, PET, CANT_MOVE), // Rok",
+   "to": "minion(11050, PET), // Rok"
+  },
+  {
+   "name": "Fog draws nothing",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "ModifierDyingWishDrawRandomBattlePet: dyingWish(",
+   "to": "ModifierDyingWishDrawRandomBattlePet: dyingWish(() => {}, "
   }
  ]
 }

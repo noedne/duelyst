@@ -48,6 +48,8 @@ export const THEMES: Record<string, number[]> = {
   'battle pets': [CARD.Amu, CARD.Yun, CARD.Slo, CARD.Ace, CARD.Ion, CARD.Koi, CARD.Gro, CARD.Rex, CARD.Gor, CARD.Pax, CARD.Fiz, CARD.Icy, CARD.Sol, CARD.Sol,
     CARD.KiBeholder, CARD.Huldra, CARD.CrystalCloaker, CARD.BoreanBear, CARD.Gnasher, CARD.SandTrap, CARD.GrandmasterZendo, CARD.DominateWill,
     CARD.SunstoneTemplar, CARD.WindStopper, CARD.RepulsorBeast, CARD.Juxtaposition, CARD.CycloneMask, CARD.TimeMaelstrom],
+  'random battle pets': [CARD.Fog, CARD.GoldenMantella, CARD.GoldenMantella, CARD.Rawr, CARD.Rawr, CARD.Khymera, CARD.Khymera, CARD.Rok, CARD.Sol,
+    CARD.Tempest, CARD.Decimate, CARD.PlasmaStorm, CARD.EphemeralShroud, CARD.DominateWill, CARD.Juxtaposition, CARD.RepulsorBeast],
   'random abilities': [CARD.Rook, CARD.Grailmaster, CARD.Elkowl, CARD.FractalReplication, CARD.MirageMaster, CARD.SunBloom, CARD.CrystalWisp, CARD.DarkTransformation, CARD.KeeperOfTheVale, CARD.BloodtidePriestess, CARD.Gloomchaser],
   'stronger Bloodbound Spells': [CARD.GrandmasterVariax, CARD.GrandmasterVariax, CARD.AbyssalJuggernaut, CARD.DarkspineElemental, CARD.DarkTransformation, CARD.DominateWill, CARD.Gloomchaser, CARD.LuminousCharge, CARD.SunBloom],
   'spells held off': [CARD.ProphetOfTheWhitePalm, CARD.StormSisterAlkyone, CARD.SandHowler, CARD.AegisBarrier, CARD.PhoenixFire, CARD.KageLightning, CARD.Tempest, CARD.GhostLightning, CARD.DaemonicLure, CARD.BeamShock, CARD.StormKage, CARD.CircleOfLife, CARD.EntropicDecay],

@@ -1,6 +1,7 @@
-import { keywords, type CardDefinition, type ModifierSpec, type UnitDefinition } from '../../kernel/src/index.ts';
+import { keywords, type CardDefinition, type ModifierSpec, type PoolEntry, type UnitDefinition } from '../../kernel/src/index.ts';
 import units from './plain-units.json' with { type: 'json' };
 import withKeywords from './keyword-units.json' with { type: 'json' };
+import pool from './pool.json' with { type: 'json' };
 import { ABILITY_CARDS } from './abilities.ts';
 import { CORE_ARTIFACTS } from './artifacts.ts';
 import { CORE_MINIONS } from './minions.ts';
@@ -43,3 +44,6 @@ export const KEYWORD_UNITS: UnitDefinition[] = withKeywords.map(({ keywords: nam
 }));
 
 export const ALL_CARDS: CardDefinition[] = [...PLAIN_UNITS, ...KEYWORD_UNITS, ...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...SPELLS, ...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS];
+
+/** Every card of the original that others can pick at random, in its order. */
+export const POOL = pool as PoolEntry[];

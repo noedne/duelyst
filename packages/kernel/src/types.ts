@@ -87,6 +87,25 @@ export interface ArtifactDefinition {
   gives: ModifierSpec[];
 }
 
+/**
+ * A card as the original's card cache describes it. Cards picked at random come from that cache,
+ * so its order decides which card a random number picks, and it includes cards not ported yet.
+ */
+export interface PoolEntry {
+  id: number;
+  kind: Card['kind'];
+  faction: number;
+  rarity: number;
+  race?: number;
+  token?: true;
+  general?: true;
+  /** Can't be put in a deck. */
+  hidden?: true;
+}
+
+/** Picks cards from the pool: those with all of these details. */
+export type PoolFilter = { [Detail in keyof Omit<PoolEntry, 'id'>]?: Required<PoolEntry>[Detail] | false };
+
 export type CardDefinition = UnitDefinition | SpellDefinition | TileDefinition | ArtifactDefinition;
 
 export interface FollowUp extends Casting {
@@ -277,7 +296,7 @@ export type ModifierType =
   | 'ModifierManaCostChange' | 'ModifierCostEqualGeneralHealth'
   | 'ModifierBuffSelfOnReplace' | 'ModifierCostChangeIfMyGeneralDamagedLastTurn'
   | 'ModifierCardControlledPlayerModifiers' | 'ModifierReduceCostOfMinionsAndDamageThem'
-  | 'ModifierOpeningGambitApplyModifiersToHand' | 'ModifierOpeningGambitApplyPlayerModifiers'
+  | 'ModifierOpeningGambitApplyModifiersToHand' | 'ModifierOpeningGambitApplyPlayerModifiers' | 'ModifierOpeningGambitDrawRandomBattlePet'
   | 'ModifierGrowPermanent'
   | 'ModifierStrikeback'
   | 'ModifierCollectableBonusMana'
@@ -332,7 +351,7 @@ export type ModifierType =
   | 'OpeningGambitTeleportAllNearby'
   // Dying Wishes.
   | 'ModifierDyingWishApplyModifiers' | 'ModifierDyingWishDamageEnemyGeneralHealGeneral'
-  | 'ModifierDyingWishDispelAllEnemies' | 'ModifierDyingWishDrawCard'
+  | 'ModifierDyingWishDispelAllEnemies' | 'ModifierDyingWishDrawCard' | 'ModifierDyingWishDrawRandomBattlePet'
   | 'ModifierDyingWishReSpawnEntityAnywhere' | 'ModifierDyingWishSpawnEntityAnywhere'
   | 'ModifierDyingWishSpawnEntityInCorner' | 'ModifierDyingWishSpawnEntityNearbyGeneral'
   // Attacking and moving.
@@ -347,7 +366,7 @@ export type ModifierType =
   | 'ModifierEnemyTakeDamageWatchHealMyGeneral'
   | 'ModifierTakeDamageWatchDamageEnemy' | 'ModifierTakeDamageWatchDamageEnemyGeneralForSame'
   | 'ModifierTakeDamageWatchDamageNearbyEnemiesForSame' | 'ModifierTakeDamageWatchDispel'
-  | 'ModifierTakeDamageWatchPutCardInHand' | 'ModifierTakeDamageWatchSpawnRandomToken'
+  | 'ModifierTakeDamageWatchPutCardInHand' | 'ModifierTakeDamageWatchSpawnRandomToken' | 'ModifierTakeDamageWatchSpawnRandomBattlePet'
   | 'ModifierSurviveDamageWatchReturnToHand'
   | 'ModifierMyGeneralDamagedWatchBuffSelf' | 'ModifierMyGeneralDamagedWatchBuffSelfAndDrawACard'
   | 'ModifierMyGeneralDamagedWatchDamageNearby' | 'ModifierMyGeneralDamagedWatchHealSelf'
@@ -476,6 +495,8 @@ export interface ModifierSpec {
   exhaustion?: Exhaustion;
   /** Cards to choose from at random. */
   summonOneOf?: number[];
+  /** Or a random card of the original's whose details match these. */
+  summonFrom?: PoolFilter;
   /** How many cards to summon or units to affect. */
   count?: number;
   /** Summons on random tiles around its unit, not where it died. */
