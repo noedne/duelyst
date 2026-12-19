@@ -73,8 +73,12 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    with step 6. Valknus Seal is in too (theme "copies of your general"), and the nine minions with Blood
    Surge (theme "Blood Surge"). So are Sunbreaker, Geomancer, Cryptographer, Sanguinar, Ghost
    Seraphim and Incinera (theme "a different Bloodbound Spell"), and the eight minions with Bond
-   and Ghoulie (themes "Bond" and "Ghoulie in every tribe"). Next: the remaining minions, then the
-   six artifacts.
+   and Ghoulie (themes "Bond" and "Ghoulie in every tribe"), and Sol Pontiff, Kindling, Rancour,
+   Sleet Dasher, Circulus, Feralu and Nocturne (theme "tribes, kills and spells"). Calligrapher (Songhai
+   spells), Blue Conjurer (Arcanysts) and Grimes (any tribe) pick from pools that reach later sets, so
+   they go with step 6. Next: Juggernaut, whose Eggs can hold any Golem, with the five Golems not yet in
+   (Wind Striker, Sirocco, Lavaslasher, EMP, Celebrant), then Horror Burster, Death Knell and
+   Loreweaver, then the six artifacts.
 3. **FirstWatch.** Sentinel is the main mechanism: a face-down card that turns into something
    when the opponent does something (attacks the general, casts a spell, summons). It builds on
    the hidden card from Hundred-Handed Rakushi and on transforms. There are 8 Sentinels, and their

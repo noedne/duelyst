@@ -75,6 +75,8 @@ const WITH_ABILITIES = [
   31, 133, 11088, 11087, 541, 236, 20247, 20248,
   // Bloodborn and Ancient Bonds: Bond, and Ghoulie
   34, 135, 238, 336, 432, 539, 11092, 11097, 11090, 20250, 20251, 20252,
+  // Bloodborn and Ancient Bonds: tribes, damage, kills and spells
+  35, 136, 430, 537, 540, 11091, 337,
 ];
 
 const session = SDK.GameSession.create();

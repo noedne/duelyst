@@ -17,6 +17,9 @@ const spellCost = (type: ModifierType, reaches: ('hand' | 'spell')[], change: Mo
   type, bonusMana: 0, aura: { to: 'allies', radius: 0, generals: false, kind: 'spell', reaches, grants: [change] },
 });
 const EGG = 411;
+const [GOLEM, ARCANYST] = [1, 2];
+const ARCANE_ILLUSION = 10309;
+const SHADOW_CREEP = 40004;
 const NIGHT_HOWLER = 535;
 const MIST_DRAGON_SEAL = 20168;
 /** Lessons of Power, Wisdom and Courage, in the original's order. */
@@ -59,6 +62,19 @@ export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
   }),
   minion(11097, keywords.FLYING, { type: 'ModifierBondPutCardsInHand', cards: LESSONS }), // Trinity Wing
   minion(11090, { type: 'ModifierBelongsToAllRaces' }), // Ghoulie
+
+  // ---- Tribes, damage, kills and spells ----
+  minion(35, { // Sol Pontiff: Zeal, your Golems have +2 Attack
+    type: 'ModifierBandingApplyModifiers', gives: [{ type: 'Modifier', aura: { ...ALL_MY_MINIONS, self: true, race: GOLEM, grants: [buff(2)] } }],
+  }),
+  minion(136, { type: 'ModifierSpellWatchBuffAlliesByRace', race: ARCANYST, gives: [buff(1)] }), // Kindling
+  minion(430, { type: 'ModifierMyGeneralDamagedWatchBuffSelfAttackForSame' }), // Rancour
+  minion(537, { type: 'ModifierKillWatchRefreshExhaustion', alsoGenerals: true }), // Sleet Dasher
+  minion(540, { type: 'ModifierSpellWatchPutCardInHand', summon: ARCANE_ILLUSION }), // Circulus
+  minion(11091, { // Feralu
+    type: 'ModifierFeralu', aura: { to: 'allies', radius: EVERYWHERE, generals: false, tribal: true, grants: [buff(1, 1)] },
+  }),
+  minion(337, { type: 'ModifierNocturne', cards: [WRAITHLING, SHADOW_CREEP] }), // Nocturne
 
   minion(236, whileInPlay({ type: 'Modifier', buffs: { speed: 2 }, worksIn: ['board'] })), // Incinera: your general moves 2 more
 ];

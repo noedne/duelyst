@@ -6,7 +6,8 @@
   "Blood Surge",
   "a different Bloodbound Spell",
   "Bond",
-  "Ghoulie in every tribe"
+  "Ghoulie in every tribe",
+  "tribes, kills and spells"
  ],
  "mutations": [
   {
@@ -329,8 +330,8 @@
   {
    "name": "Ghoulie only its own tribe",
    "file": "packages/kernel/src/queries.ts",
-   "from": "  || [...card.modifiers, ...card.unattached].some((m) => m.type === 'ModifierBelongsToAllRaces');",
-   "to": "  || false;"
+   "from": "export const belongsTo = (ctx: Context, card: Card, race: number): boolean => (raceOf(ctx, card) ?? NO_TRIBE) === race\n  || inEveryTribe(card);",
+   "to": "export const belongsTo = (ctx: Context, card: Card, race: number): boolean => (raceOf(ctx, card) ?? NO_TRIBE) === race;"
   },
   {
    "name": "Ghoulie every tribe only while its ability works",
@@ -472,6 +473,86 @@
    "file": "packages/cards/src/unlockables.ts",
    "from": "{ type: 'ModifierBondHealMyGeneral', amount: 3 }",
    "to": "{ type: 'ModifierBondHealMyGeneral', amount: 2 }"
+  },
+  {
+   "name": "Sol Pontiff works anywhere",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  ModifierBandingApplyModifiers: whileThere(besideMyGeneral),",
+   "to": "  ModifierBandingApplyModifiers: whileThere(() => true),"
+  },
+  {
+   "name": "Sol Pontiff leaves itself out",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "aura: { ...ALL_MY_MINIONS, self: true, race: GOLEM",
+   "to": "aura: { ...ALL_MY_MINIONS, race: GOLEM"
+  },
+  {
+   "name": "Feralu buffs every minion",
+   "file": "packages/kernel/src/behaviour.ts",
+   "from": "&& (!aura.tribal || hasTribe(ctx, c)))",
+   "to": ")"
+  },
+  {
+   "name": "Feralu leaves out Ghoulie",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "(raceOf(ctx, card) ?? NO_TRIBE) !== NO_TRIBE || inEveryTribe(card);",
+   "to": "(raceOf(ctx, card) ?? NO_TRIBE) !== NO_TRIBE;"
+  },
+  {
+   "name": "Kindling buffs only others",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  ModifierSpellWatchBuffAlliesByRace: castingSpell((r, card, m) => {\n    give(r, card, m.gives);",
+   "to": "  ModifierSpellWatchBuffAlliesByRace: castingSpell((r, card, m) => {"
+  },
+  {
+   "name": "Circulus makes nothing",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  ModifierSpellWatchPutCardInHand: castingSpell((r, card, m) => putInHand(r, card, m.summon!)),",
+   "to": "  ModifierSpellWatchPutCardInHand: {},"
+  },
+  {
+   "name": "Rancour gains 1",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } }, m);",
+   "to": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: 1 } }, m);"
+  },
+  {
+   "name": "Rancour's buff outlives a dispel of the watcher",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } }, m);",
+   "to": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } });",
+   "known": true
+  },
+  {
+   "name": "Sleet Dasher stays tired",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "{ type: 'ModifierKillWatchRefreshExhaustion', alsoGenerals: true }",
+   "to": "{ type: 'ModifierKillWatchSpawnEntity', alsoGenerals: true }"
+  },
+  {
+   "name": "kills of generals never count",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "&& (m.alsoGenerals === true || !dead.general)",
+   "to": "&& !dead.general",
+   "known": true
+  },
+  {
+   "name": "Nocturne makes only Wraithlings",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const other = made === m.cards![0] ? m.cards![1] : made === m.cards![1] ? m.cards![0] : undefined;",
+   "to": "const other = made === m.cards![1] ? m.cards![0] : undefined;"
+  },
+  {
+   "name": "Nocturne watches the enemy too",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "PLAYS.has(a.type) && a.player === card.owner)",
+   "to": "PLAYS.has(a.type))"
+  },
+  {
+   "name": "Nocturne ignores silent summons",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "PLAYS.has(a.type) && a.player === card.owner)",
+   "to": "a.type === 'PlayCardFromHandAction' && a.player === card.owner)"
   }
  ]
 }
