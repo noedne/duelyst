@@ -492,7 +492,9 @@ export type ModifierType =
   | 'ModifierBelongsToAllRaces' | 'ModifierBondApplyModifiers' | 'ModifierBondDrawCards' | 'ModifierBondHealMyGeneral'
   | 'ModifierBondNightshroud' | 'ModifierBondPutCardsInHand' | 'ModifierBondSpawnEntity'
   | 'ModifierOpeningGambitChangeSignatureCard' | 'ModifierOpeningGambitRefreshSignatureCard' | 'PlayerModifierChangeSignatureCard'
-  | 'ModifierOpeningGambitSpawnVanarTokensAroundGeneral' | 'ModifierStartTurnWatchSwapStats';
+  | 'ModifierOpeningGambitSpawnVanarTokensAroundGeneral' | 'ModifierStartTurnWatchSwapStats'
+  | 'ModifierBandingApplyModifiers' | 'ModifierMyGeneralDamagedWatchBuffSelfAttackForSame' | 'ModifierTakeDamageWatchJuggernaut'
+  | 'ModifierKillWatchRefreshExhaustion' | 'ModifierSpellWatchPutCardInHand' | 'ModifierFeralu' | 'ModifierNocturne';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
 
@@ -511,6 +513,8 @@ export interface Aura {
   race?: number;
   /** Only units with this ability working. */
   having?: ModifierType;
+  /** Only units of some tribe. */
+  tribal?: true;
   /** Only these cards. */
   only?: number[];
   grants: ModifierSpec[];
@@ -590,6 +594,8 @@ export interface ModifierSpec {
   summonFor?: PlayerIndex;
   /** Counts the death of your own units too. */
   alsoAllies?: true;
+  /** Counts the death of generals too. */
+  alsoGenerals?: true;
   /** For a hidden card: what it is played as, and what that does when it is revealed. */
   /** Units an ability reaches all at once, as an aura would but only when it acts. */
   reaching?: Omit<Aura, 'grants'>;

@@ -436,3 +436,69 @@ test('A copy of Nightshroud carrying Lionheart Blessing draws for the damage its
     assert.equal(s.handSize(0), before - 1 + 1);
   });
 });
+
+// ---- Tribes, damage, kills and spells ----
+
+test('Sol Pontiff gives your Golems +2 Attack only while beside your general', () => {
+  scenario([CARD.SolPontiff, CARD.Ghoulie, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.SolPontiff, at(1, 2)).play(CARD.Ghoulie, at(1, 3)).play(SQUIRE, at(1, 1));
+    assert.equal(s.stats(at(1, 2)), '3/4');
+    assert.equal(s.stats(at(1, 3)), '5/4');
+    assert.equal(s.stats(at(1, 1)), '1/4');
+    s.end(2).move(at(1, 2), at(3, 2));
+    assert.equal(s.stats(at(3, 2)), '1/4');
+    assert.equal(s.stats(at(1, 3)), '3/4');
+  });
+});
+
+test('Feralu gives +1/+1 to your other minions that have a tribe, Ghoulie included', () => {
+  scenario([CARD.Feralu, CARD.Ghoulie, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.Feralu, at(1, 2)).play(CARD.Ghoulie, at(1, 3));
+    assert.equal(s.stats(at(1, 2)), '4/3');
+    assert.equal(s.stats(at(1, 3)), '4/5');
+    s.end(2).play(SQUIRE, at(1, 1));
+    assert.equal(s.stats(at(1, 1)), '1/4');
+  });
+});
+
+test('Kindling gives itself and your Arcanysts +1 Attack for each spell, and Circulus makes an Illusion', () => {
+  scenario([CARD.Kindling, CARD.Circulus, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.Kindling, at(1, 2)).play(CARD.Circulus, at(1, 1));
+    const illusions = s.copiesInHand(0, CARD.Illusion);
+    s.play(PHOENIX_FIRE, THEM);
+    assert.equal(s.stats(at(1, 2)), '4/5');
+    assert.equal(s.stats(at(1, 1)), '2/1');
+    assert.equal(s.copiesInHand(0, CARD.Illusion), illusions + 1);
+  });
+});
+
+test('Rancour gains as much Attack as your general takes damage', () => {
+  scenario([CARD.Rancour, CARD.Tempest], [SQUIRE], (s) => {
+    s.play(CARD.Rancour, at(1, 2)).play(CARD.Tempest, ME);
+    assert.equal(s.stats(at(1, 2)), '3/1');
+  });
+});
+
+test('Sleet Dasher can act again after it kills an enemy', () => {
+  scenario([CARD.SleetDasher, PHOENIX_FIRE], [CARD.Ghoulie], (s) => {
+    s.end().play(CARD.Ghoulie, at(7, 2)).end().play(CARD.SleetDasher, at(1, 2));
+    s.end(2).move(at(1, 2), at(3, 2)).end(2).move(at(3, 2), at(5, 2)).end(2).move(at(5, 2), at(6, 2)).play(PHOENIX_FIRE, at(7, 2)).attack(at(6, 2), at(7, 2));
+    assert.equal(s.unit(at(7, 2)), undefined);
+    assert.equal(s.unit(at(6, 2))!.exhausted, false);
+  });
+});
+
+test('Nocturne makes a Wraithling with each Shadow Creep and creep under each Wraithling, even two of it', () => {
+  scenario([CARD.Nocturne, CARD.Nocturne, CARD.ShadowNova], [SQUIRE], (s) => {
+    s.end(2).play(CARD.Nocturne, at(1, 2)).play(CARD.Nocturne, at(1, 1)).play(CARD.ShadowNova, at(4, 0));
+    assert.equal(s.units(CARD.Wraithling, 0).length, 4);
+  });
+});
+
+test('Nocturne ignores Shadow Creep the opponent makes', () => {
+  scenario([CARD.Nocturne], [CARD.ShadowNova], (s) => {
+    s.play(CARD.Nocturne, at(1, 2)).end().play(CARD.ShadowNova, at(1, 0));
+    assert.ok(s.tile(at(1, 0)));
+    assert.equal(s.units(CARD.Wraithling).length, 0);
+  });
+});

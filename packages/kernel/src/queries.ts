@@ -378,5 +378,8 @@ export const raceOf = (ctx: Context, card: Card): number | undefined => {
  * ability makes it every tribe, working or not, and the original's "no tribe" is a tribe too.
  */
 export const belongsTo = (ctx: Context, card: Card, race: number): boolean => (raceOf(ctx, card) ?? NO_TRIBE) === race
-  || [...card.modifiers, ...card.unattached].some((m) => m.type === 'ModifierBelongsToAllRaces');
+  || inEveryTribe(card);
+/** Not of the original's "no tribe", as Feralu asks. */
+export const hasTribe = (ctx: Context, card: Card): boolean => (raceOf(ctx, card) ?? NO_TRIBE) !== NO_TRIBE || inEveryTribe(card);
+const inEveryTribe = (card: Card) => [...card.modifiers, ...card.unattached].some((m) => m.type === 'ModifierBelongsToAllRaces');
 const NO_TRIBE = 0;

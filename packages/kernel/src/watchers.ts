@@ -13,6 +13,7 @@ import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
 } from './spawning.ts';
 import { startBuffering } from './events.ts';
+import { PLAYS } from './actions.ts';
 import { hatch } from './modifiers.ts';
 import { applyModifier, listOf, removeModifier } from './lifecycle.ts';
 import { cloneUnit, createCard, isBlocked, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
@@ -63,8 +64,8 @@ const dealingDamage = after('action', (_r, card, _m, a) => dealtBy(a, card));
 /** A unit other than itself died of something this card did. Generals don't count. */
 const killing = after('action', (r, card, m, a) => {
   const dead = targetOf(r, a);
-  return a.type === 'DieAction' && a.source === card.index && a.target !== card.index && dead?.kind === 'unit' && !dead.general
-    && (m.alsoAllies === true || dead.owner !== card.owner);
+  return a.type === 'DieAction' && a.source === card.index && a.target !== card.index && dead?.kind === 'unit'
+    && (m.alsoGenerals === true || !dead.general) && (m.alsoAllies === true || dead.owner !== card.owner);
 });
 /** Silently summons on the tile where the dead unit stood, if it is free. */
 const summonWhereItDied = (owner: (r: Resolver, card: Card, dead: Card) => PlayerIndex): Run => (r, card, m, a) => {
@@ -494,6 +495,14 @@ export const WATCHERS = {
   ModifierTakeDamageWatchSpawnRandomBattlePet: damaged(summonNext),
   ModifierKillWatchSpawnEntity: killing(summonWhereItDied((_r, card) => card.owner!)),
   ModifierKillWatchSpawnEnemyEntity: killing(summonWhereItDied((_r, _card, dead) => dead.owner!)),
+  ModifierKillWatchRefreshExhaustion: killing((r, card) => r.submit({ type: 'RefreshExhaustionAction', source: card, target: card })),
+  // Juggernaut's: picks all the tiles, then what hatches from each Egg.
+  ModifierTakeDamageWatchJuggernaut: damaged((r, card, m, a) => {
+    for (const to of pickSome(r, freeTilesAround(r, card), a.damage!)) {
+      const summonWith = [{ type: 'ModifierEgg', summon: pickFromPool(r, m.summonFrom!) } as const];
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon!, summonWith });
+    }
+  }),
   ModifierDealDamageWatchHatchEggs: dealingDamage((r, card) => {
     for (const unit of unitsOnBoard(r).filter((u) => u.owner === card.owner)) {
       const egg = unit.modifiers.find((m) => m.type === 'ModifierEgg' && !m.removed);
@@ -544,6 +553,9 @@ export const WATCHERS = {
   }),
   ModifierMyGeneralDamagedWatchHealSelf: myGeneralDamaged((r, card) => {
     if (card.damage > 0) healSelf(r, card, card.damage);
+  }),
+  ModifierMyGeneralDamagedWatchBuffSelfAttackForSame: myGeneralDamaged((r, card, m, a) => {
+    applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } }, m);
   }),
   ModifierImmuneToAttacks: { limit: 1 }, // enforced by legality.ts
   ModifierImmuneToDamageByGeneral: {
@@ -596,6 +608,13 @@ export const WATCHERS = {
     }
   }),
   ModifierSpellWatchSpawnEntity: castingSpell(summonNext),
+  ModifierSpellWatchPutCardInHand: castingSpell((r, card, m) => putInHand(r, card, m.summon!)),
+  // Whenever you make a Wraithling or Shadow Creep, makes the other there too. Any way of making one counts.
+  ModifierNocturne: after('afterCleanup', (_r, card, _m, a) => PLAYS.has(a.type) && a.player === card.owner)((r, card, m, a) => {
+    const made = targetOf(r, a)?.id;
+    const other = made === m.cards![0] ? m.cards![1] : made === m.cards![1] ? m.cards![0] : undefined;
+    if (other !== undefined) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: a.to!, summon: other });
+  }),
 
   // ---- Summoning ----
   ModifierOpponentSummonWatchBuffSelf: opponentSummoning(buffSelf),
@@ -733,6 +752,8 @@ export const WATCHERS = {
 
   // ---- Standing in the right place ----
   ModifierBandingAttack: whileThere(besideMyGeneral),
+  ModifierBandingApplyModifiers: whileThere(besideMyGeneral),
+  ModifierFeralu: {}, // an aura, for units of some tribe
   ModifierBanded: {},
   ModifierBandingHeal: { limit: 1, ...whileThere(besideMyGeneral) },
   ModifierBandedHeal: { // too late if it starts working once the turn has ended, unlike the next one

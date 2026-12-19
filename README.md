@@ -10,10 +10,10 @@ All 18 Core artifacts, with durability and the limit of three.
 243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
 Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets. From Bloodborn and Ancient Bonds, 45 of 72 cards so far: all but two of its
+that reach later sets. From Bloodborn and Ancient Bonds, 52 of 72 cards so far: all but two of its
 spells, the nine minions with Blood Surge, the eight with Bond, Ghoulie, the five that change, refresh
-or cheapen the Bloodbound Spell, Incinera, and Spirit of Valknu, which Valknus Seal hatches
-(`packages/cards/src/unlockables.ts`).
+or cheapen the Bloodbound Spell, Incinera, Sol Pontiff, Kindling, Rancour, Sleet Dasher, Circulus,
+Feralu, Nocturne, and Spirit of Valknu, which Valknus Seal hatches (`packages/cards/src/unlockables.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -223,6 +223,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Nightshroud healing and dealing damage when it counts no Arcanysts. It needs an Arcanyst to bond
   with, and counts that one
 - Trinity Wing giving its Lessons only once. Nothing makes its ability start working a second time
+- Rancour's Attack going with its ability if only the ability is removed. Dispel removes both
+- Sleet Dasher readying itself after it kills a general. The game is over by then
 - a spell that reaches the tile aimed at and a general acting once when they are the same. No card
   ported can aim one of these at a general
 - Battle Pets called by Sol: waiting while something is held back, then being the only ones to act
