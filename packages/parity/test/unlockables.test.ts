@@ -592,3 +592,140 @@ test('Inner Focus readies a unit Kindling buffs past 3 Attack as it is cast', ()
     assert.equal(s.unit(at(1, 2))!.exhausted, false);
   });
 });
+
+// ---- Artifacts ----
+
+test('Gold Vitriol hurts an enemy whenever you heal', () => {
+  scenario([CARD.GoldVitriol, PHOENIX_FIRE, CARD.HealingMystic], [SQUIRE], (s) => {
+    s.play(CARD.GoldVitriol, ME).play(PHOENIX_FIRE, ME).play(CARD.HealingMystic, at(1, 2)).choose(ME);
+    assert.equal(s.damageTo(THEM), 2);
+  });
+});
+
+test('Godhammer makes your minions grow, but not your general', () => {
+  scenario([CARD.Godhammer, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.Godhammer, ME).play(SQUIRE, at(1, 2)).end(2);
+    assert.equal(s.stats(at(1, 2)), '2/5');
+    assert.equal(s.stats(ME), '2/25'); // the aura includes its own card, but leaves out generals
+  });
+});
+
+test('Thunderclap summons a copy of what your general kills', () => {
+  scenario([CARD.Thunderclap, PHOENIX_FIRE], [CARD.IroncliffeGuardian, SQUIRE], (s) => {
+    s.end().play(CARD.IroncliffeGuardian, at(2, 1)).play(SQUIRE, at(1, 1)).end();
+    s.play(CARD.Thunderclap, ME).play(PHOENIX_FIRE, at(1, 1)).attack(ME, at(1, 1));
+    assert.equal(s.units(SQUIRE, 0).length, 1);
+  });
+});
+
+test('Bangle of Blinding Strike lets your general move twice', () => {
+  scenario([CARD.BangleOfBlindingStrike], [SQUIRE], (s) => {
+    s.play(CARD.BangleOfBlindingStrike, ME).move(ME, at(1, 2)).move(at(1, 2), at(3, 2));
+    assert.equal(s.unit(at(3, 2))?.general, true);
+  });
+});
+
+// The stun lands before the gauntlet looks, but after the strikeback was decided.
+test('Iceshatter Gauntlet kills a minion Winterblade stuns in the same attack, which still strikes back', () => {
+  scenario([CARD.Winterblade, CARD.IceshatterGauntlet], [CARD.IroncliffeGuardian], (s) => {
+    s.end().play(CARD.IroncliffeGuardian, at(1, 2)).end();
+    s.play(CARD.Winterblade, ME).play(CARD.IceshatterGauntlet, ME).attack(ME, at(1, 2));
+    assert.equal(s.unit(at(1, 2)), undefined);
+    assert.equal(s.damageTo(ME), 3);
+  });
+});
+
+test('Iceshatter Gauntlet kills a minion that was already stunned, and it can\'t strike back', () => {
+  scenario([CARD.BangleOfBlindingStrike, CARD.Winterblade, CARD.IceshatterGauntlet], [CARD.IroncliffeGuardian], (s) => {
+    s.end().play(CARD.IroncliffeGuardian, at(1, 2)).end();
+    s.play(CARD.BangleOfBlindingStrike, ME).play(CARD.Winterblade, ME).attack(ME, at(1, 2));
+    s.play(CARD.IceshatterGauntlet, ME).attack(ME, at(1, 2));
+    assert.equal(s.unit(at(1, 2)), undefined);
+    assert.equal(s.damageTo(ME), 3);
+  });
+});
+
+test('Thunderclap\'s copy of an egg hatches into the same thing', () => {
+  scenario([CARD.Thunderclap, PHOENIX_FIRE], [CARD.IroncliffeGuardian, CARD.YoungSilithar], (s) => {
+    s.end().play(CARD.IroncliffeGuardian, at(2, 1)).play(CARD.YoungSilithar, at(1, 1)).end();
+    s.play(CARD.Thunderclap, ME).play(PHOENIX_FIRE, at(1, 1)).attack(ME, at(1, 1));
+    const [copy] = s.units(CARD.ChrysalisEgg, 0);
+    assert.equal(copy?.modifiers.find((m) => m.type === 'ModifierEgg')?.summon, CARD.YoungSilithar);
+  });
+});
+
+test('Iceshatter Gauntlet leaves a stunned general alone', () => {
+  scenario([CARD.IceshatterGauntlet, CARD.BeamShock], [SQUIRE], (s) => {
+    s.move(ME, at(2, 2)).end(2).move(at(2, 2), at(4, 2)).end(2).move(at(4, 2), at(6, 2)).end(2).move(at(6, 2), at(7, 2));
+    s.play(CARD.IceshatterGauntlet, at(7, 2)).play(CARD.BeamShock, THEM).attack(at(7, 2), THEM);
+    assert.equal(s.damageTo(THEM), 2);
+  });
+});
+
+const releaserWithDeadSquire = (s: Scenario) => {
+  s.play(CARD.TheReleaser, ME).play(SQUIRE, at(1, 2)).play(PHOENIX_FIRE, at(1, 2)).play(CARD.Tempest, at(4, 2));
+  assert.equal(s.unit(at(1, 2)), undefined);
+};
+
+test('The Releaser brings back a dead minion when an EMP takes it away', () => {
+  scenario([CARD.TheReleaser, SQUIRE, PHOENIX_FIRE, CARD.Tempest], [CARD.EMP], (s) => {
+    releaserWithDeadSquire(s);
+    s.end().play(CARD.EMP, at(7, 2));
+    assert.equal(s.units(SQUIRE, 0).length, 1);
+  });
+});
+
+const wearsReleaser = (s: Scenario) => s.unit(ME)!.modifiers.some((m) => m.type === 'ModifierOnRemoveSpawnRandomDeadEntity');
+
+test('The Releaser uses up random draws when a choice is cancelled, and stays', () => {
+  everySeed(10, [CARD.TheReleaser, SQUIRE, PHOENIX_FIRE, CARD.Tempest, CARD.HealingMystic], [SQUIRE], (s) => {
+    releaserWithDeadSquire(s);
+    s.play(CARD.HealingMystic, at(1, 2)).do({ type: 'cancelFollowup' });
+    assert.ok(wearsReleaser(s));
+    s.end(2);
+  });
+});
+
+test('The Releaser uses up random draws when the turn ends during a choice', () => {
+  everySeed(10, [CARD.TheReleaser, SQUIRE, PHOENIX_FIRE, CARD.Tempest, CARD.HealingMystic], [SQUIRE], (s) => {
+    releaserWithDeadSquire(s);
+    s.play(CARD.HealingMystic, at(1, 2)).end();
+    assert.ok(wearsReleaser(s));
+    s.end();
+  });
+});
+
+test('The Releaser uses up a random draw when the game ends', () => {
+  scenario([CARD.TheReleaser, PHOENIX_FIRE, PHOENIX_FIRE, CARD.SpiralTechnique], [SQUIRE], (s) => {
+    s.play(CARD.TheReleaser, ME).play(PHOENIX_FIRE, THEM).play(PHOENIX_FIRE, THEM).play(PHOENIX_FIRE, THEM).end(2);
+    s.play(CARD.SpiralTechnique, THEM).end(2).play(CARD.SpiralTechnique, THEM);
+    assert.equal(s.state.status, 'over');
+  });
+});
+
+// The current player's cards are thrown away first, and a unit thrown away no longer takes up a tile.
+test('The Releaser counts a tile as free if the unit on it was thrown away first', () => {
+  scenario([CARD.IroncliffeGuardian, CARD.HealingMystic], [CARD.TheReleaser, SQUIRE], (s) => {
+    s.play(CARD.IroncliffeGuardian, at(7, 2)).end().play(CARD.TheReleaser, THEM).end();
+    s.play(CARD.HealingMystic, at(1, 2)).do({ type: 'cancelFollowup' });
+    assert.equal(s.unit(at(1, 2)), undefined);
+  });
+});
+
+test('The Releaser counts a tile as taken if the unit on it is thrown away later', () => {
+  scenario([CARD.IroncliffeGuardian, SQUIRE], [CARD.TheReleaser, CARD.HealingMystic], (s) => {
+    s.play(CARD.IroncliffeGuardian, at(7, 2)).end();
+    s.play(CARD.TheReleaser, THEM).play(CARD.HealingMystic, at(8, 1)).do({ type: 'cancelFollowup' });
+    assert.equal(s.unit(at(8, 1)), undefined);
+  });
+});
+
+// The creep hurts their general as my turn ends, breaking the artifact while their Squire, dead
+// this turn, is counted twice.
+test('The Releaser counts the dead of a turn that is ending twice', () => {
+  scenario([CARD.ShadowNova, PHOENIX_FIRE], [CARD.TheReleaser, SQUIRE, PHOENIX_FIRE], (s) => {
+    s.end().play(CARD.TheReleaser, THEM).play(SQUIRE, at(7, 2)).play(PHOENIX_FIRE, THEM).play(PHOENIX_FIRE, THEM).end();
+    s.play(CARD.ShadowNova, at(7, 1)).play(PHOENIX_FIRE, at(7, 2)).play(PHOENIX_FIRE, at(7, 2)).end();
+    assert.equal(s.units(SQUIRE, 1).length, 1);
+  });
+});

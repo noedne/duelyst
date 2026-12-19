@@ -548,5 +548,11 @@
   {"id":30022,"name":"Spinecleaver","cost":5},
   {"id":30023,"name":"CrescentSpear","cost":1},
   {"id":30024,"name":"DawnsEye","cost":5},
-  {"id":30025,"name":"MorinKhur","cost":6}
+  {"id":30025,"name":"MorinKhur","cost":6},
+  {"id":30026,"name":"GoldVitriol","cost":2},
+  {"id":30027,"name":"MaskOfCelerity","cost":3},
+  {"id":30028,"name":"GrowthBangle","cost":1},
+  {"id":30029,"name":"Thunderclap","cost":4},
+  {"id":30030,"name":"AngryRebirthAmulet","cost":2},
+  {"id":30031,"name":"ShatteringHeart","cost":1}
 ]

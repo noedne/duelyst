@@ -3,7 +3,7 @@
 import type { Card, Modifier, ModifierType, PlayerIndex, PoolFilter, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { allTiles, boardCards, cardAt, definitionOf, generalOf, onBoard, poolOf, belongsTo, samePlace, type Context } from './queries.ts';
-import { isBlocked, isTileComing, tileAt } from './board.ts';
+import { isBlocked, isTileComing, tileAt, unitStillAt } from './board.ts';
 
 /** The order the original lists the tiles around a unit in. */
 const AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [1, -1], [-1, 1]] as const;
@@ -18,6 +18,10 @@ const tilesAround = (r: Resolver, { x, y }: Position): Position[] => AROUND
 
 export const freeTilesAround = (r: Resolver, centre: Position): Position[] => tilesAround(r, centre)
   .filter((tile) => !isBlocked(r, tile));
+
+/** As freeTilesAround, but these units are no longer there. */
+export const freeTilesAroundWithout = (r: Resolver, centre: Position, gone: number[]): Position[] => tilesAround(r, centre)
+  .filter((tile) => !isBlocked(r, tile) || gone.includes(unitStillAt(r, tile)?.index ?? -1));
 
 /** Picks up to this many at random, never the same one twice. */
 export function pickSome<T>(r: Resolver, from: T[], count: number): T[] {

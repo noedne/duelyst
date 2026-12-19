@@ -7,7 +7,7 @@ import { CORE_ARTIFACTS } from './artifacts.ts';
 import { CORE_MINIONS } from './minions.ts';
 import { SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS } from './shimzar.ts';
 import { SPELLS } from './spells.ts';
-import { UNLOCKABLE_MINIONS } from './unlockables.ts';
+import { UNLOCKABLE_ARTIFACTS, UNLOCKABLE_MINIONS } from './unlockables.ts';
 
 export { ABILITY_CARDS } from './abilities.ts';
 export { CORE_ARTIFACTS } from './artifacts.ts';
@@ -15,7 +15,7 @@ export { CORE_MINIONS } from './minions.ts';
 export { SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS } from './shimzar.ts';
 export { BLOODBOUND_SPELLS, CORE_SPELLS } from './spells.ts';
 export { CARD } from './names.ts';
-export { UNLOCKABLE_MINIONS } from './unlockables.ts';
+export { UNLOCKABLE_ARTIFACTS, UNLOCKABLE_MINIONS } from './unlockables.ts';
 
 // The JSON files are generated from the original: npm run extract-cards
 
@@ -45,7 +45,7 @@ export const KEYWORD_UNITS: UnitDefinition[] = withKeywords.map(({ keywords: nam
   }),
 }));
 
-export const ALL_CARDS: CardDefinition[] = [...PLAIN_UNITS, ...KEYWORD_UNITS, ...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...UNLOCKABLE_MINIONS, ...SPELLS, ...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS];
+export const ALL_CARDS: CardDefinition[] = [...PLAIN_UNITS, ...KEYWORD_UNITS, ...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...UNLOCKABLE_MINIONS, ...SPELLS, ...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS, ...UNLOCKABLE_ARTIFACTS];
 
 /** Every card of the original that others can pick at random, in its order. */
 export const POOL = pool as PoolEntry[];

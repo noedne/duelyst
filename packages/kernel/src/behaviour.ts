@@ -60,6 +60,11 @@ export interface ModifierBehaviour {
   recount?(resolver: Resolver, card: Card, modifier: Modifier): void;
   /** Just before it is taken off a card, whatever the reason. */
   removing?(resolver: Resolver, card: Card, modifier: Modifier): void;
+  /**
+   * When a cancelled choice throws the game away to rebuild it. Nothing it does can last, but random
+   * draws do. `gone` holds the cards already thrown away, which no longer stand in the way.
+   */
+  thrownAway?(resolver: Resolver, card: Card, modifier: Modifier, gone: number[]): void;
   activated?(resolver: Resolver, card: Card, modifier: Modifier): void;
   deactivated?(resolver: Resolver, card: Card, modifier: Modifier): void;
   /** Whenever active states are refreshed, usually once the queue has emptied. */

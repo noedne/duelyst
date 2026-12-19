@@ -11,7 +11,7 @@
   {
    "name": "needs fallen",
    "file": "packages/kernel/src/resolver.ts",
-   "from": "if (needs === 'fallenMinion' && fallenMinions(this.state, this.state.current).length === 0) return false;",
+   "from": "if (needs === 'fallenMinion' && this.fallenMinions(this.state.current).length === 0) return false;",
    "to": ""
   },
   {
@@ -35,8 +35,8 @@
   {
    "name": "fallen order turns",
    "file": "packages/kernel/src/queries.ts",
-   "from": "[...state.fallen].reverse().flat()",
-   "to": "state.fallen.flat()"
+   "from": "turns.reverse().flat()",
+   "to": "turns.flat()"
   },
   {
    "name": "fallen owner",
@@ -79,8 +79,8 @@
   {
    "name": "deaths turn",
    "file": "packages/kernel/src/resolver.ts",
-   "from": "const { turn } = this.state;\n    this.#queue",
-   "to": "const turn = 0;\n    this.#queue"
+   "from": "const { turn } = this.state;\n    const wasOver",
+   "to": "const turn = 0;\n    const wasOver"
   },
   {
    "name": "source kept",

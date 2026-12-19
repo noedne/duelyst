@@ -8,7 +8,8 @@
   "Bond",
   "Ghoulie in every tribe",
   "tribes, kills and spells",
-  "Golems and Opening Gambits"
+  "Golems and Opening Gambits",
+  "artifacts from Bloodborn and Ancient Bonds"
  ],
  "mutations": [
   {
@@ -654,14 +655,14 @@
   {
    "name": "Death Knell skips the shuffle",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "    const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n    dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael\n",
-   "to": "    const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n"
+   "from": "    const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n    dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael\n",
+   "to": "    const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n"
   },
   {
    "name": "Death Knell brings back any minion",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));",
-   "to": "const dead = fallenMinions(r.state, card.owner!);"
+   "from": "const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));",
+   "to": "const dead = r.fallenMinions(card.owner!);"
   },
   {
    "name": "Loreweaver copies the opponent's spells",
@@ -687,6 +688,127 @@
    "file": "packages/kernel/src/spells.ts",
    "from": "return unit && matches(ctx, unit, stillAsked, player) ? [at] : [];",
    "to": "return unit && matches(ctx, unit, targets, player) ? [at] : [];"
+  },
+  {
+   "name": "Gold Vitriol spares generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "healing((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals'))",
+   "to": "healing((r, card, m) => damageRandomEnemy(r, card, m.amount!))"
+  },
+  {
+   "name": "Gold Vitriol deals 1",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "{ type: 'ModifierHealWatchDamageRandomEnemy', amount: 2 }",
+   "to": "{ type: 'ModifierHealWatchDamageRandomEnemy', amount: 1 }"
+  },
+  {
+   "name": "Bangle does nothing",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "artifact(30027, keywords.CELERITY)",
+   "to": "artifact(30027, keywords.FLYING)"
+  },
+  {
+   "name": "Godhammer skips the general",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "aura: { ...ALL_MY_MINIONS, self: true, grants",
+   "to": "aura: { ...ALL_MY_MINIONS, grants",
+   "known": true
+  },
+  {
+   "name": "Godhammer grows +1/+0",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "grants: [{ type: 'ModifierGrowPermanent', gives: [buff(1, 1)] }]",
+   "to": "grants: [{ type: 'ModifierGrowPermanent', gives: [buff(1, 0)] }]"
+  },
+  {
+   "name": "Thunderclap only for the general",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "{ type: 'ModifierKillWatchSpawnCopyNearby', alsoAllies: true }",
+   "to": "{ type: 'ModifierKillWatchSpawnCopyNearby' }"
+  },
+  {
+   "name": "Thunderclap forgets the hatchling",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "summon: dead.id, summonWith: identityOf(r, dead) });",
+   "to": "summon: dead.id });"
+  },
+  {
+   "name": "Thunderclap spawns without a random tile",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const to of pickSome(r, freeTilesAround(r, card), 1)) {\n      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead.id",
+   "to": "for (const to of freeTilesAround(r, card).slice(0, 1)) {\n      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead.id"
+  },
+  {
+   "name": "the Releaser picks the minion first",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      const to = tiles[r.randomInt(tiles.length)]!;\n      const dead = r.fallenMinions(card.owner!);\n      if (dead.length === 0) return;\n",
+   "to": "      const dead = r.fallenMinions(card.owner!);\n      if (dead.length === 0) return;\n      const to = tiles[r.randomInt(tiles.length)]!;\n"
+  },
+  {
+   "name": "dead minions leave out this step's",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "    if (!this.#running) return fallenMinions(this.state, player);\n",
+   "to": "    return fallenMinions(this.state, player);\n"
+  },
+  {
+   "name": "nothing is thrown away on a cancelled choice",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "  throwAway(r); // before taking the random stream along\n",
+   "to": ""
+  },
+  {
+   "name": "throwing away rewinds the random stream",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "  throwAway(r); // before taking the random stream along\n  const { followUp, rng } = r.state;",
+   "to": "  const { followUp, rng } = r.state;\n  throwAway(r);"
+  },
+  {
+   "name": "nothing is thrown away when the game ends",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "    if (!wasOver && this.state.status === 'over') throwAway(this);",
+   "to": ""
+  },
+  {
+   "name": "thrown away cards still stand in the way",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "    gone.push(index);\n",
+   "to": ""
+  },
+  {
+   "name": "throwing away starts with player 1",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "[...players[current].receivers, ...players[1 - current]!.receivers, ...neutralReceivers]",
+   "to": "[...players[0].receivers, ...players[1].receivers, ...neutralReceivers]"
+  },
+  {
+   "name": "thrown away Releaser draws only a tile",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      if (dead.length > 0) r.randomInt(dead.length);\n",
+   "to": ""
+  },
+  {
+   "name": "an ending turn counts once",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "  if (state.turnEnded) turns.splice(state.turn, 0, [...turns[state.turn - 1] ?? []]);\n",
+   "to": ""
+  },
+  {
+   "name": "Iceshatter allows strikeback",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "modify(r, card, _m, a) { if (shatters(r, card, a)) a.noStrikeback = true; },",
+   "to": "modify() {},"
+  },
+  {
+   "name": "Iceshatter kills generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "return a.type === 'AttackAction' && a.source === card.index && !!target && !target.general\n",
+   "to": "return a.type === 'AttackAction' && a.source === card.index && !!target\n"
+  },
+  {
+   "name": "Iceshatter ignores Vanar stuns",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "target.modifiers.some((m) => m.type === 'ModifierStunned' || m.type === 'ModifierStunnedVanar');",
+   "to": "target.modifiers.some((m) => m.type === 'ModifierStunned');"
   }
  ]
 }
