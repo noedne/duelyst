@@ -15,7 +15,7 @@ import {
 import { startBuffering } from './events.ts';
 import { hatch } from './modifiers.ts';
 import { applyModifier, listOf, removeModifier } from './lifecycle.ts';
-import { cloneUnit, createCard, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
+import { cloneUnit, createCard, isBlocked, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 
 type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
 type Test = (r: Resolver, card: Card, modifier: Modifier, action: Action) => boolean;
@@ -93,7 +93,7 @@ const myMinionAttacking = after('action', (r, card, _m, a) => {
 const attackingOrAttacked = after('action', (_r, card, _m, a) => (
   a.type === 'AttackAction' && !a.parent && (a.source === card.index || a.target === card.index)));
 const moving = after('action', (_r, card, _m, a) => a.type === 'MoveAction' && a.source === card.index);
-const TELEPORTS: ReadonlySet<Action['type']> = new Set(['TeleportAction', 'RandomTeleportAction', 'TeleportInFrontOfUnitAction']);
+const TELEPORTS: ReadonlySet<Action['type']> = new Set(['TeleportAction', 'RandomTeleportAction', 'TeleportInFrontOfUnitAction', 'TeleportBehindUnitAction']);
 /** Your minions that moved, were teleported somewhere else, or swapped places. */
 function myMinionsMoved(r: Resolver, card: Card, a: Action): Card[] {
   const mine = (unit: Card | null) => (unit && unit.owner === card.owner && !unit.general ? [unit] : []);
@@ -107,6 +107,10 @@ const myUnitDying = after('afterCleanup', (r, card, _m, a) => {
   const dead = targetOf(r, a);
   return a.type === 'DieAction' && dead?.kind === 'unit' && dead !== card && dead.owner === card.owner;
 });
+
+/** Blood Surge: after its owner casts their Bloodbound Spell. */
+const bloodSurge = after('afterCleanup', (r, card, _m, a) => (
+  a.type === 'PlaySignatureCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'));
 
 const unitDying = after('afterCleanup', (r, card, _m, a) => (
   a.type === 'DieAction' && targetOf(r, a)?.kind === 'unit' && a.target !== card.index));
@@ -163,6 +167,11 @@ const enemiesAround = (r: Resolver, card: Card) => around(r, card).filter((unit)
 const myMinionsNear = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => (
   coveredBy(r, card, { to: 'allies', radius, generals: false, self: withSelf === true }).map((i) => cardAt(r.state, i))
     .filter((unit) => withSelf || !samePlace(unit, card)));
+/** As `myMinionsNear`, tile by tile, but a free tile counts the first unit queued to arrive there. */
+const myMinionsNearOrComing = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => allTiles(r.ctx)
+  .filter((at) => Math.abs(at.x - card.x) <= radius && Math.abs(at.y - card.y) <= radius && (withSelf || !samePlace(at, card)))
+  .map((at) => unitStillAt(r, at) ?? queuedUnitAt(r, at))
+  .filter((unit): unit is Card => unit !== undefined && unit.owner === card.owner && !unit.general);
 const enemyUnits = (r: Resolver, card: Card): Card[] => unitsOnBoard(r).filter((unit) => unit.owner !== card.owner);
 const SHADOW_CREEP = 40004;
 const isMyCreep = (tile: Card | undefined, card: Card) => tile?.id === SHADOW_CREEP && tile.owner === card.owner;
@@ -314,6 +323,29 @@ export const WATCHERS = {
   }),
   ModifierOpeningGambitSpawnEntity: openingGambit(summonNext),
   ModifierOpeningGambitDrawCard: openingGambit(drawForMe),
+  // ---- Blood Surge ----
+  ModifierSynergizeHealMyGeneral: bloodSurge((r, card, m) => heal(r, card, myGeneral(r, card), m.amount!)),
+  ModifierSynergizeDamageEnemyGeneral: bloodSurge((r, card, m) => damageEnemyGeneral(r, card, m)),
+  ModifierSynergizeDamageEnemy: bloodSurge((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals')),
+  ModifierSynergizeApplyModifiersToGeneral: bloodSurge((r, card, m) => {
+    for (const general of affected(r, card, m)) give(r, general, m.gives);
+  }),
+  ModifierSynergizeApplyModifiers: bloodSurge((r, card, m) => {
+    for (const unit of myMinionsNearOrComing(r, card, m)) give(r, unit, m.gives);
+  }),
+  ModifierSynergizeApplyModifiersToWraithlings: bloodSurge((r, card, m) => {
+    for (const unit of myMinionsNearOrComing(r, card, m).filter((u) => m.cards!.includes(u.id))) give(r, unit, m.gives);
+  }),
+  ModifierSynergizeTeleportRandomEnemy: bloodSurge((r, card) => {
+    const enemies = allTiles(r.ctx).filter((at) => !samePlace(at, card)).map((at) => unitStillAt(r, at))
+      .filter((unit) => unit !== undefined && unit.owner !== card.owner);
+    if (enemies.length === 0) return;
+    r.submit({ type: 'TeleportBehindUnitAction', source: enemies[r.randomInt(enemies.length)]!, behind: myGeneral(r, card) });
+  }),
+  ModifierSynergizeSpawnVanarToken: bloodSurge((r, card, m) => {
+    const summon = m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!; // picked before the tile
+    for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });
+  }),
   ModifierOpeningGambitApplyModifiersToGeneral: openingGambit((r, card, m) => {
     for (const general of affected(r, card, m)) give(r, general, m.gives);
   }),

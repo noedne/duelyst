@@ -2,7 +2,8 @@
  "themes": [
   "spells from Bloodborn and Ancient Bonds",
   "Bloodborn spells with a twist",
-  "copies of your general"
+  "copies of your general",
+  "Blood Surge"
  ],
  "mutations": [
   {
@@ -163,6 +164,90 @@
    "file": "packages/kernel/src/modifiers.ts",
    "from": "if (isIdentity(spec) || spec.type === 'ModifierSilence') continue;",
    "to": "if (isIdentity(spec)) continue;"
+  },
+  {
+   "name": "Blood Surge on any card played",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "a.type === 'PlaySignatureCardAction' && a.player === card.owner",
+   "to": "(a.type === 'PlaySignatureCardAction' || a.type === 'PlayCardFromHandAction') && a.player === card.owner"
+  },
+  {
+   "name": "Blood Surge on the enemy's Bloodbound Spell",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "a.type === 'PlaySignatureCardAction' && a.player === card.owner",
+   "to": "a.type === 'PlaySignatureCardAction' && a.player !== card.owner"
+  },
+  {
+   "name": "Blood Surge as the spell is cast",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const bloodSurge = after('afterCleanup',",
+   "to": "const bloodSurge = after('action',"
+  },
+  {
+   "name": "Twilight Fox puts the enemy in front",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "unit.x + (unit.owner === 0 ? -1 : 1)",
+   "to": "unit.x + (unit.owner === 0 ? 1 : -1)"
+  },
+  {
+   "name": "Twilight Fox leaves generals alone",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": ".filter((unit) => unit !== undefined && unit.owner !== card.owner);\n    if (enemies.length === 0) return;",
+   "to": ".filter((unit) => unit !== undefined && unit.owner !== card.owner && !unit.general);\n    if (enemies.length === 0) return;"
+  },
+  {
+   "name": "Thraex leaves itself out",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "withSelf: true, gives: [buff(1)]",
+   "to": "gives: [buff(1)]"
+  },
+  {
+   "name": "Thraex misses a unit queued to arrive",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": ".map((at) => unitStillAt(r, at) ?? queuedUnitAt(r, at))",
+   "to": ".map((at) => unitStillAt(r, at))"
+  },
+  {
+   "name": "a carried buff wakes before Strikeback",
+   "file": "packages/kernel/src/board.ts",
+   "from": "const early = basics === -1 ? specs.length : basics;",
+   "to": "const early = 0;"
+  },
+  {
+   "name": "Furiosa buffs every minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "myMinionsNearOrComing(r, card, m).filter((u) => m.cards!.includes(u.id))",
+   "to": "myMinionsNearOrComing(r, card, m)"
+  },
+  {
+   "name": "Drogon's double Attack lasts",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "{ type: 'ModifierDoubleAttackStat', ...THIS_TURN }",
+   "to": "{ type: 'ModifierDoubleAttackStat' }"
+  },
+  {
+   "name": "Zephyr's Frenzy lasts",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "gives: [{ ...keywords.FRENZY, ...THIS_TURN }]",
+   "to": "gives: [keywords.FRENZY]"
+  },
+  {
+   "name": "Myriad summons two",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });",
+   "to": "pickSome(r, freeTilesAround(r, card), 2)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });"
+  },
+  {
+   "name": "Meltdown spares generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "damageRandomEnemy(r, card, m.amount!, 'generals')),\n  ModifierSynergizeApplyModifiersToGeneral",
+   "to": "damageRandomEnemy(r, card, m.amount!)),\n  ModifierSynergizeApplyModifiersToGeneral"
+  },
+  {
+   "name": "Scintilla heals 2",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "{ type: 'ModifierSynergizeHealMyGeneral', amount: 3 }",
+   "to": "{ type: 'ModifierSynergizeHealMyGeneral', amount: 2 }"
   }
  ]
 }

@@ -63,13 +63,20 @@ export function readySpell(r: Resolver, owner: PlayerIndex): void {
   arrive(r, card);
 }
 
+const BASICS = new Set<string>(['PlayerModifierBattlePetManager', 'ModifierStrikeback']);
+
 /** Brings a card's modifiers up to date with a new location, attaching them if needed. */
 export function arrive(r: Resolver, card: Card): void {
   r.whileArriving(card, () => {
-    for (const modifier of [...card.modifiers]) sync(r, card, modifier);
     const specs = card.unattached;
     card.unattached = [];
-    for (const spec of specs) applyModifier(r, card, spec);
+    // The original gives a unit its Strikeback before it wakes what the unit already carries,
+    // such as a buff given while it was only queued to arrive, and the rest of its abilities after.
+    const basics = specs.findIndex((spec) => !BASICS.has(spec.type));
+    const early = basics === -1 ? specs.length : basics;
+    for (const spec of specs.slice(0, early)) applyModifier(r, card, spec);
+    for (const modifier of [...card.modifiers]) sync(r, card, modifier);
+    for (const spec of specs.slice(early)) applyModifier(r, card, spec);
   });
 }
 
@@ -133,6 +140,13 @@ export function tileAt(r: Resolver, at: Position): Card | undefined {
 export function isTileComing(r: Resolver, at: Position, owner: Card['owner']): boolean {
   return r.queue.some((a) => a !== r.executing && PLAYS.has(a.type) && a.to !== null && samePlace(a.to, at)
     && a.target !== null && cardAt(r.state, a.target).kind === 'tile' && cardAt(r.state, a.target).owner === owner);
+}
+
+/** The first unit queued to arrive on this tile. */
+export function queuedUnitAt(r: Resolver, at: Position): Card | undefined {
+  const play = r.queue.find((a) => a !== r.executing && PLAYS.has(a.type) && a.to !== null && samePlace(a.to, at)
+    && a.target !== null && cardAt(r.state, a.target).kind === 'unit');
+  return play && cardAt(r.state, play.target!);
 }
 
 /** Occupied, or about to be by something queued. */

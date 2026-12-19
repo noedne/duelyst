@@ -195,3 +195,77 @@ test('Spirit of Valknu copies your general\'s artifact, which can\'t break but c
     assert.equal(s.stats(at(1, 2)).split('/')[0], '2');
   });
 });
+
+// ---- Blood Surge: when you cast your Bloodbound Spell ----
+// Argeon's is Roar, on a friendly minion near him, ready on the third turn.
+
+test('Whiplash damages the enemy general when you cast your Bloodbound Spell, not another spell', () => {
+  scenario([CARD.Whiplash, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.Whiplash, at(1, 2)).play(PHOENIX_FIRE, THEM);
+    assert.equal(s.damageTo(THEM), 3);
+    s.end(4).spell(at(1, 2));
+    assert.equal(s.damageTo(THEM), 5);
+  });
+});
+
+test('Scintilla heals your general and Meltdown hits the only enemy, the general', () => {
+  scenario([CARD.TectonicSpikes, CARD.Scintilla, CARD.Meltdown], [SQUIRE], (s) => {
+    s.play(CARD.TectonicSpikes, at(4, 2)).play(CARD.Scintilla, at(1, 2)).end(2).play(CARD.Meltdown, at(1, 1));
+    s.end(2).spell(at(1, 2));
+    assert.equal(s.damageTo(ME), 0);
+    assert.equal(s.damageTo(THEM), 9);
+  });
+});
+
+test('Thraex gives itself and the other friendly minions +1 Attack', () => {
+  scenario([CARD.Thraex, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.Thraex, at(1, 2)).play(SQUIRE, at(1, 1)).end().play(SQUIRE, at(7, 2)).end().end(2).spell(at(1, 1));
+    assert.equal(s.stats(at(1, 1)), '4/4'); // Roar's +2 too
+    assert.equal(s.stats(at(1, 2)), '3/4');
+    assert.equal(s.stats(at(7, 2)), '1/4');
+  });
+});
+
+test('Furiosa gives your Wraithlings +1/+1 and nothing else', () => {
+  scenario([CARD.Furiosa, CARD.WraithlingSwarm], [SQUIRE], (s) => {
+    s.play(CARD.Furiosa, at(1, 2)).play(CARD.WraithlingSwarm, at(2, 2)).choose(at(2, 1)).choose(at(3, 1));
+    s.end(4).spell(at(1, 2));
+    assert.deepEqual(s.units(CARD.Wraithling, 0).map((u) => s.stats(u)), ['2/2', '2/2', '2/2']);
+    assert.equal(s.stats(at(1, 2)), '3/2'); // 1/2 and Roar's +2
+  });
+});
+
+test('Drogon doubles your general\'s Attack and Zephyr gives it Frenzy, for the turn', () => {
+  scenario([CARD.Drogon, CARD.Zephyr], [SQUIRE], (s) => {
+    s.play(CARD.Drogon, at(1, 2)).play(CARD.Zephyr, at(1, 1)).end(4).spell(at(1, 2));
+    assert.equal(s.stats(ME), '4/25');
+    assert.ok(s.unit(ME)!.modifiers.some((m) => m.type === 'ModifierFrenzy'));
+    s.end(2);
+    assert.equal(s.stats(ME), '2/25');
+  });
+});
+
+test('Twilight Fox puts the enemy general behind yours', () => {
+  scenario([CARD.TwilightFox], [SQUIRE], (s) => {
+    s.move(ME, at(2, 2)).play(CARD.TwilightFox, at(3, 2)).end(4).spell(at(3, 2));
+    assert.equal(s.unit(at(1, 2))?.id, CARD.KaleosXaan);
+  });
+});
+
+test('Myriad summons one of Vanar\'s walls next to itself', () => {
+  scenario([CARD.Myriad], [SQUIRE], (s) => {
+    s.play(CARD.Myriad, at(1, 2)).end(4).spell(at(1, 2));
+    // The last is Frost Bomb in the original's code.
+    const walls = [CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.GravityWellUnit, CARD.LuminousCharge];
+    assert.equal(walls.flatMap((id) => s.units(id, 0)).length, 1);
+  });
+});
+
+test('Thraex buffs the wall Myriad has only queued to summon', () => {
+  scenario([CARD.Myriad, CARD.Thraex], [SQUIRE], (s) => {
+    s.play(CARD.Myriad, at(1, 2)).play(CARD.Thraex, at(1, 1)).end(4).spell(at(1, 2));
+    const walls = [CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.GravityWellUnit, CARD.LuminousCharge];
+    const [wall] = walls.flatMap((id) => s.units(id, 0));
+    assert.ok(wall!.modifiers.some((m) => m.buffs?.atk === 1));
+  });
+});

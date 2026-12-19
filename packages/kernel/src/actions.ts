@@ -293,6 +293,11 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     action.to = { x: unit.x + (unit.owner === 0 ? 1 : -1), y: unit.y };
     teleport(r, action);
   },
+  TeleportBehindUnitAction(r, action) {
+    const unit = cardAt(r.state, must(action.behind));
+    action.to = { x: unit.x + (unit.owner === 0 ? -1 : 1), y: unit.y };
+    teleport(r, action);
+  },
 
   SwapUnitAllegianceAction(r, action) {
     const unit = targetOf(r, action);

@@ -475,6 +475,9 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
       }
     },
   },
+  ModifierDoubleAttackStat: { // adds the attack the unit has when it arrives, as Life Coil does health
+    attaching(resolver, card, modifier) { modifier.buffs = { atk: statsOf(resolver.ctx, card).atk }; },
+  },
   ModifierDoubleHealthStat: { // adds the health the unit has when it arrives, worked out afresh on every copy
     attaching(resolver, card, modifier) { modifier.buffs = { maxHP: statsOf(resolver.ctx, card).hp }; },
   },
