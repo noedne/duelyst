@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at, scenario } from './scenario.ts';
+import { at, type Scenario, scenario } from './scenario.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 const SQUIRE = CARD.SilverguardSquire; // 1/4
@@ -267,5 +267,69 @@ test('Thraex buffs the wall Myriad has only queued to summon', () => {
     const walls = [CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.GravityWellUnit, CARD.LuminousCharge];
     const [wall] = walls.flatMap((id) => s.units(id, 0));
     assert.ok(wall!.modifiers.some((m) => m.buffs?.atk === 1));
+  });
+});
+
+// ---- The Bloodbound Spell changed, refreshed or made cheaper ----
+
+const spellNow = (s: Scenario, player: 0 | 1 = 0) => s.state.cards[s.state.players[player].spell!]!.id;
+const mana = (s: Scenario) => s.state.players[0].mana;
+
+test('Sunbreaker\'s Tempest outranks Geomancer\'s Phoenix Fire, until Sunbreaker is dispelled', () => {
+  scenario([CARD.Geomancer, CARD.Sunbreaker, CARD.EphemeralShroud], [SQUIRE], (s) => {
+    s.play(CARD.Geomancer, at(1, 2));
+    assert.equal(spellNow(s), CARD.PhoenixFire20248);
+    s.play(CARD.Sunbreaker, at(1, 1));
+    assert.equal(spellNow(s), CARD.Tempest20247);
+    s.end(2).play(CARD.EphemeralShroud, at(2, 1)).choose(at(1, 1));
+    assert.equal(spellNow(s), CARD.PhoenixFire20248);
+  });
+});
+
+test('When Grandmaster Zir takes over, two Sunbreakers\' Tempest moves to Zir', () => {
+  // Each change of hands makes the spell again. The original asks Zir, the general by then.
+  scenario([PHOENIX_FIRE], [CARD.Sunbreaker, CARD.Sunbreaker, CARD.GrandmasterZir], (s) => {
+    const fire = (times: number) => { for (let i = 0; i < times; i++) s.play(PHOENIX_FIRE, THEM); };
+    fire(4); // 12
+    s.end().play(CARD.Sunbreaker, at(7, 1)).play(CARD.Sunbreaker, at(7, 3)).end();
+    fire(2); // 18
+    s.end().play(CARD.GrandmasterZir, at(8, 1)).end();
+    fire(1); // 21
+    s.end(2);
+    fire(1); // 24
+    s.end(2);
+    fire(1);
+    assert.equal(s.unit(THEM), undefined);
+    assert.ok(s.unit(at(8, 1))!.general);
+    assert.equal(spellNow(s, 1), CARD.Tempest20247);
+  });
+});
+
+test('Cryptographer readies your Bloodbound Spell again', () => {
+  scenario([CARD.Geomancer, CARD.Cryptographer], [SQUIRE], (s) => {
+    s.play(CARD.Geomancer, at(1, 2)).end(4).spell(THEM).play(CARD.Cryptographer, at(1, 1)).spell(THEM);
+    assert.equal(s.damageTo(THEM), 6);
+  });
+});
+
+test('Sanguinar makes your Bloodbound Spell free, and Ghost Seraphim takes 5 off one spell a turn', () => {
+  scenario([CARD.Sanguinar, CARD.GhostSeraphim, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.Sanguinar, at(1, 2)).end(4);
+    const before = mana(s);
+    s.spell(at(1, 2));
+    assert.equal(mana(s), before);
+    s.end(2).play(CARD.GhostSeraphim, at(1, 1)).end(2);
+    const start = mana(s);
+    s.play(PHOENIX_FIRE, THEM);
+    assert.equal(mana(s), start);
+    s.play(PHOENIX_FIRE, THEM);
+    assert.equal(mana(s), start - 2);
+  });
+});
+
+test('Incinera lets your general move 2 more', () => {
+  scenario([CARD.Incinera], [SQUIRE], (s) => {
+    s.play(CARD.Incinera, at(1, 1)).end(2).move(ME, at(4, 2));
+    assert.equal(s.unit(at(4, 2))?.id, CARD.ArgeonHighmayne);
   });
 });

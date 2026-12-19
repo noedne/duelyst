@@ -7,7 +7,7 @@ import {
   coveredBy, damageOf, dealtBy, isChosenAttack, isDamage, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, raceOf, samePlace, statsOf, wornArtifacts,
+  allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
 } from './queries.ts';
 import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
@@ -883,6 +883,14 @@ export const WATCHERS = {
   })),
   ModifierDyingWishDamageNearbyEnemies: dyingWish((r, card, m) => {
     for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);
+  }),
+  ModifierOpeningGambitChangeSignatureCard: openingGambit((r, card, m) => {
+    const general = myGeneral(r, card);
+    general.spell = m.card!; // what a card in play makes of it still comes first
+    r.submit({ type: 'GenerateSignatureCardAction', player: card.owner!, spell: spellOf(r.ctx, general) });
+  }),
+  ModifierOpeningGambitRefreshSignatureCard: openingGambit((r, card) => {
+    if (spellOf(r.ctx, myGeneral(r, card)) !== undefined) r.submit({ type: 'ActivateSignatureCardAction', player: card.owner! });
   }),
   ModifierOpeningGambitGrandmasterVariax: openingGambit((r, card, m) => {
     const general = myGeneral(r, card);

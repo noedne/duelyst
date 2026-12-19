@@ -49,6 +49,7 @@ export interface ActionRequest {
   amount?: number;
   inFrontOf?: Card;
   behind?: Card;
+  spell?: number;
   option?: Action['option'];
   exhaustion?: Exhaustion;
   modifier?: Modifier;
@@ -299,6 +300,7 @@ export class Resolver {
     }
     if (request.inFrontOf) action.inFrontOf = request.inFrontOf.index;
     if (request.behind) action.behind = request.behind.index;
+    if (request.spell !== undefined) action.spell = request.spell;
     if (request.option) action.option = request.option;
     if (request.exhaustion) action.exhaustion = request.exhaustion;
     if (request.amount !== undefined) action.amount = request.amount;

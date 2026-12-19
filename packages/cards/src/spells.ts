@@ -91,6 +91,9 @@ export const BLOODBOUND_SPELLS: SpellDefinition[] = [
   }),
   spell(20311, { targets: ALLY, effects: [{ type: 'breakInto', card: 346 }] }), // Husks
   spell(20306, { targets: { side: 'enemy', near: 'general' }, effects: [apply({ type: 'ModifierStunnedVanar' })] }), // Stun
+  // What Sunbreaker and Geomancer turn them into
+  spell(20247, { targets: 'anywhere', area: { units: { side: 'any', generals: true } }, effects: [damage(2)] }), // Tempest
+  spell(20248, { targets: ANY_UNIT, effects: [damage(3)] }), // Phoenix Fire
 ];
 
 /** The cards Five Arts can give you. */

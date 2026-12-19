@@ -489,6 +489,7 @@ export type ModifierType =
   | 'ModifierRook' | 'ModifierSpiritScribe' | 'ModifierElkowl' | 'ModifierDeathWatchDrawToXCards'
   | 'ModifierDyingWishBonusManaCrystal' | 'ModifierDyingWishDamageNearbyEnemies'
   | 'ModifierOpeningGambitGrandmasterVariax' | 'ModifierOpeningGambitLifeGive'
+  | 'ModifierOpeningGambitChangeSignatureCard' | 'ModifierOpeningGambitRefreshSignatureCard' | 'PlayerModifierChangeSignatureCard'
   | 'ModifierOpeningGambitSpawnVanarTokensAroundGeneral' | 'ModifierStartTurnWatchSwapStats';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
@@ -734,6 +735,8 @@ export interface Action {
   inFrontOf?: number;
   /** The unit to land behind. */
   behind?: number;
+  /** A new Bloodbound Spell, as the player's general had it when this was decided on. */
+  spell?: number;
   /** Random teleports: corners only. Random damage: generals too. Leaving a deck: about to go to a hand. */
   option?: 'corners' | 'generals' | 'otherHalf' | 'changingHands';
   exhaustion?: Exhaustion;

@@ -10,9 +10,9 @@ All 18 Core artifacts, with durability and the limit of three.
 243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
 Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets. From Bloodborn and Ancient Bonds, 30 of 72 cards so far: all but two of its
-spells, the nine minions with Blood Surge, and Spirit of Valknu, which Valknus Seal hatches
-(`packages/cards/src/unlockables.ts`).
+that reach later sets. From Bloodborn and Ancient Bonds, 36 of 72 cards so far: all but two of its
+spells, the nine minions with Blood Surge, the five that change, refresh or cheapen the Bloodbound
+Spell, Incinera, and Spirit of Valknu, which Valknus Seal hatches (`packages/cards/src/unlockables.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -216,6 +216,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Aphotic Drain healing only the general among the tiles it reaches. The minion it kills is gone
   before a heal could land
 - Spirit of Valknu passing over the abilities that make its general what it is. No general has any
+- which of several cards changing the Bloodbound Spell wins, and one that isn't working being
+  passed over. Only Sunbreaker changes it this way, and it is removed as soon as it stops
 - a spell that reaches the tile aimed at and a general acting once when they are the same. No card
   ported can aim one of these at a general
 - Battle Pets called by Sol: waiting while something is held back, then being the only ones to act
@@ -303,6 +305,9 @@ has dealt damage, which is not ported either.
 - Thraex's and Furiosa's Blood Surge also reach a unit only queued to arrive, such as the wall Myriad's
   Blood Surge has just summoned. The buff starts working once the unit is on the board, after its
   Strikeback is given and before its own abilities. Twilight Fox can pick the enemy general.
+- A card in play that changes the Bloodbound Spell outranks one played before or after that changes
+  the general's own. Each time one starts or stops, the spell is made again from whoever is the
+  general by then, so while Grandmaster Zir takes over, the old general's changes are asked of Zir.
 - Life Coil's extra health is worked out again on every copy of the minion, from the copy's own health.
 - A copy is as hurt as the original, has its buffs, and lacks whatever it has lost. Bonuses from
   auras aren't copied, and a used Forcefield comes back.

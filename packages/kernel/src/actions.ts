@@ -4,7 +4,7 @@
 import type { Action, ActionType, Card, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, availableMana, boardCards, cardAt, definitionOf, generalOf, has, isActive, must, onBoard, spellOf, statsOf, wornArtifacts,
+  allTiles, availableMana, baseSpellOf, boardCards, cardAt, definitionOf, generalOf, has, isActive, must, onBoard, statsOf, wornArtifacts,
 } from './queries.ts';
 import { damageOf } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
@@ -160,7 +160,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     r.state.players[action.player].spellActive = false;
     r.submit({ type: 'GenerateSignatureCardAction', player: action.player });
   },
-  GenerateSignatureCardAction(r, action) { readySpell(r, action.player); },
+  GenerateSignatureCardAction(r, action) { readySpell(r, action.player, action.spell); },
 
   PlayCardAction: play,
   PlayCardSilentlyAction: play,
@@ -273,7 +273,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
       || parentOf(r, m)?.type === 'ModifierCardControlledPlayerModifiers');
     Object.assign(old, { general: false, wasGeneral: true });
     heir.general = true;
-    heir.spell = spellOf(r.ctx, old);
+    heir.spell = baseSpellOf(r.ctx, old);
     const { receivers } = r.state.players[ownerOf(heir)];
     receivers.unshift(receivers.splice(receivers.indexOf(heir.index), 1)[0]!);
     for (const modifier of moving) moveModifier(r, modifier, old, heir);
