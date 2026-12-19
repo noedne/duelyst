@@ -70,7 +70,7 @@
   {
    "name": "hand discount for any tribe",
    "file": "packages/kernel/src/watchers.ts",
-   "from": " && (!m.race || raceOf(r.ctx, held) === m.race)",
+   "from": " && (!m.race || belongsTo(r.ctx, held, m.race))",
    "to": ""
   },
   {
@@ -169,7 +169,7 @@
   {
    "name": "Hydrax counts any minion",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "if (raceOf(r.ctx, dead) === m.race || m.cards?.includes(dead.id)) drawForMe(r, card, m);",
+   "from": "if (belongsTo(r.ctx, dead, m.race!) || m.cards?.includes(dead.id)) drawForMe(r, card, m);",
    "to": "drawForMe(r, card, m);"
   },
   {
@@ -334,13 +334,6 @@
    "file": "packages/kernel/src/spells.ts",
    "from": "if (!unit.general && unit.modifiers.some((m) => m.type === 'ModifierBattlePet')) callPet",
    "to": "if (unit.modifiers.some((m) => m.type === 'ModifierBattlePet')) callPet",
-   "known": true
-  },
-  {
-   "name": "Crimson Coil readies nothing else",
-   "file": "packages/kernel/src/spells.ts",
-   "from": "      else if (raceOf(r.ctx, unit) === BATTLE_PET) r.submit({ type: 'RefreshExhaustionAction', player, target: unit });\n",
-   "to": "",
    "known": true
   },
   {

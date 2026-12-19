@@ -4,7 +4,9 @@
   "Bloodborn spells with a twist",
   "copies of your general",
   "Blood Surge",
-  "a different Bloodbound Spell"
+  "a different Bloodbound Spell",
+  "Bond",
+  "Ghoulie in every tribe"
  ],
  "mutations": [
   {
@@ -323,6 +325,153 @@
    "file": "packages/cards/src/spells.ts",
    "from": "spell(20248, { targets: ANY_UNIT, effects: [damage(3)] })",
    "to": "spell(20248, { targets: ANY_UNIT, effects: [damage(2)] })"
+  },
+  {
+   "name": "Ghoulie only its own tribe",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "  || [...card.modifiers, ...card.unattached].some((m) => m.type === 'ModifierBelongsToAllRaces');",
+   "to": "  || false;"
+  },
+  {
+   "name": "Ghoulie every tribe only while its ability works",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "[...card.modifiers, ...card.unattached].some((m) => m.type === 'ModifierBelongsToAllRaces')",
+   "to": "card.modifiers.some((m) => m.active && m.type === 'ModifierBelongsToAllRaces')",
+   "known": true
+  },
+  {
+   "name": "Ghoulie's ability works only on the board",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  ModifierBelongsToAllRaces: { activeIn: 'everywhere' },",
+   "to": "  ModifierBelongsToAllRaces: {},"
+  },
+  {
+   "name": "auras ignore Ghoulie",
+   "file": "packages/kernel/src/behaviour.ts",
+   "from": "(aura.race === undefined || belongsTo(ctx, c, aura.race))",
+   "to": "(aura.race === undefined || (belongsTo(ctx, c, aura.race) && c.id !== 11090))"
+  },
+  {
+   "name": "spells aimed by tribe ignore Ghoulie",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "  && (filter.race === undefined || belongsTo(ctx, unit, filter.race))",
+   "to": "  && (filter.race === undefined || raceOf(ctx, unit) === filter.race)"
+  },
+  {
+   "name": "Cryogenesis ignores Ghoulie in the deck",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "(race === undefined || belongsTo(r.ctx, c, race))",
+   "to": "(race === undefined || (belongsTo(r.ctx, c, race) && c.id !== 11090))"
+  },
+  {
+   "name": "Circle of Desiccation kills Ghoulie",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "    && (notRace === undefined || !belongsTo(r.ctx, unit, notRace))",
+   "to": "    && (notRace === undefined || !belongsTo(r.ctx, unit, notRace) || unit.id === 11090)"
+  },
+  {
+   "name": "Crimson Coil leaves Ghoulie exhausted",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "else if (belongsTo(r.ctx, unit, BATTLE_PET)) r.submit",
+   "to": "else if (unit.id < 0) r.submit"
+  },
+  {
+   "name": "summon watchers ignore Ghoulie",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const ofRace: Test = (r, _c, m, a) => belongsTo(r.ctx, targetOf(r, a)!, m.race!);",
+   "to": "const ofRace: Test = (r, _c, m, a) => raceOf(r.ctx, targetOf(r, a)!) === m.race;"
+  },
+  {
+   "name": "Calculator ignores Ghoulie",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": ".filter((held) => belongsTo(r.ctx, held, m.race!));",
+   "to": ".filter((held) => raceOf(r.ctx, held) === m.race);"
+  },
+  {
+   "name": "Owlbeast Sage ignores Ghoulie",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "unit.owner === card.owner && belongsTo(r.ctx, unit, m.race!)) give(r, unit, m.gives);",
+   "to": "unit.owner === card.owner && raceOf(r.ctx, unit) === m.race) give(r, unit, m.gives);"
+  },
+  {
+   "name": "Bond with any minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);",
+   "to": "if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && !c.general)) run(r, card, m);"
+  },
+  {
+   "name": "Bond with itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);",
+   "to": "if (boardCards(r.state).some((c) => c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);"
+  },
+  {
+   "name": "Warblade buffs itself",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "const ALL_MY_MINIONS = { to: 'allies', radius: EVERYWHERE, generals: false, kind: 'unit' } as const;",
+   "to": "const ALL_MY_MINIONS = { to: 'allies', radius: EVERYWHERE, generals: false, kind: 'unit', self: true } as const;"
+  },
+  {
+   "name": "Boulder Breacher spares the general",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "const ALL_ENEMIES = { to: 'enemies', radius: EVERYWHERE, generals: true, kind: 'unit' } as const;",
+   "to": "const ALL_ENEMIES = { to: 'enemies', radius: EVERYWHERE, generals: false, kind: 'unit' } as const;"
+  },
+  {
+   "name": "Boulder Breacher's effect lasts",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "gives: [{ type: 'ModifierCannotStrikeback', ...THIS_TURN }]",
+   "to": "gives: [{ type: 'ModifierCannotStrikeback' }]"
+  },
+  {
+   "name": "Nightshroud counts itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const arcanysts = boardCards(r.state).filter((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, ARCANYST));",
+   "to": "const arcanysts = boardCards(r.state).filter((c) => c.owner === card.owner && belongsTo(r.ctx, c, ARCANYST));"
+  },
+  {
+   "name": "Nightshroud skips a heal of nothing",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  heal(r, card, myGeneral(r, card), amount);\n  damage(r, card, enemyGeneral(r, card), amount);",
+   "to": "  if (amount > 0) heal(r, card, myGeneral(r, card), amount);\n  damage(r, card, enemyGeneral(r, card), amount);",
+   "known": true
+  },
+  {
+   "name": "Trinity Wing hands out in order",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "while (left.length > 0) putInHand(r, card, left.splice(r.randomInt(left.length), 1)[0]!);",
+   "to": "while (left.length > 0) putInHand(r, card, left.shift()!);"
+  },
+  {
+   "name": "Trinity Wing gives again each time",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const left = m.cardsLeft ??= [...m.cards!];",
+   "to": "const left = [...m.cards!];",
+   "known": true
+  },
+  {
+   "name": "a copy of Trinity Wing gets what is left",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const left = m.cardsLeft ??= [...m.cards!];",
+   "to": "const left = m.cards!;"
+  },
+  {
+   "name": "Kindred Hunter plans with others",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  ModifierBondSpawnEntity: bond((r, card, m) => {\n    for (const to",
+   "to": "  ModifierBondSpawnEntity: bond((r, card, m) => {\n    if (m.count !== 0) { summonNext(r, card, m); return; }\n    for (const to"
+  },
+  {
+   "name": "Dreamshaper draws one",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "{ type: 'ModifierBondDrawCards', count: 2 }",
+   "to": "{ type: 'ModifierBondDrawCards', count: 1 }"
+  },
+  {
+   "name": "Ragebinder heals 2",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "{ type: 'ModifierBondHealMyGeneral', amount: 3 }",
+   "to": "{ type: 'ModifierBondHealMyGeneral', amount: 2 }"
   }
  ]
 }

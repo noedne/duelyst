@@ -489,6 +489,8 @@ export type ModifierType =
   | 'ModifierRook' | 'ModifierSpiritScribe' | 'ModifierElkowl' | 'ModifierDeathWatchDrawToXCards'
   | 'ModifierDyingWishBonusManaCrystal' | 'ModifierDyingWishDamageNearbyEnemies'
   | 'ModifierOpeningGambitGrandmasterVariax' | 'ModifierOpeningGambitLifeGive'
+  | 'ModifierBelongsToAllRaces' | 'ModifierBondApplyModifiers' | 'ModifierBondDrawCards' | 'ModifierBondHealMyGeneral'
+  | 'ModifierBondNightshroud' | 'ModifierBondPutCardsInHand' | 'ModifierBondSpawnEntity'
   | 'ModifierOpeningGambitChangeSignatureCard' | 'ModifierOpeningGambitRefreshSignatureCard' | 'PlayerModifierChangeSignatureCard'
   | 'ModifierOpeningGambitSpawnVanarTokensAroundGeneral' | 'ModifierStartTurnWatchSwapStats';
 
@@ -589,6 +591,8 @@ export interface ModifierSpec {
   /** Counts the death of your own units too. */
   alsoAllies?: true;
   /** For a hidden card: what it is played as, and what that does when it is revealed. */
+  /** Units an ability reaches all at once, as an aura would but only when it acts. */
+  reaching?: Omit<Aura, 'grants'>;
   sentinel?: { token: number; ability: ModifierSpec };
   reveal?: { card: number; damage: number };
 }
@@ -617,6 +621,8 @@ export interface Modifier extends ModifierSpec {
   /** For a forcefield: the action whose damage it absorbed. */
   absorbed?: number;
   /** Already did its once-a-turn job. */
+  /** Cards an ability has still to hand out, once it has started. A copy starts again from `cards`. */
+  cardsLeft?: number[];
   used?: boolean;
   /** Has had its chance and stays off: for good, or until the turn ends if it works once a turn. */
   triggered?: boolean;

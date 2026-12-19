@@ -16,6 +16,13 @@ const whileInPlay = (...gives: ModifierSpec[]): ModifierSpec => ({ type: 'Modifi
 const spellCost = (type: ModifierType, reaches: ('hand' | 'spell')[], change: ModifierSpec): ModifierSpec => ({
   type, bonusMana: 0, aura: { to: 'allies', radius: 0, generals: false, kind: 'spell', reaches, grants: [change] },
 });
+const EGG = 411;
+const NIGHT_HOWLER = 535;
+const MIST_DRAGON_SEAL = 20168;
+/** Lessons of Power, Wisdom and Courage, in the original's order. */
+const LESSONS = [20250, 20252, 20251];
+const ALL_MY_MINIONS = { to: 'allies', radius: EVERYWHERE, generals: false, kind: 'unit' } as const;
+const ALL_ENEMIES = { to: 'enemies', radius: EVERYWHERE, generals: true, kind: 'unit' } as const;
 const FREE: ModifierSpec = { type: 'ModifierManaCostChange', buffs: { manaCost: 0 }, absolute: ['manaCost'], fixed: ['manaCost'] };
 
 export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
@@ -40,5 +47,18 @@ export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
   minion(541, whileInPlay(spellCost('PlayerModifierManaModifierOncePerTurn', ['hand', 'spell'], { // Ghost Seraphim
     type: 'ModifierManaCostChange', buffs: { manaCost: -5 },
   }))),
+  // ---- Bond: each time it starts working, if another of your cards in play shares its tribe ----
+  minion(34, { type: 'ModifierBondApplyModifiers', reaching: ALL_MY_MINIONS, gives: [buff(1, 1)] }), // Warblade
+  minion(135, { type: 'ModifierBondPutCardsInHand', cards: [MIST_DRAGON_SEAL] }), // Sparrowhawk
+  minion(238, { type: 'ModifierBondDrawCards', count: 2 }), // Dreamshaper
+  minion(336, { type: 'ModifierBondNightshroud' }), // Nightshroud
+  minion(432, { type: 'ModifierRebirth', summon: EGG }, { type: 'ModifierBondHealMyGeneral', amount: 3 }), // Ragebinder
+  minion(539, { type: 'ModifierBondSpawnEntity', summon: NIGHT_HOWLER }), // Kindred Hunter
+  minion(11092, { // Boulder Breacher
+    type: 'ModifierBondApplyModifiers', reaching: ALL_ENEMIES, gives: [{ type: 'ModifierCannotStrikeback', ...THIS_TURN }],
+  }),
+  minion(11097, keywords.FLYING, { type: 'ModifierBondPutCardsInHand', cards: LESSONS }), // Trinity Wing
+  minion(11090, { type: 'ModifierBelongsToAllRaces' }), // Ghoulie
+
   minion(236, whileInPlay({ type: 'Modifier', buffs: { speed: 2 }, worksIn: ['board'] })), // Incinera: your general moves 2 more
 ];

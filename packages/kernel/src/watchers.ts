@@ -7,7 +7,7 @@ import {
   coveredBy, damageOf, dealtBy, isChosenAttack, isDamage, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
+  allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
 } from './queries.ts';
 import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
@@ -125,7 +125,7 @@ const isSummon: Test = (r, card, _m, a) => isPlay(a) && targetOf(r, a)?.kind ===
 const opponentSummoning = after('afterCleanup', (r, card, m, a) => isSummon(r, card, m, a) && a.player !== card.owner);
 const summoning = (test?: Test) => after('afterCleanup', (r, card, m, a) => (
   isSummon(r, card, m, a) && a.player === card.owner && (!test || test(r, card, m, a))));
-const ofRace: Test = (r, _c, m, a) => raceOf(r.ctx, targetOf(r, a)!) === m.race;
+const ofRace: Test = (r, _c, m, a) => belongsTo(r.ctx, targetOf(r, a)!, m.race!);
 const ofCard: Test = (r, _c, m, a) => targetOf(r, a)!.id === m.card;
 const fromHand: Test = (_r, _c, _m, a) => a.type === 'PlayCardFromHandAction';
 const nearby: Test = (r, card, _m, a) => isAdjacent(card, targetOf(r, a)!) || samePlace(card, targetOf(r, a)!);
@@ -199,6 +199,22 @@ const besideMyGeneral = (r: Resolver, card: Card) => {
   return isAdjacent(card, general) || samePlace(card, general);
 };
 
+/**
+ * Bond acts each time the ability starts working, if another of your cards on the board shares
+ * the unit's own tribe. A unit of no tribe would bond with your general.
+ */
+const bond = (run: TurnRun): ModifierBehaviour => ({
+  activated(r, card, m) {
+    const race = raceOf(r.ctx, card) ?? 0;
+    if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);
+  },
+});
+const healAndHurtGenerals = (r: Resolver, card: Card, amount: number) => {
+  heal(r, card, myGeneral(r, card), amount);
+  damage(r, card, enemyGeneral(r, card), amount);
+};
+const ARCANYST = 2;
+
 const affected = (r: Resolver, card: Card, { affects = [] }: Modifier): Card[] => (
   affects.map((who) => (who === 'me' ? myGeneral : enemyGeneral)(r, card)));
 const playedFromHandBeside: Test = (r, card, m, a) => fromHand(r, card, m, a) && !samePlace(card, targetOf(r, a)!);
@@ -251,7 +267,7 @@ export const WATCHERS = {
   ModifierOpeningGambitApplyModifiersToHand: openingGambit((r, card, m) => { // your own hand, so far
     for (const i of r.state.players[card.owner!].hand) {
       const held = i === null ? undefined : cardAt(r.state, i);
-      if (held && (!m.kind || held.kind === m.kind) && (!m.race || raceOf(r.ctx, held) === m.race)) give(r, held, m.gives);
+      if (held && (!m.kind || held.kind === m.kind) && (!m.race || belongsTo(r.ctx, held, m.race))) give(r, held, m.gives);
     }
   }),
   ModifierBuffSelfOnReplace: { // by now it is back in the deck
@@ -356,7 +372,7 @@ export const WATCHERS = {
   }),
   ModifierOpeningGambitBuffSelfByBattlePetsHandStats: openingGambit((r, card, m) => {
     const pets = r.state.players[card.owner!].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i))
-      .filter((held) => raceOf(r.ctx, held) === m.race);
+      .filter((held) => belongsTo(r.ctx, held, m.race!));
     const atk = pets.reduce((sum, pet) => sum + statsOf(r.ctx, pet).atk, 0);
     const maxHP = pets.reduce((sum, pet) => sum + statsOf(r.ctx, pet).maxHp, 0);
     applyModifier(r, card, { type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } }); // as the original, without the zeros
@@ -551,7 +567,7 @@ export const WATCHERS = {
   ModifierDeathWatchSpawnEntity: unitDying(summonNext),
   ModifierFriendlyDeathWatchForBattlePetDrawCard: myUnitDying((r, card, m, action) => {
     const dead = targetOf(r, action)!;
-    if (raceOf(r.ctx, dead) === m.race || m.cards?.includes(dead.id)) drawForMe(r, card, m);
+    if (belongsTo(r.ctx, dead, m.race!) || m.cards?.includes(dead.id)) drawForMe(r, card, m);
   }),
   ModifierAnyDrawCardWatchBuffSelf: anyoneDrawing(buffSelf),
   ModifierHealWatchBuffGeneral: healing((r, card, m) => give(r, myGeneral(r, card), m.gives)),
@@ -576,7 +592,7 @@ export const WATCHERS = {
   ModifierSpellWatchBuffAlliesByRace: castingSpell((r, card, m) => {
     give(r, card, m.gives);
     for (const unit of unitsOnBoard(r)) {
-      if (unit !== card && unit.owner === card.owner && raceOf(r.ctx, unit) === m.race) give(r, unit, m.gives);
+      if (unit !== card && unit.owner === card.owner && belongsTo(r.ctx, unit, m.race!)) give(r, unit, m.gives);
     }
   }),
   ModifierSpellWatchSpawnEntity: castingSpell(summonNext),
@@ -883,6 +899,27 @@ export const WATCHERS = {
   })),
   ModifierDyingWishDamageNearbyEnemies: dyingWish((r, card, m) => {
     for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);
+  }),
+  // ---- Bond ----
+  ModifierBelongsToAllRaces: { activeIn: 'everywhere' }, // read by belongsTo(), working or not
+  ModifierBondApplyModifiers: bond((r, card, m) => {
+    for (const i of coveredBy(r, card, m.reaching!)) give(r, cardAt(r.state, i), m.gives);
+  }),
+  ModifierBondDrawCards: bond(drawForMe),
+  ModifierBondHealMyGeneral: bond(healMyGeneral),
+  ModifierBondNightshroud: bond((r, card) => { // healing and damage happen even when there are none
+    const arcanysts = boardCards(r.state).filter((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, ARCANYST));
+    healAndHurtGenerals(r, card, arcanysts.length);
+  }),
+  // The original takes the cards out of the ability's own list, so it gives them only once. A copy
+  // of the unit starts again with the full list, which the original kept aside.
+  ModifierBondPutCardsInHand: bond((r, card, m) => {
+    const left = m.cardsLeft ??= [...m.cards!];
+    while (left.length > 0) putInHand(r, card, left.splice(r.randomInt(left.length), 1)[0]!);
+  }),
+  // Not planned with other summons.
+  ModifierBondSpawnEntity: bond((r, card, m) => {
+    for (const to of pickSome(r, freeTilesAround(r, card), m.count ?? 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
   }),
   ModifierOpeningGambitChangeSignatureCard: openingGambit((r, card, m) => {
     const general = myGeneral(r, card);
