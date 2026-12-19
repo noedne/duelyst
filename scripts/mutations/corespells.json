@@ -380,6 +380,12 @@
    "file": "packages/kernel/src/spells.ts",
    "from": "player: ownerOf(unit), to: { x: unit.x, y: unit.y }, summon: card, summonWith",
    "to": "player, to: { x: unit.x, y: unit.y }, summon: card, summonWith"
+  },
+  {
+   "name": "no buff for a minion that found its tile taken",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "  if (card.removed && !r.running) return;",
+   "to": "  if (card.removed) return;"
   }
  ]
 }

@@ -1,7 +1,8 @@
 // Bloodborn and Ancient Bonds cards other than spells. Printed stats are extracted; what the cards do is written here.
 
-import { keywords, type ModifierSpec, type ModifierType, type UnitDefinition } from '../../kernel/src/index.ts';
+import { keywords, type ArtifactDefinition, type ModifierSpec, type ModifierType, type UnitDefinition } from '../../kernel/src/index.ts';
 import { unit } from './abilities.ts';
+import { artifact } from './artifacts.ts';
 import { HIDDEN } from './printed.ts';
 
 const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
@@ -99,4 +100,15 @@ export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
   minion(11096, { type: 'ModifierDrawCardWatchCopySpell' }), // Loreweaver
 
   minion(236, whileInPlay({ type: 'Modifier', buffs: { speed: 2 }, worksIn: ['board'] })), // Incinera: your general moves 2 more
+];
+
+export const UNLOCKABLE_ARTIFACTS: ArtifactDefinition[] = [
+  artifact(30026, { type: 'ModifierHealWatchDamageRandomEnemy', amount: 2 }), // Gold Vitriol
+  artifact(30027, keywords.CELERITY), // Bangle of Blinding Strike
+  artifact(30028, { // Godhammer: your minions have Grow +1/+1, and keep what they grew
+    type: 'Modifier', aura: { ...ALL_MY_MINIONS, self: true, grants: [{ type: 'ModifierGrowPermanent', gives: [buff(1, 1)] }] },
+  }),
+  artifact(30029, { type: 'ModifierKillWatchSpawnCopyNearby', alsoAllies: true }), // Thunderclap
+  artifact(30030, { type: 'ModifierOnRemoveSpawnRandomDeadEntity' }), // The Releaser
+  artifact(30031, { type: 'ModifierShatteringHeart' }), // Iceshatter Gauntlet
 ];

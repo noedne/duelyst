@@ -28,7 +28,8 @@ export function withNewLists(r: Resolver, specs: ModifierSpec[], into: GameState
 }
 
 export function applyModifier(r: Resolver, card: Card, spec: ModifierSpec, parent: Modifier | null = null): void {
-  if (card.removed) return;
+  // While running, the original makes the action even for a card that is gone. Nothing is attached then.
+  if (card.removed && !r.running) return;
   const modifier = newModifier(r, spec, parent);
   if (r.running) r.submit({ type: 'ApplyModifierAction', target: card, modifier });
   else { // setting up the game, or restoring it

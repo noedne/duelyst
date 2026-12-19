@@ -7,15 +7,15 @@ import {
   coveredBy, damageOf, dealtBy, isChosenAttack, isDamage, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, boardCards, cardAt, definitionOf, factionOf, fallenMinions, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
+  allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
 } from './queries.ts';
 import {
-  aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
+  aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
 } from './spawning.ts';
 import { startBuffering } from './events.ts';
 import { PLAYS } from './actions.ts';
 import { hatch } from './modifiers.ts';
-import { applyModifier, listOf, removeModifier } from './lifecycle.ts';
+import { applyModifier, identityOf, listOf, removeModifier } from './lifecycle.ts';
 import { cloneCard, cloneUnit, createCard, isBlocked, isDoomed, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 
 type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
@@ -115,6 +115,12 @@ const bloodSurge = after('afterCleanup', (r, card, _m, a) => (
 
 const unitDying = after('afterCleanup', (r, card, _m, a) => (
   a.type === 'DieAction' && targetOf(r, a)?.kind === 'unit' && a.target !== card.index));
+/** Stunned in any way, whether or not the stun is working. */
+const shatters = (r: Resolver, card: Card, a: Action) => {
+  const target = targetOf(r, a);
+  return a.type === 'AttackAction' && a.source === card.index && !!target && !target.general
+    && target.modifiers.some((m) => m.type === 'ModifierStunned' || m.type === 'ModifierStunnedVanar');
+};
 const healing = after('afterCleanup', (_r, _c, _m, a) => a.type === 'HealAction' && (a.healed ?? 0) > 0);
 const replacing = after('action', (_r, card, _m, a) => a.type === 'ReplaceCardFromHandAction' && a.player === card.owner);
 const opponentDrawing = after('action', (_r, card, _m, a) => a.type === 'DrawCardAction' && a.player !== card.owner);
@@ -495,6 +501,39 @@ export const WATCHERS = {
   ModifierTakeDamageWatchSpawnRandomBattlePet: damaged(summonNext),
   ModifierKillWatchSpawnEntity: killing(summonWhereItDied((_r, card) => card.owner!)),
   ModifierKillWatchSpawnEnemyEntity: killing(summonWhereItDied((_r, _card, dead) => dead.owner!)),
+  // Thunderclap's: a fresh copy of what it killed, beside it.
+  ModifierKillWatchSpawnCopyNearby: killing((r, card, _m, a) => {
+    const dead = targetOf(r, a)!;
+    for (const to of pickSome(r, freeTilesAround(r, card), 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead.id, summonWith: identityOf(r, dead) });
+    }
+  }),
+  // The Releaser's: however it comes off, picks a tile beside its unit first, then one of your dead minions.
+  ModifierOnRemoveSpawnRandomDeadEntity: {
+    removing(r, card) {
+      const tiles = freeTilesAround(r, card);
+      if (tiles.length === 0) return;
+      const to = tiles[r.randomInt(tiles.length)]!;
+      const dead = r.fallenMinions(card.owner!);
+      if (dead.length === 0) return;
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead[r.randomInt(dead.length)]!.id });
+    },
+    // The original's cards remove their modifiers when it throws them away, and this one draws
+    // as if it were breaking. Its summon is blocked.
+    thrownAway(r, card, _m, gone) {
+      const tiles = freeTilesAroundWithout(r, card, gone);
+      if (tiles.length === 0) return;
+      r.randomInt(tiles.length);
+      const dead = r.fallenMinions(card.owner!);
+      if (dead.length > 0) r.randomInt(dead.length);
+    },
+  },
+  // Iceshatter Gauntlet's: attacking a stunned minion kills it, and it can't strike back.
+  ModifierShatteringHeart: {
+    limit: 1,
+    modify(r, card, _m, a) { if (shatters(r, card, a)) a.noStrikeback = true; },
+    action(r, card, _m, a) { if (shatters(r, card, a)) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: targetOf(r, a)! }); },
+  },
   ModifierKillWatchRefreshExhaustion: killing((r, card) => r.submit({ type: 'RefreshExhaustionAction', source: card, target: card })),
   // Juggernaut's: picks all the tiles, then what hatches from each Egg.
   ModifierTakeDamageWatchJuggernaut: damaged((r, card, m, a) => {
@@ -584,6 +623,7 @@ export const WATCHERS = {
   ModifierAnyDrawCardWatchBuffSelf: anyoneDrawing(buffSelf),
   ModifierHealWatchBuffGeneral: healing((r, card, m) => give(r, myGeneral(r, card), m.gives)),
   ModifierHealWatchBuffSelf: healing(buffSelf),
+  ModifierHealWatchDamageRandomEnemy: healing((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals')),
   ModifierHealWatchDamageNearbyEnemies: healing((r, card, m) => {
     for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);
   }),
@@ -780,7 +820,7 @@ export const WATCHERS = {
   }),
   // Your dead minions of the tribe, latest first, as many as there are free tiles around it.
   ModifierOpeningGambitDeathKnell: openingGambit((r, card, m) => {
-    const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));
+    const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));
     dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael
     pickSome(r, freeTilesAround(r, card), dead.length).forEach((to, i) => {
       r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead[i]!.id });

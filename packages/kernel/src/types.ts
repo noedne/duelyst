@@ -499,7 +499,9 @@ export type ModifierType =
   | 'ModifierBandingApplyModifiers' | 'ModifierMyGeneralDamagedWatchBuffSelfAttackForSame' | 'ModifierTakeDamageWatchJuggernaut'
   | 'ModifierKillWatchRefreshExhaustion' | 'ModifierSpellWatchPutCardInHand' | 'ModifierFeralu' | 'ModifierNocturne'
   | 'ModifierOpeningGambitEquipArtifact' | 'ModifierOpeningGambitSirocco' | 'ModifierOpeningGambitGoleminate'
-  | 'ModifierOpeningGambitDeathKnell' | 'ModifierDyingWishTransformRandomMinion' | 'ModifierDrawCardWatchCopySpell';
+  | 'ModifierOpeningGambitDeathKnell' | 'ModifierDyingWishTransformRandomMinion' | 'ModifierDrawCardWatchCopySpell'
+  | 'ModifierHealWatchDamageRandomEnemy' | 'ModifierKillWatchSpawnCopyNearby' | 'ModifierOnRemoveSpawnRandomDeadEntity'
+  | 'ModifierShatteringHeart';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
 

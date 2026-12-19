@@ -3,7 +3,7 @@
 import type { Action, Card, Casting, Effect, ModifierSpec, ModifierType, PlayerIndex, Position, When } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, definitionOf, fallenMinions, generalOf, matches, must, onBoard,
+  allTiles, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, definitionOf, generalOf, matches, must, onBoard,
   samePlace, squareFrom, statsOf, unitDefinition, wornArtifacts,
 } from './queries.ts';
 import { BEHAVIOURS, hatch } from './modifiers.ts';
@@ -271,7 +271,7 @@ const EFFECTS: Effects = {
   },
   teleportOwnGeneral({ r, player, at }) { r.submit({ type: 'TeleportAction', player, source: generalOf(r.state, player), to: at }); },
   revive({ r, player, at }) {
-    const fallen = fallenMinions(r.state, player);
+    const fallen = r.fallenMinions(player);
     if (fallen.length > 0) {
       r.submit({ type: 'PlayCardSilentlyAction', player, to: at, summon: fallen[r.randomInt(fallen.length)]!.id });
     }

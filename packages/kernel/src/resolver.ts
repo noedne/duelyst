@@ -29,7 +29,7 @@ import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
 import * as board from './board.ts';
 import { emit } from './events.ts';
 import { sync } from './lifecycle.ts';
-import { restoreSnapshot } from './rollback.ts';
+import { restoreSnapshot, throwAway } from './rollback.ts';
 import { letPetsAct } from './pets.ts';
 import { nextRandom } from './rng.ts';
 
@@ -83,6 +83,8 @@ export class Resolver {
 
   // Where the resolver has got to. Read through the getters below.
   #running = false;
+  /** The turn the running step started in. */
+  #stepTurn = 0;
   #queue: Action[] = [];
   #executing: Action | null = null;
   #resolving: Action | null = null;
@@ -156,6 +158,8 @@ export class Resolver {
   private runStep(request: ActionRequest, player: PlayerIndex): void {
     this.#running = true;
     const { turn } = this.state;
+    const wasOver = this.state.status === 'over';
+    this.#stepTurn = turn;
     this.#queue = [this.newAction(request, player, null)];
     this.submitted = [this.#queue[0]!];
     this.hatching.clear();
@@ -171,6 +175,7 @@ export class Resolver {
     this.recordDeaths(turn);
     this.#running = false;
     this.#executing = null;
+    if (!wasOver && this.state.status === 'over') throwAway(this); // the original ends the game by throwing it away
   }
 
   /**
@@ -180,21 +185,36 @@ export class Resolver {
   private recordDeaths(turn: number): void {
     const { state, submitted } = this;
     for (const list of [state.fallen, state.fallenByCause]) while (list.length <= turn) list.push([]);
+    state.fallen[turn]!.push(...this.deathsThisStep());
     const causedBy = ({ index }: Action) => submitted.filter((a) => a.parent?.index === index);
-    let level = causedBy(submitted[0]!);
-    while (level.length > 0) {
-      const next: Action[] = [];
-      for (const action of level) { // gets longer as it goes
-        if (action.type === 'DieAction' && action.target !== null) this.recordDeath(cardAt(state, action.target), state.fallen[turn]!);
-        (action.immediate ? level : next).push(...causedBy(action));
-      }
-      level = next;
-    }
     const follow = (action: Action): void => {
       if (action.type === 'DieAction' && action.target !== null) this.recordDeath(cardAt(state, action.target), state.fallenByCause[turn]!);
       causedBy(action).forEach(follow);
     };
     follow(submitted[0]!);
+  }
+
+  /** Minions that have died so far in this step, in the order the original lists them. */
+  private deathsThisStep(): number[] {
+    const { state, submitted } = this;
+    const deaths: number[] = [];
+    const causedBy = ({ index }: Action) => submitted.filter((a) => a.parent?.index === index);
+    let level = causedBy(submitted[0]!);
+    while (level.length > 0) {
+      const next: Action[] = [];
+      for (const action of level) { // gets longer as it goes
+        if (action.type === 'DieAction' && action.target !== null) this.recordDeath(cardAt(state, action.target), deaths);
+        (action.immediate ? level : next).push(...causedBy(action));
+      }
+      level = next;
+    }
+    return deaths;
+  }
+
+  /** A player's dead minions, latest turn first. The original counts those that died earlier in this step too. */
+  fallenMinions(player: PlayerIndex): Card[] {
+    if (!this.#running) return fallenMinions(this.state, player);
+    return fallenMinions(this.state, player, { turn: this.#stepTurn, deaths: this.deathsThisStep() });
   }
 
   private recordDeath(card: Card, list: number[]): void {
@@ -242,7 +262,7 @@ export class Resolver {
     if (!choice) return false;
     const { needs } = choice.followUp;
     if (needs === 'mechaz0r' && mechaz0rProgress(generalOf(this.state, this.state.current)) < MECHAZ0R_PARTS) return false;
-    if (needs === 'fallenMinion' && fallenMinions(this.state, this.state.current).length === 0) return false;
+    if (needs === 'fallenMinion' && this.fallenMinions(this.state.current).length === 0) return false;
     return allTiles(this.ctx).some((at) => (
       canTarget(this.ctx, this.state, this.state.current, choice.followUp.targets, at, choice.card)
     ));

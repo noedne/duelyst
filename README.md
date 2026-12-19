@@ -10,8 +10,8 @@ All 18 Core artifacts, with durability and the limit of three.
 243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
 Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets. From Bloodborn and Ancient Bonds, 61 of 72 cards so far: all but two of its
-spells, all but three of its minions, and Spirit of Valknu, which Valknus Seal hatches
+that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
+spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
@@ -164,9 +164,9 @@ changes nothing the comparison can see, so check them again as cards are added:
 - the order of the card pool. The pools used so far, Battle Pet tokens and Vanar Battle Pets, are in
   the same order as their IDs
 - delivering an event a second time after something interrupts it
-- keeping random progress when a follow-up is cancelled
 - applying aura bonuses after all others, which needs a rebased minion
 - Rush doing nothing if gained after the turn a unit arrived
+- Godhammer's aura including the card it is on. That is always a general, which the aura leaves out
 - Corpse Combustion counting a minion once for each Dying Wish it was printed with. None ported has two
 - Corpse Combustion skipping a minion that died and is back. No card here puts a dead one back on the board
 - Nature's Confluence summoning twice on every tile after the first. The second always finds the tile taken
@@ -329,6 +329,18 @@ has dealt damage, which is not ported either.
   a general beside it there is nothing to choose.
 - Death Knell shuffles the dead Arcanysts it found and forgets the result, which uses up random
   numbers. It brings them back latest first.
+- A player's dead minions include those that died earlier in the same step. While a turn is
+  ending, until the next one starts, the minions that died in it are listed twice.
+- The Releaser picks a tile before it looks for a dead minion. It also picks when the original
+  throws the game away: on a cancelled choice, on ending the turn during a choice, and when the
+  game ends. Nothing is summoned then, but the random numbers are used up, and tiles of cards
+  already thrown away count as free.
+- A minion that finds its tile taken as it arrives is still buffed by what watches for summons,
+  such as Lady Locke. The buff is an action like any other, though nothing is attached.
+- Thunderclap's copy keeps what made the dead minion what it was, such as what hatches from an egg.
+- Iceshatter Gauntlet looks for a stun after the attack has landed, so it kills a minion that
+  Winterblade stuns in the same attack. That minion still strikes back: it wasn't stunned yet when
+  the strikeback was decided.
 - Sirocco counts the Golems its owner played from a hand, by who played them, and asks whether each
   is a Golem as it is now.
 - Life Coil's extra health is worked out again on every copy of the minion, from the copy's own health.

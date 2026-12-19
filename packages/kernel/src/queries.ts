@@ -347,9 +347,18 @@ export function wornArtifacts(state: GameState, general: Card): Modifier[][] {
   return [...bySource].sort(([a], [b]) => playedBy(a) - playedBy(b)).map(([, modifiers]) => modifiers);
 }
 
-/** A player's dead minions, latest turn first. */
-export const fallenMinions = (state: GameState, player: PlayerIndex): Card[] => [...state.fallen].reverse().flat()
-  .map((i) => cardAt(state, i)).filter((card) => card.removed && card.owner === player);
+/** A player's dead minions, latest turn first, with any that have died in a step not yet over. */
+export function fallenMinions(state: GameState, player: PlayerIndex, step?: { turn: number; deaths: number[] }): Card[] {
+  const turns = state.fallen.map((list) => [...list]);
+  if (step) {
+    while (turns.length <= step.turn) turns.push([]);
+    turns[step.turn]!.push(...step.deaths);
+  }
+  // Once a turn has ended and until the next one starts, the original lists it twice: as the
+  // turn being played and as the latest finished one.
+  if (state.turnEnded) turns.splice(state.turn, 0, [...turns[state.turn - 1] ?? []]);
+  return turns.reverse().flat().map((i) => cardAt(state, i)).filter((card) => card.removed && card.owner === player);
+}
 
 /** The choice the current player has to make before doing anything else, if any. */
 export function pendingChoice(state: GameState) {

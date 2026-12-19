@@ -79,6 +79,8 @@ const WITH_ABILITIES = [
   35, 136, 430, 537, 540, 11091, 337,
   // Bloodborn and Ancient Bonds: Juggernaut, the Golems its Eggs can hold, and three more, with what they need
   434, 239, 240, 433, 11093, 11098, 334, 338, 11096, 20253, 20260,
+  // Bloodborn and Ancient Bonds: artifacts
+  30026, 30027, 30028, 30029, 30030, 30031,
 ];
 
 const session = SDK.GameSession.create();

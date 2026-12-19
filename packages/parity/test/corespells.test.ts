@@ -195,6 +195,16 @@ test('Consuming Rebirth brings a minion back stronger, unless its tile is taken'
   });
 });
 
+// Both come back to one tile. The first finds the tile taken by the second, which is on its way.
+// Lady Locke's buff for the first is still an action, though nothing is attached.
+test('Lady Locke still buffs, as an action, a minion Consuming Rebirth can\'t bring back', () => {
+  scenario([CARD.LadyLocke, CARD.ConsumingRebirth, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.LadyLocke, at(1, 1)).play(SQUIRE, at(1, 2)).play(CARD.ConsumingRebirth, at(1, 2));
+    s.play(SQUIRE, at(1, 2)).play(CARD.ConsumingRebirth, at(1, 2)).end();
+    assert.equal(s.units(SQUIRE, 0).length, 1);
+  });
+});
+
 test('a consumed egg comes back as an egg, with the bonus', () => {
   scenario([CARD.ConsumingRebirth, CARD.EggMorph, SQUIRE], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).play(CARD.EggMorph, at(1, 2)).play(CARD.ConsumingRebirth, at(1, 2)).end();

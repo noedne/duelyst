@@ -12,8 +12,9 @@ import { checkCondition, savedListOf, shouldBeActive, usesLists, withNewLists } 
 
 /** Restores the game from before the card was played. Randomness is not rewound. */
 export function restoreSnapshot(r: Resolver): void {
+  if (!r.state.followUp) return;
+  throwAway(r); // before taking the random stream along
   const { followUp, rng } = r.state;
-  if (!followUp) return;
   const state = Object.assign(r.state, followUp.snapshot, {
     rng, followUp: null, buffering: false, buffer: [], unresolved: [],
     healedThisTurn: false, // the original forgets the amounts healed when it rebuilds itself
@@ -54,5 +55,19 @@ export function restoreSnapshot(r: Resolver): void {
         modifier.coverage = { cards: modifier.active ? coveredBy(r, card, modifier.aura) : [], leaving: [], stale: true };
       }
     }
+  }
+}
+
+/**
+ * Before rebuilding, and when the game is over, the original throws away the cards on the board: the
+ * current player's, then the other's, then those of nobody. Each takes its modifiers off, last first.
+ */
+export function throwAway(r: Resolver): void {
+  const { players, current, neutralReceivers } = r.state;
+  const gone: number[] = [];
+  for (const index of [...players[current].receivers, ...players[1 - current]!.receivers, ...neutralReceivers]) {
+    const card = cardAt(r.state, index);
+    gone.push(index);
+    for (const modifier of [...card.modifiers].reverse()) BEHAVIOURS[modifier.type].thrownAway?.(r, card, modifier, gone);
   }
 }
