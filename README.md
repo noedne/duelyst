@@ -10,8 +10,9 @@ All 18 Core artifacts, with durability and the limit of three.
 243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
 Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
 from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets. From Bloodborn and Ancient Bonds, 21 of 72 cards so far: all but two of its
-spells, and Spirit of Valknu, which Valknus Seal hatches (`packages/cards/src/unlockables.ts`).
+that reach later sets. From Bloodborn and Ancient Bonds, 30 of 72 cards so far: all but two of its
+spells, the nine minions with Blood Surge, and Spirit of Valknu, which Valknus Seal hatches
+(`packages/cards/src/unlockables.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -299,6 +300,9 @@ has dealt damage, which is not ported either.
   Taking each out of its deck is done in the caster's name, and its abilities keep working throughout.
 - Spirit of Valknu's health is its general's printed health less its damage, with the general's health
   buffs then copied on top. Copies of the general's artifacts can't break and can be dispelled.
+- Thraex's and Furiosa's Blood Surge also reach a unit only queued to arrive, such as the wall Myriad's
+  Blood Surge has just summoned. The buff starts working once the unit is on the board, after its
+  Strikeback is given and before its own abilities. Twilight Fox can pick the enemy general.
 - Life Coil's extra health is worked out again on every copy of the minion, from the copy's own health.
 - A copy is as hurt as the original, has its buffs, and lacks whatever it has lost. Bonuses from
   auras aren't copied, and a used Forcefield comes back.

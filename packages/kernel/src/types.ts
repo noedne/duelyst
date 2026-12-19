@@ -452,7 +452,11 @@ export type ModifierType =
   | 'ModifierPortal' | 'ModifierStartTurnWatchSummonDervish' | 'ModifierEphemeral'
   // Bloodborn and Ancient Bonds.
   | 'ModifierToggleStructure' | 'ModifierDoubleHealthStat' | 'PlayerModifierEndTurnRespawnEntityAnywhere'
-  | 'ModifierOnSpawnCopyMyGeneral'
+  | 'ModifierOnSpawnCopyMyGeneral' | 'ModifierDoubleAttackStat'
+  // Blood Surge: after its owner casts their Bloodbound Spell.
+  | 'ModifierSynergizeHealMyGeneral' | 'ModifierSynergizeTeleportRandomEnemy' | 'ModifierSynergizeDamageEnemyGeneral'
+  | 'ModifierSynergizeApplyModifiersToGeneral' | 'ModifierSynergizeApplyModifiersToWraithlings' | 'ModifierSynergizeApplyModifiers'
+  | 'ModifierSynergizeSpawnVanarToken' | 'ModifierSynergizeDamageEnemy'
   // Artifacts, decks and hands.
   | 'ModifierOpeningGambitDrawArtifactFromDeck' | 'ModifierOpeningGambitRefreshArtifacts'
   | 'ModifierOpeningGambitRemoveRandomArtifact' | 'ModifierOpeningGambitRetrieveMostRecentSpell'
@@ -728,6 +732,8 @@ export interface Action {
   healed?: number;
   /** For teleports: the unit to land in front of. */
   inFrontOf?: number;
+  /** The unit to land behind. */
+  behind?: number;
   /** Random teleports: corners only. Random damage: generals too. Leaving a deck: about to go to a hand. */
   option?: 'corners' | 'generals' | 'otherHalf' | 'changingHands';
   exhaustion?: Exhaustion;
@@ -828,7 +834,7 @@ export type ActionType =
   | 'SwapUnitAllegianceAction' | 'EndFollowupAction' | 'StopBufferingEventsAction'
   | 'PlaySignatureCardAction' | 'GenerateSignatureCardAction' | 'PutCardInHandAction'
   | 'HealAction' | 'KillAction' | 'TeleportAction' | 'SetExhaustionAction'
-  | 'RandomDamageAction' | 'TeleportInFrontOfUnitAction'
+  | 'RandomDamageAction' | 'TeleportInFrontOfUnitAction' | 'TeleportBehindUnitAction'
   | 'SwapUnitsAction'
   | 'SwapGeneralAction' | 'BonusManaCoreAction' | 'DrawToXCardsAction'
   | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
