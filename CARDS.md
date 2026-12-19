@@ -76,9 +76,9 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    and Ghoulie (themes "Bond" and "Ghoulie in every tribe"), and Sol Pontiff, Kindling, Rancour,
    Sleet Dasher, Circulus, Feralu and Nocturne (theme "tribes, kills and spells"). Calligrapher (Songhai
    spells), Blue Conjurer (Arcanysts) and Grimes (any tribe) pick from pools that reach later sets, so
-   they go with step 6. Next: Juggernaut, whose Eggs can hold any Golem, with the five Golems not yet in
-   (Wind Striker, Sirocco, Lavaslasher, EMP, Celebrant), then Horror Burster, Death Knell and
-   Loreweaver, then the six artifacts.
+   they go with step 6. Juggernaut, Wind Striker, Sirocco, Lavaslasher, EMP, Celebrant, Horror
+   Burster, Death Knell and Loreweaver are in too (theme "Golems and Opening Gambits"). Next: the six
+   artifacts.
 3. **FirstWatch.** Sentinel is the main mechanism: a face-down card that turns into something
    when the opponent does something (attacks the general, casts a spell, summons). It builds on
    the hidden card from Hundred-Handed Rakushi and on transforms. There are 8 Sentinels, and their

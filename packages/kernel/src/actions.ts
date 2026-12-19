@@ -146,7 +146,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   },
 
   PlayCardFromHandAction(r, action) {
-    if (targetOf(r, action).kind === 'unit') r.state.minionsPlayed.push(must(action.target));
+    if (targetOf(r, action).kind === 'unit') r.state.minionsPlayed.push({ card: must(action.target), player: action.player });
     if (action.playedAs !== undefined) {
       const original = cardAt(r.state, action.playedAs);
       detach(r, original);
@@ -219,6 +219,13 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   },
 
   DamageAction: dealDamage,
+  DamageAsAttackAction: dealDamage,
+  /** Each strikes the other for its Attack, the source first. */
+  FightAction(r, action) {
+    const [source, target] = [sourceOf(r, action), targetOf(r, action)];
+    r.submit({ type: 'DamageAsAttackAction', player: ownerOf(source), source, target });
+    r.submit({ type: 'DamageAsAttackAction', player: ownerOf(target), source: target, target: source });
+  },
   RandomDamageAction: dealDamage,
   HurtingDamageAction: dealDamage,
 

@@ -11,7 +11,7 @@ import { BEHAVIOURS, hatch } from './modifiers.ts';
 const BATTLE_PET = 7; // the race
 import { callPet } from './pets.ts';
 import { freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
-import { arrivedThisTurn, cloneUnit, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
+import { arrivedThisTurn, cloneUnit, createCard, isBlocked, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 import { applyModifier, identityOf, removeModifier } from './lifecycle.ts';
 
 const sourceOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.source));
@@ -22,8 +22,11 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   const place = ({ x, y }: Position) => ({ x, y });
   if (area === undefined) {
     if (typeof targets === 'string' || !('side' in targets) || 'empty' in targets) return [at];
+    // The original checks a target's Attack and whether it is a Battle Pet only when the spell is played,
+    // so a unit buffed on the way, as by Kindling, is still affected.
+    const { maxAtk: _a, notBattlePet: _p, ...stillAsked } = targets;
     const unit = unitStillAt(r, at);
-    return unit && matches(ctx, unit, targets, player) ? [at] : [];
+    return unit && matches(ctx, unit, stillAsked, player) ? [at] : [];
   }
   if (typeof area === 'object' && 'units' in area) {
     const mine = generalOf(state, player);
@@ -152,6 +155,10 @@ const EFFECTS: Effects = {
     for (const card of [unit, tile]) if (card) applyModifier(r, card, { type: 'ModifierSilence' });
   },
   takeControl({ r, unit }) { if (unit) r.submit({ type: 'SwapUnitAllegianceAction', target: unit }); },
+  fight({ r, action, player, unit }) {
+    const source = unitStillAt(r, sourceOf(r, action));
+    if (source && unit) r.submit({ type: 'FightAction', player, source, target: unit });
+  },
   teleportSource({ r, action, player, at }) {
     const source = unitStillAt(r, sourceOf(r, action));
     if (source) r.submit({ type: 'TeleportAction', player, source, to: at });
@@ -275,10 +282,12 @@ const EFFECTS: Effects = {
   },
   summon({ r, player, at }, effect) {
     if (isBlocked(r, at) && definitionOf(r.ctx, effect.card).kind !== 'tile') return; // something summoned in reaction to the spell may have claimed it
-    r.submit({
-      type: effect.silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
-      player, to: at, summon: effect.card, ...(effect.with ? { summonWith: effect.with } : {}),
-    });
+    const type = effect.silent ? 'PlayCardSilentlyAction' : 'PlayCardAction';
+    if (effect.neutral) {
+      const target = createCard(r, effect.card, player, effect.with);
+      target.owner = null;
+      r.submit({ type, player, to: at, target });
+    } else r.submit({ type, player, to: at, summon: effect.card, ...(effect.with ? { summonWith: effect.with } : {}) });
   },
   breakInto({ r, player, at, unit }, effect) {
     if (!unit) return;

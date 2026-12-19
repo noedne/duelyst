@@ -7,7 +7,8 @@
   "a different Bloodbound Spell",
   "Bond",
   "Ghoulie in every tribe",
-  "tribes, kills and spells"
+  "tribes, kills and spells",
+  "Golems and Opening Gambits"
  ],
  "mutations": [
   {
@@ -553,6 +554,139 @@
    "file": "packages/kernel/src/watchers.ts",
    "from": "PLAYS.has(a.type) && a.player === card.owner)",
    "to": "a.type === 'PlayCardFromHandAction' && a.player === card.owner)"
+  },
+  {
+   "name": "Juggernaut lays one Egg",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const to of pickSome(r, freeTilesAround(r, card), a.damage!)) {",
+   "to": "for (const to of pickSome(r, freeTilesAround(r, card), 1)) {"
+  },
+  {
+   "name": "Juggernaut's Eggs hold any minion",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "summonFrom: [{ race: GOLEM, hidden: false, token: false }]",
+   "to": "summonFrom: [{ race: ARCANYST, hidden: false, token: false }]"
+  },
+  {
+   "name": "Wind Striker equips nothing",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  ModifierOpeningGambitEquipArtifact: openingGambit((r, card, m) => {\n    r.submit(",
+   "to": "  ModifierOpeningGambitEquipArtifact: openingGambit((r, card, m) => {\n    if (m.summon) return;\n    r.submit("
+  },
+  {
+   "name": "Sirocco counts itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "player === card.owner && i !== card.index && belongsTo(",
+   "to": "player === card.owner && belongsTo("
+  },
+  {
+   "name": "Sirocco counts the opponent's Golems",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "player === card.owner && i !== card.index && belongsTo(",
+   "to": "player !== undefined && i !== card.index && belongsTo("
+  },
+  {
+   "name": "Sirocco counts every minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "i !== card.index && belongsTo(r.ctx, cardAt(r.state, i), m.race!)));",
+   "to": "i !== card.index && cardAt(r.state, i).kind === 'unit'));"
+  },
+  {
+   "name": "Sirocco summons beside itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const to of pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), played.length)) {",
+   "to": "for (const to of pickSome(r, freeTilesAround(r, card), played.length)) {"
+  },
+  {
+   "name": "Lavaslasher can fight a general",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "targets: { side: 'enemy', near: 'source' }, effects: [{ type: 'fight' }]",
+   "to": "targets: { side: 'enemy', generals: true, near: 'source' }, effects: [{ type: 'fight' }]"
+  },
+  {
+   "name": "a fight is one-sided",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "    r.submit({ type: 'DamageAsAttackAction', player: ownerOf(target), source: target, target: source });\n",
+   "to": ""
+  },
+  {
+   "name": "a fight deals no damage",
+   "file": "packages/kernel/src/behaviour.ts",
+   "from": "type === 'AttackAction' || type === 'DamageAsAttackAction' ? statsOf",
+   "to": "type === 'AttackAction' ? statsOf"
+  },
+  {
+   "name": "EMP dispels tiles",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of unitsOnBoard(r).filter((u) => u !== card && isActive(u))) {",
+   "to": "for (const unit of boardCards(r.state).filter((u) => u !== card && isActive(u))) {"
+  },
+  {
+   "name": "EMP leaves artifacts",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      if (unit.general) r.submit({ type: 'RemoveArtifactsAction', target: unit });\n",
+   "to": ""
+  },
+  {
+   "name": "EMP dispels itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of unitsOnBoard(r).filter((u) => u !== card && isActive(u))) {",
+   "to": "for (const unit of unitsOnBoard(r).filter((u) => isActive(u))) {"
+  },
+  {
+   "name": "Celebrant's spring is its owner's",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "card: MANA_SPRING, neutral: true }",
+   "to": "card: MANA_SPRING }"
+  },
+  {
+   "name": "Horror Burster picks enemies too",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "!isDoomed(r, u) && u.owner === card.owner);",
+   "to": "!isDoomed(r, u));"
+  },
+  {
+   "name": "a Horror is rested",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "summonWith: [{ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } }],",
+   "to": "summonWith: [],"
+  },
+  {
+   "name": "Death Knell skips the shuffle",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "    const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n    dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael\n",
+   "to": "    const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n"
+  },
+  {
+   "name": "Death Knell brings back any minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));",
+   "to": "const dead = fallenMinions(r.state, card.owner!);"
+  },
+  {
+   "name": "Loreweaver copies the opponent's spells",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'))",
+   "to": "a.type === 'DrawCardAction' && targetOf(r, a)?.kind === 'spell'))"
+  },
+  {
+   "name": "Loreweaver copies minions",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'))",
+   "to": "a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a) !== undefined))"
+  },
+  {
+   "name": "Loreweaver's copy is a fresh card",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "target: cloneCard(r, targetOf(r, a)!, card.owner!) });",
+   "to": "summon: targetOf(r, a)!.id });",
+   "known": true
+  },
+  {
+   "name": "a spell's Attack limit is checked again as it lands",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "return unit && matches(ctx, unit, stillAsked, player) ? [at] : [];",
+   "to": "return unit && matches(ctx, unit, targets, player) ? [at] : [];"
   }
  ]
 }

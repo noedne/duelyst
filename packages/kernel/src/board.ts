@@ -25,6 +25,9 @@ export function cloneUnit(r: Resolver, unit: Card, owner: PlayerIndex): Card {
   return copy;
 }
 
+/** A copy of a card in a hand or deck, with what it has gained. */
+export function cloneCard(r: Resolver, card: Card, owner: PlayerIndex): Card { return newCard(r, card.id, owner, card.kind, copiesOf(r, card)); }
+
 export function createTile(r: Resolver, id: number, ability: ModifierSpec): Card { return newCard(r, id, null, 'tile', [ability]); }
 
 function newCard(r: Resolver, id: number, owner: PlayerIndex | null, kind: Card['kind'], abilities: ModifierSpec[]): Card {

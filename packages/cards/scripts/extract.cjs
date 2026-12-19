@@ -77,6 +77,8 @@ const WITH_ABILITIES = [
   34, 135, 238, 336, 432, 539, 11092, 11097, 11090, 20250, 20251, 20252,
   // Bloodborn and Ancient Bonds: tribes, damage, kills and spells
   35, 136, 430, 537, 540, 11091, 337,
+  // Bloodborn and Ancient Bonds: Juggernaut, the Golems its Eggs can hold, and three more, with what they need
+  434, 239, 240, 433, 11093, 11098, 334, 338, 11096, 20253, 20260,
 ];
 
 const session = SDK.GameSession.create();
