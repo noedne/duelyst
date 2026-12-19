@@ -73,6 +73,8 @@ const WITH_ABILITIES = [
   32, 132, 134, 235, 331, 428, 429, 536, 11089,
   // Bloodborn and Ancient Bonds: the Bloodbound Spell changed, refreshed or made cheaper, and Incinera
   31, 133, 11088, 11087, 541, 236, 20247, 20248,
+  // Bloodborn and Ancient Bonds: Bond, and Ghoulie
+  34, 135, 238, 336, 432, 539, 11092, 11097, 11090, 20250, 20251, 20252,
 ];
 
 const session = SDK.GameSession.create();

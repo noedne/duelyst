@@ -94,6 +94,10 @@ export const BLOODBOUND_SPELLS: SpellDefinition[] = [
   // What Sunbreaker and Geomancer turn them into
   spell(20247, { targets: 'anywhere', area: { units: { side: 'any', generals: true } }, effects: [damage(2)] }), // Tempest
   spell(20248, { targets: ANY_UNIT, effects: [damage(3)] }), // Phoenix Fire
+  // What Trinity Wing gives
+  spell(20250, { targets: ANY_UNIT, effects: [damage(2)] }), // Lesson of Power
+  spell(20251, { targets: 'anywhere', area: 'ownGeneral', effects: [apply(buff(1, 0))] }), // Lesson of Courage
+  spell(20252, { targets: ANY_UNIT, effects: [{ type: 'heal', amount: 3 }] }), // Lesson of Wisdom
 ];
 
 /** The cards Five Arts can give you. */

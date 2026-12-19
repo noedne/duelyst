@@ -3,7 +3,7 @@
 import type { Action, Card, Casting, Effect, ModifierSpec, ModifierType, PlayerIndex, Position, When } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, blockAround, boardCards, EGG, inFrontOf, isAdjacent, raceOf, type Context, cardAt, definitionOf, fallenMinions, generalOf, matches, must, onBoard,
+  allTiles, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, definitionOf, fallenMinions, generalOf, matches, must, onBoard,
   samePlace, squareFrom, statsOf, unitDefinition, wornArtifacts,
 } from './queries.ts';
 import { BEHAVIOURS, hatch } from './modifiers.ts';
@@ -83,8 +83,8 @@ function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): bool
   return (!side || (unit.owner === player) === (side === 'ally'))
     && (!minion || !unit.general)
     && (!general || unit.general)
-    && (race === undefined || raceOf(r.ctx, unit) === race)
-    && (notRace === undefined || raceOf(r.ctx, unit) !== notRace)
+    && (race === undefined || belongsTo(r.ctx, unit, race))
+    && (notRace === undefined || !belongsTo(r.ctx, unit, notRace))
     && (!carrying || unit.modifiers.some((m) => m.type === carrying))
     && (!zeal || unit.modifiers.some((m) => m.type.startsWith('ModifierBanding'))); // every kind of ModifierBanding
 }
@@ -351,7 +351,7 @@ const EFFECTS: Effects = {
   callAllPets({ r, player }) {
     for (const unit of unitsOnBoard(r).filter((u) => u.owner === player)) {
       if (!unit.general && unit.modifiers.some((m) => m.type === 'ModifierBattlePet')) callPet(r, unit, player);
-      else if (raceOf(r.ctx, unit) === BATTLE_PET) r.submit({ type: 'RefreshExhaustionAction', player, target: unit });
+      else if (belongsTo(r.ctx, unit, BATTLE_PET)) r.submit({ type: 'RefreshExhaustionAction', player, target: unit });
     }
   },
   applyToHand({ r, player }, effect) {

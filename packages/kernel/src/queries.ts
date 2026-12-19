@@ -261,7 +261,7 @@ export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: Pl
   && (!filter.except || !filter.except.includes(unit.id))
   && (filter.maxAtk === undefined || statsOf(ctx, unit).atk <= filter.maxAtk)
   && (filter.maxCost === undefined || costOf(ctx, unit) <= filter.maxCost)
-  && (filter.race === undefined || raceOf(ctx, unit) === filter.race)
+  && (filter.race === undefined || belongsTo(ctx, unit, filter.race))
   && (!filter.carrying || unit.modifiers.some((m) => filter.carrying!.includes(m.type)))
   && (!filter.having || has(unit, filter.having))
   && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)
@@ -372,3 +372,11 @@ export const raceOf = (ctx: Context, card: Card): number | undefined => {
   const definition = definitionOf(ctx, card.id);
   return 'race' in definition ? definition.race : undefined;
 };
+
+/**
+ * Whether a card counts as one of a tribe, as the original asks it almost everywhere. Ghoulie's
+ * ability makes it every tribe, working or not, and the original's "no tribe" is a tribe too.
+ */
+export const belongsTo = (ctx: Context, card: Card, race: number): boolean => (raceOf(ctx, card) ?? NO_TRIBE) === race
+  || [...card.modifiers, ...card.unattached].some((m) => m.type === 'ModifierBelongsToAllRaces');
+const NO_TRIBE = 0;

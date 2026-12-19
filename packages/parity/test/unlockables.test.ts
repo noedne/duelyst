@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at, type Scenario, scenario } from './scenario.ts';
+import { at, everySeed, type Scenario, scenario } from './scenario.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 const SQUIRE = CARD.SilverguardSquire; // 1/4
@@ -331,5 +331,108 @@ test('Incinera lets your general move 2 more', () => {
   scenario([CARD.Incinera], [SQUIRE], (s) => {
     s.play(CARD.Incinera, at(1, 1)).end(2).move(ME, at(4, 2));
     assert.equal(s.unit(at(4, 2))?.id, CARD.ArgeonHighmayne);
+  });
+});
+
+// ---- Bond, and Ghoulie, who belongs to every tribe ----
+
+test('Warblade bonds with Ghoulie and gives your other minions +1/+1', () => {
+  scenario([CARD.Ghoulie, CARD.Warblade, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.Ghoulie, at(1, 1)).play(SQUIRE, at(1, 3)).play(CARD.Warblade, at(1, 2));
+    assert.equal(s.stats(at(1, 1)), '4/5');
+    assert.equal(s.stats(at(1, 3)), '2/5');
+    assert.equal(s.stats(at(1, 2)), '1/4');
+  });
+});
+
+test('Warblade alone, with no other Golem, does nothing', () => {
+  scenario([CARD.Warblade, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 3)).play(CARD.Warblade, at(1, 2));
+    assert.equal(s.stats(at(1, 3)), '1/4');
+  });
+});
+
+test('Nightshroud counts Ghoulie as an Arcanyst, and Ragebinder heals your general', () => {
+  scenario([CARD.TectonicSpikes, CARD.Ghoulie, CARD.Nightshroud, CARD.Ragebinder], [SQUIRE], (s) => {
+    s.play(CARD.TectonicSpikes, at(4, 2)).play(CARD.Ghoulie, at(1, 1)).end(2).play(CARD.Nightshroud, at(1, 2)).play(CARD.Ragebinder, at(1, 3));
+    assert.equal(s.damageTo(ME), 0); // 3, healed 1 and then 3
+    assert.equal(s.damageTo(THEM), 3 + 1);
+  });
+});
+
+test('Trinity Wing gives its three Lessons', () => {
+  scenario([CARD.Ghoulie, CARD.TrinityWing], [SQUIRE], (s) => {
+    s.play(CARD.Ghoulie, at(1, 1)).play(CARD.TrinityWing, at(1, 2));
+    for (const id of [CARD.LessonOfPower, CARD.LessonOfCourage, CARD.LessonOfWisdom]) assert.equal(s.copiesInHand(0, id), 1);
+  });
+});
+
+test('Dreamshaper draws two', () => {
+  scenario([CARD.Ghoulie, CARD.Dreamshaper], [SQUIRE], (s) => {
+    s.play(CARD.Ghoulie, at(1, 1));
+    const before = s.handSize(0);
+    s.play(CARD.Dreamshaper, at(1, 2));
+    assert.equal(s.handSize(0), before - 1 + 2);
+  });
+});
+
+test('Kindred Hunter summons a Night Howler beside itself, without planning with an earlier one', () => {
+  everySeed(6, [CARD.Ghoulie, CARD.KindredHunter, CARD.KindredHunter], [SQUIRE], (s) => {
+    s.play(CARD.Ghoulie, at(1, 1)).play(CARD.KindredHunter, at(2, 2)).end(2);
+    s.play(CARD.KindredHunter, [at(1, 3), at(0, 3), at(0, 1)].find((p) => !s.unit(p))!);
+    assert.equal(s.units(CARD.NightHowler, 0).length, 2);
+  });
+});
+
+test('Boulder Breacher stops every enemy striking back this turn', () => {
+  scenario([CARD.Ghoulie, CARD.BoulderBreacher], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end().play(CARD.Ghoulie, at(1, 1)).play(CARD.BoulderBreacher, at(1, 2));
+    for (const p of [at(7, 2), THEM]) assert.ok(s.unit(p)!.modifiers.some((m) => m.type === 'ModifierCannotStrikeback'));
+    s.end(2);
+    assert.ok(!s.unit(THEM)!.modifiers.some((m) => m.type === 'ModifierCannotStrikeback'));
+  });
+});
+
+test('Ghoulie is a Golem to Golem Vanquisher, until it is dispelled', () => {
+  scenario([CARD.GolemVanquisher, CARD.Ghoulie, CARD.EphemeralShroud], [SQUIRE], (s) => {
+    s.play(CARD.GolemVanquisher, at(1, 2)).play(CARD.Ghoulie, at(1, 1));
+    assert.ok(s.unit(at(1, 1))!.modifiers.some((m) => m.type === 'ModifierProvoke' && m.active));
+    s.play(CARD.EphemeralShroud, at(2, 1)).choose(at(1, 1));
+    assert.ok(!s.unit(at(1, 1))!.modifiers.some((m) => m.type === 'ModifierProvoke'));
+  });
+});
+
+test('A copy of Trinity Wing gives the Lessons again, even after a cancelled choice', () => {
+  for (const cancel of [false, true]) {
+    scenario([CARD.Ghoulie, CARD.MirageMaster], [CARD.Ghoulie, CARD.TrinityWing], (s) => {
+      s.end().play(CARD.Ghoulie, at(7, 1)).play(CARD.TrinityWing, at(7, 2)).end();
+      if (cancel) s.play(CARD.MirageMaster, at(1, 2)).do({ type: 'cancelFollowup' });
+      s.play(CARD.Ghoulie, at(1, 1)).play(CARD.MirageMaster, at(1, 2)).choose(at(7, 2));
+      assert.equal(s.copiesInHand(0, CARD.LessonOfPower), 1);
+    });
+  }
+});
+
+test('Ghoulie is a Dervish to Scion\'s Third Wish, a Vespyr to Borean Bear and a Battle Pet to Calculator', () => {
+  scenario([CARD.Ghoulie, CARD.ScionsThirdWish, CARD.BoreanBear, CARD.Calculator], [SQUIRE], (s) => {
+    s.play(CARD.BoreanBear, at(1, 2)).play(CARD.Ghoulie, at(1, 1));
+    assert.equal(s.stats(at(1, 2)), '2/3');
+    s.skipUnlessHolding(CARD.ScionsThirdWish);
+    assert.ok(s.isLegal(CARD.ScionsThirdWish, at(1, 1)));
+    s.end(2);
+    const ghoulies = s.copiesInHand(0, CARD.Ghoulie);
+    s.play(CARD.Calculator, at(1, 3));
+    assert.equal(s.stats(at(1, 3)), `${1 + 3 * ghoulies}/${1 + 4 * ghoulies}`);
+  });
+});
+
+test('A copy of Nightshroud carrying Lionheart Blessing draws for the damage its Bond deals', () => {
+  scenario([CARD.Ghoulie, CARD.MirageMaster], [CARD.Ghoulie, CARD.Nightshroud, CARD.LionheartBlessing], (s) => {
+    s.end().play(CARD.Ghoulie, at(7, 1)).play(CARD.Nightshroud, at(7, 2)).play(CARD.LionheartBlessing, at(7, 2)).end();
+    s.play(CARD.Ghoulie, at(1, 1));
+    const before = s.handSize(0);
+    s.play(CARD.MirageMaster, at(1, 2)).choose(at(7, 2));
+    assert.equal(s.unit(at(1, 2))?.id, CARD.Nightshroud);
+    assert.equal(s.handSize(0), before - 1 + 1);
   });
 });

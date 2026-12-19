@@ -2,7 +2,7 @@
 
 import type { Card, Modifier, ModifierType, PlayerIndex, PoolFilter, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
-import { allTiles, boardCards, cardAt, definitionOf, generalOf, onBoard, poolOf, raceOf, samePlace, type Context } from './queries.ts';
+import { allTiles, boardCards, cardAt, definitionOf, generalOf, onBoard, poolOf, belongsTo, samePlace, type Context } from './queries.ts';
 import { isBlocked, isTileComing, tileAt } from './board.ts';
 
 /** The order the original lists the tiles around a unit in. */
@@ -29,7 +29,7 @@ export function pickSome<T>(r: Resolver, from: T[], count: number): T[] {
 
 /** Random cards of one kind from a player's deck. They stay there for now. */
 export const pickFromDeck = (r: Resolver, player: PlayerIndex, kind: Card['kind'], count: number, race?: number): Card[] => (
-  pickSome(r, r.state.players[player].deck.map((i) => cardAt(r.state, i)).filter((c) => c.kind === kind && (race === undefined || raceOf(r.ctx, c) === race)), count));
+  pickSome(r, r.state.players[player].deck.map((i) => cardAt(r.state, i)).filter((c) => c.kind === kind && (race === undefined || belongsTo(r.ctx, c, race))), count));
 
 // ---- Summoning beside a unit ----
 

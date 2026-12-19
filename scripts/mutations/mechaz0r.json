@@ -171,7 +171,7 @@
   {
    "name": "race filter",
    "file": "packages/kernel/src/queries.ts",
-   "from": "  && (filter.race === undefined || raceOf(ctx, unit) === filter.race)\n",
+   "from": "  && (filter.race === undefined || belongsTo(ctx, unit, filter.race))\n",
    "to": ""
   }
  ]

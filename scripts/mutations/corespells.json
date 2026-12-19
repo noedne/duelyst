@@ -79,7 +79,7 @@
   {
    "name": "vespyr",
    "file": "packages/kernel/src/spawning.ts",
-   "from": "&& (race === undefined || raceOf(r.ctx, c) === race)",
+   "from": "&& (race === undefined || belongsTo(r.ctx, c, race))",
    "to": ""
   },
   {
@@ -262,13 +262,13 @@
   {
    "name": "when race",
    "file": "packages/kernel/src/spells.ts",
-   "from": "    && (race === undefined || raceOf(r.ctx, unit) === race)\n",
+   "from": "    && (race === undefined || belongsTo(r.ctx, unit, race))\n",
    "to": ""
   },
   {
    "name": "when not race",
    "file": "packages/kernel/src/spells.ts",
-   "from": "    && (notRace === undefined || raceOf(r.ctx, unit) !== notRace)\n",
+   "from": "    && (notRace === undefined || !belongsTo(r.ctx, unit, notRace))\n",
    "to": ""
   },
   {
