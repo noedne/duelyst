@@ -54,8 +54,8 @@ export function detach(r: Resolver, card: Card): void {
 }
 
 /** Puts a fresh Bloodbound Spell in its place, replacing any that is still there. */
-export function readySpell(r: Resolver, owner: PlayerIndex): void {
-  const id = spellOf(r.ctx, generalOf(r.state, owner));
+export function readySpell(r: Resolver, owner: PlayerIndex, spell?: number): void {
+  const id = spell ?? spellOf(r.ctx, generalOf(r.state, owner));
   if (id === undefined) return;
   const card = createCard(r, id, owner);
   card.location = 'spell';

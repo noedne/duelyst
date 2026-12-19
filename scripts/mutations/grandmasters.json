@@ -33,7 +33,7 @@
   {
    "name": "zir spell",
    "file": "packages/kernel/src/actions.ts",
-   "from": "    heir.spell = spellOf(r.ctx, old);\n",
+   "from": "    heir.spell = baseSpellOf(r.ctx, old);\n",
    "to": ""
   },
   {

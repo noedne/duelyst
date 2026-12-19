@@ -71,6 +71,8 @@ const WITH_ABILITIES = [
   20245, 431,
   // Bloodborn and Ancient Bonds: Blood Surge
   32, 132, 134, 235, 331, 428, 429, 536, 11089,
+  // Bloodborn and Ancient Bonds: the Bloodbound Spell changed, refreshed or made cheaper, and Incinera
+  31, 133, 11088, 11087, 541, 236, 20247, 20248,
 ];
 
 const session = SDK.GameSession.create();

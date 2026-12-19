@@ -155,8 +155,14 @@ export function replacesAllowed(ctx: Context, state: GameState, player: PlayerIn
 
 export const has = (card: Card, type: ModifierType): boolean => card.modifiers.some((m) => m.active && m.type === type);
 
-/** A general's Bloodbound Spell. Not every general in the original has one. */
+/** A general's Bloodbound Spell. Not every general in the original has one. The last card still changing it wins. */
 export function spellOf(ctx: Context, general: Card): number | undefined {
+  const changed = general.modifiers.filter((m) => m.active && m.type === 'PlayerModifierChangeSignatureCard').at(-1);
+  return changed ? changed.card : baseSpellOf(ctx, general);
+}
+
+/** A general's own Bloodbound Spell, whatever cards in play make of it. */
+export function baseSpellOf(ctx: Context, general: Card): number | undefined {
   const definition = definitionOf(ctx, general.id);
   return general.spell ?? ('spell' in definition ? definition.spell : undefined);
 }

@@ -3,7 +3,8 @@
   "spells from Bloodborn and Ancient Bonds",
   "Bloodborn spells with a twist",
   "copies of your general",
-  "Blood Surge"
+  "Blood Surge",
+  "a different Bloodbound Spell"
  ],
  "mutations": [
   {
@@ -248,6 +249,80 @@
    "file": "packages/cards/src/unlockables.ts",
    "from": "{ type: 'ModifierSynergizeHealMyGeneral', amount: 3 }",
    "to": "{ type: 'ModifierSynergizeHealMyGeneral', amount: 2 }"
+  },
+  {
+   "name": "the first card changing the Bloodbound Spell wins",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "m.type === 'PlayerModifierChangeSignatureCard').at(-1);",
+   "to": "m.type === 'PlayerModifierChangeSignatureCard').at(0);",
+   "known": true
+  },
+  {
+   "name": "a Bloodbound Spell changed by a modifier that isn't working",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "general.modifiers.filter((m) => m.active && m.type === 'PlayerModifierChangeSignatureCard')",
+   "to": "general.modifiers.filter((m) => m.type === 'PlayerModifierChangeSignatureCard')",
+   "known": true
+  },
+  {
+   "name": "Geomancer outranks Sunbreaker",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "return changed ? changed.card : baseSpellOf(ctx, general);",
+   "to": "return baseSpellOf(ctx, general) ?? changed?.card;"
+  },
+  {
+   "name": "the old general is asked for the spell",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "const spell = spellOf(r.ctx, generalOf(r.state, card.owner!));",
+   "to": "const spell = spellOf(r.ctx, card);"
+  },
+  {
+   "name": "Sunbreaker's spell stays when it stops",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "activated: newSpell, deactivated: newSpell }",
+   "to": "activated: newSpell }"
+  },
+  {
+   "name": "Cryptographer readies nothing",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (spellOf(r.ctx, myGeneral(r, card)) !== undefined) r.submit({ type: 'ActivateSignatureCardAction'",
+   "to": "if (spellOf(r.ctx, myGeneral(r, card)) === undefined) r.submit({ type: 'ActivateSignatureCardAction'"
+  },
+  {
+   "name": "Sanguinar's spells in hand are free too",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "spellCost('PlayerModifierManaModifier', ['spell'], FREE)",
+   "to": "spellCost('PlayerModifierManaModifier', ['hand', 'spell'], FREE)"
+  },
+  {
+   "name": "Ghost Seraphim on every spell",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "spellCost('PlayerModifierManaModifierOncePerTurn',",
+   "to": "spellCost('PlayerModifierManaModifier',"
+  },
+  {
+   "name": "Ghost Seraphim leaves out the Bloodbound Spell",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "spellCost('PlayerModifierManaModifierOncePerTurn', ['hand', 'spell'],",
+   "to": "spellCost('PlayerModifierManaModifierOncePerTurn', ['hand'],"
+  },
+  {
+   "name": "Incinera's general moves 1 more",
+   "file": "packages/cards/src/unlockables.ts",
+   "from": "buffs: { speed: 2 }, worksIn: ['board'] })), // Incinera",
+   "to": "buffs: { speed: 1 }, worksIn: ['board'] })), // Incinera"
+  },
+  {
+   "name": "Sunbreaker's Tempest spares generals",
+   "file": "packages/cards/src/spells.ts",
+   "from": "spell(20247, { targets: 'anywhere', area: { units: { side: 'any', generals: true } }",
+   "to": "spell(20247, { targets: 'anywhere', area: { units: { side: 'any' } }"
+  },
+  {
+   "name": "Geomancer's Phoenix Fire deals 2",
+   "file": "packages/cards/src/spells.ts",
+   "from": "spell(20248, { targets: ANY_UNIT, effects: [damage(3)] })",
+   "to": "spell(20248, { targets: ANY_UNIT, effects: [damage(2)] })"
   }
  ]
 }

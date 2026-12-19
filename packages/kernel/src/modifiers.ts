@@ -12,7 +12,7 @@ import {
 import { summonBeside } from './spawning.ts';
 import { WATCHERS } from './watchers.ts';
 import {
-  allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isBehind, mechaz0rProgress, samePlace, statsOf, unitDefinition,
+  allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
 } from './queries.ts';
 import { applyModifier, copiesOf, isIdentity, listOf, removeModifier } from './lifecycle.ts';
 import { arrivedThisTurn, createCard, isBlocked, isDoomed, unitStillAt, unitsOnBoard } from './board.ts';
@@ -93,12 +93,23 @@ export function hatch(resolver: Resolver, card: Card, modifier: Modifier): void 
   resolver.submit({ type: 'PlayCardAsTransformAction', player, to: { x: card.x, y: card.y }, target: hatchling });
 }
 
+/**
+ * The player's Bloodbound Spell is made again, as it is now. The original asks whoever is the
+ * player's general at the time, so while a new general takes over it asks the new one.
+ */
+function newSpell(r: Resolver, card: Card): void {
+  const spell = spellOf(r.ctx, generalOf(r.state, card.owner!));
+  if (spell !== undefined) r.submit({ type: 'GenerateSignatureCardAction', player: card.owner!, spell });
+}
+
 export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ...WATCHERS,
 
   Modifier: { activeIn: 'everywhere' }, // plain buffs and auras
   PlayerModifierBattlePetManager: { activeIn: 'everywhere', removable: false }, // see pets.ts
   PlayerModifierManaModifier: { activeIn: 'everywhere', removable: false }, // extra mana, or an aura on cards' costs
+  // A new Bloodbound Spell, read by spellOf(). Starting or stopping makes a fresh one.
+  PlayerModifierChangeSignatureCard: { removable: false, cloneable: false, activated: newSpell, deactivated: newSpell },
 
   // Counterattacks look simultaneous because they are queued just before the attack runs,
   // so they come ahead of the defender's death. Their damage is read when they execute.
