@@ -7,7 +7,7 @@ import {
   coveredBy, damageOf, dealtBy, isChosenAttack, isDamage, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
+  allTiles, boardCards, cardAt, definitionOf, factionOf, fallenMinions, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
 } from './queries.ts';
 import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
@@ -16,7 +16,7 @@ import { startBuffering } from './events.ts';
 import { PLAYS } from './actions.ts';
 import { hatch } from './modifiers.ts';
 import { applyModifier, listOf, removeModifier } from './lifecycle.ts';
-import { cloneUnit, createCard, isBlocked, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
+import { cloneCard, cloneUnit, createCard, isBlocked, isDoomed, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 
 type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
 type Test = (r: Resolver, card: Card, modifier: Modifier, action: Action) => boolean;
@@ -609,6 +609,10 @@ export const WATCHERS = {
   }),
   ModifierSpellWatchSpawnEntity: castingSpell(summonNext),
   ModifierSpellWatchPutCardInHand: castingSpell((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierDrawCardWatchCopySpell: after('action', (r, card, _m, a) => (
+    a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'))((r, card, _m, a) => {
+    r.submit({ type: 'PutCardInHandAction', player: card.owner!, target: cloneCard(r, targetOf(r, a)!, card.owner!) });
+  }),
   // Whenever you make a Wraithling or Shadow Creep, makes the other there too. Any way of making one counts.
   ModifierNocturne: after('afterCleanup', (_r, card, _m, a) => PLAYS.has(a.type) && a.player === card.owner)((r, card, m, a) => {
     const made = targetOf(r, a)?.id;
@@ -631,7 +635,7 @@ export const WATCHERS = {
   // Cheaper for every minion either player has played from a hand, before it was made or since.
   ModifierAnySummonWatchFromActionBarApplyModifiersToSelf: {
     activated(r, card, m) {
-      for (const played of r.state.minionsPlayed) if (played !== card.index) give(r, card, m.gives);
+      for (const played of r.state.minionsPlayed) if (played.card !== card.index) give(r, card, m.gives);
     },
     ...after('action', (r, card, _m, a) => a.type === 'PlayCardFromHandAction' && targetOf(r, a)?.kind === 'unit' && a.target !== card.index)((r, card, m) => (
       give(r, card, m.gives))),
@@ -753,6 +757,46 @@ export const WATCHERS = {
   // ---- Standing in the right place ----
   ModifierBandingAttack: whileThere(besideMyGeneral),
   ModifierBandingApplyModifiers: whileThere(besideMyGeneral),
+
+  // ---- Opening Gambits and a Dying Wish from Bloodborn and Ancient Bonds ----
+  ModifierOpeningGambitEquipArtifact: openingGambit((r, card, m) => {
+    r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, summon: m.summon! });
+  }),
+  // One for each minion of the tribe its owner has played from a hand, on free tiles anywhere.
+  ModifierOpeningGambitSirocco: openingGambit((r, card, m) => {
+    const played = r.state.minionsPlayed.filter(({ card: i, player }) => (
+      player === card.owner && i !== card.index && belongsTo(r.ctx, cardAt(r.state, i), m.race!)));
+    for (const to of pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), played.length)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
+    }
+  }),
+  // Dispels every other unit and takes the artifacts off both generals. The original asks for every
+  // targetable card in play, and no tile can be targeted.
+  ModifierOpeningGambitGoleminate: openingGambit((r, card) => {
+    for (const unit of unitsOnBoard(r).filter((u) => u !== card && isActive(u))) {
+      give(r, unit, [{ type: 'ModifierSilence' }]);
+      if (unit.general) r.submit({ type: 'RemoveArtifactsAction', target: unit });
+    }
+  }),
+  // Your dead minions of the tribe, latest first, as many as there are free tiles around it.
+  ModifierOpeningGambitDeathKnell: openingGambit((r, card, m) => {
+    const dead = fallenMinions(r.state, card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));
+    dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael
+    pickSome(r, freeTilesAround(r, card), dead.length).forEach((to, i) => {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead[i]!.id });
+    });
+  }),
+  ModifierDyingWishTransformRandomMinion: dyingWish((r, card, m) => {
+    const mine = unitsOnBoard(r).filter((u) => u !== card && isActive(u) && !u.general && !isDoomed(r, u) && u.owner === card.owner);
+    for (const unit of pickSome(r, mine, 1)) {
+      const { exhausted, movesMade, attacksMade } = unit;
+      r.submit({ type: 'RemoveAction', player: card.owner!, target: unit });
+      r.submit({
+        type: 'PlayCardAsTransformAction', player: card.owner!, to: { x: unit.x, y: unit.y }, summon: m.summon!,
+        summonWith: [{ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } }],
+      });
+    }
+  }),
   ModifierFeralu: {}, // an aura, for units of some tribe
   ModifierBanded: {},
   ModifierBandingHeal: { limit: 1, ...whileThere(besideMyGeneral) },

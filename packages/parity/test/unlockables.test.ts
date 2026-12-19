@@ -502,3 +502,93 @@ test('Nocturne ignores Shadow Creep the opponent makes', () => {
     assert.equal(s.units(CARD.Wraithling).length, 0);
   });
 });
+
+// ---- Golems, and more Opening Gambits ----
+
+test('Juggernaut lays an Egg holding a random Golem beside itself for each point of damage it takes', () => {
+  scenario([CARD.Juggernaut, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.Juggernaut, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2));
+    const eggs = s.units(CARD.ChrysalisEgg, 0);
+    assert.equal(eggs.length, 3);
+    assert.ok(eggs.every((egg) => egg.modifiers.some((m) => m.type === 'ModifierEgg')));
+  });
+});
+
+test('Wind Striker equips your general with Staff of Y\'Kir', () => {
+  scenario([CARD.WindStriker], [SQUIRE], (s) => {
+    s.play(CARD.WindStriker, at(1, 2));
+    assert.ok(s.unit(ME)!.modifiers.some((m) => m.durability !== undefined));
+  });
+});
+
+test('Sirocco summons a Skyrock Golem for each other Golem you have played from your hand, Ghoulie included', () => {
+  scenario([CARD.Ghoulie, CARD.SolPontiff, CARD.Sirocco, SQUIRE], [CARD.GolemVanquisher], (s) => {
+    s.play(CARD.Ghoulie, at(1, 2)).play(CARD.SolPontiff, at(1, 1)).play(SQUIRE, at(0, 1)).end().play(CARD.GolemVanquisher, at(7, 2)).end().play(CARD.Sirocco, at(1, 3));
+    assert.equal(s.units(CARD.SkyrockGolem, 0).length, 2);
+  });
+});
+
+test('Lavaslasher fights an enemy minion beside it', () => {
+  scenario([CARD.Lavaslasher], [CARD.IroncliffeGuardian], (s) => {
+    s.end().play(CARD.IroncliffeGuardian, at(2, 2)).end().play(CARD.Lavaslasher, at(1, 2)).choose(at(2, 2));
+    assert.equal(s.damageTo(at(2, 2)), 4);
+    assert.equal(s.damageTo(at(1, 2)), 3);
+  });
+});
+
+test('EMP dispels every other unit and takes away every artifact, but leaves the mana springs', () => {
+  scenario([CARD.WindStriker, CARD.EMP], [CARD.IroncliffeGuardian], (s) => {
+    s.end().play(CARD.IroncliffeGuardian, at(2, 2)).end().play(CARD.WindStriker, at(1, 2)).end(2).play(CARD.EMP, at(1, 1));
+    assert.ok(!s.unit(ME)!.modifiers.some((m) => m.durability !== undefined));
+    assert.ok(!s.unit(at(2, 2))!.modifiers.some((m) => m.type === 'ModifierProvoke' && m.active));
+    assert.ok(!s.unit(at(1, 2))!.modifiers.some((m) => m.type === 'ModifierFlying' && m.active));
+    assert.ok(s.tile(at(4, 0))!.modifiers.some((m) => m.type === 'ModifierCollectableBonusMana'));
+  });
+});
+
+test('Celebrant\'s Mana Spring belongs to nobody', () => {
+  scenario([CARD.Celebrant], [SQUIRE], (s) => {
+    s.play(CARD.Celebrant, at(1, 2)).choose(at(2, 2));
+    assert.equal(s.tile(at(2, 2))!.owner, null);
+  });
+});
+
+test('Horror Burster turns one of your minions into a Horror when it dies', () => {
+  scenario([CARD.HorrorBurster, SQUIRE, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.HorrorBurster, at(1, 2)).play(SQUIRE, at(1, 1)).play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.unit(at(1, 1))?.id, CARD.Horror);
+  });
+});
+
+test('Death Knell brings back your dead Arcanysts beside it', () => {
+  scenario([CARD.Circulus, PHOENIX_FIRE, CARD.DeathKnell], [SQUIRE], (s) => {
+    s.play(CARD.Circulus, at(1, 2)).play(PHOENIX_FIRE, at(1, 2)).end(2).play(CARD.DeathKnell, at(1, 1));
+    assert.equal(s.units(CARD.Circulus, 0).length, 1);
+  });
+});
+
+test('Loreweaver copies each spell you draw', () => {
+  everySeed(6, [CARD.Loreweaver, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.skipUnlessHolding(CARD.Loreweaver);
+    s.play(CARD.Loreweaver, at(1, 2));
+    const [cards, spells] = [s.handSize(0), s.copiesInHand(0, PHOENIX_FIRE)];
+    s.end();
+    const drawn = s.handSize(0) - cards;
+    assert.equal(s.copiesInHand(0, PHOENIX_FIRE) - spells, drawn === 2 ? 2 : 0);
+  });
+});
+
+test('Loreweaver leaves the spells the opponent draws alone', () => {
+  scenario([CARD.Loreweaver, SQUIRE], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.Loreweaver, at(1, 2)).end(2);
+    assert.equal(s.copiesInHand(0, PHOENIX_FIRE), 0);
+  });
+});
+
+test('Inner Focus readies a unit Kindling buffs past 3 Attack as it is cast', () => {
+  scenario([CARD.Kindling, CARD.InnerFocus], [SQUIRE], (s) => {
+    s.play(CARD.Kindling, at(1, 2)).play(CARD.InnerFocus, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '4/5');
+    assert.equal(s.unit(at(1, 2))!.exhausted, false);
+  });
+});

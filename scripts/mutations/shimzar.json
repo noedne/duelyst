@@ -188,7 +188,7 @@
   {
    "name": "Mandrake forgets history",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "for (const played of r.state.minionsPlayed) if (played !== card.index) give(r, card, m.gives);",
+   "from": "for (const played of r.state.minionsPlayed) if (played.card !== card.index) give(r, card, m.gives);",
    "to": ""
   },
   {

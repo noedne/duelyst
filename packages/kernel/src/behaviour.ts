@@ -71,7 +71,7 @@ export const sourceOf = (resolver: Resolver, action: Action) => (
 export const targetOf = (resolver: Resolver, action: Action) => (
   action.target === null ? null : cardAt(resolver.state, action.target));
 export const isDamage = ({ type }: Action) => type === 'AttackAction' || type === 'DamageAction'
-  || type === 'RandomDamageAction' || type === 'HurtingDamageAction';
+  || type === 'RandomDamageAction' || type === 'HurtingDamageAction' || type === 'DamageAsAttackAction';
 
 /** An attack a player chose, rather than one caused by an ability. */
 export const isChosenAttack = (action: Action, by: Card) => action.type === 'AttackAction'
@@ -81,7 +81,7 @@ export const isChosenAttack = (action: Action, by: Card) => action.type === 'Att
 export function damageOf(r: Resolver, action: Action): number {
   const { type, amount = 0, bonus = 0, multiplier = 1, absorbed = 0 } = action;
   if (type === 'HurtingDamageAction') return r.ctx.rules.fatigueDamage; // nothing can change or prevent fatigue
-  const base = type === 'AttackAction' ? statsOf(r.ctx, sourceOf(r, action)!).atk : amount;
+  const base = type === 'AttackAction' || type === 'DamageAsAttackAction' ? statsOf(r.ctx, sourceOf(r, action)!).atk : amount;
   return Math.floor(Math.max(0, Math.max(0, base + bonus) * multiplier - absorbed));
 }
 

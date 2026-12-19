@@ -2,6 +2,7 @@
 
 import { keywords, type ModifierSpec, type ModifierType, type UnitDefinition } from '../../kernel/src/index.ts';
 import { unit } from './abilities.ts';
+import { HIDDEN } from './printed.ts';
 
 const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
 const buff = (atk: number, maxHP = 0): ModifierSpec => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
@@ -20,6 +21,10 @@ const EGG = 411;
 const [GOLEM, ARCANYST] = [1, 2];
 const ARCANE_ILLUSION = 10309;
 const SHADOW_CREEP = 40004;
+const MANA_SPRING = 40001;
+const STAFF_OF_YKIR = 30006;
+const SKYROCK_GOLEM = 19048;
+const HORROR = 335;
 const NIGHT_HOWLER = 535;
 const MIST_DRAGON_SEAL = 20168;
 /** Lessons of Power, Wisdom and Courage, in the original's order. */
@@ -75,6 +80,23 @@ export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
     type: 'ModifierFeralu', aura: { to: 'allies', radius: EVERYWHERE, generals: false, tribal: true, grants: [buff(1, 1)] },
   }),
   minion(337, { type: 'ModifierNocturne', cards: [WRAITHLING, SHADOW_CREEP] }), // Nocturne
+  minion(434, { type: 'ModifierGrow', gives: [buff(5, 5)] }, { // Juggernaut
+    type: 'ModifierTakeDamageWatchJuggernaut', summon: EGG, summonFrom: [{ race: GOLEM, hidden: false, token: false }],
+  }),
+
+  // ---- Golems, and more Opening Gambits ----
+  minion(239, keywords.FLYING, { type: 'ModifierOpeningGambitEquipArtifact', summon: STAFF_OF_YKIR }), // Wind Striker
+  minion(240, { type: 'ModifierOpeningGambitSirocco', race: GOLEM, summon: SKYROCK_GOLEM }), // Sirocco
+  unit(433, { // Lavaslasher: fights an enemy minion nearby
+    followUp: { spell: HIDDEN.fight, targets: { side: 'enemy', near: 'source' }, effects: [{ type: 'fight' }] },
+  }),
+  minion(11093, { type: 'ModifierOpeningGambitGoleminate' }), // EMP
+  unit(11098, { // Celebrant: a Mana Spring nearby
+    followUp: { spell: HIDDEN.summonNeutral, targets: { empty: true, near: 'source' }, effects: [{ type: 'summon', card: MANA_SPRING, neutral: true }] },
+  }),
+  minion(334, { type: 'ModifierDyingWishTransformRandomMinion', summon: HORROR }), // Horror Burster
+  minion(338, { type: 'ModifierOpeningGambitDeathKnell', race: ARCANYST }), // Death Knell
+  minion(11096, { type: 'ModifierDrawCardWatchCopySpell' }), // Loreweaver
 
   minion(236, whileInPlay({ type: 'Modifier', buffs: { speed: 2 }, worksIn: ['board'] })), // Incinera: your general moves 2 more
 ];

@@ -37,4 +37,6 @@ export const HIDDEN = {
   callPet: 20223,
   cloneNearGeneral: 20221,
   cloneNearGeneralTwice: 20222,
+  summonNeutral: 20253,
+  fight: 20260,
 };

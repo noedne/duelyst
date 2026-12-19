@@ -237,6 +237,8 @@ export type Effect = { when?: When } & (
   | { type: 'takeControl' }
   /** Moves the unit on the source tile here. */
   | { type: 'teleportSource' }
+  /** The unit on the source tile and this one strike each other, as if attacking. */
+  | { type: 'fight' }
   /** Summons a copy of the unit on the source tile. */
   | { type: 'cloneSource' }
   /** The unit on the source tile turns into a copy of this one. */
@@ -280,7 +282,8 @@ export type Effect = { when?: When } & (
   /** Summons one of your dead minions at random. Tokens don't count. */
   | { type: 'revive' }
   | { type: 'applyToSource'; modifiers: ModifierSpec[] }
-  | { type: 'summon'; card: number; silent?: boolean; with?: ModifierSpec[] }
+  /** A neutral card belongs to nobody, as the mana springs the game starts with do. */
+  | { type: 'summon'; card: number; silent?: boolean; with?: ModifierSpec[]; neutral?: true }
   /** Destroys the unit here and summons as many of these around it as it had Attack. */
   | { type: 'breakInto'; card: number }
   | { type: 'buffThisTurnsSummons'; modifiers: ModifierSpec[] }
@@ -494,7 +497,9 @@ export type ModifierType =
   | 'ModifierOpeningGambitChangeSignatureCard' | 'ModifierOpeningGambitRefreshSignatureCard' | 'PlayerModifierChangeSignatureCard'
   | 'ModifierOpeningGambitSpawnVanarTokensAroundGeneral' | 'ModifierStartTurnWatchSwapStats'
   | 'ModifierBandingApplyModifiers' | 'ModifierMyGeneralDamagedWatchBuffSelfAttackForSame' | 'ModifierTakeDamageWatchJuggernaut'
-  | 'ModifierKillWatchRefreshExhaustion' | 'ModifierSpellWatchPutCardInHand' | 'ModifierFeralu' | 'ModifierNocturne';
+  | 'ModifierKillWatchRefreshExhaustion' | 'ModifierSpellWatchPutCardInHand' | 'ModifierFeralu' | 'ModifierNocturne'
+  | 'ModifierOpeningGambitEquipArtifact' | 'ModifierOpeningGambitSirocco' | 'ModifierOpeningGambitGoleminate'
+  | 'ModifierOpeningGambitDeathKnell' | 'ModifierDyingWishTransformRandomMinion' | 'ModifierDrawCardWatchCopySpell';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
 
@@ -819,7 +824,7 @@ export interface GameState {
   /** Spells cast, oldest first. Second choices don't count. */
   spellsCast: number[];
   /** Minions played from a hand by either player, oldest first. */
-  minionsPlayed: number[];
+  minionsPlayed: { card: number; player: PlayerIndex }[];
   /** Lists that copies share, by the modifier that was copied. */
   lists: Record<number, SharedList>;
   nextIndex: number;
@@ -845,7 +850,7 @@ export type ActionType =
   | 'EndTurnAction' | 'StartTurnAction' | 'DrawCardAction' | 'ActivateSignatureCardAction'
   | 'BonusManaAction' | 'ApplyModifierAction' | 'RemoveModifierAction'
   | 'PlayCardAction' | 'PlayCardSilentlyAction' | 'CloneEntityAction' | 'CloneEntityAsTransformAction' | 'PlayCardAsTransformAction'
-  | 'DamageAction' | 'RandomTeleportAction' | 'RemoveAction' | 'RevealHiddenCardAction'
+  | 'DamageAction' | 'RandomTeleportAction' | 'RemoveAction' | 'RevealHiddenCardAction' | 'FightAction' | 'DamageAsAttackAction'
   | 'SwapUnitAllegianceAction' | 'EndFollowupAction' | 'StopBufferingEventsAction'
   | 'PlaySignatureCardAction' | 'GenerateSignatureCardAction' | 'PutCardInHandAction'
   | 'HealAction' | 'KillAction' | 'TeleportAction' | 'SetExhaustionAction'

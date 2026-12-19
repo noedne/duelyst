@@ -79,6 +79,12 @@ export const ABILITY_CARDS: CardDefinition[] = [
   unit(442, { abilities: [{ type: 'ModifierRebirth', summon: 411 }, keywords.CELERITY] }), // Ripper: Rebirth, Celerity
   {
     kind: 'tile',
+    id: 40001, // where the game starts, and from Celebrant
+    name: 'ManaSpring',
+    abilities: [{ type: 'ModifierCollectableBonusMana' }],
+  },
+  {
+    kind: 'tile',
     id: 40004,
     name: 'ShadowCreep',
     abilities: [
