@@ -400,6 +400,8 @@ export type ModifierType =
   | 'ModifierBandingProvoke' | 'ModifierBandedProvoke' | 'ModifierBandingRanged' | 'ModifierBandedRanged'
   | 'ModifierMyGeneralAttackWatchSpawnEntity' | 'ModifierStartTurnWatchDamageEnemiesInRow' | 'ModifierEndTurnWatchGainTempBuff'
   | 'ModifierSpellWatchDamageAllMinions' | 'ModifierOpeningGambitStealEnemyGeneralHealth' | 'ModifierDyingWishPutCardInHand'
+  | 'ModifierStartTurnWatchDestroySelfAndEnemies' | 'ModifierMyAttackWatchBonusManaCrystal' | 'ModifierOpponentSummonWatchSummonEgg'
+  | 'ModifierOpponentSummonWatchDamageBuffMinionInHand' | 'ModifierImmuneToAttacksByMinions'
   | 'ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions' | 'ModifierKillWatchBounceEnemyToActionBar' | 'ModifierOpeningGambitSpawnEnemyMinionNearOpponent'
   | 'ModifierShadowScar' | 'ModifierInkhornGaze'
   | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff' | 'ModifierSandPortal'

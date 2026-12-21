@@ -66,6 +66,11 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
   minion(138, { type: 'ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions', amount: 2 }), // Flamewreath
   minion(11111, { type: 'ModifierKillWatchBounceEnemyToActionBar' }), // Quahog
   minion(11103, { type: 'ModifierOpeningGambitSpawnEnemyMinionNearOpponent', summon: KOMODO_CHARGER, count: 2 }), // Komodo Hunter
+  minion(244, { type: 'ModifierStartTurnWatchDestroySelfAndEnemies' }), // Wasteland Wraith
+  minion(545, keywords.FLYING, { type: 'ModifierInfiltrate', gives: [{ type: 'ModifierMyAttackWatchBonusManaCrystal' }] }), // Shivers
+  minion(435, { type: 'ModifierOpponentSummonWatchSummonEgg', summon: 435 }), // Rizen
+  minion(339, { type: 'ModifierOpponentSummonWatchDamageBuffMinionInHand', gives: [buff(1)] }), // Phantasm
+  minion(543, { type: 'ModifierCardControlledPlayerModifiers', affects: ['me'], gives: [{ type: 'ModifierImmuneToAttacksByMinions' }] }), // Matron Elveiti
 ];
 
 export const FIRSTWATCH_TILES: TileDefinition[] = [

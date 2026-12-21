@@ -290,8 +290,8 @@
   {
    "name": "heals remembered after a cancel",
    "file": "packages/kernel/src/rollback.ts",
-   "from": "    healedThisTurn: false, // the original forgets the amounts healed when it rebuilds itself\n",
-   "to": ""
+   "from": "healedThisTurn: false, heals: [0, 0],",
+   "to": "heals: [0, 0],"
   },
   {
    "name": "heals carry over to the next turn",

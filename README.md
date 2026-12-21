@@ -13,10 +13,11 @@ from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards 
 that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
 spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
-From First Watch, 36 of 93 cards so far: those whose only abilities are keywords, six that need
+From First Watch, 41 of 93 cards so far: those whose only abilities are keywords, six that need
 nothing new, the Sentinels with Pureblade Enforcer, the four that leave Exhuming Sands,
 Solpiercer, Letigress and Bombard, Reassemble, Lavastorm Obelysk, Crystal Arbiter and Catalyst
-Quillbeast, and Desolator, Flamewreath, Quahog and Komodo Hunter (`packages/cards/src/firstwatch.ts`).
+Quillbeast, Desolator, Flamewreath, Quahog and Komodo Hunter, and Wasteland Wraith, Shivers, Rizen, Phantasm and
+Matron Elveiti (`packages/cards/src/firstwatch.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -392,7 +393,8 @@ outside the game's seeded random numbers, so no two runs of it agree.
 - Rook draws once for everything one action kills. So do two copies of it together.
 - An ability gained or switched on after a turn has ended still acts at once, if it is one that acts at
   the end of a turn. Rook's Zeal does. Suntide Maiden's doesn't.
-- Excelsious counts healing from before it was created, such as before it was brought back.
+- Excelsious counts healing from before it was created, such as before it was brought back, but only
+  since a choice was last cancelled: the original forgets how much earlier heals did when it rebuilds itself.
 - Moebius swaps the stats it has without auras, and heals completely first.
 - Night Watcher stops your own Rush minions too, but not a stolen one being readied.
 - Sand Howler can still be chosen by minions' Opening Gambits, and by spells that hit an area.
@@ -440,6 +442,9 @@ outside the game's seeded random numbers, so no two runs of it agree.
 - Flamewreath burns an enemy general next to it too, though its ability speaks of minions. Desolator's
   damage has no source, like Lavastorm Obelysk's. Komodo Hunter's original picks up to eight free tiles
   around the enemy general at random, then two of those, so it draws more random numbers than it uses.
+- Rizen's eggs share one list of labels with the ability that laid them, as copies of one egg do, so each
+  hatchling is labelled as spawned from an egg once for every egg of that Rizen hatched so far. The ability
+  keeps the list when a cancelled choice rebuilds the game, though the eggs already on the board don't.
 - Lavastorm Obelysk's damage has no source. Reassemble makes the obelysk cost nothing while it is still on
   the board, then returns it to your hand with that cost.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from

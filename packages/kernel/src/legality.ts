@@ -20,6 +20,7 @@ export function whyCantAttack(ctx: Context, state: GameState, unit: Card, target
   if (isStunned(unit)) return 'That unit is stunned';
   if (!inReach(ctx, unit, at)) return 'That target is out of range';
   if (has(target, 'ModifierImmuneToAttacks')) return 'That unit cannot be attacked';
+  if (has(target, 'ModifierImmuneToAttacksByMinions') && !unit.general) return 'That unit cannot be attacked by minions';
   if (target.general && has(unit, 'ModifierCannotAttackGeneral')) return 'That unit cannot attack generals';
   return mustAttackElsewhere(state, unit, target) ? 'That unit is provoked by something else' : null;
 }

@@ -159,6 +159,7 @@ export const has = (card: Card, type: ModifierType): boolean => card.modifiers.s
 const BUILT_ON: Partial<Record<ModifierType, ModifierType[]>> = {
   ModifierRanged: ['ModifierBandedRanged'],
   ModifierProvoke: ['ModifierBandedProvoke'],
+  ModifierImmuneToAttacks: ['ModifierImmuneToAttacksByMinions'],
 };
 /** The original's hasActiveModifierClass: this ability, or one built on it. */
 export const hasKind = (card: Card, type: ModifierType): boolean => has(card, type) || (BUILT_ON[type] ?? []).some((t) => has(card, t));
