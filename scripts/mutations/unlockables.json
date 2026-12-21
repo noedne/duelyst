@@ -729,8 +729,8 @@
   {
    "name": "Thunderclap forgets the hatchling",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "summon: dead.id, summonWith: identityOf(r, dead) });",
-   "to": "summon: dead.id });"
+   "from": "source: card, to, summon: dead.id, summonWith: identityOf(r, dead) });",
+   "to": "source: card, to, summon: dead.id });"
   },
   {
    "name": "Thunderclap spawns without a random tile",

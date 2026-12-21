@@ -352,3 +352,62 @@ test('Reassemble returns an obelysk to your hand for nothing, and draws a card',
     assert.ok(obelysk.modifiers.some((m) => m.type === 'ModifierManaCostChange' && m.buffs?.manaCost === 0));
   });
 });
+
+test('Desolator takes 2 health from the enemy general, and comes back to your hand when it dies', () => {
+  scenario([CARD.Desolator], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.Desolator, at(1, 2));
+    assert.equal(s.damageTo(THEM), 2);
+    s.end(); // after the card you draw at the end of your turn
+    const held = s.copiesInHand(0, CARD.Desolator);
+    s.play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.copiesInHand(0, CARD.Desolator), held + 1);
+  });
+});
+
+test('Flamewreath burns the enemy units it moves next to, a general too', () => {
+  scenario([CARD.Flamewreath], [SQUIRE], (s) => {
+    s.play(CARD.Flamewreath, at(1, 2)).end().move(THEM, at(6, 2)).play(SQUIRE, at(5, 1)).end();
+    s.move(at(1, 2), at(3, 2)).end().end().move(at(3, 2), at(5, 2));
+    assert.equal(s.damageTo(at(5, 1)), 2);
+    assert.equal(s.damageTo(at(6, 2)), 2);
+  });
+});
+
+test('Quahog sends what it kills back to its owner\'s hand', () => {
+  scenario([CARD.Quahog], [SQUIRE], (s) => {
+    s.play(CARD.Quahog, at(1, 2)).end().move(THEM, at(6, 2)).end().move(at(1, 2), at(3, 2)).end();
+    s.move(at(6, 2), at(5, 1)).play(SQUIRE, at(4, 1)).play(SQUIRE, at(5, 2)).play(SQUIRE, at(6, 1)).play(SQUIRE, at(4, 0)).end(); // room in hand
+    const held = s.copiesInHand(1, SQUIRE);
+    s.attack(at(3, 2), at(4, 1));
+    assert.equal(s.copiesInHand(1, SQUIRE), held + 1);
+  });
+});
+
+test('Komodo Hunter gives the opponent two Komodo Chargers next to their general', () => {
+  scenario([CARD.KomodoHunter], [SQUIRE], (s) => {
+    s.play(CARD.KomodoHunter, at(1, 2));
+    const chargers = s.units(CARD.KomodoCharger, 1);
+    assert.equal(chargers.length, 2);
+    assert.ok(chargers.every((c) => Math.abs(c.x - 8) <= 1 && Math.abs(c.y - 2) <= 1));
+  });
+});
+
+test('A spell that hits every unit hits a tile two units share once', () => {
+  scenario([CARD.Freeblade, CARD.Tempest], [SQUIRE, CARD.FractalReplication], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.play(CARD.Freeblade, at(1, 2)).play(CARD.Freeblade, at(1, 1)).end();
+    s.play(CARD.FractalReplication, at(7, 2)).choose(at(6, 2)).choose(at(6, 1)).end();
+    s.play(CARD.Tempest, at(0, 0));
+    const [a, b] = s.units(CARD.Freeblade);
+    assert.equal(a!.damage + b!.damage, 2);
+  });
+});
+
+test('Flamewreath burns when it is swapped next to enemies, not only when it walks', () => {
+  scenario([CARD.Flamewreath, CARD.Juxtaposition], [SQUIRE], (s) => {
+    s.play(CARD.Flamewreath, at(1, 2)).end().play(SQUIRE, at(7, 2)).end();
+    s.play(CARD.Juxtaposition, at(1, 2)).choose(at(7, 2));
+    assert.equal(s.unit(at(7, 2))!.id, CARD.Flamewreath);
+    assert.equal(s.damageTo(THEM), 2);
+  });
+});

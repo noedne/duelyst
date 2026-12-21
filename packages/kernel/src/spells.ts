@@ -106,7 +106,9 @@ export function cast(r: Resolver, action: Action, spell: Card): void {
     const aimedAt = unitStillAt(r, must(action.to));
     if (aimedAt) action.aimedAt = aimedAt.index;
   }
-  for (const tile of affectedTiles(r, action, casting, must(action.to))) {
+  // Once per tile, as in the original, even where two units share one.
+  const tiles = affectedTiles(r, action, casting, must(action.to));
+  for (const tile of tiles.filter((t, i) => tiles.findIndex((u) => samePlace(u, t)) === i)) {
     for (const effect of casting.effects) if (!happensOnce(effect)) applyEffect(r, action, effect, tile);
   }
   for (const effect of casting.effects) if (happensOnce(effect)) applyEffect(r, action, effect, must(action.to));

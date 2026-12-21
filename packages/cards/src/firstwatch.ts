@@ -22,6 +22,7 @@ const AZURE_DRAKE = 521;
 const WIND_DERVISH = 217;
 const SAND_PORTAL = 40006;
 const SABERSPINE_CUB = 11113;
+const KOMODO_CHARGER = 10018;
 const IRON_DERVISH = 225;
 const DERVISH: ModifierSpec = { type: 'ModifierStartTurnWatchSummonDervish', summon: WIND_DERVISH };
 
@@ -61,6 +62,10 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
   minion(243, DERVISH, { type: 'ModifierStartTurnWatchDamageEnemiesInRow', amount: 6 }, { type: 'ModifierPortal' }), // Lavastorm Obelysk
   minion(550, { type: 'ModifierEndTurnWatchGainTempBuff', gives: [buff(3)] }), // Crystal Arbiter
   minion(439, { type: 'ModifierSpellWatchDamageAllMinions', amount: 1 }), // Catalyst Quillbeast
+  minion(341, { type: 'ModifierOpeningGambitStealEnemyGeneralHealth', amount: 2 }, { type: 'ModifierDyingWishPutCardInHand', summon: 341 }), // Desolator
+  minion(138, { type: 'ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions', amount: 2 }), // Flamewreath
+  minion(11111, { type: 'ModifierKillWatchBounceEnemyToActionBar' }), // Quahog
+  minion(11103, { type: 'ModifierOpeningGambitSpawnEnemyMinionNearOpponent', summon: KOMODO_CHARGER, count: 2 }), // Komodo Hunter
 ];
 
 export const FIRSTWATCH_TILES: TileDefinition[] = [

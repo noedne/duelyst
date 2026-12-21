@@ -91,6 +91,7 @@ const WITH_ABILITIES = [
   39, 20279, 11112,
   // First Watch: obelysks, and other one-off minions
   20265, 243, 550, 439,
+  341, 138, 11111, 11103,
 ];
 
 const session = SDK.GameSession.create();
