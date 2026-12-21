@@ -117,6 +117,15 @@ test('A Sentinel waits through its owner\'s own spells', () => {
   });
 });
 
+test('A Sentinel waiting for spells sleeps through the second choice of a minion', () => {
+  scenario([CARD.MindCageOni], [SQUIRE, CARD.SandswirlReader], (s) => {
+    s.play(CARD.MindCageOni, at(1, 2)).end();
+    s.play(SQUIRE, at(7, 2)).play(CARD.SandswirlReader, at(7, 1)).choose(at(7, 2));
+    assert.equal(s.tile(at(7, 2))?.id, CARD.Modifiersexhumingsandname); // the choice was made
+    assert.equal(s.unit(at(1, 2))!.id, CARD.WatchfulSentinel141);
+  });
+});
+
 test('Mind Cage Oni wakes on an enemy spell, and copies it into your hand', () => {
   scenario([CARD.MindCageOni], [PHOENIX_FIRE], (s) => {
     s.play(CARD.MindCageOni, at(1, 2)).end().play(PHOENIX_FIRE, ME);
@@ -170,6 +179,16 @@ test('What a Sentinel gained in hand goes to what it turns into', () => {
   scenario([CARD.AerialRift, CARD.MoonlitBasilysk], [PHOENIX_FIRE], (s) => {
     s.play(CARD.AerialRift, ME).play(CARD.MoonlitBasilysk, at(4, 0)).end().play(PHOENIX_FIRE, ME);
     assert.ok(s.unit(at(4, 0))!.modifiers.some((m) => m.type === 'ModifierAirdrop'));
+  });
+});
+
+test('What a Sentinel gained in hand goes to what it turns into, except changes to its cost', () => {
+  scenario([CARD.DarkfireSacrifice, SQUIRE, CARD.MindCageOni], [PHOENIX_FIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).play(CARD.DarkfireSacrifice, at(1, 2)).play(CARD.MindCageOni, at(1, 2)); // 2 cheaper
+    s.end().play(PHOENIX_FIRE, ME);
+    const oni = s.unit(at(1, 2))!;
+    assert.equal(oni.id, CARD.MindCageOni);
+    assert.ok(!oni.modifiers.some((m) => m.type === 'ModifierManaCostChange'));
   });
 });
 
@@ -330,6 +349,15 @@ test('Crystal Arbiter has 3 more Attack during the opponent\'s turn only', () =>
   });
 });
 
+test('Crystal Arbiter arriving on the opponent\'s turn has 3 more Attack for the rest of it', () => {
+  scenario([CARD.EggMorph], [CARD.CrystalArbiter], (s) => {
+    s.end().play(CARD.CrystalArbiter, at(7, 2)).end();
+    s.play(CARD.EggMorph, at(7, 2)).play(CARD.EggMorph, at(7, 2)); // into an egg and out again
+    assert.equal(s.unit(at(7, 2))!.id, CARD.CrystalArbiter);
+    assert.equal(s.stats(at(7, 2)), '4/4');
+  });
+});
+
 test('Catalyst Quillbeast hurts every minion, itself too, before your spell lands', () => {
   scenario([CARD.CatalystQuillbeast, PHOENIX_FIRE], [SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).end();
@@ -409,5 +437,71 @@ test('Flamewreath burns when it is swapped next to enemies, not only when it wal
     s.play(CARD.Juxtaposition, at(1, 2)).choose(at(7, 2));
     assert.equal(s.unit(at(7, 2))!.id, CARD.Flamewreath);
     assert.equal(s.damageTo(THEM), 2);
+  });
+});
+
+test('Wasteland Wraith destroys itself and the enemy minions at the start of your next turn, sparing generals', () => {
+  scenario([CARD.WastelandWraith], [SQUIRE], (s) => {
+    s.play(CARD.WastelandWraith, at(1, 2)).end().play(SQUIRE, at(7, 2)).end();
+    assert.equal(s.units(CARD.WastelandWraith).length, 0);
+    assert.equal(s.units(SQUIRE).length, 0);
+    assert.equal(s.damageTo(THEM), 0);
+  });
+});
+
+test('Shivers gains you a mana crystal when it attacks from the enemy side', () => {
+  scenario([CARD.Shivers], [SQUIRE], (s) => {
+    s.play(CARD.Shivers, at(1, 2)).end().end().move(at(1, 2), at(7, 1)).attack(at(7, 1), THEM);
+    assert.ok(s.lastEvents().some((e) => e.type === 'BonusManaCoreAction'));
+  });
+});
+
+test('Rizen lays an egg of itself next to it when the opponent summons, which hatches into another Rizen', () => {
+  scenario([CARD.Rizen], [SQUIRE], (s) => {
+    s.play(CARD.Rizen, at(1, 2)).end().play(SQUIRE, at(7, 2));
+    const [egg] = s.units(CARD.ChrysalisEgg, 0);
+    assert.ok(egg && Math.abs(egg.x - 1) <= 1 && Math.abs(egg.y - 2) <= 1);
+    s.end().end();
+    assert.equal(s.units(CARD.Rizen, 0).length, 2);
+  });
+});
+
+test('Phantasm buffs only a minion in your hand when the opponent summons, so with only spells there it does nothing', () => {
+  scenario([CARD.Phantasm, PHOENIX_FIRE], [SQUIRE], (s) => {
+    for (const p of [at(1, 2), at(1, 1), at(1, 3), at(0, 1)]) if (s.copiesInHand(0, CARD.Phantasm) > 0) s.play(CARD.Phantasm, p);
+    s.end();
+    if (s.copiesInHand(0, CARD.Phantasm) > 0) s.skip(); // drawn at the end of the turn
+    s.play(SQUIRE, at(7, 2)); // only spells in hand
+    const buffed = s.state.players[0].hand.filter((i) => i !== null).map((i) => s.state.cards[i]!)
+      .filter((c) => c.modifiers.some((m) => m.type === 'Modifier'));
+    assert.deepEqual(buffed, []);
+  });
+});
+
+test('Battle Pets pass over a general that Matron Elveiti keeps from minions', () => {
+  scenario([CARD.MatronElveiti], [CARD.Gor], (s) => {
+    s.play(CARD.MatronElveiti, at(1, 1)).move(ME, at(2, 2)).end().play(CARD.Gor, at(7, 2)).end();
+    s.end(4); // Gor walks up to your general, closer than Matron, and never attacks it
+    const [gor] = s.units(CARD.Gor, 1);
+    assert.ok(gor && Math.abs(gor.x - 2) + Math.abs(gor.y - 2) <= 2);
+    assert.equal(s.damageTo(at(2, 2)), 0);
+  });
+});
+test('Matron Elveiti keeps enemy minions from attacking your general, but not the enemy general', () => {
+  scenario([CARD.MatronElveiti], [SQUIRE], (s) => {
+    s.play(CARD.MatronElveiti, at(1, 1)).move(ME, at(2, 2)).end().play(SQUIRE, at(7, 2)).move(THEM, at(6, 2)).end();
+    s.move(at(2, 2), at(4, 2)).end().move(at(7, 2), at(5, 2)).move(at(6, 2), at(5, 3));
+    assert.ok(!s.targets(at(5, 2)).includes('4,2'));
+    assert.ok(s.targets(at(5, 3)).includes('4,2'));
+  });
+});
+
+test('A Rizen keeps the labels its eggs left when a cancelled choice rebuilds the game', () => {
+  scenario([CARD.Rizen, CARD.SandswirlReader], [SQUIRE], (s) => {
+    s.play(CARD.Rizen, at(1, 2)).end().play(SQUIRE, at(7, 2)).end(); // its egg hatches
+    s.play(CARD.SandswirlReader, at(2, 2)).do({ type: 'cancelFollowup' }).end();
+    s.play(SQUIRE, at(7, 1)).end();
+    const labels = s.units(CARD.Rizen, 0).map((c) => c.modifiers.filter((m) => m.type === 'ModifierSpawnedFromEgg').length);
+    assert.ok(labels.includes(2));
   });
 });

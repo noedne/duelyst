@@ -19,7 +19,7 @@ function closest<T>(options: T[], distance: (option: T) => number): T[] {
 
 /** A unit with no health left can be still on the board, such as once the game is over. */
 const isTarget = (r: Resolver, pet: Card, unit: Card) => unit.owner !== pet.owner && statsOf(r.ctx, unit).hp > 0
-  && !has(unit, 'ModifierImmuneToAttacks') && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));
+  && !hasKind(unit, 'ModifierImmuneToAttacks') && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));
 
 const unitsAround = (r: Resolver, at: Position): Card[] => allTiles(r.ctx).filter((tile) => isAdjacent(tile, at))
   .map((tile) => unitAt(r.state, tile)).filter((unit) => unit !== undefined);

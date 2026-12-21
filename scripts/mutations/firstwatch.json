@@ -5,7 +5,8 @@
   "Exhuming Sands",
   "Zeal Ranged",
   "obelysks and one-offs",
-  "more one-offs"
+  "more one-offs",
+  "yet more one-offs"
  ],
  "mutations": [
   {
@@ -348,6 +349,54 @@
    "file": "packages/kernel/src/spells.ts",
    "from": "for (const tile of tiles.filter((t, i) => tiles.findIndex((u) => samePlace(u, t)) === i)) {",
    "to": "for (const tile of tiles) {"
+  },
+  {
+   "name": "Wasteland Wraith spares itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "    r.submit({ type: 'KillAction', player: card.owner!, source: card, target: card });\n  }),\n  // Lavastorm",
+   "to": "  }),\n  // Lavastorm"
+  },
+  {
+   "name": "Wasteland Wraith kills generals too",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of enemyUnits(r, card).filter((u) => !u.general)) r.submit({ type: 'KillAction'",
+   "to": "for (const unit of enemyUnits(r, card)) r.submit({ type: 'KillAction'"
+  },
+  {
+   "name": "Shivers gains no mana",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "gives: [{ type: 'ModifierMyAttackWatchBonusManaCrystal' }]",
+   "to": "gives: []"
+  },
+  {
+   "name": "Rizen's eggs don't share labels",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.index } };",
+   "to": "summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null } };"
+  },
+  {
+   "name": "Rizen forgets its labels when the game is rebuilt",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "r.state.lists[m.index] ??= savedListOf(m);",
+   "to": "r.state.lists[m.index] ??= [];"
+  },
+  {
+   "name": "Phantasm can buff a spell",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": ".map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'unit');\n    for (const minion of pickSome(r, minions, 1)) give(r, minion, m.gives);",
+   "to": ".map((i) => cardAt(r.state, i));\n    for (const minion of pickSome(r, minions, 1)) give(r, minion, m.gives);"
+  },
+  {
+   "name": "Matron Elveiti stops generals too",
+   "file": "packages/kernel/src/legality.ts",
+   "from": "if (has(target, 'ModifierImmuneToAttacksByMinions') && !unit.general)",
+   "to": "if (has(target, 'ModifierImmuneToAttacksByMinions'))"
+  },
+  {
+   "name": "Battle Pets go for a general that Matron Elveiti protects",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "!hasKind(unit, 'ModifierImmuneToAttacks')",
+   "to": "!has(unit, 'ModifierImmuneToAttacks')"
   }
  ]
 }

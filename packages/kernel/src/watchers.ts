@@ -7,7 +7,7 @@ import {
   coveredBy, damageOf, dealtBy, isChosenAttack, isDamage, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
+  allTiles, boardCards, cardAt, EGG, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
 } from './queries.ts';
 import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, isOurTile, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
@@ -15,7 +15,7 @@ import {
 import { startBuffering } from './events.ts';
 import { PLAYS } from './actions.ts';
 import { hatch } from './modifiers.ts';
-import { applyModifier, identityOf, listOf, removeModifier } from './lifecycle.ts';
+import { applyModifier, identityOf, listOf, removeModifier, savedListOf } from './lifecycle.ts';
 import { cloneCard, cloneUnit, createCard, isBlocked, isDoomed, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 
 type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
@@ -459,6 +459,7 @@ export const WATCHERS = {
   ModifierMyMoveWatchSpawnEntity: moving(playNext),
   ModifierMyAttackOrAttackedWatchSpawnMinionNearby: attackingOrAttacked(summonNext),
   ModifierMyAttackWatchSpawnMinionNearby: attacking(summonNext),
+  ModifierMyAttackWatchBonusManaCrystal: attacking((r, card) => r.submit({ type: 'BonusManaCoreAction', player: card.owner!, source: card })), // Shivers
   // Letigress: unlike most, it doesn't plan together with others of its kind.
   ModifierMyGeneralAttackWatchSpawnEntity: myGeneralAttacking((r, card, m) => {
     for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
@@ -651,6 +652,7 @@ export const WATCHERS = {
     applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } }, m);
   }),
   ModifierImmuneToAttacks: { limit: 1 }, // enforced by legality.ts
+  ModifierImmuneToAttacksByMinions: { limit: 1 }, // likewise
   ModifierImmuneToDamageByGeneral: {
     limit: 1,
     modify(r, card, _m, action) {
@@ -723,6 +725,21 @@ export const WATCHERS = {
 
   // ---- Summoning ----
   ModifierOpponentSummonWatchBuffSelf: opponentSummoning(buffSelf),
+  // Rizen: an egg of itself, on a free tile next to it. Its eggs share one list of labels for what hatches,
+  // as copies of one egg do, because the original gives them all the card data its ability holds.
+  ModifierOpponentSummonWatchSummonEgg: opponentSummoning((r, card, m) => {
+    for (const to of pickSome(r, freeTilesAround(r, card), 1)) {
+      // A cancelled choice rebuilds the game, and the labels stay with the ability: see restoreSnapshot().
+      r.state.lists[m.index] ??= savedListOf(m);
+      const egg: ModifierSpec = { type: 'ModifierEgg', summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.index } };
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: EGG, summonWith: [egg] });
+    }
+  }),
+  // Phantasm: one of the minions in your hand, at random.
+  ModifierOpponentSummonWatchDamageBuffMinionInHand: opponentSummoning((r, card, m) => {
+    const minions = r.state.players[card.owner!].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'unit');
+    for (const minion of pickSome(r, minions, 1)) give(r, minion, m.gives);
+  }),
   ModifierOpponentSummonWatchDamageEnemyGeneral: opponentSummoning(damageEnemyGeneral),
   ModifierSummonWatchBuffSelf: summoning()(buffSelf),
   ModifierSummonWatchByEntityBuffSelf: summoning(ofCard)(buffSelf),
@@ -851,6 +868,11 @@ export const WATCHERS = {
     for (const unit of pickSome(r, myMinionsNear(r, card, m), m.count ?? 1)) give(r, unit, m.gives);
   }),
   ModifierStartTurnWatchSummonDervish: startOfTurn(playNext),
+  // Wasteland Wraith: every enemy minion, then itself.
+  ModifierStartTurnWatchDestroySelfAndEnemies: startOfTurn((r, card) => {
+    for (const unit of enemyUnits(r, card).filter((u) => !u.general)) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: unit });
+    r.submit({ type: 'KillAction', player: card.owner!, source: card, target: card });
+  }),
   // Lavastorm Obelysk: rightwards, then leftwards, with no source. The original spells the flag for
   // generals two ways, so they are always spared.
   ModifierStartTurnWatchDamageEnemiesInRow: startOfTurn((r, card, m) => {

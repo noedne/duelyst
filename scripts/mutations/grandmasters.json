@@ -468,7 +468,7 @@
   {
    "name": "pet immune",
    "file": "packages/kernel/src/pets.ts",
-   "from": " && !has(unit, 'ModifierImmuneToAttacks')",
+   "from": " && !hasKind(unit, 'ModifierImmuneToAttacks')",
    "to": ""
   },
   {
@@ -482,6 +482,12 @@
    "file": "packages/kernel/src/rollback.ts",
    "from": "        modifier.list ??= savedListOf(modifier); // its own was never touched by its copies\n",
    "to": ""
+  },
+  {
+   "name": "a cancelled choice keeps the heals for Excelsious",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "healedThisTurn: false, heals: [0, 0],",
+   "to": "healedThisTurn: false,"
   }
  ]
 }

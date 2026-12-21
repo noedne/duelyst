@@ -95,7 +95,8 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    Reader (theme "Exhuming Sands"), and Solpiercer with Letigress and Bombard (theme "Zeal Ranged").
    Bloodsworn Gambler can't be compared: the original rolls its chance with Math.random. Then Reassemble,
    Lavastorm Obelysk, Crystal Arbiter and Catalyst Quillbeast (theme "obelysks and one-offs"), and Desolator,
-   Flamewreath, Quahog and Komodo Hunter (theme "more one-offs"). Next: the
+   Flamewreath, Quahog and Komodo Hunter (theme "more one-offs"), and Wasteland Wraith, Shivers, Rizen,
+   Phantasm and Matron Elveiti (theme "yet more one-offs"). Next: the
    other one-off minions. Auroara asks for a minion's base Attack, which the original works out in its own
    way with auras, so read `getBaseATK` closely first.
 4. **Wartech.** Build is the main mechanism: 14 cards and 24 tokens, structures that count down

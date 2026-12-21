@@ -17,7 +17,9 @@ export function restoreSnapshot(r: Resolver): void {
   const { followUp, rng } = r.state;
   const state = Object.assign(r.state, followUp.snapshot, {
     rng, followUp: null, buffering: false, buffer: [], unresolved: [],
-    healedThisTurn: false, // the original forgets the amounts healed when it rebuilds itself
+    // The original forgets the amounts healed when it rebuilds itself, so no heal so far counts,
+    // for this turn or for Excelsious.
+    healedThisTurn: false, heals: [0, 0],
   });
 
   // The original rebuilds its lists from the board, so event order can change here.

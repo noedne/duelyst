@@ -581,6 +581,17 @@ test('an Excelsious brought back still counts what came before', () => {
   });
 });
 
+test('a cancelled choice makes a new Excelsious forget the heals before it', () => {
+  scenario([EXCELSIOUS, ELIXIR, CARD.BloodtearAlchemist, CARD.KeeperOfTheVale], [DARK_TRANSFORMATION, PHOENIX_FIRE], (s) => {
+    s.end().play(PHOENIX_FIRE, ME).end().play(EXCELSIOUS, at(1, 2)).play(ELIXIR, ME);
+    assert.equal(s.stats(at(1, 2)), '7/7');
+    s.end().play(DARK_TRANSFORMATION, at(1, 2)).end();
+    s.play(CARD.BloodtearAlchemist, at(0, 1)).do({ type: 'cancelFollowup' }); // the original rebuilds itself
+    s.play(CARD.KeeperOfTheVale, at(1, 1)).choose(at(1, 0)); // brings back the Excelsious
+    assert.equal(s.stats(at(1, 0)), '6/6');
+  });
+});
+
 test('creep hurts twice as much for each Darkspine Elemental, and feeds Juggernauts', () => {
   scenario([DARKSPINE, JUGGERNAUT, SQUIRE, CARD.BloodtearAlchemist], [CARD.Dragonlark, SUN_BLOOM, SQUIRE], (s) => {
     s.end().play(CARD.Dragonlark, at(7, 2)).end(3).spell(at(7, 2));
