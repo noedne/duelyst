@@ -69,7 +69,7 @@ function candidates(r: Resolver, card: Card, modifier: Modifier, summon: number)
 }
 
 /** One that is on its way counts only if there is none yet. The original never replaces its own tiles at random. */
-function isOurTile(r: Resolver, at: Position, card: Card): boolean {
+export function isOurTile(r: Resolver, at: Position, card: Card): boolean {
   const tile = tileAt(r, at);
   return tile ? tile.owner === card.owner : isTileComing(r, at, card.owner);
 }

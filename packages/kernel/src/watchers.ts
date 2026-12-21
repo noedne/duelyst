@@ -10,7 +10,7 @@ import {
   allTiles, boardCards, cardAt, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
 } from './queries.ts';
 import {
-  aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
+  aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, isOurTile, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
 } from './spawning.ts';
 import { startBuffering } from './events.ts';
 import { PLAYS } from './actions.ts';
@@ -67,10 +67,11 @@ const killing = after('action', (r, card, m, a) => {
   return a.type === 'DieAction' && a.source === card.index && a.target !== card.index && dead?.kind === 'unit'
     && (m.alsoGenerals === true || !dead.general) && (m.alsoAllies === true || dead.owner !== card.owner);
 });
-/** Silently summons on the tile where the dead unit stood, if it is free. */
+/** Silently summons on the tile where the dead unit stood, if it is free. A tile goes there unless one of ours is there. */
 const summonWhereItDied = (owner: (r: Resolver, card: Card, dead: Card) => PlayerIndex): Run => (r, card, m, a) => {
   const dead = targetOf(r, a)!;
-  for (const to of pickSome(r, [{ x: dead.x, y: dead.y }].filter((at) => !isBlocked(r, at)), 1)) {
+  const free = definitionOf(r.ctx, m.summon!).kind === 'tile' ? (at: Position) => !isOurTile(r, at, card) : (at: Position) => !isBlocked(r, at);
+  for (const to of pickSome(r, [{ x: dead.x, y: dead.y }].filter(free), 1)) {
     r.submit({ type: 'PlayCardSilentlyAction', player: owner(r, card, dead), source: card, to, summon: m.summon! });
   }
 };
@@ -673,6 +674,14 @@ export const WATCHERS = {
   ModifierSummonWatchByRaceBuffSelf: summoning(ofRace)(buffSelf),
   ModifierSummonWatchByRaceDamageEnemyMinion: summoning(ofRace)((r, card, m) => damageRandomEnemy(r, card, m.amount!)),
   ModifierSummonWatchFromActionBarSpawnEntity: summoning(fromHand)(playNext),
+  // Exhuming Sands: an Iron Dervish rises from it, unless the minion played is the one whose play brought the
+  // sands. The original compares the cards behind the two steps.
+  ModifierSandPortal: {
+    attaching(r, _card, m) { m.broughtBy = r.rootCard()?.index ?? -1; },
+    ...summoning((r, card, m, a) => fromHand(r, card, m, a) && a.target !== m.broughtBy)((r, card, m) => {
+      if (!isBlocked(r, card)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, summon: m.summon! });
+    }),
+  },
   ModifierSummonWatchNearbyApplyModifiers: summoning(nearby)((r, _card, m, action) => give(r, targetOf(r, action)!, m.gives)),
   // Except for an egg it left behind itself, though by then it has left the board.
   ModifierSummonWatchDreadnaught: summoning((r, card, m, a) => ofCard(r, card, m, a) && a.source !== card.index)((r, _card, m, action) => (

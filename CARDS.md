@@ -90,7 +90,9 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    Unbounded Energy Amulet, which need nothing new (theme "First Watch cards that need nothing new",
    `firstwatch.test.ts`). Oblivion Sickle looked like one of them, but the tile it leaves is Exhuming
    Sands (`ModifierSandPortal`), which goes with Arid Unmaking and Cataclysmic Fault. The other eight Sentinels
-   are in too, with Pureblade Enforcer, which also watches for enemy spells (theme "Sentinels").
+   are in too, with Pureblade Enforcer, which also watches for enemy spells (theme "Sentinels"). So are Exhuming
+   Sands and the four cards that leave them: Arid Unmaking, Cataclysmic Fault, Oblivion Sickle and Sandswirl
+   Reader (theme "Exhuming Sands"). Next: banding, then Reassemble, which bounces like the Reader.
 4. **Wartech.** Build is the main mechanism: 14 cards and 24 tokens, structures that count down
    and transform (`ModifierBuild`, `ModifierBuilding`, `ModifierBuildComplete*`). Mechs sharing
    keywords and more Blood Surge too. Themes: building interrupted (dispel, transform, death,

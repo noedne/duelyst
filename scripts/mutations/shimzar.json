@@ -266,8 +266,8 @@
   {
    "name": "no roll for the dead's tile",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "for (const to of pickSome(r, [{ x: dead.x, y: dead.y }].filter((at) => !isBlocked(r, at)), 1)) {",
-   "to": "for (const to of [{ x: dead.x, y: dead.y }].filter((at) => !isBlocked(r, at))) {"
+   "from": "for (const to of pickSome(r, [{ x: dead.x, y: dead.y }].filter(free), 1)) {",
+   "to": "for (const to of [{ x: dead.x, y: dead.y }].filter(free)) {"
   },
   {
    "name": "Morin-Khur hatches enemy eggs",

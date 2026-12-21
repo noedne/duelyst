@@ -1,7 +1,8 @@
 {
  "themes": [
   "First Watch cards that need nothing new",
-  "Sentinels"
+  "Sentinels",
+  "Exhuming Sands"
  ],
  "mutations": [
   {
@@ -136,6 +137,56 @@
    "file": "packages/cards/src/firstwatch.ts",
    "from": "sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSpellCast')",
    "to": "sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSummonDamageIt')"
+  },
+  {
+   "name": "Exhuming Sands wake for the minion whose play brought them",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "fromHand(r, card, m, a) && a.target !== m.broughtBy)",
+   "to": "fromHand(r, card, m, a))"
+  },
+  {
+   "name": "Exhuming Sands wake for any summon",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "summoning((r, card, m, a) => fromHand(r, card, m, a) && a.target !== m.broughtBy)",
+   "to": "summoning((_r, _c, m, a) => a.target !== m.broughtBy)"
+  },
+  {
+   "name": "Exhuming Sands raise a Dervish under a unit",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      if (!isBlocked(r, card)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card,",
+   "to": "      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card,",
+   "known": true
+  },
+  {
+   "name": "A kill puts sands over our own tiles",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "(at: Position) => !isOurTile(r, at, card) :",
+   "to": "(_at: Position) => true :"
+  },
+  {
+   "name": "Cataclysmic Fault leaves out the bottom row",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "Array.from({ length: ctx.rules.board.rows }, (_, y) => ({ x, y }))",
+   "to": "Array.from({ length: ctx.rules.board.rows - 1 }, (_, y) => ({ x, y }))"
+  },
+  {
+   "name": "Sandswirl Reader bounces before the sands go down",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "effects: [{ type: 'summon', card: SAND_PORTAL }, { type: 'returnToHand' }],",
+   "to": "effects: [{ type: 'returnToHand' }, { type: 'summon', card: SAND_PORTAL }],"
+  },
+  {
+   "name": "Arid Unmaking summons the sands loudly",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'summon', card: 40006, silent: true }",
+   "to": "{ type: 'summon', card: 40006 }"
+  },
+  {
+   "name": "Oblivion Sickle ignores generals",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "summon: SAND_PORTAL, alsoGenerals: true }",
+   "to": "summon: SAND_PORTAL }",
+   "known": true
   }
  ]
 }

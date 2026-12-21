@@ -13,8 +13,9 @@ from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards 
 that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
 spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
-From First Watch, 21 of 93 cards so far: those whose only abilities are keywords, six that need
-nothing new, and the Sentinels with Pureblade Enforcer (`packages/cards/src/firstwatch.ts`).
+From First Watch, 25 of 93 cards so far: those whose only abilities are keywords, six that need
+nothing new, the Sentinels with Pureblade Enforcer, and the four that leave Exhuming Sands
+(`packages/cards/src/firstwatch.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -237,6 +238,9 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Crimson Coil passing over a general that has the Battle Pet ability. No card here makes one
 - Bound Tormentor's copy keeping what made the minion what it was. The minion hasn't arrived when
   the copy is made, so it has gained nothing yet, unless it gained it in a hand
+- Exhuming Sands checking that their tile is free before the Iron Dervish is queued. A Dervish that finds
+  it taken never arrives anyway. The check matters only if the unit there dies in between
+- Oblivion Sickle leaving sands where a general dies. The game is over by then
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -421,5 +425,9 @@ has dealt damage, which is not ported either.
 - A swap looks up where the units are as it happens only if one of them was not on the board when
   it was made. So two Freeblades that wake for the same copy of a minion both end up on one tile.
   Each unit there can then attack the tile, which in the original means attacking itself.
+- Exhuming Sands ignore the minion whose play put them down. Only Sandswirl Reader can do that: its summon
+  is held back while you choose, and reaches the sands its choice makes.
+- A tile summoned where a unit died, as Oblivion Sickle's sands are, never replaces a tile of its own side,
+  such as shadow creep. The original applies its rule for tiles summoned at random to this single tile too.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
   Mark of Solitude, but the ban on attacking generals can.

@@ -39,4 +39,5 @@ export const HIDDEN = {
   cloneNearGeneralTwice: 20222,
   summonNeutral: 20253,
   fight: 20260,
+  bounceAndSpawn: 20263,
 };

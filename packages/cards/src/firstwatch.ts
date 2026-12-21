@@ -1,8 +1,9 @@
 // First Watch cards other than spells. Printed stats are extracted; what the cards do is written here.
 
-import { keywords, type ArtifactDefinition, type ModifierSpec, type ModifierType, type UnitDefinition } from '../../kernel/src/index.ts';
+import { keywords, type ArtifactDefinition, type ModifierSpec, type ModifierType, type TileDefinition, type UnitDefinition } from '../../kernel/src/index.ts';
 import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
+import { HIDDEN } from './printed.ts';
 
 const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
 /** Gives something to your other minions next to this. */
@@ -19,6 +20,8 @@ const [SONGHAI_SENTINEL, ABYSS_SENTINEL, VANAR_SENTINEL] = [141, 342, 546];
 const FIEND = 332;
 const AZURE_DRAKE = 521;
 const WIND_DERVISH = 217;
+const SAND_PORTAL = 40006;
+const IRON_DERVISH = 225;
 const DERVISH: ModifierSpec = { type: 'ModifierStartTurnWatchSummonDervish', summon: WIND_DERVISH };
 
 export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
@@ -40,9 +43,22 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
     sentinel(548, VANAR_SENTINEL, 'ModifierSentinelOpponentGeneralAttack')),
   minion(549, { type: 'ModifierEnemySpellWatchBuffSelf', gives: [buff(3, 3)] }, sentinel(549, VANAR_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Moonlit Basilysk
   minion(37, { type: 'ModifierEnemySpellWatchBuffSelf', gives: [buff(1, 1)] }), // Pureblade Enforcer
+
+  // ---- Exhuming Sands ----
+  unit(246, { // Sandswirl Reader: the sands go down before the minion leaves
+    followUp: {
+      spell: HIDDEN.bounceAndSpawn, targets: { side: 'any', near: 'source' },
+      effects: [{ type: 'summon', card: SAND_PORTAL }, { type: 'returnToHand' }],
+    },
+  }),
+];
+
+export const FIRSTWATCH_TILES: TileDefinition[] = [
+  { kind: 'tile', id: SAND_PORTAL, name: 'ExhumingSands', abilities: [{ type: 'ModifierSandPortal', summon: IRON_DERVISH }] },
 ];
 
 export const FIRSTWATCH_ARTIFACTS: ArtifactDefinition[] = [
   artifact(30032, nearbyAllies(keywords.FORCEFIELD)), // Halo Bulwark
   artifact(30033, { type: 'Modifier', buffs: { atk: 1 } }, { type: 'Modifier', buffs: { speed: 1 }, worksIn: ['board'] }), // Unbounded Energy Amulet
+  artifact(30036, { type: 'ModifierKillWatchSpawnEntity', summon: SAND_PORTAL, alsoGenerals: true }), // Oblivion Sickle
 ];

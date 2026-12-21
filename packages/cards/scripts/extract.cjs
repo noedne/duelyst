@@ -85,6 +85,8 @@ const WITH_ABILITIES = [
   41, 242, 11109, 20274, 30032, 30033,
   // First Watch: Sentinels, and what watches for the opponent's spells
   143, 144, 343, 344, 345, 547, 548, 549, 37,
+  // First Watch: Exhuming Sands
+  246, 20255, 20262, 20263, 30036,
 ];
 
 const session = SDK.GameSession.create();
@@ -149,7 +151,7 @@ write('keyword-units.json', CardFactory.getAllCards(session)
 write('printed-stats.json', WITH_ABILITIES.map((id) => CardFactory.cardForIdentifier(id, session)));
 
 // Tiles aren't in the files above, but cards make them.
-const TILES = [40004];
+const TILES = [40004, 40006];
 const ENGLISH = JSON.parse(fs.readFileSync(path.join(__dirname, '../../oracle/vendor/duelyst/app/localization/locales/en/cards.json'), 'utf8'));
 const KIND = { [CardType.Unit]: 'Unit', [CardType.Spell]: 'Spell', [CardType.Artifact]: 'Artifact', [CardType.Tile]: 'Tile' };
 
