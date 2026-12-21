@@ -27,10 +27,12 @@ export function withNewLists(r: Resolver, specs: ModifierSpec[], into: GameState
   });
 }
 
-export function applyModifier(r: Resolver, card: Card, spec: ModifierSpec, parent: Modifier | null = null): void {
+/** `inherent` is for what the card was made with, rather than what it gained since. */
+export function applyModifier(r: Resolver, card: Card, spec: ModifierSpec, parent: Modifier | null = null, inherent = false): void {
   // While running, the original makes the action even for a card that is gone. Nothing is attached then.
   if (card.removed && !r.running) return;
   const modifier = newModifier(r, spec, parent);
+  if (inherent) modifier.inherent = true;
   if (r.running) r.submit({ type: 'ApplyModifierAction', target: card, modifier });
   else { // setting up the game, or restoring it
     attach(r, card, modifier);
@@ -60,7 +62,7 @@ export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | 
 export function specOf(modifier: Modifier): ModifierSpec {
   const {
     index: _i, active: _a, wasActive: _w, removed: _r, depleted: _d, endTurnsElapsed: _e, startTurnsElapsed: _t, met: _m, triggered: _g, used: _u, counted: _n, countedBefore: _h, cost: _k,
-    parent: _p, fromAura: _f, absorbed: _o, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, ...spec
+    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, ...spec
   } = modifier;
   return spec;
 }
@@ -70,18 +72,21 @@ export function copiesOf(r: Resolver, card: Card): ModifierSpec[] {
   // The original never copies a player's modifiers, which live on the general.
   return card.modifiers.filter((m) => !m.fromAura && !m.type.startsWith('PlayerModif') && (m.cloneable ?? BEHAVIOURS[m.type].cloneable ?? true))
     .sort((a, b) => Number(isIdentity(a)) - Number(isIdentity(b)))
-    .map((m) => {
-      const shared = BEHAVIOURS[m.type].sharesList;
-      if (shared) r.state.lists[m.index] ??= savedListOf(m);
-      return {
-        ...specOf(m),
-        ...(m.savedWith ? { summonWith: m.savedWith } : {}),
-        copyOf: {
-          ends: m.endTurnsElapsed, starts: m.startTurnsElapsed, sourceCard: m.sourceCard,
-          ...(shared ? { list: m.index } : {}),
-        },
-      };
-    });
+    .map((m) => cloneOf(r, m));
+}
+
+/** A modifier as a copy of its card would get it. */
+export function cloneOf(r: Resolver, m: Modifier): ModifierSpec {
+  const shared = BEHAVIOURS[m.type].sharesList;
+  if (shared) r.state.lists[m.index] ??= savedListOf(m);
+  return {
+    ...specOf(m),
+    ...(m.savedWith ? { summonWith: m.savedWith } : {}),
+    copyOf: {
+      ends: m.endTurnsElapsed, starts: m.startTurnsElapsed, sourceCard: m.sourceCard,
+      ...(shared ? { list: m.index } : {}),
+    },
+  };
 }
 
 export function savedListOf({ savedList, gives = [] }: Modifier): SharedList { return structuredClone(savedList ?? gives); }

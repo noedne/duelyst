@@ -369,7 +369,11 @@ export type ModifierType =
   | 'ModifierDispelOnAttack'
   | 'ModifierSilence'
   | 'ModifierSentinelSetup'
-  | 'ModifierSentinelOpponentSummonDamageIt'
+  | 'ModifierSentinelOpponentSummonDamageIt' | 'ModifierSentinelOpponentSummonCopyIt' | 'ModifierSentinelOpponentSummonSwapPlaces'
+  | 'ModifierSentinelOpponentGeneralAttack' | 'ModifierSentinelOpponentSpellCast'
+  // First Watch.
+  | 'ModifierEnemySpellWatchBuffSelf' | 'ModifierEnemySpellWatchCopySpell' | 'ModifierEnemySpellWatchPutCardInHand'
+  | 'ModifierMyAttackWatchSpawnMinionNearby'
   // Keywords. See keywords.ts for what players call them.
   | 'ModifierProvoke' | 'ModifierProvoked'
   | 'ModifierFlying'
@@ -607,7 +611,8 @@ export interface ModifierSpec {
   /** Units an ability reaches all at once, as an aura would but only when it acts. */
   reaching?: Omit<Aura, 'grants'>;
   sentinel?: { token: number; ability: ModifierSpec };
-  reveal?: { card: number; damage: number };
+  /** What a hidden card turns into, with what it gained in hand, and how much it hurts what woke it, if at all. */
+  reveal?: { card: number; with?: ModifierSpec[]; damage?: number };
 }
 
 export interface Exhaustion { exhausted: boolean; movesMade: number; attacksMade: number }
@@ -631,6 +636,8 @@ export interface Modifier extends ModifierSpec {
   /** The modifier this came from, if any. It goes when that one goes. */
   parent: number | null;
   fromAura: boolean;
+  /** Made with its card, not gained since. A hidden card passes on what it gained to what it turns into. */
+  inherent?: true;
   /** For a forcefield: the action whose damage it absorbed. */
   absorbed?: number;
   /** Already did its once-a-turn job. */

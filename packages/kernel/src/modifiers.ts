@@ -14,7 +14,8 @@ import { WATCHERS } from './watchers.ts';
 import {
   allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
 } from './queries.ts';
-import { applyModifier, copiesOf, isIdentity, listOf, removeModifier } from './lifecycle.ts';
+import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, listOf, removeModifier } from './lifecycle.ts';
+import { PLAYS } from './actions.ts';
 import { arrivedThisTurn, createCard, isBlocked, isDoomed, unitStillAt, unitsOnBoard } from './board.ts';
 
 /** Whether a player has just played a card that this made cheaper or dearer. */
@@ -574,42 +575,97 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
 
   // ---- Hidden cards ----
 
-  // A hidden card is swapped for an anonymous token as it leaves the hand.
+  // A hidden card is swapped for an anonymous token as it leaves the hand. What it gained in hand,
+  // other than changes to its cost, goes to what the token turns into.
   ModifierSentinelSetup: {
     activeIn: ['hand'],
     removable: false,
     modify(resolver, card, modifier, action) {
       if (action.type !== 'PlayCardFromHandAction' || action.target !== card.index) return;
       const { token, ability } = modifier.sentinel!;
+      const gained = card.modifiers.filter((m) => !m.inherent && m.type !== 'ModifierManaCostChange').map((m) => cloneOf(resolver, m));
       const replacement = createCard(resolver, token, card.owner!);
-      replacement.unattached.push(structuredClone(ability));
+      const revealed = structuredClone(ability);
+      if (gained.length) revealed.reveal = { ...revealed.reveal!, with: [...revealed.reveal!.with ?? [], ...gained] };
+      replacement.unattached.push(revealed);
       action.playedAs = card.index;
       action.target = replacement.index;
     },
   },
 
-  ModifierSentinelOpponentSummonDamageIt: {
+  ModifierSentinelOpponentSummonDamageIt: sentinel(opponentSummons, (resolver, card, modifier, action) => {
+    const arriving = targetOf(resolver, action);
+    if (arriving) resolver.submit({ type: 'DamageAction', player: card.owner!, source: card, target: arriving, amount: modifier.reveal!.damage! });
+  }),
+  // Bound Tormentor: a copy of the minion goes to your hand, costing 2 less.
+  ModifierSentinelOpponentSummonCopyIt: sentinel(opponentSummons, (resolver, card, _m, action) => {
+    const arriving = targetOf(resolver, action);
+    if (!arriving) return;
+    resolver.submit({
+      type: 'PutCardInHandAction', player: card.owner!, summon: arriving.id,
+      summonWith: [...identityOf(resolver, arriving), { type: 'ModifierManaCostChange', buffs: { manaCost: -2 } }],
+    });
+  }),
+  // Freeblade swaps places with the minion, once that has arrived.
+  ModifierSentinelOpponentSummonSwapPlaces: sentinel(opponentSummons, (resolver, card, _m, action, revealed) => {
+    const arriving = targetOf(resolver, action);
+    if (!arriving || !revealed || !isActive(revealed) || isDoomed(resolver, revealed)) return;
+    resolver.submit({ type: 'SwapUnitsAction', player: card.owner!, source: revealed, target: arriving });
+  }),
+  // The attack goes on, against what the token became if it was the target.
+  ModifierSentinelOpponentGeneralAttack: sentinel(opponentGeneralAttacks, (_r, card, _m, action, revealed) => {
+    if (revealed && action.target === card.index) action.target = revealed.index;
+  }),
+  ModifierSentinelOpponentSpellCast: sentinel(opponentCastsSpell),
+};
+
+type Wakes = (resolver: Resolver, card: Card, action: Action) => boolean;
+type Reveals = (resolver: Resolver, card: Card, modifier: Modifier, action: Action, revealed: Card | undefined) => void;
+
+/** Any minion the opponent summons, unless the token is on its way out. Transforms don't count. */
+function opponentSummons(resolver: Resolver, card: Card, action: Action): boolean {
+  const arriving = action.target === null ? null : cardAt(resolver.state, action.target);
+  return isPlay(action) && action.player !== card.owner && arriving?.kind === 'unit' && arriving !== card
+    && isActive(card) && !isDoomed(resolver, card);
+}
+/** Any attack the opponent's general makes, a counterattack included. */
+function opponentGeneralAttacks(resolver: Resolver, card: Card, action: Action): boolean {
+  return action.type === 'AttackAction' && action.source === generalOf(resolver.state, card.owner === 0 ? 1 : 0).index;
+}
+/** A spell, its own second choice included, but not the second choice of a minion. */
+function opponentCastsSpell(resolver: Resolver, card: Card, action: Action): boolean {
+  if (!PLAYS.has(action.type) || action.player === card.owner || action.target === null) return false;
+  let root = cardAt(resolver.state, action.target);
+  while (root.followUpOf !== undefined) root = cardAt(resolver.state, root.followUpOf);
+  return root.kind === 'spell';
+}
+
+/**
+ * A hidden ability: on the opponent's turn, when it wakes, the token is revealed, turns into the
+ * real card, and the ability does what it does and goes.
+ */
+function sentinel(wakes: Wakes, then?: Reveals): ModifierBehaviour {
+  return {
     removable: false,
     hidden: true,
     overwatch(resolver, card, modifier, action) {
       const { state } = resolver;
-      if (state.current === card.owner || !isPlay(action) || action.player === card.owner) return;
-      const arriving = action.target === null ? null : cardAt(state, action.target);
-      if (arriving?.kind !== 'unit' || !isActive(card) || isDoomed(resolver, card)) return;
+      if (state.current === card.owner || !wakes(resolver, card, action)) return;
       const player = card.owner!;
       const here = { x: card.x, y: card.y };
-      const { card: id, damage } = modifier.reveal!;
+      const { card: id, with: gained } = modifier.reveal!;
 
       const shown = cardAt(state, modifier.sourceCard ?? card.index);
       resolver.submit({ type: 'RevealHiddenCardAction', player, target: shown });
       resolver.submit({ type: 'RemoveAction', player, target: card, immediate: true });
-      resolver.submit({ type: 'PlayCardAsTransformAction', player, to: here, summon: id, immediate: true });
-      resolver.submit({ type: 'DamageAction', player, source: card, target: arriving, amount: damage });
+      resolver.submit({ type: 'PlayCardAsTransformAction', player, to: here, summon: id, ...(gained ? { summonWith: gained } : {}), immediate: true });
+      // The token is still on the board until the step is cleaned up.
+      then?.(resolver, card, modifier, action, unitsOnBoard(resolver).find((unit) => unit !== card && samePlace(unit, here)));
       removeModifier(resolver, card, modifier);
       resolver.submit({ type: 'StopBufferingEventsAction' });
     },
-  },
-};
+  };
+}
 
 export const worksWhere = ({ type, aura, worksIn }: ModifierSpec, location: Card['location']): boolean => {
   const { activeIn } = BEHAVIOURS[type];

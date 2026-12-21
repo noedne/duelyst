@@ -77,9 +77,9 @@ export function arrive(r: Resolver, card: Card): void {
     // such as a buff given while it was only queued to arrive, and the rest of its abilities after.
     const basics = specs.findIndex((spec) => !BASICS.has(spec.type));
     const early = basics === -1 ? specs.length : basics;
-    for (const spec of specs.slice(0, early)) applyModifier(r, card, spec);
+    for (const spec of specs.slice(0, early)) applyModifier(r, card, spec, null, true);
     for (const modifier of [...card.modifiers]) sync(r, card, modifier);
-    for (const spec of specs.slice(early)) applyModifier(r, card, spec);
+    for (const spec of specs.slice(early)) applyModifier(r, card, spec, null, true);
   });
 }
 

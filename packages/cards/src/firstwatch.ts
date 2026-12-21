@@ -1,12 +1,23 @@
 // First Watch cards other than spells. Printed stats are extracted; what the cards do is written here.
 
-import { keywords, type ArtifactDefinition, type ModifierSpec, type UnitDefinition } from '../../kernel/src/index.ts';
+import { keywords, type ArtifactDefinition, type ModifierSpec, type ModifierType, type UnitDefinition } from '../../kernel/src/index.ts';
 import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
 
 const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
 /** Gives something to your other minions next to this. */
 const nearbyAllies = (...grants: ModifierSpec[]): ModifierSpec => ({ type: 'Modifier', aura: { to: 'allies', radius: 1, generals: false, grants } });
+const buff = (atk: number, maxHP = 0): ModifierSpec => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
+/**
+ * Played face down as its faction's token, which turns into this card on the opponent's turn
+ * when they do what the ability waits for.
+ */
+const sentinel = (id: number, token: number, wakes: ModifierType): ModifierSpec => ({
+  type: 'ModifierSentinelSetup', sentinel: { token, ability: { type: wakes, reveal: { card: id } } },
+});
+const [SONGHAI_SENTINEL, ABYSS_SENTINEL, VANAR_SENTINEL] = [141, 342, 546];
+const FIEND = 332;
+const AZURE_DRAKE = 521;
 const WIND_DERVISH = 217;
 const DERVISH: ModifierSpec = { type: 'ModifierStartTurnWatchSummonDervish', summon: WIND_DERVISH };
 
@@ -15,6 +26,20 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
   minion(41, nearbyAllies({ type: 'ModifierImmuneToSpellsByEnemy' })), // War Judicator
   minion(242, DERVISH, DERVISH, DERVISH, { type: 'ModifierPortal' }), // Trygon Obelysk
   minion(11109, { type: 'ModifierImmuneToAttacks' }), // Sinister Silhouette
+
+  // ---- Sentinels, and what watches for the opponent's spells ----
+  minion(143, keywords.backstab(2), keywords.FLYING, sentinel(143, SONGHAI_SENTINEL, 'ModifierSentinelOpponentGeneralAttack')), // Mizuchi
+  minion(144, { type: 'ModifierEnemySpellWatchCopySpell' }, sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Mind Cage Oni
+  minion(343, { // Skullprophet: the enemy general has -1 Attack
+    type: 'ModifierCardControlledPlayerModifiers', affects: ['opponent'], gives: [{ ...buff(-1), worksIn: ['board'] }],
+  }, sentinel(343, ABYSS_SENTINEL, 'ModifierSentinelOpponentGeneralAttack')),
+  minion(344, sentinel(344, ABYSS_SENTINEL, 'ModifierSentinelOpponentSummonCopyIt')), // Bound Tormentor
+  minion(345, { type: 'ModifierEnemySpellWatchPutCardInHand', summon: FIEND }, sentinel(345, ABYSS_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Xerroloth
+  minion(547, sentinel(547, VANAR_SENTINEL, 'ModifierSentinelOpponentSummonSwapPlaces')), // Freeblade
+  minion(548, keywords.RANGED, { type: 'ModifierMyAttackWatchSpawnMinionNearby', summon: AZURE_DRAKE }, // Drake Dowager
+    sentinel(548, VANAR_SENTINEL, 'ModifierSentinelOpponentGeneralAttack')),
+  minion(549, { type: 'ModifierEnemySpellWatchBuffSelf', gives: [buff(3, 3)] }, sentinel(549, VANAR_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Moonlit Basilysk
+  minion(37, { type: 'ModifierEnemySpellWatchBuffSelf', gives: [buff(1, 1)] }), // Pureblade Enforcer
 ];
 
 export const FIRSTWATCH_ARTIFACTS: ArtifactDefinition[] = [

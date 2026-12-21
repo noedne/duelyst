@@ -2,12 +2,13 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at, scenario } from './scenario.ts';
+import { at, type Scenario, scenario } from './scenario.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 const SQUIRE = CARD.SilverguardSquire; // 1/4
 const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage
 const ME = at(0, 2);
+const THEM = at(8, 2);
 
 // ---- Cards that need nothing new ----
 
@@ -64,5 +65,138 @@ test('Trygon Obelysk summons three Dervishes each turn', () => {
   scenario([CARD.TrygonObelysk], [SQUIRE], (s) => {
     s.play(CARD.TrygonObelysk, at(1, 2)).end().end();
     assert.equal(s.units(CARD.WindDervish, 0).length, 3);
+  });
+});
+
+// ---- Sentinels ----
+
+const AMULET = CARD.UnboundedEnergyAmulet;
+
+/** Leaves your general at (4,2) and theirs at (5,2), with your Sentinel just played at (4,3) and their turn begun. */
+const faceOff = (s: Scenario, sentinel: number) => {
+  s.move(ME, at(2, 2)).end().play(AMULET, THEM).move(THEM, at(5, 2)).end();
+  s.move(at(2, 2), at(4, 2)).play(sentinel, at(4, 3)).end();
+};
+
+test('Mizuchi wakes when the enemy general attacks it, and takes the blow itself', () => {
+  scenario([CARD.Mizuchi], [AMULET], (s) => {
+    faceOff(s, CARD.Mizuchi);
+    assert.equal(s.unit(at(4, 3))!.id, CARD.WatchfulSentinel141);
+    s.attack(at(5, 2), at(4, 3));
+    assert.equal(s.unit(at(4, 3))!.id, CARD.Mizuchi);
+    assert.equal(s.damageTo(at(4, 3)), 3);
+  });
+});
+
+test('Skullprophet wakes when the enemy general attacks anything, and weakens it', () => {
+  scenario([CARD.Skullprophet], [AMULET], (s) => {
+    faceOff(s, CARD.Skullprophet);
+    s.attack(at(5, 2), at(4, 2));
+    assert.equal(s.unit(at(4, 3))!.id, CARD.Skullprophet);
+    assert.equal(s.stats(at(5, 2)), '2/23'); // 3 Attack with the amulet, struck back for 2
+  });
+});
+
+test('Drake Dowager calls an Azure Drake when it attacks, once revealed', () => {
+  scenario([CARD.DrakeDowager], [AMULET], (s) => {
+    faceOff(s, CARD.DrakeDowager);
+    s.move(at(5, 2), at(6, 2)).end(); // moving doesn't wake it
+    assert.equal(s.unit(at(4, 3))!.id, CARD.WatchfulSentinel546);
+    s.move(at(4, 2), at(5, 2)).end().attack(at(6, 2), at(5, 2)).end();
+    s.attack(at(4, 3), at(6, 2));
+    assert.equal(s.units(CARD.WhyteDrake, 0).length, 1);
+  });
+});
+
+test('A Sentinel waits through its owner\'s own spells', () => {
+  scenario([CARD.MindCageOni, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(CARD.MindCageOni, at(1, 2)).play(PHOENIX_FIRE, THEM);
+    assert.equal(s.unit(at(1, 2))!.id, CARD.WatchfulSentinel141);
+  });
+});
+
+test('Mind Cage Oni wakes on an enemy spell, and copies it into your hand', () => {
+  scenario([CARD.MindCageOni], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.MindCageOni, at(1, 2)).end().play(PHOENIX_FIRE, ME);
+    assert.equal(s.unit(at(1, 2))!.id, CARD.MindCageOni);
+    assert.equal(s.copiesInHand(0, PHOENIX_FIRE), 1);
+  });
+});
+
+test('Xerroloth wakes on an enemy spell and gives you a Fiend for it', () => {
+  scenario([CARD.Xerroloth], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.Xerroloth, at(1, 2)).end().play(PHOENIX_FIRE, ME);
+    assert.equal(s.unit(at(1, 2))!.id, CARD.Xerroloth);
+    assert.equal(s.copiesInHand(0, CARD.Fiend), 1);
+  });
+});
+
+test('Moonlit Basilysk wakes on the spell aimed at it, and grows before it lands', () => {
+  scenario([CARD.MoonlitBasilysk], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.MoonlitBasilysk, at(1, 2)).end().play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.unit(at(1, 2))!.id, CARD.MoonlitBasilysk);
+    assert.equal(s.stats(at(1, 2)), '5/2');
+  });
+});
+
+test('Pureblade Enforcer grows on enemy spells only', () => {
+  scenario([CARD.PurebladeEnforcer, PHOENIX_FIRE], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.PurebladeEnforcer, at(1, 2)).play(PHOENIX_FIRE, THEM);
+    assert.equal(s.stats(at(1, 2)), '1/3');
+    s.end().play(PHOENIX_FIRE, ME);
+    assert.equal(s.stats(at(1, 2)), '2/4');
+  });
+});
+
+test('Bound Tormentor wakes on an enemy summon and copies the minion into your hand, 2 cheaper', () => {
+  scenario([CARD.BoundTormentor], [SQUIRE], (s) => {
+    s.play(CARD.BoundTormentor, at(1, 2)).end().play(SQUIRE, at(7, 2));
+    assert.equal(s.unit(at(1, 2))!.id, CARD.BoundTormentor);
+    assert.equal(s.copiesInHand(0, SQUIRE), 1);
+  });
+});
+
+test('Freeblade wakes on an enemy summon and swaps places with the minion', () => {
+  scenario([CARD.Freeblade], [SQUIRE], (s) => {
+    s.play(CARD.Freeblade, at(1, 2)).end().play(SQUIRE, at(7, 2));
+    assert.equal(s.unit(at(7, 2))!.id, CARD.Freeblade);
+    assert.equal(s.unit(at(1, 2))!.id, SQUIRE);
+  });
+});
+
+test('What a Sentinel gained in hand goes to what it turns into', () => {
+  scenario([CARD.AerialRift, CARD.MoonlitBasilysk], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.AerialRift, ME).play(CARD.MoonlitBasilysk, at(4, 0)).end().play(PHOENIX_FIRE, ME);
+    assert.ok(s.unit(at(4, 0))!.modifiers.some((m) => m.type === 'ModifierAirdrop'));
+  });
+});
+
+test('A Sentinel sleeps through what the opponent summons on your turn', () => {
+  scenario([CARD.BoundTormentor, PHOENIX_FIRE], [CARD.FenrirWarmaster], (s) => {
+    s.end().play(CARD.FenrirWarmaster, at(7, 2)).end();
+    s.play(CARD.BoundTormentor, at(1, 2)).play(PHOENIX_FIRE, at(7, 2)); // its Dying Wish summons a wolf
+    assert.equal(s.units(CARD.GhostWolf, 1).length, 1);
+    assert.equal(s.unit(at(1, 2))!.id, CARD.WatchfulSentinel342);
+  });
+});
+
+test('A Sentinel about to be destroyed does not wake for a summon in the same spell', () => {
+  scenario([CARD.Freeblade, SQUIRE], [AMULET, CARD.NecroticSphere], (s) => {
+    faceOff(s, CARD.Freeblade); // the token is next to their general
+    s.end().play(SQUIRE, at(4, 1)).end(); // so is the squire, on an earlier tile
+    s.play(CARD.NecroticSphere, at(5, 2));
+    assert.equal(s.units(CARD.Freeblade).length, 0);
+  });
+});
+
+test('Two Freeblades that swap with the same copy end up on one tile, and either can attack it', () => {
+  scenario([CARD.Freeblade], [SQUIRE, CARD.FractalReplication], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.play(CARD.Freeblade, at(1, 2)).play(CARD.Freeblade, at(1, 1)).end();
+    s.play(CARD.FractalReplication, at(7, 2)).choose(at(6, 2)).choose(at(6, 1)); // both wake on the second copy
+    const [a, b] = s.units(CARD.Freeblade);
+    assert.ok(a && b && a.x === 6 && a.y === 2 && b.x === 6 && b.y === 2);
+    s.end();
+    assert.ok(s.targets(at(6, 2)).includes('6,2'));
   });
 });
