@@ -85,6 +85,11 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    reveals are another set of hidden-card and cancelled-choice traps. The rest of the set is
    mostly one-off spells and watchers. Themes: Sentinels against every kind of trigger, banding
    (`ModifierBandingRanged`).
+
+   Done: War Judicator, Trygon Obelysk, Sinister Silhouette, Empyreal Congregation, Halo Bulwark and
+   Unbounded Energy Amulet, which need nothing new (theme "First Watch cards that need nothing new",
+   `firstwatch.test.ts`). Oblivion Sickle looked like one of them, but the tile it leaves is Exhuming
+   Sands (`ModifierSandPortal`), which goes with Arid Unmaking and Cataclysmic Fault. Next: Sentinel.
 4. **Wartech.** Build is the main mechanism: 14 cards and 24 tokens, structures that count down
    and transform (`ModifierBuild`, `ModifierBuilding`, `ModifierBuildComplete*`). Mechs sharing
    keywords and more Blood Surge too. Themes: building interrupted (dispel, transform, death,
