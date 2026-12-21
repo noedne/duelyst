@@ -4,7 +4,8 @@
   "Sentinels",
   "Exhuming Sands",
   "Zeal Ranged",
-  "obelysks and one-offs"
+  "obelysks and one-offs",
+  "more one-offs"
  ],
  "mutations": [
   {
@@ -299,6 +300,54 @@
    "file": "packages/cards/src/spells.ts",
    "from": "targets: { side: 'ally', only: [214, 215, 216, 230, 242, 243, 253] },",
    "to": "targets: { side: 'ally' },"
+  },
+  {
+   "name": "Desolator damages before it heals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "    healMyGeneral(r, card, m);\n    r.submit({ type: 'DamageAction', player: card.owner!, target: enemyGeneral(r, card), amount: m.amount! });",
+   "to": "    r.submit({ type: 'DamageAction', player: card.owner!, target: enemyGeneral(r, card), amount: m.amount! });\n    healMyGeneral(r, card, m);"
+  },
+  {
+   "name": "Desolator forgets to come back",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": ", { type: 'ModifierDyingWishPutCardInHand', summon: 341 }), // Desolator",
+   "to": "), // Desolator"
+  },
+  {
+   "name": "Flamewreath spares generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": ".map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined && unit.owner !== card.owner);",
+   "to": ".map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined && unit.owner !== card.owner && !unit.general);"
+  },
+  {
+   "name": "Flamewreath burns only when it walks",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      if (!myMinionsMoved(r, card, a).includes(card)) return;",
+   "to": "      if (a.type !== 'MoveAction' || a.source !== card.index) return;"
+  },
+  {
+   "name": "Quahog's copy goes to you",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "r.submit({ type: 'PutCardInHandAction', player: dead.owner!, summon: dead.id, summonWith: identityOf(r, dead) });",
+   "to": "r.submit({ type: 'PutCardInHandAction', player: card.owner!, summon: dead.id, summonWith: identityOf(r, dead) });"
+  },
+  {
+   "name": "Komodo Hunter picks its tiles once",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "pickSome(r, pickSome(r, freeTilesAround(r, enemy), 8), m.count ?? 1)",
+   "to": "pickSome(r, freeTilesAround(r, enemy), m.count ?? 1)"
+  },
+  {
+   "name": "Komodo Hunter's chargers are yours",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "r.submit({ type: 'PlayCardSilentlyAction', player: enemy.owner!, source: card, to, summon: m.summon! });",
+   "to": "r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });"
+  },
+  {
+   "name": "a spell hits a shared tile once for each unit",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "for (const tile of tiles.filter((t, i) => tiles.findIndex((u) => samePlace(u, t)) === i)) {",
+   "to": "for (const tile of tiles) {"
   }
  ]
 }

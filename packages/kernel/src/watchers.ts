@@ -287,6 +287,19 @@ export const WATCHERS = {
   ModifierOpeningGambitApplyPlayerModifiers: openingGambit((r, card, m) => {
     for (const general of affected(r, card, m)) give(r, general, m.gives);
   }),
+  // Desolator: the heal first, and the damage has no source.
+  ModifierOpeningGambitStealEnemyGeneralHealth: openingGambit((r, card, m) => {
+    healMyGeneral(r, card, m);
+    r.submit({ type: 'DamageAction', player: card.owner!, target: enemyGeneral(r, card), amount: m.amount! });
+  }),
+  // Komodo Hunter: the original picks up to eight free tiles around the enemy general at random, then
+  // picks among those.
+  ModifierOpeningGambitSpawnEnemyMinionNearOpponent: openingGambit((r, card, m) => {
+    const enemy = enemyGeneral(r, card);
+    for (const to of pickSome(r, pickSome(r, freeTilesAround(r, enemy), 8), m.count ?? 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: enemy.owner!, source: card, to, summon: m.summon! });
+    }
+  }),
   ModifierOpeningGambitApplyMechazorPlayerModifiers: openingGambit((r, card, m) => give(r, myGeneral(r, card), m.gives)),
   ModifierMechazorWatchPutMechazorInHand: after('action', (r, card, m, a) => {
     const played = a.player === card.owner && a.type.startsWith('PlayCard') ? targetOf(r, a)?.id : undefined;
@@ -412,6 +425,7 @@ export const WATCHERS = {
 
   // ---- Dying Wish ----
   ModifierDyingWishSpawnEntity: dyingWish(summonNext),
+  ModifierDyingWishPutCardInHand: dyingWish((r, card, m) => putInHand(r, card, m.summon!)),
   ModifierDyingWishApplyModifiers: dyingWish(buffMyMinionsNear),
   ModifierDyingWishDamageEnemyGeneralHealGeneral: dyingWish((r, card, m) => {
     damageEnemyGeneral(r, card, m);
@@ -449,6 +463,15 @@ export const WATCHERS = {
   ModifierMyGeneralAttackWatchSpawnEntity: myGeneralAttacking((r, card, m) => {
     for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
   }),
+  // Flamewreath: enemy units next to it, the general too despite the name, column by column.
+  ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions: {
+    action(r, card, m, a) {
+      if (!myMinionsMoved(r, card, a).includes(card)) return;
+      const near = allTiles(r.ctx).filter((at) => Math.abs(at.x - card.x) <= 1 && Math.abs(at.y - card.y) <= 1)
+        .map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined && unit.owner !== card.owner);
+      for (const unit of near) damage(r, card, unit!, m.amount!);
+    },
+  },
   ModifierMyTeamMoveWatchAnyReasonBuffTarget: {
     action(r, card, m, a) { for (const unit of myMinionsMoved(r, card, a)) give(r, unit, m.gives); },
   },
@@ -527,6 +550,11 @@ export const WATCHERS = {
   ModifierTakeDamageWatchSpawnRandomBattlePet: damaged(summonNext),
   ModifierKillWatchSpawnEntity: killing(summonWhereItDied((_r, card) => card.owner!)),
   ModifierKillWatchSpawnEnemyEntity: killing(summonWhereItDied((_r, _card, dead) => dead.owner!)),
+  // Quahog: a fresh copy of what it killed, to its owner's hand.
+  ModifierKillWatchBounceEnemyToActionBar: killing((r, _card, _m, a) => {
+    const dead = targetOf(r, a)!;
+    r.submit({ type: 'PutCardInHandAction', player: dead.owner!, summon: dead.id, summonWith: identityOf(r, dead) });
+  }),
   // Thunderclap's: a fresh copy of what it killed, beside it.
   ModifierKillWatchSpawnCopyNearby: killing((r, card, _m, a) => {
     const dead = targetOf(r, a)!;
