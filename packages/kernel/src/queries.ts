@@ -155,6 +155,14 @@ export function replacesAllowed(ctx: Context, state: GameState, player: PlayerIn
 
 export const has = (card: Card, type: ModifierType): boolean => card.modifiers.some((m) => m.active && m.type === type);
 
+/** Abilities that are subclasses of another in the original. Only some of its checks count them. */
+const BUILT_ON: Partial<Record<ModifierType, ModifierType[]>> = {
+  ModifierRanged: ['ModifierBandedRanged'],
+  ModifierProvoke: ['ModifierBandedProvoke'],
+};
+/** The original's hasActiveModifierClass: this ability, or one built on it. */
+export const hasKind = (card: Card, type: ModifierType): boolean => has(card, type) || (BUILT_ON[type] ?? []).some((t) => has(card, t));
+
 /** A general's Bloodbound Spell. Not every general in the original has one. The last card still changing it wins. */
 export function spellOf(ctx: Context, general: Card): number | undefined {
   const changed = general.modifiers.filter((m) => m.active && m.type === 'PlayerModifierChangeSignatureCard').at(-1);
@@ -264,6 +272,7 @@ export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: Pl
   && (filter.race === undefined || belongsTo(ctx, unit, filter.race))
   && (!filter.carrying || unit.modifiers.some((m) => filter.carrying!.includes(m.type)))
   && (!filter.having || has(unit, filter.having))
+  && (!filter.havingKind || hasKind(unit, filter.havingKind))
   && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)
   && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'))
   && (!filter.onEnemyHalf || isOnEnemyHalf(ctx, unit, player));

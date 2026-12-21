@@ -21,6 +21,7 @@ const FIEND = 332;
 const AZURE_DRAKE = 521;
 const WIND_DERVISH = 217;
 const SAND_PORTAL = 40006;
+const SABERSPINE_CUB = 11113;
 const IRON_DERVISH = 225;
 const DERVISH: ModifierSpec = { type: 'ModifierStartTurnWatchSummonDervish', summon: WIND_DERVISH };
 
@@ -51,6 +52,10 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
       effects: [{ type: 'summon', card: SAND_PORTAL }, { type: 'returnToHand' }],
     },
   }),
+
+  // ---- Ranged, and Zeal's Ranged ----
+  minion(39, { type: 'ModifierBandingRanged', gives: [{ ...keywords.RANGED, type: 'ModifierBandedRanged' }] }), // Solpiercer
+  minion(11112, keywords.RANGED, { type: 'ModifierMyGeneralAttackWatchSpawnEntity', summon: SABERSPINE_CUB }), // Letigress
 ];
 
 export const FIRSTWATCH_TILES: TileDefinition[] = [

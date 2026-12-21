@@ -187,6 +187,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ModifierProvoked: {},
   ModifierFlying: { activeIn: 'everywhere', limit: 1 },
   ModifierRanged: { activeIn: 'everywhere', limit: 1 },
+  ModifierBandedRanged: { activeIn: 'everywhere', limit: 1 }, // built on Ranged in the original
   ModifierAirdrop: { activeIn: 'everywhere', limit: 1 },
   ModifierTranscendance: { limit: 1 },
 

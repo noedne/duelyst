@@ -77,7 +77,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
     effects: [{ type: 'apply', modifiers: [buff(-2, 0, THIS_TURN)] }],
   }),
   targeted(319, { spell: HIDDEN.killByAttack, targets: { side: 'enemy', maxAtk: 2, near: 'source' }, effects: [{ type: 'kill' }] }), // Nightsorrow Assassin
-  targeted(10953, { spell: HIDDEN.killRanged, targets: { side: 'enemy', having: 'ModifierRanged' }, effects: [{ type: 'kill' }] }), // Crossbones
+  targeted(10953, { spell: HIDDEN.killRanged, targets: { side: 'enemy', havingKind: 'ModifierRanged' }, effects: [{ type: 'kill' }] }), // Crossbones
 
   targeted(219, { spell: HIDDEN.copyTarget, targets: { side: 'enemy' }, effects: [{ type: 'sourceBecomesCopy' }] }), // Mirror Master
   targeted(517, { spell: HIDDEN.swap, targets: { side: 'any' }, effects: [{ type: 'swapWithSource' }] }), // Hearth-Sister
@@ -375,6 +375,6 @@ export const CORE_MINIONS: UnitDefinition[] = [
   minion(11080, FORCEFIELD, { type: 'ModifierInvalidateRush' }), // Night Watcher
   minion(19010, { // Wind Stopper
     type: 'ModifierRangedProvoke',
-    aura: { to: 'enemies', radius: EVERYWHERE, generals: true, having: 'ModifierRanged', grants: [{ type: 'ModifierRangedProvoked' }] },
+    aura: { to: 'enemies', radius: EVERYWHERE, generals: true, havingKind: 'ModifierRanged', grants: [{ type: 'ModifierRangedProvoked' }] },
   }),
 ];

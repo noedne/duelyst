@@ -136,6 +136,8 @@ export interface UnitFilter {
   carrying?: ModifierType[];
   /** Must have this ability, and it must be working. */
   having?: ModifierType;
+  /** Like `having`, but abilities built on it count too, as Zeal's Ranged counts as Ranged. */
+  havingKind?: ModifierType;
   /** Must have lost some health. */
   damaged?: true;
   /** Not a Battle Pet, even a tamed one. */
@@ -394,7 +396,8 @@ export type ModifierType =
   | 'ModifierWraithlingFury'
   | 'ModifierCannotBeReplaced'
   | 'ModifierEgg' | 'ModifierRebirth' | 'ModifierSpawnedFromEgg'
-  | 'ModifierBandingProvoke' | 'ModifierBandedProvoke'
+  | 'ModifierBandingProvoke' | 'ModifierBandedProvoke' | 'ModifierBandingRanged' | 'ModifierBandedRanged'
+  | 'ModifierMyGeneralAttackWatchSpawnEntity'
   | 'ModifierShadowScar' | 'ModifierInkhornGaze'
   | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff' | 'ModifierSandPortal'
   | 'ModifierCounterShadowCreep' | 'ModifierCounterShadowCreepDescriptionProgressDescription'
@@ -526,6 +529,8 @@ export interface Aura {
   race?: number;
   /** Only units with this ability working. */
   having?: ModifierType;
+  /** Like `having`, but abilities built on it count too. */
+  havingKind?: ModifierType;
   /** Only units of some tribe. */
   tribal?: true;
   /** Only these cards. */
