@@ -200,3 +200,47 @@ test('Two Freeblades that swap with the same copy end up on one tile, and either
     assert.ok(s.targets(at(6, 2)).includes('6,2'));
   });
 });
+
+// ---- Exhuming Sands ----
+
+test('Arid Unmaking leaves sands that raise an Iron Dervish when you play a minion, if nothing stands there', () => {
+  scenario([CARD.AridUnmaking, SQUIRE], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end(); // theirs don't count
+    s.play(SQUIRE, at(1, 2)).play(CARD.AridUnmaking, at(1, 2));
+    assert.equal(s.tile(at(1, 2))!.id, CARD.Modifiersexhumingsandname);
+    s.play(SQUIRE, at(1, 1));
+    assert.equal(s.unit(at(1, 2))!.id, CARD.IronDervish);
+    s.play(SQUIRE, at(0, 1));
+    assert.equal(s.units(CARD.IronDervish).length, 1);
+  });
+});
+
+test('Cataclysmic Fault fills the middle column with sands, under units too', () => {
+  scenario([CARD.CataclysmicFault, SQUIRE], [SQUIRE], (s) => {
+    s.move(ME, at(2, 2)).end().end().move(at(2, 2), at(4, 2)).play(CARD.CataclysmicFault, at(0, 0));
+    assert.equal([0, 1, 2, 3, 4].filter((y) => s.tile(at(4, y))?.id === CARD.Modifiersexhumingsandname).length, 5);
+    s.play(SQUIRE, at(3, 2));
+    assert.equal(s.units(CARD.IronDervish).length, 4);
+  });
+});
+
+test('Sandswirl Reader bounces a minion next to it and leaves sands, which ignore the Reader itself', () => {
+  scenario([CARD.SandswirlReader, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(0, 1)).play(CARD.SandswirlReader, at(1, 2)).choose(at(0, 1));
+    assert.equal(s.tile(at(0, 1))!.id, CARD.Modifiersexhumingsandname);
+    assert.equal(s.unit(at(0, 1)), undefined); // the Reader's own summon reached the sands, held back by the choice
+    assert.equal(s.copiesInHand(0, SQUIRE) >= 1, true);
+    s.play(SQUIRE, at(1, 1));
+    assert.equal(s.unit(at(0, 1))!.id, CARD.IronDervish);
+  });
+});
+
+test('Oblivion Sickle leaves sands where your general kills an enemy', () => {
+  scenario([CARD.OblivionSickle, PHOENIX_FIRE, SQUIRE], [SQUIRE], (s) => {
+    s.move(ME, at(2, 2)).end().move(THEM, at(6, 2)).play(SQUIRE, at(5, 2)).end();
+    s.move(at(2, 2), at(4, 2)).play(CARD.OblivionSickle, at(4, 2)).play(PHOENIX_FIRE, at(5, 2)).attack(at(4, 2), at(5, 2));
+    assert.equal(s.tile(at(5, 2))!.owner, 0);
+    s.play(SQUIRE, at(3, 2));
+    assert.equal(s.unit(at(5, 2))!.id, CARD.IronDervish);
+  });
+});

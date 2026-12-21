@@ -56,6 +56,10 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
       return unitsOnBoard(r).filter((unit) => unit.owner !== player).map((unit) => ({ x: unit.x + step, y: unit.y }))
         .filter((tile) => onBoard(ctx, tile) && !isBlocked(r, tile));
     }
+    case 'middleColumn': {
+      const x = Math.floor(ctx.rules.board.columns / 2);
+      return Array.from({ length: ctx.rules.board.rows }, (_, y) => ({ x, y }));
+    }
     case 'enemiesInGeneralsColumn': {
       const enemy = generalOf(state, player === 0 ? 1 : 0);
       return allTiles(ctx).filter((t) => t.x === enemy.x && unitStillAt(r, t)?.owner === enemy.owner);

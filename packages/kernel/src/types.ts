@@ -201,6 +201,8 @@ export type Area =
   /** The free tile before each enemy, generals included. */
   | 'inFrontOfEnemies'
   | 'enemiesInGeneralsColumn'
+  /** Every tile of the middle column, top to bottom. */
+  | 'middleColumn'
   | { randomNearGeneral: number }
   /** Your tiles of one kind. */
   | { ownTiles: number }
@@ -394,7 +396,7 @@ export type ModifierType =
   | 'ModifierEgg' | 'ModifierRebirth' | 'ModifierSpawnedFromEgg'
   | 'ModifierBandingProvoke' | 'ModifierBandedProvoke'
   | 'ModifierShadowScar' | 'ModifierInkhornGaze'
-  | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff'
+  | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff' | 'ModifierSandPortal'
   | 'ModifierCounterShadowCreep' | 'ModifierCounterShadowCreepDescriptionProgressDescription'
   | 'PlayerModifierCardDrawModifier'
   | 'PlayerModifierSummonWatchApplyModifiers'
@@ -646,6 +648,8 @@ export interface Modifier extends ModifierSpec {
   used?: boolean;
   /** Has had its chance and stays off: for good, or until the turn ends if it works once a turn. */
   triggered?: boolean;
+  /** For Exhuming Sands: the card whose play put it on the board, or -1 if none did. */
+  broughtBy?: number;
   /** Action that applied this, or -1 if the card started the game with it. */
   appliedBy: number;
   /** The card that was arriving when this was attached, or the card it is on. Copies keep the original's. */
