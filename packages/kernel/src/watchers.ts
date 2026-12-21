@@ -50,6 +50,21 @@ const endOfTurn = (run: TurnRun): ModifierBehaviour => ({
 });
 /** As `endOfTurn`, on the opponent's turns too. */
 const endOfEveryTurn = (run: TurnRun): ModifierBehaviour => ({ ...endOfTurn(run), endTurn: run });
+/**
+ * Crystal Arbiter: at the end of your turn, a buff for the opponent's. Arriving on the opponent's turn,
+ * a buff for the rest of it. The buffs are its own, not its ability's.
+ */
+const crystalArbiter = (): ModifierBehaviour => {
+  const lasting = (turns: number): TurnRun => (r, card, m) => give(r, card, (m.gives ?? []).map((g) => ({ ...g, durationEndTurn: turns })));
+  const watch = endOfTurn(lasting(2));
+  return {
+    ...watch,
+    activated(r, card, m) {
+      watch.activated!(r, card, m);
+      if (r.state.current !== card.owner) lasting(1)(r, card, m);
+    },
+  };
+};
 const startOfTurn = (run: TurnRun): ModifierBehaviour => ({
   startTurn(r, card, modifier) { if (r.state.current === card.owner) run(r, card, modifier); },
 });
@@ -648,6 +663,10 @@ export const WATCHERS = {
   }),
   ModifierReplaceWatchDamageEnemy: replacing((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals')),
   ModifierSpellWatchApplyModifiers: castingSpell(buffSelf),
+  // Catalyst Quillbeast: every minion, itself included, before the spell lands.
+  ModifierSpellWatchDamageAllMinions: castingSpell((r, card, m) => {
+    for (const unit of unitsOnBoard(r).filter((u) => !u.general)) damage(r, card, unit, m.amount!);
+  }),
   ModifierSpellWatchBloodLeech: castingSpell((r, card, m) => {
     damageEnemyGeneral(r, card, m);
     healMyGeneral(r, card, m);
@@ -781,6 +800,7 @@ export const WATCHERS = {
 
   // ---- Every turn ----
   ModifierEndTurnWatchApplyModifiers: endOfTurn(buffMyMinionsNear),
+  ModifierEndTurnWatchGainTempBuff: crystalArbiter(),
   ModifierEndTurnWatchDamageAllMinions: endOfTurn((r, card, m) => {
     for (const at of allTiles(r.ctx)) {
       const unit = unitStillAt(r, at);
@@ -803,6 +823,17 @@ export const WATCHERS = {
     for (const unit of pickSome(r, myMinionsNear(r, card, m), m.count ?? 1)) give(r, unit, m.gives);
   }),
   ModifierStartTurnWatchSummonDervish: startOfTurn(playNext),
+  // Lavastorm Obelysk: rightwards, then leftwards, with no source. The original spells the flag for
+  // generals two ways, so they are always spared.
+  ModifierStartTurnWatchDamageEnemiesInRow: startOfTurn((r, card, m) => {
+    const { columns } = r.ctx.rules.board;
+    const right = Array.from({ length: columns - card.x - 1 }, (_, i) => card.x + 1 + i);
+    const left = Array.from({ length: card.x }, (_, i) => card.x - 1 - i);
+    for (const x of [...right, ...left]) {
+      const unit = unitStillAt(r, { x, y: card.y });
+      if (unit && unit.owner !== card.owner && !unit.general) r.submit({ type: 'DamageAction', player: card.owner!, target: unit, amount: m.amount! });
+    }
+  }),
   ModifierStartTurnWatchBounceToActionBar: {
     limit: 1,
     ...startOfTurn((r, card) => { if (isActive(card)) returnToHand(r, card); }),

@@ -56,6 +56,11 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
   // ---- Ranged, and Zeal's Ranged ----
   minion(39, { type: 'ModifierBandingRanged', gives: [{ ...keywords.RANGED, type: 'ModifierBandedRanged' }] }), // Solpiercer
   minion(11112, keywords.RANGED, { type: 'ModifierMyGeneralAttackWatchSpawnEntity', summon: SABERSPINE_CUB }), // Letigress
+
+  // ---- Obelysks, and other one-off minions ----
+  minion(243, DERVISH, { type: 'ModifierStartTurnWatchDamageEnemiesInRow', amount: 6 }, { type: 'ModifierPortal' }), // Lavastorm Obelysk
+  minion(550, { type: 'ModifierEndTurnWatchGainTempBuff', gives: [buff(3)] }), // Crystal Arbiter
+  minion(439, { type: 'ModifierSpellWatchDamageAllMinions', amount: 1 }), // Catalyst Quillbeast
 ];
 
 export const FIRSTWATCH_TILES: TileDefinition[] = [

@@ -30,6 +30,7 @@ const DRAW_LATER: Effect = {
   type: 'applyToOwnGeneral', once: true, modifiers: [{ type: 'PlayerModifierCardDrawModifier', extraDraws: 1, durationStartTurn: 1 }],
 };
 const DRAW: Effect = { type: 'draw', who: 'me' };
+const COSTS_NOTHING: ModifierSpec = { type: 'ModifierManaCostChange', buffs: { manaCost: 0 }, absolute: ['manaCost'], fixed: ['manaCost'] };
 
 // ---- Bloodbound Spells ----
 
@@ -503,6 +504,10 @@ const FIRSTWATCH_SPELLS: SpellDefinition[] = [
   spell(20255, { targets: ALLY, effects: [{ type: 'kill' }, { type: 'summon', card: 40006, silent: true }] }), // Arid Unmaking
   spell(20262, { targets: 'anywhere', area: 'middleColumn', effects: [{ type: 'summon', card: 40006 }] }), // Cataclysmic Fault
   spell(20279, { targets: 'anywhere', area: { units: { side: 'ally', havingKind: 'ModifierRanged' } }, effects: [{ type: 'ready' }] }), // Bombard
+  spell(20265, { // Reassemble: only obelysks and braziers. Costs 0 in hand
+    targets: { side: 'ally', only: [214, 215, 216, 230, 242, 243, 253] },
+    effects: [apply(COSTS_NOTHING), { type: 'returnToHand', with: [COSTS_NOTHING] }, DRAW],
+  }),
 ];
 
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({

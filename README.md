@@ -13,9 +13,10 @@ from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards 
 that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
 spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
-From First Watch, 28 of 93 cards so far: those whose only abilities are keywords, six that need
-nothing new, the Sentinels with Pureblade Enforcer, the four that leave Exhuming Sands, and
-Solpiercer, Letigress and Bombard (`packages/cards/src/firstwatch.ts`).
+From First Watch, 32 of 93 cards so far: those whose only abilities are keywords, six that need
+nothing new, the Sentinels with Pureblade Enforcer, the four that leave Exhuming Sands,
+Solpiercer, Letigress and Bombard, and Reassemble, Lavastorm Obelysk, Crystal Arbiter and Catalyst
+Quillbeast (`packages/cards/src/firstwatch.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -242,6 +243,7 @@ changes nothing the comparison can see, so check them again as cards are added:
   it taken never arrives anyway. The check matters only if the unit there dies in between
 - Oblivion Sickle leaving sands where a general dies. The game is over by then
 - Battle Pets counting Zeal's Ranged as Ranged. No Battle Pet can have it
+- Lavastorm Obelysk's damage having no source. Nothing ported asks where that damage came from
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -434,5 +436,7 @@ outside the game's seeded random numbers, so no two runs of it agree.
   such as shadow creep. The original applies its rule for tiles summoned at random to this single tile too.
 - Solpiercer's Zeal Ranged counts as Ranged for Wind Stopper, Crossbones, Bombard and Battle Pets, which ask
   for Ranged or anything built on it, but not for Arrow Whistler, whose aura asks for Ranged itself.
+- Lavastorm Obelysk's damage has no source. Reassemble makes the obelysk cost nothing while it is still on
+  the board, then returns it to your hand with that cost.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
   Mark of Solitude, but the ban on attacking generals can.
