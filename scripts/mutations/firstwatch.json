@@ -2,7 +2,8 @@
  "themes": [
   "First Watch cards that need nothing new",
   "Sentinels",
-  "Exhuming Sands"
+  "Exhuming Sands",
+  "Zeal Ranged"
  ],
  "mutations": [
   {
@@ -186,6 +187,61 @@
    "file": "packages/cards/src/firstwatch.ts",
    "from": "summon: SAND_PORTAL, alsoGenerals: true }",
    "to": "summon: SAND_PORTAL }",
+   "known": true
+  },
+  {
+   "name": "Solpiercer is always Ranged",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "minion(39, { type: 'ModifierBandingRanged', gives: [{ ...keywords.RANGED, type: 'ModifierBandedRanged' }] }),",
+   "to": "minion(39, { ...keywords.RANGED, type: 'ModifierBandedRanged' }),"
+  },
+  {
+   "name": "Zeal's Ranged doesn't count as Ranged",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "  ModifierRanged: ['ModifierBandedRanged'],\n",
+   "to": ""
+  },
+  {
+   "name": "Wind Stopper holds only units with Ranged itself",
+   "file": "packages/cards/src/minions.ts",
+   "from": "generals: true, havingKind: 'ModifierRanged', grants: [{ type: 'ModifierRangedProvoked' }]",
+   "to": "generals: true, having: 'ModifierRanged', grants: [{ type: 'ModifierRangedProvoked' }]"
+  },
+  {
+   "name": "Crossbones sees only Ranged itself",
+   "file": "packages/cards/src/minions.ts",
+   "from": "targets: { side: 'enemy', havingKind: 'ModifierRanged' }",
+   "to": "targets: { side: 'enemy', having: 'ModifierRanged' }"
+  },
+  {
+   "name": "Arrow Whistler counts Zeal's Ranged",
+   "file": "packages/cards/src/minions.ts",
+   "from": "generals: false, having: 'ModifierRanged', grants: [buff(1)]",
+   "to": "generals: false, havingKind: 'ModifierRanged', grants: [buff(1)]"
+  },
+  {
+   "name": "Bombard readies only Ranged itself",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'ally', havingKind: 'ModifierRanged' } }",
+   "to": "area: { units: { side: 'ally', having: 'ModifierRanged' } }"
+  },
+  {
+   "name": "Letigress watches any of your attacks",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "source?.owner === card.owner && source.general;",
+   "to": "source?.owner === card.owner;"
+  },
+  {
+   "name": "Letigress summons loudly",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });",
+   "to": "freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardAction', player: card.owner!, source: card, to, summon: m.summon! });"
+  },
+  {
+   "name": "Battle Pets don't see Zeal's Ranged",
+   "file": "packages/kernel/src/pets.ts",
+   "from": "const ranged = hasKind(pet, 'ModifierRanged');",
+   "to": "const ranged = has(pet, 'ModifierRanged');",
    "known": true
   }
  ]

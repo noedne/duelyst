@@ -92,7 +92,9 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    Sands (`ModifierSandPortal`), which goes with Arid Unmaking and Cataclysmic Fault. The other eight Sentinels
    are in too, with Pureblade Enforcer, which also watches for enemy spells (theme "Sentinels"). So are Exhuming
    Sands and the four cards that leave them: Arid Unmaking, Cataclysmic Fault, Oblivion Sickle and Sandswirl
-   Reader (theme "Exhuming Sands"). Next: banding, then Reassemble, which bounces like the Reader.
+   Reader (theme "Exhuming Sands"), and Solpiercer with Letigress and Bombard (theme "Zeal Ranged").
+   Bloodsworn Gambler can't be compared: the original rolls its chance with Math.random. Next: Reassemble,
+   which bounces like the Reader, then the one-off minions.
 4. **Wartech.** Build is the main mechanism: 14 cards and 24 tokens, structures that count down
    and transform (`ModifierBuild`, `ModifierBuilding`, `ModifierBuildComplete*`). Mechs sharing
    keywords and more Blood Surge too. Themes: building interrupted (dispel, transform, death,

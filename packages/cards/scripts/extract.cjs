@@ -87,6 +87,8 @@ const WITH_ABILITIES = [
   143, 144, 343, 344, 345, 547, 548, 549, 37,
   // First Watch: Exhuming Sands
   246, 20255, 20262, 20263, 30036,
+  // First Watch: Ranged, and Zeal's Ranged
+  39, 20279, 11112,
 ];
 
 const session = SDK.GameSession.create();

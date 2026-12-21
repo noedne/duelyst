@@ -4,7 +4,7 @@
 import type { Action, Card, Modifier, PetAction, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, cardAt, canMove, generalOf, has, hasBlast, isActive, isAdjacent, isUncontrollable, reachableTiles, samePlace, statsOf, unitAt,
+  allTiles, cardAt, canMove, generalOf, has, hasBlast, hasKind, isActive, isAdjacent, isUncontrollable, reachableTiles, samePlace, statsOf, unitAt,
 } from './queries.ts';
 import { whyCantAttack, whyCantMove } from './legality.ts';
 import { unitsOnBoard } from './board.ts';
@@ -26,7 +26,7 @@ const unitsAround = (r: Resolver, at: Position): Card[] => allTiles(r.ctx).filte
 
 /** The nearest units it could attack from a tile. Units that provoke come first. */
 function targetsFrom(r: Resolver, pet: Card, at: Position, meleeOnly: boolean): Card[] {
-  const ranged = has(pet, 'ModifierRanged');
+  const ranged = hasKind(pet, 'ModifierRanged');
   const units = unitsOnBoard(r);
   const inSight = [...new Set([
     ...(ranged ? units : unitsAround(r, at)),
@@ -37,7 +37,7 @@ function targetsFrom(r: Resolver, pet: Card, at: Position, meleeOnly: boolean): 
   const found = { provoke: false, rangedProvoke: false };
   for (const unit of inSight) { // the first of each kind makes it forget everything so far
     const kind = ranged && has(unit, 'ModifierRangedProvoke') ? 'rangedProvoke'
-      : near(unit) && (has(unit, 'ModifierProvoke') || has(unit, 'ModifierBandedProvoke')) ? 'provoke' : null;
+      : near(unit) && hasKind(unit, 'ModifierProvoke') ? 'provoke' : null;
     if (kind) {
       options = found[kind] ? [...options, unit] : [unit];
       found[kind] = true;

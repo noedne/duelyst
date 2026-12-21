@@ -2,7 +2,7 @@
 
 import type { Action, Aura, Card, Modifier, ModifierSpec, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
-import { allTiles, cardAt, has, belongsTo, hasTribe, statsOf } from './queries.ts';
+import { allTiles, cardAt, has, hasKind, belongsTo, hasTribe, statsOf } from './queries.ts';
 import { tileAt, unitStillAt } from './board.ts';
 
 type Hook = (resolver: Resolver, card: Card, modifier: Modifier, action: Action) => void;
@@ -115,6 +115,7 @@ export function coveredBy(resolver: Resolver, card: Card, aura: Omit<Aura, 'gran
     .filter((c) => (c === card ? aura.self === true : aura.to === 'everyone' || (c.owner === card.owner) === (aura.to === 'allies')))
     .filter((c) => (aura.generals || !c.general) && (!aura.kind || c.kind === aura.kind)
       && (!aura.only || aura.only.includes(c.id)) && (aura.race === undefined || belongsTo(ctx, c, aura.race)) && (!aura.having || has(c, aura.having))
+      && (!aura.havingKind || hasKind(c, aura.havingKind))
       && (!aura.tribal || hasTribe(ctx, c)))
     .map((c) => c.index);
 }

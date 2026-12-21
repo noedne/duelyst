@@ -502,6 +502,7 @@ const FIRSTWATCH_SPELLS: SpellDefinition[] = [
   spell(20274, { targets: 'square', area: { units: ALLY, square: true }, effects: [apply(buff(2, 2))] }), // Empyreal Congregation
   spell(20255, { targets: ALLY, effects: [{ type: 'kill' }, { type: 'summon', card: 40006, silent: true }] }), // Arid Unmaking
   spell(20262, { targets: 'anywhere', area: 'middleColumn', effects: [{ type: 'summon', card: 40006 }] }), // Cataclysmic Fault
+  spell(20279, { targets: 'anywhere', area: { units: { side: 'ally', havingKind: 'ModifierRanged' } }, effects: [{ type: 'ready' }] }), // Bombard
 ];
 
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({

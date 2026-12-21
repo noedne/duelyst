@@ -244,3 +244,54 @@ test('Oblivion Sickle leaves sands where your general kills an enemy', () => {
     assert.equal(s.unit(at(5, 2))!.id, CARD.IronDervish);
   });
 });
+
+test('Oblivion Sickle leaves your own sands as they are where it kills', () => {
+  scenario([CARD.CataclysmicFault, CARD.OblivionSickle, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.move(ME, at(2, 2)).play(CARD.CataclysmicFault, at(0, 0)).end().move(THEM, at(6, 2)).end();
+    s.move(at(2, 2), at(3, 2)).end().move(at(6, 2), at(5, 2)).play(SQUIRE, at(4, 2)).end();
+    const sands = s.tile(at(4, 2))!.index;
+    s.play(CARD.OblivionSickle, at(3, 2)).play(PHOENIX_FIRE, at(4, 2)).attack(at(3, 2), at(4, 2));
+    assert.equal(s.unit(at(4, 2)), undefined);
+    assert.equal(s.tile(at(4, 2))!.index, sands);
+  });
+});
+
+// ---- Ranged, and Zeal's Ranged ----
+
+test('Solpiercer is Ranged only next to your general', () => {
+  scenario([CARD.Solpiercer], [SQUIRE], (s) => {
+    s.play(CARD.Solpiercer, at(1, 2)).end().end();
+    assert.ok(s.targets(at(1, 2)).includes('8,2'));
+    s.move(ME, at(0, 4));
+    assert.ok(!s.targets(at(1, 2)).includes('8,2'));
+  });
+});
+
+test('Zeal\'s Ranged counts for Wind Stopper and Crossbones, but not for Arrow Whistler', () => {
+  scenario([CARD.Solpiercer, CARD.ArrowWhistler], [CARD.WindStopper, CARD.Crossbones], (s) => {
+    s.play(CARD.Solpiercer, at(1, 2)).play(CARD.ArrowWhistler, at(1, 1)).end();
+    assert.equal(s.stats(at(1, 2)), '3/4');
+    s.play(CARD.WindStopper, at(7, 2)).end();
+    assert.deepEqual(s.targets(at(1, 2)), ['7,2']);
+    s.end().play(CARD.Crossbones, at(7, 1));
+    assert.ok(s.choices('followup').includes('1,2'));
+  });
+});
+
+test('Bombard readies a Solpiercer next to your general', () => {
+  scenario([CARD.Solpiercer, CARD.Bombard], [SQUIRE], (s) => {
+    s.play(CARD.Solpiercer, at(1, 2)).end().end();
+    s.attack(at(1, 2), THEM).play(CARD.Bombard, at(0, 0)).attack(at(1, 2), THEM);
+    assert.equal(s.damageTo(THEM), 6);
+  });
+});
+
+test('Letigress summons a Saberspine Cub beside itself when your general attacks', () => {
+  scenario([CARD.Letigress], [SQUIRE], (s) => {
+    s.move(ME, at(2, 2)).play(CARD.Letigress, at(1, 2)).end();
+    s.move(THEM, at(6, 2)).play(SQUIRE, at(5, 2)).end();
+    s.move(at(2, 2), at(4, 2)).attack(at(4, 2), at(5, 2));
+    const [cub] = s.units(CARD.SaberspineCub, 0);
+    assert.ok(cub && Math.abs(cub.x - 1) <= 1 && Math.abs(cub.y - 2) <= 1);
+  });
+});

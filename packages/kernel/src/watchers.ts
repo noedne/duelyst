@@ -92,6 +92,10 @@ const myMinionAttacking = after('action', (r, card, _m, a) => {
   const source = sourceOf(r, a);
   return a.type === 'AttackAction' && !a.parent && source?.owner === card.owner && !source?.general;
 });
+const myGeneralAttacking = after('action', (r, card, _m, a) => {
+  const source = sourceOf(r, a);
+  return a.type === 'AttackAction' && !a.parent && source?.owner === card.owner && source.general;
+});
 const attackingOrAttacked = after('action', (_r, card, _m, a) => (
   a.type === 'AttackAction' && !a.parent && (a.source === card.index || a.target === card.index)));
 const moving = after('action', (_r, card, _m, a) => a.type === 'MoveAction' && a.source === card.index);
@@ -426,6 +430,10 @@ export const WATCHERS = {
   ModifierMyMoveWatchSpawnEntity: moving(playNext),
   ModifierMyAttackOrAttackedWatchSpawnMinionNearby: attackingOrAttacked(summonNext),
   ModifierMyAttackWatchSpawnMinionNearby: attacking(summonNext),
+  // Letigress: unlike most, it doesn't plan together with others of its kind.
+  ModifierMyGeneralAttackWatchSpawnEntity: myGeneralAttacking((r, card, m) => {
+    for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
+  }),
   ModifierMyTeamMoveWatchAnyReasonBuffTarget: {
     action(r, card, m, a) { for (const unit of myMinionsMoved(r, card, a)) give(r, unit, m.gives); },
   },
@@ -811,6 +819,7 @@ export const WATCHERS = {
   // ---- Standing in the right place ----
   ModifierBandingAttack: whileThere(besideMyGeneral),
   ModifierBandingApplyModifiers: whileThere(besideMyGeneral),
+  ModifierBandingRanged: whileThere(besideMyGeneral),
 
   // ---- Opening Gambits and a Dying Wish from Bloodborn and Ancient Bonds ----
   ModifierOpeningGambitEquipArtifact: openingGambit((r, card, m) => {
