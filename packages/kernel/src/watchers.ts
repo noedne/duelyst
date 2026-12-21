@@ -124,9 +124,10 @@ const shatters = (r: Resolver, card: Card, a: Action) => {
 const healing = after('afterCleanup', (_r, _c, _m, a) => a.type === 'HealAction' && (a.healed ?? 0) > 0);
 const replacing = after('action', (_r, card, _m, a) => a.type === 'ReplaceCardFromHandAction' && a.player === card.owner);
 const opponentDrawing = after('action', (_r, card, _m, a) => a.type === 'DrawCardAction' && a.player !== card.owner);
-const castingSpell = after('before', (r, card, _m, a) => (
-  (a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction')
-  && a.player === card.owner && targetOf(r, a)?.kind === 'spell'));
+const isCasting = (r: Resolver, a: Action) => (
+  (a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction') && targetOf(r, a)?.kind === 'spell');
+const castingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player === card.owner);
+const enemyCastingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player !== card.owner);
 
 const isSummon: Test = (r, card, _m, a) => isPlay(a) && targetOf(r, a)?.kind === 'unit' && a.target !== card.index;
 const opponentSummoning = after('afterCleanup', (r, card, m, a) => isSummon(r, card, m, a) && a.player !== card.owner);
@@ -423,6 +424,7 @@ export const WATCHERS = {
   ModifierMyMoveWatchDrawCard: moving(drawForMe),
   ModifierMyMoveWatchSpawnEntity: moving(playNext),
   ModifierMyAttackOrAttackedWatchSpawnMinionNearby: attackingOrAttacked(summonNext),
+  ModifierMyAttackWatchSpawnMinionNearby: attacking(summonNext),
   ModifierMyTeamMoveWatchAnyReasonBuffTarget: {
     action(r, card, m, a) { for (const unit of myMinionsMoved(r, card, a)) give(r, unit, m.gives); },
   },
@@ -649,6 +651,9 @@ export const WATCHERS = {
   }),
   ModifierSpellWatchSpawnEntity: castingSpell(summonNext),
   ModifierSpellWatchPutCardInHand: castingSpell((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierEnemySpellWatchBuffSelf: enemyCastingSpell(buffSelf),
+  ModifierEnemySpellWatchPutCardInHand: enemyCastingSpell((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierEnemySpellWatchCopySpell: enemyCastingSpell((r, card, _m, a) => putInHand(r, card, targetOf(r, a)!.id)),
   ModifierDrawCardWatchCopySpell: after('action', (r, card, _m, a) => (
     a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'))((r, card, _m, a) => {
     r.submit({ type: 'PutCardInHandAction', player: card.owner!, target: cloneCard(r, targetOf(r, a)!, card.owner!) });

@@ -291,9 +291,17 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
 
   RandomTeleportAction: teleport,
   TeleportAction: teleport,
+  /** Where the units were when it was made, unless one of them had yet to arrive. */
   SwapUnitsAction(r, action) {
-    Object.assign(sourceOf(r, action), must(action.to));
-    Object.assign(targetOf(r, action), must(action.from));
+    const [source, target] = [sourceOf(r, action), targetOf(r, action)];
+    let [to, from] = [must(action.to), must(action.from)];
+    if (!onBoard(r.ctx, to) || !onBoard(r.ctx, from)) {
+      [to, from] = [{ x: target.x, y: target.y }, { x: source.x, y: source.y }];
+      Object.assign(action, { to, from });
+    }
+    if (!onBoard(r.ctx, to) || !onBoard(r.ctx, from)) return;
+    Object.assign(source, to);
+    Object.assign(target, from);
   },
   TeleportInFrontOfUnitAction(r, action) {
     const unit = cardAt(r.state, must(action.inFrontOf));

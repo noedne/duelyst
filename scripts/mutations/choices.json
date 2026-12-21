@@ -127,7 +127,7 @@
   {
    "name": "swap one way",
    "file": "packages/kernel/src/actions.ts",
-   "from": "    Object.assign(targetOf(r, action), must(action.from));\n",
+   "from": "    Object.assign(target, from);\n",
    "to": ""
   },
   {

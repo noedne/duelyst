@@ -57,7 +57,9 @@ const CHECKS: Checks = {
     const unit = unitAt(state, command.from);
     const target = unitAt(state, command.to);
     if (!unit || unit.owner !== state.current) return 'Not your unit';
-    if (!target || target === unit) return 'Nothing to attack there';
+    // Two units can end up on one tile, as when two Freeblades swap with the same minion. The
+    // original then lets either attack that tile, which finds the same unit both times.
+    if (!target || (target === unit && !isShared(state, unit))) return 'Nothing to attack there';
     if (!ctx.rules.friendlyFire && target.owner === unit.owner) return 'That is your own unit';
     if (isUncontrollable(unit)) return 'That unit acts by itself';
     const { atk, reach } = statsOf(ctx, unit);
@@ -142,5 +144,14 @@ export function legalCommands(ctx: Context, state: GameState): Command[] {
     candidates.push({ type: 'replace', hand });
     for (const at of tiles) candidates.push({ type: 'play', hand, at });
   });
-  return candidates.filter((c) => whyIllegal(ctx, state, c) === null);
+  // Units sharing a tile have the same commands, listed once.
+  const seen = new Set<string>();
+  return candidates.filter((c) => {
+    const key = JSON.stringify(c);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return whyIllegal(ctx, state, c) === null;
+  });
 }
+
+const isShared = (state: GameState, unit: Card) => boardCards(state).some((c) => c.kind === 'unit' && c !== unit && samePlace(c, unit));

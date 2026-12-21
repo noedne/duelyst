@@ -83,6 +83,8 @@ const WITH_ABILITIES = [
   30026, 30027, 30028, 30029, 30030, 30031,
   // First Watch: cards that need nothing new
   41, 242, 11109, 20274, 30032, 30033,
+  // First Watch: Sentinels, and what watches for the opponent's spells
+  143, 144, 343, 344, 345, 547, 548, 549, 37,
 ];
 
 const session = SDK.GameSession.create();

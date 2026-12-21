@@ -217,8 +217,8 @@ export function reachableTiles(ctx: Context, state: GameState, unit: Card): Posi
 export const hasBlast = (card: Card): boolean => has(card, 'ModifierBlastAttack') || has(card, 'ModifierBlastAttackStrong');
 
 export const inReach = (ctx: Context, unit: Card, at: Position): boolean => {
+  // Its own tile is in reach too. That matters only when another unit shares it.
   const { reach } = statsOf(ctx, unit);
-  if (samePlace(unit, at)) return false;
   if (hasBlast(unit) && (unit.x === at.x || unit.y === at.y)) return true;
   return Math.abs(unit.x - at.x) <= reach && Math.abs(unit.y - at.y) <= reach;
 };

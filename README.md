@@ -13,8 +13,8 @@ from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards 
 that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
 spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
-From First Watch, 12 of 93 cards so far: those whose only abilities are keywords, and six that need
-nothing new (`packages/cards/src/firstwatch.ts`).
+From First Watch, 21 of 93 cards so far: those whose only abilities are keywords, six that need
+nothing new, and the Sentinels with Pureblade Enforcer (`packages/cards/src/firstwatch.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -235,6 +235,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Bur turning into another pet only once, if it survives a second hit before it has changed
 - Dreadnought sparing the egg it leaves itself. It has left the board by the time the egg comes
 - Crimson Coil passing over a general that has the Battle Pet ability. No card here makes one
+- Bound Tormentor's copy keeping what made the minion what it was. The minion hasn't arrived when
+  the copy is made, so it has gained nothing yet, unless it gained it in a hand
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -412,5 +414,12 @@ has dealt damage, which is not ported either.
   extra draw Solarius gives your general can't be dispelled, and goes when Solarius leaves its side.
 - Mandrake and Pantheran count what happened before they were drawn: every minion played from a hand by
   either player, and every Scion's Wish you have cast. Minions summoned any other way don't count.
+- A Sentinel passes on what it gained in hand to what it turns into, except changes to its cost.
+  Even a gift of an aura, such as Aerial Rift's Airdrop, stays for good.
+- A Sentinel waiting for spells also wakes for the second choice of a spell, but not of a minion,
+  and Mizuchi, Skullprophet and Drake Dowager wake for any attack the enemy general makes.
+- A swap looks up where the units are as it happens only if one of them was not on the board when
+  it was made. So two Freeblades that wake for the same copy of a minion both end up on one tile.
+  Each unit there can then attack the tile, which in the original means attacking itself.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
   Mark of Solitude, but the ban on attacking generals can.

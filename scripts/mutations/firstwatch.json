@@ -1,6 +1,7 @@
 {
  "themes": [
-  "First Watch cards that need nothing new"
+  "First Watch cards that need nothing new",
+  "Sentinels"
  ],
  "mutations": [
   {
@@ -38,6 +39,103 @@
    "file": "packages/cards/src/firstwatch.ts",
    "from": "minion(11109, { type: 'ModifierImmuneToAttacks' })",
    "to": "minion(11109)"
+  },
+  {
+   "name": "a Sentinel forgets what it gained in hand",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "{ summonWith: gained }",
+   "to": "{}"
+  },
+  {
+   "name": "a Sentinel passes on changes to its cost",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "!m.inherent && m.type !== 'ModifierManaCostChange'",
+   "to": "!m.inherent"
+  },
+  {
+   "name": "a Sentinel passes on what it was made with",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "!m.inherent && m.type !== 'ModifierManaCostChange'",
+   "to": "m.type !== 'ModifierManaCostChange'"
+  },
+  {
+   "name": "the attack on a Sentinel misses what it became",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "if (revealed && action.target === card.index) action.target = revealed.index;",
+   "to": ""
+  },
+  {
+   "name": "a minion's second choice wakes a Sentinel waiting for spells",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "while (root.followUpOf !== undefined) root = cardAt(resolver.state, root.followUpOf);",
+   "to": ""
+  },
+  {
+   "name": "a Sentinel wakes on its owner's turn",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "if (state.current === card.owner || !wakes(resolver, card, action)) return;",
+   "to": "if (!wakes(resolver, card, action)) return;"
+  },
+  {
+   "name": "a Sentinel waiting for summons wakes though it is about to go",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "&& isActive(card) && !isDoomed(resolver, card);",
+   "to": "&& isActive(card);"
+  },
+  {
+   "name": "Bound Tormentor's copy costs 1 less",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "{ type: 'ModifierManaCostChange', buffs: { manaCost: -2 } }],",
+   "to": "{ type: 'ModifierManaCostChange', buffs: { manaCost: -1 } }],"
+  },
+  {
+   "name": "Bound Tormentor's copy loses what made the minion what it was",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "summonWith: [...identityOf(resolver, arriving), {",
+   "to": "summonWith: [{",
+   "known": true
+  },
+  {
+   "name": "a swap keeps where a unit was before it arrived",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "if (!onBoard(r.ctx, to) || !onBoard(r.ctx, from)) {",
+   "to": "if (false) {"
+  },
+  {
+   "name": "units sharing a tile list their commands twice",
+   "file": "packages/kernel/src/legality.ts",
+   "from": "if (seen.has(key)) return false;",
+   "to": ""
+  },
+  {
+   "name": "a unit can't attack a tile it shares",
+   "file": "packages/kernel/src/legality.ts",
+   "from": "(target === unit && !isShared(state, unit))",
+   "to": "target === unit"
+  },
+  {
+   "name": "Pureblade Enforcer grows on your own spells too",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const enemyCastingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player !== card.owner);",
+   "to": "const enemyCastingSpell = after('before', (r, card, _m, a) => isCasting(r, a));"
+  },
+  {
+   "name": "Drake Dowager calls a drake when attacked too",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "ModifierMyAttackWatchSpawnMinionNearby: attacking(summonNext),",
+   "to": "ModifierMyAttackWatchSpawnMinionNearby: attackingOrAttacked(summonNext),"
+  },
+  {
+   "name": "Skullprophet weakens your own general",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "affects: ['opponent'], gives: [{ ...buff(-1)",
+   "to": "affects: ['me'], gives: [{ ...buff(-1)"
+  },
+  {
+   "name": "Mind Cage Oni waits for summons",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSpellCast')",
+   "to": "sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSummonDamageIt')"
   }
  ]
 }
