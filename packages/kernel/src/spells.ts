@@ -316,10 +316,10 @@ const EFFECTS: Effects = {
     if (!effect.ifCrowded || freeTilesAround(r, enemy).length === 0) r.submit({ type: 'RemoveRandomArtifactAction', target: enemy });
   },
   removeArtifacts({ r, unit }) { if (unit) r.submit({ type: 'RemoveArtifactsAction', target: unit }); },
-  returnToHand({ r, player, unit }) {
+  returnToHand({ r, player, unit }, effect) {
     if (!unit) return;
     r.submit({ type: 'RemoveAction', player, target: unit });
-    r.submit({ type: 'PutCardInHandAction', player: ownerOf(unit), summon: unit.id, summonWith: identityOf(r, unit) });
+    r.submit({ type: 'PutCardInHandAction', player: ownerOf(unit), summon: unit.id, summonWith: [...identityOf(r, unit), ...effect.with ?? []] });
   },
   summonFromEnemyDeck({ r, player, at }) {
     const [stolen] = pickFromDeck(r, player === 0 ? 1 : 0, 'unit', 1);

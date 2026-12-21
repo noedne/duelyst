@@ -89,6 +89,8 @@ const WITH_ABILITIES = [
   246, 20255, 20262, 20263, 30036,
   // First Watch: Ranged, and Zeal's Ranged
   39, 20279, 11112,
+  // First Watch: obelysks, and other one-off minions
+  20265, 243, 550, 439,
 ];
 
 const session = SDK.GameSession.create();

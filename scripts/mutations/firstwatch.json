@@ -3,7 +3,8 @@
   "First Watch cards that need nothing new",
   "Sentinels",
   "Exhuming Sands",
-  "Zeal Ranged"
+  "Zeal Ranged",
+  "obelysks and one-offs"
  ],
  "mutations": [
   {
@@ -243,6 +244,61 @@
    "from": "const ranged = hasKind(pet, 'ModifierRanged');",
    "to": "const ranged = has(pet, 'ModifierRanged');",
    "known": true
+  },
+  {
+   "name": "Lavastorm Obelysk burns generals too",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (unit && unit.owner !== card.owner && !unit.general) r.submit({ type: 'DamageAction', player: card.owner!, target: unit, amount: m.amount! });",
+   "to": "if (unit && unit.owner !== card.owner) r.submit({ type: 'DamageAction', player: card.owner!, target: unit, amount: m.amount! });"
+  },
+  {
+   "name": "Lavastorm Obelysk burns leftwards first",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const x of [...right, ...left]) {",
+   "to": "for (const x of [...left, ...right]) {"
+  },
+  {
+   "name": "Lavastorm Obelysk's burn has a source",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "r.submit({ type: 'DamageAction', player: card.owner!, target: unit, amount: m.amount! });\n    }\n  }),",
+   "to": "r.submit({ type: 'DamageAction', player: card.owner!, source: card, target: unit, amount: m.amount! });\n    }\n  }),",
+   "known": true
+  },
+  {
+   "name": "Crystal Arbiter's buff lasts one turn",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const watch = endOfTurn(lasting(2));",
+   "to": "const watch = endOfTurn(lasting(1));"
+  },
+  {
+   "name": "Crystal Arbiter arriving on the opponent's turn gets nothing",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      if (r.state.current !== card.owner) lasting(1)(r, card, m);\n",
+   "to": ""
+  },
+  {
+   "name": "Catalyst Quillbeast spares itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of unitsOnBoard(r).filter((u) => !u.general)) damage(r, card, unit, m.amount!);",
+   "to": "for (const unit of unitsOnBoard(r).filter((u) => !u.general && u !== card)) damage(r, card, unit, m.amount!);"
+  },
+  {
+   "name": "Reassemble's obelysk keeps its cost",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'returnToHand', with: [COSTS_NOTHING] }",
+   "to": "{ type: 'returnToHand' }"
+  },
+  {
+   "name": "Reassemble doesn't touch the obelysk on the board",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [apply(COSTS_NOTHING), { type: 'returnToHand', with: [COSTS_NOTHING] }, DRAW],",
+   "to": "effects: [{ type: 'returnToHand', with: [COSTS_NOTHING] }, DRAW],"
+  },
+  {
+   "name": "Reassemble takes any minion",
+   "file": "packages/cards/src/spells.ts",
+   "from": "targets: { side: 'ally', only: [214, 215, 216, 230, 242, 243, 253] },",
+   "to": "targets: { side: 'ally' },"
   }
  ]
 }

@@ -294,7 +294,8 @@ export type Effect = { when?: When } & (
   /** From the enemy general. `ifCrowded`: only if no minion could be summoned next to it. */
   | { type: 'removeRandomArtifact'; ifCrowded?: true }
   | { type: 'removeArtifacts' }
-  | { type: 'returnToHand' }
+  /** `with` goes onto the card in hand, as Reassemble's lower cost does. */
+  | { type: 'returnToHand'; with?: ModifierSpec[] }
   /** Silently summons a random minion out of the opponent's deck. */
   | { type: 'summonFromEnemyDeck' }
   // These happen once, however many tiles are affected.
@@ -397,7 +398,8 @@ export type ModifierType =
   | 'ModifierCannotBeReplaced'
   | 'ModifierEgg' | 'ModifierRebirth' | 'ModifierSpawnedFromEgg'
   | 'ModifierBandingProvoke' | 'ModifierBandedProvoke' | 'ModifierBandingRanged' | 'ModifierBandedRanged'
-  | 'ModifierMyGeneralAttackWatchSpawnEntity'
+  | 'ModifierMyGeneralAttackWatchSpawnEntity' | 'ModifierStartTurnWatchDamageEnemiesInRow' | 'ModifierEndTurnWatchGainTempBuff'
+  | 'ModifierSpellWatchDamageAllMinions'
   | 'ModifierShadowScar' | 'ModifierInkhornGaze'
   | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff' | 'ModifierSandPortal'
   | 'ModifierCounterShadowCreep' | 'ModifierCounterShadowCreepDescriptionProgressDescription'

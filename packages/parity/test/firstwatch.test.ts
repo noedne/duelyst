@@ -105,6 +105,8 @@ test('Drake Dowager calls an Azure Drake when it attacks, once revealed', () => 
     s.move(at(4, 2), at(5, 2)).end().attack(at(6, 2), at(5, 2)).end();
     s.attack(at(4, 3), at(6, 2));
     assert.equal(s.units(CARD.WhyteDrake, 0).length, 1);
+    s.end().move(at(6, 2), at(5, 3)).attack(at(5, 3), at(4, 3)); // being attacked doesn't count
+    assert.equal(s.units(CARD.WhyteDrake, 0).length, 1);
   });
 });
 
@@ -293,5 +295,60 @@ test('Letigress summons a Saberspine Cub beside itself when your general attacks
     s.move(at(2, 2), at(4, 2)).attack(at(4, 2), at(5, 2));
     const [cub] = s.units(CARD.SaberspineCub, 0);
     assert.ok(cub && Math.abs(cub.x - 1) <= 1 && Math.abs(cub.y - 2) <= 1);
+  });
+});
+
+// ---- Obelysks, and other one-off minions ----
+
+test('Lavastorm Obelysk burns the enemy minions in its row at the start of your turn, but not their general', () => {
+  scenario([CARD.LavastormObelysk], [SQUIRE], (s) => {
+    s.play(CARD.LavastormObelysk, at(1, 2)).end().play(SQUIRE, at(7, 2)).play(SQUIRE, at(7, 1)).end();
+    assert.equal(s.unit(at(7, 2)), undefined);
+    assert.equal(s.damageTo(at(7, 1)), 0);
+    assert.equal(s.damageTo(THEM), 0);
+    assert.equal(s.units(CARD.WindDervish, 0).length, 1);
+  });
+});
+
+test('Lavastorm Obelysk burns rightwards first', () => {
+  scenario([CARD.LavastormObelysk, AMULET], [SQUIRE], (s) => {
+    s.play(AMULET, ME).move(ME, at(3, 2)).end().move(THEM, at(6, 2)).play(SQUIRE, at(5, 1)).play(SQUIRE, at(7, 1)).end();
+    s.move(at(3, 2), at(5, 2)).play(CARD.LavastormObelysk, at(6, 1)).end().end();
+    assert.equal(s.unit(at(5, 1)), undefined);
+    assert.equal(s.unit(at(7, 1)), undefined);
+  });
+});
+
+test('Crystal Arbiter has 3 more Attack during the opponent\'s turn only', () => {
+  scenario([CARD.CrystalArbiter], [SQUIRE], (s) => {
+    s.play(CARD.CrystalArbiter, at(1, 2));
+    assert.equal(s.stats(at(1, 2)), '1/4');
+    s.end();
+    assert.equal(s.stats(at(1, 2)), '4/4');
+    s.end();
+    assert.equal(s.stats(at(1, 2)), '1/4');
+  });
+});
+
+test('Catalyst Quillbeast hurts every minion, itself too, before your spell lands', () => {
+  scenario([CARD.CatalystQuillbeast, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).end();
+    s.play(CARD.CatalystQuillbeast, at(1, 2)).play(PHOENIX_FIRE, at(7, 2));
+    assert.equal(s.unit(at(7, 2)), undefined); // 1 and then 3 is all of its 4 health
+    assert.equal(s.damageTo(at(1, 2)), 1);
+    assert.equal(s.damageTo(ME), 0);
+  });
+});
+
+test('Reassemble returns an obelysk to your hand for nothing, and draws a card', () => {
+  scenario([CARD.Reassemble, CARD.TrygonObelysk, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.TrygonObelysk, at(1, 2)).play(SQUIRE, at(1, 1));
+    assert.ok(!s.isLegal(CARD.Reassemble, at(1, 1)));
+    const held = s.handSize(0);
+    s.play(CARD.Reassemble, at(1, 2));
+    assert.equal(s.handSize(0), held + 1); // the obelysk and a new card, less Reassemble
+    const { hand } = s.state.players[0];
+    const obelysk = hand.map((i) => (i === null ? undefined : s.state.cards[i])).find((c) => c?.id === CARD.TrygonObelysk)!;
+    assert.ok(obelysk.modifiers.some((m) => m.type === 'ModifierManaCostChange' && m.buffs?.manaCost === 0));
   });
 });
