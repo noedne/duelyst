@@ -1,0 +1,43 @@
+{
+ "themes": [
+  "First Watch cards that need nothing new"
+ ],
+ "mutations": [
+  {
+   "name": "War Judicator shields itself too",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "({ type: 'Modifier', aura: { to: 'allies', radius: 1, generals: false, grants } })",
+   "to": "({ type: 'Modifier', aura: { to: 'allies', radius: 1, generals: false, self: true, grants } })"
+  },
+  {
+   "name": "Trygon Obelysk summons two Dervishes",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "minion(242, DERVISH, DERVISH, DERVISH,",
+   "to": "minion(242, DERVISH, DERVISH,"
+  },
+  {
+   "name": "Empyreal Congregation buffs your general too",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: ALLY, square: true }, effects: [apply(buff(2, 2))]",
+   "to": "area: { units: { side: 'ally', generals: true }, square: true }, effects: [apply(buff(2, 2))]"
+  },
+  {
+   "name": "Unbounded Energy Amulet gives no Attack",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "artifact(30033, { type: 'Modifier', buffs: { atk: 1 } }, ",
+   "to": "artifact(30033, "
+  },
+  {
+   "name": "Halo Bulwark reaches two tiles",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "artifact(30032, nearbyAllies(keywords.FORCEFIELD))",
+   "to": "artifact(30032, { type: 'Modifier', aura: { to: 'allies', radius: 2, generals: false, grants: [keywords.FORCEFIELD] } })"
+  },
+  {
+   "name": "Sinister Silhouette can be attacked",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "minion(11109, { type: 'ModifierImmuneToAttacks' })",
+   "to": "minion(11109)"
+  }
+ ]
+}

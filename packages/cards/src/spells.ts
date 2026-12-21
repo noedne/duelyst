@@ -496,8 +496,14 @@ const UNLOCKABLE_SPELLS: SpellDefinition[] = [
   }),
 ];
 
+// ---- First Watch ----
+
+const FIRSTWATCH_SPELLS: SpellDefinition[] = [
+  spell(20274, { targets: 'square', area: { units: ALLY, square: true }, effects: [apply(buff(2, 2))] }), // Empyreal Congregation
+];
+
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({
   kind: 'spell', id, name, cost: 0, targets: 'anywhere', effects: [], ...(printed(id).direct ? { direct: true } : {}),
 }));
 
-export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...HIDDEN_SPELLS];
+export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...FIRSTWATCH_SPELLS, ...HIDDEN_SPELLS];

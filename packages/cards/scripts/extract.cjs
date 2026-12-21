@@ -81,6 +81,8 @@ const WITH_ABILITIES = [
   434, 239, 240, 433, 11093, 11098, 334, 338, 11096, 20253, 20260,
   // Bloodborn and Ancient Bonds: artifacts
   30026, 30027, 30028, 30029, 30030, 30031,
+  // First Watch: cards that need nothing new
+  41, 242, 11109, 20274, 30032, 30033,
 ];
 
 const session = SDK.GameSession.create();

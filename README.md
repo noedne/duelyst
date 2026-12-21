@@ -13,6 +13,8 @@ from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards 
 that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
 spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
+From First Watch, 12 of 93 cards so far: those whose only abilities are keywords, and six that need
+nothing new (`packages/cards/src/firstwatch.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
