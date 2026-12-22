@@ -54,7 +54,8 @@ export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | 
     ...own, index: r.nextIndex(), active: false, wasActive: false,
     removed: false, endTurnsElapsed: copyOf?.ends ?? 0, startTurnsElapsed: copyOf?.starts ?? 0, parent: parent?.index ?? null,
     // The original asks the whole line of parents, so what an aura's gift gives counts too.
-    fromAura: parent !== null && (parent.aura !== undefined || BEHAVIOURS[parent.type].met !== undefined || parent.fromAura), appliedBy: -1, sourceCard: copyOf?.sourceCard ?? null,
+    fromAura: parent !== null && (parent.aura !== undefined || BEHAVIOURS[parent.type].met !== undefined || parent.fromAura),
+    appliedBy: -1, sourceCard: copyOf?.sourceCard ?? null,
     ...(copyOf?.list === undefined ? {} : { listFrom: copyOf.list, savedList: structuredClone(r.state.lists[copyOf.list]!) }),
     ...(usesLists(spec.summonWith) ? { savedWith: withNewLists(r, spec.summonWith, r.state.lists) } : {}),
     ...(spec.aura ? { coverage: { cards: [], leaving: [], stale: true } } : {}),
@@ -64,8 +65,11 @@ export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | 
 /** A modifier's definition, without anything that has happened to it. */
 export function specOf(modifier: Modifier): ModifierSpec {
   const {
-    index: _i, active: _a, wasActive: _w, removed: _r, depleted: _d, endTurnsElapsed: _e, startTurnsElapsed: _t, met: _m, triggered: _g, used: _u, counted: _n, countedBefore: _h, cost: _k,
-    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, savedFrom: _sf, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, turnsLeft: _tl, fulfilled: _ff, fleeting: _fl, tally: _ta, ...spec
+    index: _i, active: _a, wasActive: _w, removed: _r, depleted: _d, endTurnsElapsed: _e, startTurnsElapsed: _t,
+    met: _m, triggered: _g, used: _u, counted: _n, countedBefore: _h, cost: _k,
+    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, savedFrom: _sf, appliedBy: _b, sourceCard: _s,
+    list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c,
+    cardsLeft: _cl, turnsLeft: _tl, fulfilled: _ff, fleeting: _fl, tally: _ta, ...spec
   } = modifier;
   return spec;
 }

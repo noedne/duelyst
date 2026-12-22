@@ -106,13 +106,18 @@ export const BUILDING = {
     const another = createFromList(r, m, listed(r, m, { type, builds: { card: builds!.card, turns: builds!.turns } }), (list) => (
       createCard(r, card.id, player, list.filter((ability) => BUILDINGS.has(ability.type)))));
     r.submit({ type: 'PlayCardSilentlyAction', player, source: card, to: first, target: another });
-    for (const to of pickSome(r, tiles.filter((at) => at !== first), 1)) r.submit({ type: 'PlayCardSilentlyAction', player, source: card, to, summon: DERVISH });
+    for (const to of pickSome(r, tiles.filter((at) => at !== first), 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player, source: card, to, summon: DERVISH });
+    }
   }),
   ModifierBuildingSlowEnemies: (() => {
     const base = building();
     return { ...base, activated(r: Resolver, card: Card, m: Modifier) { base.activated!(r, card, m); applyModifier(r, card, SLOWS_ENEMIES, m); } };
   })(),
-  ModifierCounterBuildProgress: { ...countdown, after(r, card, m, action) { if (action.type === 'StartTurnAction') r.trigger(card, m, () => countdown.recount!(r, card, m)); } },
+  ModifierCounterBuildProgress: {
+    ...countdown,
+    after(r, card, m, action) { if (action.type === 'StartTurnAction') r.trigger(card, m, () => countdown.recount!(r, card, m)); },
+  },
   ModifierCounterBuildProgressDescription: { activeIn: 'everywhere', limit: 1 },
   // Architect-T2K5: something of its owner's has just been built.
   ModifierMyBuildWatchDrawCards: {

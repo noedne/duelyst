@@ -122,7 +122,9 @@ export const ONGOING = {
   }),
   // Not planned with other summons.
   ModifierBondSpawnEntity: bond((r, card, m) => {
-    for (const to of pickSome(r, freeTilesAround(r, card), m.count ?? 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
+    for (const to of pickSome(r, freeTilesAround(r, card), m.count ?? 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
+    }
   }),
 
   // ---- Random abilities, never the same one twice ----

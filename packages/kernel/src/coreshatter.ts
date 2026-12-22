@@ -23,13 +23,16 @@ const deckOf = (r: Resolver, card: Card): Card[] => r.state.players[card.owner!]
 /** Silently summons a random one of these cards from the deck beside a unit. The card is picked first, even if there is no room. */
 function summonOneOf(r: Resolver, card: Card, cards: Card[]): void {
   for (const target of pickSome(r, cards, 1)) {
-    for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target, option: 'fromDeck' });
+    for (const to of pickSome(r, freeTilesAround(r, card), 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target, option: 'fromDeck' });
+    }
   }
 }
 
 /** As an enemy is stunned, whether or not the stun takes hold. */
 const stunningEnemy = after('before', (r, card, _m, a) => (
-  a.type === 'ApplyModifierAction' && (a.modifier?.type === 'ModifierStunned' || a.modifier?.type === 'ModifierStunnedVanar') && targetOf(r, a)!.owner !== card.owner));
+  a.type === 'ApplyModifierAction' && (a.modifier?.type === 'ModifierStunned' || a.modifier?.type === 'ModifierStunnedVanar')
+  && targetOf(r, a)!.owner !== card.owner));
 
 const EQUIPPING: ReadonlySet<ActionType> = new Set(['PlayCardFromHandAction', 'PlayCardAction', 'PlayCardSilentlyAction']);
 const equipping = after('action', (r, card, _m, a) => EQUIPPING.has(a.type) && a.player === card.owner && targetOf(r, a)?.kind === 'artifact');
@@ -81,7 +84,8 @@ export const CORESHATTER = {
   ModifierAlwaysBackstabbed: {
     modify(_r, card, _m, action) { if (isAttack(action) && action.target === card.index) action.noStrikeback = true; },
   },
-  ModifierSummonWatchApplyModifiersToRanged: summoning((r, _c, _m, a) => hasKind(targetOf(r, a)!, 'ModifierRanged'))((r, _card, m, a) => give(r, targetOf(r, a)!, m.gives)),
+  ModifierSummonWatchApplyModifiersToRanged: summoning((r, _c, _m, a) => hasKind(targetOf(r, a)!, 'ModifierRanged'))((r, _card, m, a) => (
+    give(r, targetOf(r, a)!, m.gives))),
   ModifierMyAttackWatchApplyModifiers: attacking((r, card, m) => give(r, card, m.gives)),
   ModifierStartTurnWatchRemoveEntity: { identity: true, ...startOfTurn(leave) }, // Pandatentiary's bears
 
@@ -198,7 +202,9 @@ export const CORESHATTER = {
     const last = r.spellsCastThisTurn(card.owner!).at(-1);
     if (last) putInHand(r, card, last.id);
   }),
-  ModifierDyingWishDamageGeneral: dyingWish((r, card, m) => r.submit({ type: 'DamageAction', player: card.owner!, target: myGeneral(r, card), amount: m.amount! })),
+  ModifierDyingWishDamageGeneral: dyingWish((r, card, m) => r.submit({
+    type: 'DamageAction', player: card.owner!, target: myGeneral(r, card), amount: m.amount!,
+  })),
   ModifierReplaceWatchShuffleCardIntoDeck: replacing((r, card, m) => r.submit({ type: 'PutCardInDeckAction', player: card.owner!, summon: m.summon! })),
   ModifierOpponentSummonWatchSummonMinionInFront: opponentSummoning((r, card, m, a) => {
     const to = inFrontOf(targetOf(r, a)!);

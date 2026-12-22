@@ -59,7 +59,9 @@ export const COMBAT = {
   ModifierMyAttackWatchBonusManaCrystal: attacking((r, card) => r.submit({ type: 'BonusManaCoreAction', player: card.owner!, source: card })), // Shivers
   // Letigress: unlike most, it doesn't plan together with others of its kind.
   ModifierMyGeneralAttackWatchSpawnEntity: myGeneralAttacking((r, card, m) => {
-    for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
+    for (const to of pickSome(r, freeTilesAround(r, card), 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
+    }
   }),
   // Iceshatter Gauntlet's: attacking a stunned minion kills it, and it can't strike back.
   ModifierShatteringHeart: {
@@ -128,7 +130,9 @@ export const COMBAT = {
   ModifierEnemyAttackWatchGainAttack: enemyAttacking((r, card, m, a) => { if (a.target === card.index) give(r, card, m.gives); }), // Impervious Giago
   ModifierWhenAttackedDestroyThis: { // Deathmark
     after(r, card, _m, a) {
-      if (a.type === 'AttackAction' && !a.parent && a.target === card.index && isActive(card)) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: card });
+      if (a.type === 'AttackAction' && !a.parent && a.target === card.index && isActive(card)) {
+        r.submit({ type: 'KillAction', player: card.owner!, source: card, target: card });
+      }
     },
   },
 
@@ -394,7 +398,9 @@ export const COMBAT = {
       if (isSpellDamage(r, action) && action.target === card.index && sourceOf(r, action)?.kind === 'spell') action.multiplier = 0;
     },
   },
-  ModifierTakeDamageWatchHealMyGeneral: damaged((r, card, m) => r.submit({ type: 'HealAction', player: card.owner!, source: card, target: myGeneral(r, card), amount: m.amount! })),
+  ModifierTakeDamageWatchHealMyGeneral: damaged((r, card, m) => r.submit({
+    type: 'HealAction', player: card.owner!, source: card, target: myGeneral(r, card), amount: m.amount!,
+  })),
   ModifierInvulnerable: {
     activeIn: 'everywhere',
     removable: false,

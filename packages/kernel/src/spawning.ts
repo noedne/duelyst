@@ -33,7 +33,8 @@ export function pickSome<T>(r: Resolver, from: T[], count: number): T[] {
 
 /** Random cards of one kind from a player's deck. They stay there for now. */
 export const pickFromDeck = (r: Resolver, player: PlayerIndex, kind: Card['kind'], count: number, race?: number): Card[] => (
-  pickSome(r, r.state.players[player].deck.map((i) => cardAt(r.state, i)).filter((c) => c.kind === kind && (race === undefined || belongsTo(r.ctx, c, race))), count));
+  pickSome(r, r.state.players[player].deck.map((i) => cardAt(r.state, i))
+    .filter((c) => c.kind === kind && (race === undefined || belongsTo(r.ctx, c, race))), count));
 
 // ---- Summoning beside a unit ----
 
