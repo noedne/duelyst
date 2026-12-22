@@ -424,13 +424,13 @@
   },
   {
    "name": "moebius auras",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/turns.ts",
    "from": "statsOf(r.ctx, card, false);",
    "to": "statsOf(r.ctx, card);"
   },
   {
    "name": "moebius damage",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/turns.ts",
    "from": "    card.damage = 0;\n    const { atk, hp }",
    "to": "    const { atk, hp }"
   },

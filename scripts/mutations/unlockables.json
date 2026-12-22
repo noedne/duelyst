@@ -106,7 +106,7 @@
   },
   {
    "name": "Blood Echoes on the first free tile",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/turns.ts",
    "from": "to: free[r.randomInt(free.length)]!",
    "to": "to: free[0]!"
   },

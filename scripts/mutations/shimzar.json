@@ -282,7 +282,7 @@
   },
   {
    "name": "Dawn's Eye on every turn",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/turns.ts",
    "from": "ModifierEndTurnWatchRefreshArtifacts: endOfTurn(",
    "to": "ModifierEndTurnWatchRefreshArtifacts: endOfEveryTurn("
   },
