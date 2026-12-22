@@ -278,6 +278,15 @@ test('a Songhai relic hits a random enemy, a Vanar one summons Night Howlers, as
   relicStrike(CARD.CrystalCloaker, (s) => assert.equal(s.units(CARD.NightHowler).length, 2));
 });
 
+test('a Vanar relic forged from a minion with no Attack still summons one Night Howler', () => {
+  scenario([CARD.Reliquarian, CARD.BonechillBarrier], [CARD.AerialRift], (s) => {
+    s.play(CARD.BonechillBarrier, at(0, 1)).choose(at(0, 0)).choose(at(1, 0)).end(2);
+    assert.equal(s.stats(at(0, 1)).split('/')[0], '0');
+    s.play(CARD.Reliquarian, at(0, 3)).choose(at(0, 1)).end(2);
+    assert.equal(strike(s).units(CARD.NightHowler).length, 1);
+  });
+});
+
 test('a Vetruvian relic brings back dead minions, a Magmar one buffs the others', () => {
   relicStrike(CARD.Gust, (s) => assert.equal(s.units(CARD.Gust).length, 1));
   relicStrike(CARD.ErraticRaptyr, (s) => assert.equal(s.stats(at(0, 3)), '8/8'));

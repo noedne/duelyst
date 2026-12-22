@@ -58,7 +58,7 @@
   {
    "name": "one summon each",
    "file": "packages/kernel/src/spawning.ts",
-   "from": "source: m, count: m.count ?? 1,",
+   "from": "source: m, count: Math.max(1, m.count ?? 1),",
    "to": "source: m, count: 1,"
   },
   {
