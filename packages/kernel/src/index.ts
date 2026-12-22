@@ -121,7 +121,7 @@ function createGame(
   const state: GameState = {
     status: 'new', turn: 0, turnEnded: false, current: 0,
     players: [player(rules.startingMana), player(rules.startingMana + 1)],
-    cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [], unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], healedThisTurn: false, fallenByCause: [], heals: [0, 0], lists: {},
+    cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [], unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], putOnBoard: [], healedThisTurn: false, fallenByCause: [], heals: [0, 0], lists: {},
     nextIndex: 1, rng: seed >>> 0,
   };
   const resolver = new Resolver(ctx, state, observer);

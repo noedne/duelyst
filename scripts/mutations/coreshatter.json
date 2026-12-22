@@ -1,0 +1,21 @@
+{
+ "themes": ["Intensify", "Intensify spells"],
+ "mutations": [
+  {"name": "Intensify counts the opponent's cards", "file": "packages/kernel/src/intensify.ts", "from": "put.player === owner && ways.has(put.type)", "to": "ways.has(put.type)"},
+  {"name": "Intensify counts spells like minions", "file": "packages/kernel/src/intensify.ts", "from": "'PlayCardFromHandAction', 'PlaySignatureCardAction', 'PlayCardAction'", "to": "'PlaySignatureCardAction'"},
+  {"name": "Intensify counts only played minions", "file": "packages/kernel/src/intensify.ts", "from": "ways: ReadonlySet<ActionType> = PLAYS", "to": "ways: ReadonlySet<ActionType> = CAST"},
+  {"name": "the Intensify label starts at 0", "file": "packages/kernel/src/intensify.ts", "from": "m.counted = 1 + timesPlayed(r, card);", "to": "m.counted = timesPlayed(r, card);"},
+  {"name": "the Intensify label is never brought up to date", "file": "packages/kernel/src/intensify.ts", "from": "m.counted = (m.counted ?? 0) + 1;", "to": "m.counted = (m.counted ?? 0);"},
+  {"name": "Dustdrinker leaves an attack buff of 0", "file": "packages/cards/src/coreshatter.ts", "from": "gives: [buff(0, 1)]", "to": "gives: [{ type: 'Modifier', buffs: { atk: 0, maxHP: 1 } }]"},
+  {"name": "Riftwalker spares friends", "file": "packages/kernel/src/intensify.ts", "from": "for (const target of unitsAround(r, card)) r.submit", "to": "for (const target of unitsAround(r, card).filter((u) => u.owner !== card.owner)) r.submit"},
+  {"name": "Coalfist can pick your general", "file": "packages/kernel/src/intensify.ts", "from": "friendsAround(r, card).filter((u) => !u.general)", "to": "friendsAround(r, card)"},
+  {"name": "Coalfist's buff stays", "file": "packages/cards/src/coreshatter.ts", "from": "{ ...buff(2), durationEndTurn: 1 }", "to": "buff(2)"},
+  {"name": "Legion's return is its owner's action", "file": "packages/kernel/src/intensify.ts", "from": "r.submit({ type: 'PutCardInDeckAction', target", "to": "r.submit({ type: 'PutCardInDeckAction', player: card.owner!, target"},
+  {"name": "Bolster helps your general", "file": "packages/kernel/src/spells.ts", "from": "for (const unit of unitsOnBoard(r)) if (unit.owner === player && !unit.general) applyModifier(r, unit, { type: 'Modifier', buffs: { maxHP } });", "to": "for (const unit of unitsOnBoard(r)) if (unit.owner === player) applyModifier(r, unit, { type: 'Modifier', buffs: { maxHP } });"},
+  {"name": "Painful Pluck can waste creep under an enemy", "file": "packages/kernel/src/spells.ts", "from": "u.owner !== player && !isMine(u)", "to": "u.owner !== player"},
+  {"name": "Painful Pluck creep under an enemy names the spell", "file": "packages/kernel/src/spells.ts", "from": "r.submit({ type: 'PlayCardSilentlyAction', player, to: { x, y }, summon: card });", "to": "r.submit({ type: 'PlayCardSilentlyAction', player, source, to: { x, y }, summon: card });"},
+  {"name": "Painful Pluck can waste creep on creep", "file": "packages/kernel/src/spells.ts", "from": "allTiles(r.ctx).filter((at) => !isOurTile(r, at, source)) : []", "to": "allTiles(r.ctx) : []"},
+  {"name": "Wanderlust moves minions already over", "file": "packages/kernel/src/spells.ts", "from": "u.owner !== player && !isOnHalf(r.ctx, u, player)", "to": "u.owner !== player"},
+  {"name": "Wanderlust sends them the wrong way", "file": "packages/kernel/src/spells.ts", "from": "player === 0 ? 'left' : 'right' });\n    }\n  },\n};", "to": "player === 0 ? 'right' : 'left' });\n    }\n  },\n};"}
+ ]
+}

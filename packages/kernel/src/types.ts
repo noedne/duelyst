@@ -421,6 +421,16 @@ export type Effect = { when?: When } & (
   | { type: 'shareKeywordsWithGeneral' }
   /** Every minion in your hand, then in your deck, becomes this card. */
   | { type: 'replaceMinionsHeld'; card: number; with: ModifierSpec[] }
+  /** Damage or healing, this much for each time you have cast this spell, this time included. */
+  | { type: 'intensify'; as: 'damage' | 'heal'; amount: number }
+  /** Your minions get this much more health for each time you have cast this spell. */
+  | { type: 'intensifyHealth'; health: number }
+  /** For each time you have cast this spell, this many beside your general. */
+  | { type: 'intensifySummon'; card: number; count: number }
+  /** For each time you have cast this spell, one of these under an enemy minion, or anywhere if there are no more. */
+  | { type: 'intensifyCreep'; card: number }
+  /** For each time you have cast this spell, a random enemy minion that isn't on your half goes there. */
+  | { type: 'intensifyLure' }
 );
 
 // ---- Modifiers: abilities, buffs and ongoing effects ----
@@ -635,7 +645,10 @@ export type ModifierType =
   | 'ModifierStackingShadowsBonusDamageEqualNumberTiles' // from Coreshatter: the Gate to the Undervault can summon it
   // Reliquarian's relics
   | 'ModifierForgedArtifactDescription' | 'ModifierTakeDamageWatchHealMyGeneral' | 'ModifierMyAttackOrCounterattackWatchDamageRandomEnemy'
-  | 'ModifierMyAttackWatchSummonDeadMinions' | 'ModifierMyAttackMinionWatchStealGeneralHealth' | 'ModifierDealDamageWatchApplyModifiersToAllies';
+  | 'ModifierMyAttackWatchSummonDeadMinions' | 'ModifierMyAttackMinionWatchStealGeneralHealth' | 'ModifierDealDamageWatchApplyModifiersToAllies'
+  // Coreshatter: Intensify, and the counter that shows its level.
+  | 'ModifierCounterIntensify' | 'ModifierCounterIntensifyDescription' | 'ModifierIntensifyBuffSelf' | 'ModifierIntensifyDamageEnemyGeneral'
+  | 'ModifierIntensifyDamageNearby' | 'ModifierIntensifyTempBuffNearbyMinion' | 'ModifierIntensifySpawnEntitiesNearby' | 'ModifierIntensifyOneManArmy';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
 
@@ -988,6 +1001,8 @@ export interface GameState {
   minionsPlayed: { card: number; player: PlayerIndex }[];
   /** Units put on the board in any way but by turning into something, oldest first. */
   unitsSummoned: { card: number; player: PlayerIndex }[];
+  /** Everything anyone has tried to put on the board, in any way, oldest first. */
+  putOnBoard: { card: number; player: PlayerIndex; type: ActionType }[];
   /** Lists that copies share, by the modifier that was copied. */
   lists: Record<number, SharedList>;
   nextIndex: number;

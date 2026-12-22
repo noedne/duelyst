@@ -22,6 +22,8 @@ export interface ModifierView {
   attributeBuffsFixed?: string[];
   durability?: number;
   canAbsorb?: boolean;
+  /** What an Intensify card's label says. */
+  level?: number;
   endTurnsLeft?: number;
   startTurnsLeft?: number;
   bonusMana?: number;

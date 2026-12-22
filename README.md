@@ -18,6 +18,7 @@ rest (`packages/cards/src/firstwatch.ts`) but Matter Shaper and Twilight Reiki, 
 later sets, and Bloodsworn Gambler, which can't be compared. From Wartech, 93 of 94 cards, with the tokens they
 bring: Build, the last of Blood Surge, the Mechs, Gate to the Undervault, Reliquarian and its relics, and all the
 rest (`packages/cards/src/wartech.ts`) but Monolithic Vision, which picks from a pool that reaches later sets.
+From Coreshatter, 18 of 101 cards so far: Intensify and a few others (`packages/cards/src/coreshatter.ts`).
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -505,3 +506,9 @@ outside the game's seeded random numbers, so no two runs of it agree.
 - Abyssal Tormentors add to each other: with two of them, a tile of Shadow Creep does the bonus twice.
 - Upper Hand does nothing at all with an empty hand.
 - Sunstrike always covers the whole row, wherever in it you aim. Wintertide can't be aimed at the top or bottom row.
+- Intensify counts a minion each time one is put on the board in any way, even when something turns into it or its tile
+  turns out to be taken. It counts a spell only when it is cast. What was played from a hand is not special.
+- An Intensify minion acts every time its ability starts working, not only when it is played.
+- The number an Intensify card shows starts again from 0 when a cancelled choice rebuilds the game. What the card does is
+  counted afresh, and stays right.
+- Painful Pluck puts what is left over anywhere, but never on your own Shadow Creep.

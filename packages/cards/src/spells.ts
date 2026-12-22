@@ -654,8 +654,24 @@ export const WARTECH_SPELLS: SpellDefinition[] = [
   }),
 ];
 
+// ---- Coreshatter ----
+
+/** Every Intensify card shows how much it would do now. */
+const INTENSIFY: ModifierSpec[] = [{ type: 'ModifierCounterIntensify' }];
+const WIND_DERVISH = 217;
+
+const CORESHATTER_SPELLS: SpellDefinition[] = [
+  // Intensify
+  spell(20315, { targets: 'anywhere', effects: [{ type: 'intensifyHealth', health: 2 }], abilities: INTENSIFY }), // Bolster
+  spell(20354, { targets: { side: 'enemy', generals: true }, effects: [{ type: 'intensify', as: 'damage', amount: 1 }], abilities: INTENSIFY }), // Knucklestorm
+  spell(20356, { targets: 'anywhere', effects: [{ type: 'intensifyCreep', card: SHADOW_CREEP }], abilities: INTENSIFY }), // Painful Pluck
+  spell(20357, { targets: 'anywhere', effects: [{ type: 'intensifySummon', card: WIND_DERVISH, count: 2 }], abilities: INTENSIFY }), // Accumulonimbus
+  spell(20358, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'intensify', as: 'heal', amount: 3 }], abilities: INTENSIFY }), // Invigoration
+  spell(20375, { targets: 'anywhere', effects: [{ type: 'intensifyLure' }], abilities: INTENSIFY }), // Wanderlust
+];
+
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({
   kind: 'spell', id, name, cost: 0, targets: 'anywhere', effects: [], ...(printed(id).direct ? { direct: true } : {}),
 }));
 
-export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...FIRSTWATCH_SPELLS, ...WARTECH_SPELLS, ...HIDDEN_SPELLS];
+export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...FIRSTWATCH_SPELLS, ...WARTECH_SPELLS, ...CORESHATTER_SPELLS, ...HIDDEN_SPELLS];
