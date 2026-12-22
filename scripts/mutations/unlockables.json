@@ -344,7 +344,7 @@
   },
   {
    "name": "Ghoulie's ability works only on the board",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "  ModifierBelongsToAllRaces: { activeIn: 'everywhere' },",
    "to": "  ModifierBelongsToAllRaces: {},"
   },
@@ -428,39 +428,39 @@
   },
   {
    "name": "Nightshroud counts itself",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "const arcanysts = boardCards(r.state).filter((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, ARCANYST));",
    "to": "const arcanysts = boardCards(r.state).filter((c) => c.owner === card.owner && belongsTo(r.ctx, c, ARCANYST));"
   },
   {
    "name": "Nightshroud skips a heal of nothing",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "  heal(r, card, myGeneral(r, card), amount);\n  damage(r, card, enemyGeneral(r, card), amount);",
    "to": "  if (amount > 0) heal(r, card, myGeneral(r, card), amount);\n  damage(r, card, enemyGeneral(r, card), amount);",
    "known": true
   },
   {
    "name": "Trinity Wing hands out in order",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "while (left.length > 0) putInHand(r, card, left.splice(r.randomInt(left.length), 1)[0]!);",
    "to": "while (left.length > 0) putInHand(r, card, left.shift()!);"
   },
   {
    "name": "Trinity Wing gives again each time",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "const left = m.cardsLeft ??= [...m.cards!];",
    "to": "const left = [...m.cards!];",
    "known": true
   },
   {
    "name": "a copy of Trinity Wing gets what is left",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "const left = m.cardsLeft ??= [...m.cards!];",
    "to": "const left = m.cards!;"
   },
   {
    "name": "Kindred Hunter plans with others",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "  ModifierBondSpawnEntity: bond((r, card, m) => {\n    for (const to",
    "to": "  ModifierBondSpawnEntity: bond((r, card, m) => {\n    if (m.count !== 0) { summonNext(r, card, m); return; }\n    for (const to"
   },
@@ -478,7 +478,7 @@
   },
   {
    "name": "Sol Pontiff works anywhere",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "  ModifierBandingApplyModifiers: whileThere(besideMyGeneral),",
    "to": "  ModifierBandingApplyModifiers: whileThere(() => true),"
   },
@@ -740,7 +740,7 @@
   },
   {
    "name": "the Releaser picks the minion first",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "      const to = tiles[r.randomInt(tiles.length)]!;\n      const dead = r.fallenMinions(card.owner!);\n      if (dead.length === 0) return;\n",
    "to": "      const dead = r.fallenMinions(card.owner!);\n      if (dead.length === 0) return;\n      const to = tiles[r.randomInt(tiles.length)]!;\n"
   },
@@ -782,7 +782,7 @@
   },
   {
    "name": "thrown away Releaser draws only a tile",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "      if (dead.length > 0) r.randomInt(dead.length);\n",
    "to": ""
   },

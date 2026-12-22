@@ -14,13 +14,13 @@
  "mutations": [
   {
    "name": "zir any general",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "      if (!general.removed) return; // the other player's, or another one has taken over by now\n",
    "to": ""
   },
   {
    "name": "zir dispelled",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "has(unit, 'ModifierBackupGeneral'));",
    "to": "unit.modifiers.some((m) => m.type === 'ModifierBackupGeneral' || unit.id === 20));"
   },
@@ -276,7 +276,7 @@
   },
   {
    "name": "howler limit",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "ModifierImmuneToSpellsByEnemy: { limit: 1 }",
    "to": "ModifierImmuneToSpellsByEnemy: {}"
   },
@@ -295,14 +295,14 @@
   },
   {
    "name": "jugg deactivated",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "      m.countedBefore = 0;\n      m.counted = 0;\n",
    "to": "",
    "known": true
   },
   {
    "name": "jugg newest",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "filter((g) => g.parent === m.index).reverse();\n      for (const buff of given",
    "to": "filter((g) => g.parent === m.index);\n      for (const buff of given",
    "known": true
@@ -351,7 +351,7 @@
   },
   {
    "name": "banded heal",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "if (r.state.current === card.owner && card.damage > 0) healSelf(r, card, card.damage); },",
    "to": "if (r.state.current === card.owner && card.damage > 0) healSelf(r, card, card.damage); },\n    activated(r, card) { if (r.isEndingTurn(card) && card.damage > 0) healSelf(r, card, card.damage); },"
   },

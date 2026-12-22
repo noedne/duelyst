@@ -82,7 +82,7 @@ happened, in order, for animation and logs.
 
 | Folder | Purpose |
 |---|---|
-| `kernel` | The rules. Depends on nothing else here. Start with `resolver.ts`; abilities are in `watchers.ts` and `modifiers.ts`, made of parts in `when.ts` and `what.ts`. |
+| `kernel` | The rules. Depends on nothing else here. Start with `resolver.ts`; abilities are in `modifiers.ts` and the files `watchers.ts` joins, made of parts in `when.ts` and `what.ts`. |
 | `cards` | Stats and names extracted from the original (`npm run extract-cards`); abilities written by hand. `CARD.PhoenixFire` is a card's ID |
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
@@ -129,16 +129,16 @@ Artifacts are just as short, in `artifacts.ts`: a list of what the general gets.
 Units with only the ten keywords are extracted automatically. For anything else:
 
 A minion that does something when something happens usually needs one line in `minions.ts`,
-and, if the combination is new, one line in `watchers.ts` pairing a *when* with a *what*:
+and, if the combination is new, one line pairing a *when* with a *what*, in the file for that kind of *when*. `watchers.ts` lists those:
 
 ```ts
 minion(318, { type: 'ModifierDeathWatchDamageEnemyGeneral', amount: 1 })   // minions.ts
-ModifierHealWatchBuffSelf: healing(buffSelf),                              // watchers.ts
+ModifierHealWatchBuffSelf: healing(buffSelf),                              // reactions.ts
 ```
 
 1. Add its ID to `packages/cards/scripts/extract.cjs` and run `npm run extract-cards`.
 2. Describe it in `packages/cards/src/minions.ts`, `spells.ts` or `artifacts.ts`. Random games then use it at once.
-3. If it needs new behaviour, add that to `watchers.ts` or `modifiers.ts`, any new spell effect to `spells.ts`, and any new action to `actions.ts`.
+3. If it needs new behaviour, add that to one of the files `watchers.ts` joins or to `modifiers.ts`, any new spell effect to `spells.ts`, and any new action to `actions.ts`.
 4. Run `npm run parity`, then `npm run parity -- themes`. A difference is saved to `out/`, and
    reported as a short list of commands. If new cards share a mechanic, add a theme for them.
 5. Script rare situations in `packages/parity/test`, using `scenario.ts`. Random games miss
