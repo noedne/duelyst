@@ -2,7 +2,7 @@
 // does this by rebuilding itself from JSON, so lists that were shared stop being shared and some
 // counts start over. This copies that. Part of the resolver.
 
-import type { GameState } from './types.ts';
+import type { GameState, ModifierSpec } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { cardAt } from './queries.ts';
 import { coveredBy } from './behaviour.ts';
@@ -46,6 +46,11 @@ export function restoreSnapshot(r: Resolver): void {
       if (modifier.index in state.lists) {
         modifier.list ??= savedListOf(modifier); // its own was never touched by its copies
         modifier.savedList = state.lists[modifier.index]!;
+      }
+      // A list can hold abilities with lists of their own.
+      for (const key of ['list', 'savedList'] as const) {
+        const list = modifier[key] as ModifierSpec[] | undefined;
+        if (usesLists(list)) modifier[key] = withNewLists(r, list, lists);
       }
     }
   }

@@ -42,4 +42,5 @@ export const HIDDEN = {
   summonNeutral: 20253,
   fight: 20260,
   bounceAndSpawn: 20263,
+  forgeArtifact: 20345,
 };

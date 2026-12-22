@@ -371,16 +371,18 @@ export class Resolver {
   /** Effects can't target a unit that is gone or doomed, or summon onto an occupied tile. */
   private isPointless(request: ActionRequest): boolean {
     const { type, target, to, summon } = request;
-    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && board.unitStillAt(this, to) !== undefined;
-    if (summon !== undefined) return to != null && this.makesUnit(summon) && board.unitStillAt(this, to) !== undefined;
+    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && board.anyUnitStillAt(this, to) !== undefined;
+    if (summon !== undefined) return to != null && this.makesUnit(summon) && board.anyUnitStillAt(this, to) !== undefined;
     if (type === 'RefreshExhaustionAction' && this.isRushPrevented(target!)) return true;
     if (type === 'RemoveModifierAction' || type === 'RevealHiddenCardAction' || !target?.played) return false;
     return target.removed || (!(request.immediate ?? DEPTH_FIRST.has(type)) && board.isDoomed(this, target));
   }
 
-  private isRefused({ type, target }: ActionRequest): boolean {
-    if (type !== 'DieAction' || !target) return false;
-    return target.modifiers.some((m) => m.active && BEHAVIOURS[m.type].refuses?.(this, target, m) === true);
+  /** Whether an ability on the target, or on what is acting, keeps it from happening. */
+  private isRefused(request: ActionRequest): boolean {
+    const { target, source } = request;
+    return [target, source].some((card, i) => card != null && !(i === 1 && card === target)
+      && card.modifiers.some((m) => m.active && BEHAVIOURS[m.type].refuses?.(this, card, m, request) === true));
   }
 
   /** Night Watcher holds back Rush, but not other things that ready a unit. */

@@ -393,8 +393,8 @@
   {
    "name": "Owlbeast Sage ignores Ghoulie",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "unit.owner === card.owner && belongsTo(r.ctx, unit, m.race!)) give(r, unit, m.gives);",
-   "to": "unit.owner === card.owner && raceOf(r.ctx, unit) === m.race) give(r, unit, m.gives);"
+   "from": "if (unit !== card && unit.owner === card.owner && belongsTo(r.ctx, unit, m.race!)) give(r, unit, m.gives);",
+   "to": "if (unit !== card && unit.owner === card.owner && raceOf(r.ctx, unit) === m.race) give(r, unit, m.gives);"
   },
   {
    "name": "Bond with any minion",
@@ -491,8 +491,8 @@
   {
    "name": "Feralu buffs every minion",
    "file": "packages/kernel/src/behaviour.ts",
-   "from": "&& (!aura.tribal || hasTribe(ctx, c)))",
-   "to": ")"
+   "from": "&& (!aura.tribal || hasTribe(ctx, c)) ",
+   "to": ""
   },
   {
    "name": "Feralu leaves out Ghoulie",
@@ -613,8 +613,8 @@
   {
    "name": "a fight deals no damage",
    "file": "packages/kernel/src/behaviour.ts",
-   "from": "type === 'AttackAction' || type === 'DamageAsAttackAction' ? statsOf",
-   "to": "type === 'AttackAction' ? statsOf"
+   "from": "isAttack(action) || type === 'DamageAsAttackAction' ? statsOf",
+   "to": "isAttack(action) ? statsOf"
   },
   {
    "name": "EMP dispels tiles",
@@ -801,8 +801,8 @@
   {
    "name": "Iceshatter kills generals",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "return a.type === 'AttackAction' && a.source === card.index && !!target && !target.general\n",
-   "to": "return a.type === 'AttackAction' && a.source === card.index && !!target\n"
+   "from": "return isAttack(a) && a.source === card.index && !!target && !target.general\n",
+   "to": "return isAttack(a) && a.source === card.index && !!target\n"
   },
   {
    "name": "Iceshatter ignores Vanar stuns",

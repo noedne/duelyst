@@ -1,9 +1,10 @@
 // What an ability can hook into, and questions abilities ask about the action in front of them.
 
+import type { ActionRequest } from './resolver.ts';
 import type { Action, Aura, Card, Modifier, ModifierSpec, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
-import { allTiles, cardAt, has, hasKind, belongsTo, hasTribe, statsOf } from './queries.ts';
-import { tileAt, unitStillAt } from './board.ts';
+import { allTiles, cardAt, generalOf, has, hasKind, belongsTo, hasTribe, statsOf } from './queries.ts';
+import { anyUnitStillAt, tileAt } from './board.ts';
 
 type Hook = (resolver: Resolver, card: Card, modifier: Modifier, action: Action) => void;
 
@@ -25,7 +26,9 @@ export interface ModifierBehaviour {
   /** Before an action executes. Anything queued here lands ahead of its results. */
   before?: Hook;
   /** Whether it stops its card from dying. */
-  refuses?(resolver: Resolver, card: Card, modifier: Modifier): boolean;
+  refuses?(resolver: Resolver, card: Card, modifier: Modifier, request: ActionRequest): boolean;
+  /** For a building: a turn closer to being finished. */
+  progress?(resolver: Resolver, card: Card, modifier: Modifier): void;
   /** For Grow: grows now, whatever the time. */
   grow?(resolver: Resolver, card: Card, modifier: Modifier): void;
   /** Just after an action executed. */
@@ -79,18 +82,22 @@ export const sourceOf = (resolver: Resolver, action: Pick<Action, 'source'>) => 
   action.source === null ? null : cardAt(resolver.state, action.source));
 export const targetOf = (resolver: Resolver, action: Action) => (
   action.target === null ? null : cardAt(resolver.state, action.target));
-export const isDamage = ({ type }: Action) => type === 'AttackAction' || type === 'DamageAction'
-  || type === 'RandomDamageAction' || type === 'HurtingDamageAction' || type === 'DamageAsAttackAction';
+/** An attack of any kind: chosen, caused by an ability, or forced by a spell. */
+export const isAttack = ({ type }: Pick<Action, 'type'>) => type === 'AttackAction' || type === 'ForcedAttackAction';
+export const isDamage = (action: Pick<Action, 'type'>) => isAttack(action) || action.type === 'DamageAction'
+  || action.type === 'RandomDamageAction' || action.type === 'HurtingDamageAction' || action.type === 'DamageAsAttackAction';
 
 /** An attack a player chose, rather than one caused by an ability. */
 export const isChosenAttack = (action: Action, by: Card) => action.type === 'AttackAction'
   && !action.parent && action.source === by.index;
+/** One a spell makes it do. Most abilities count that as if it had been chosen. */
+export const isForcedAttack = (action: Action, by: Card) => action.type === 'ForcedAttackAction' && action.source === by.index;
 
 /** What an action's damage comes to, with everything that has changed it so far. */
 export function damageOf(r: Resolver, action: Pick<Action, 'type' | 'source' | 'amount' | 'bonus' | 'multiplier' | 'absorbed'>): number {
   const { type, amount = 0, bonus = 0, multiplier = 1, absorbed = 0 } = action;
   if (type === 'HurtingDamageAction') return r.ctx.rules.fatigueDamage; // nothing can change or prevent fatigue
-  const base = type === 'AttackAction' || type === 'DamageAsAttackAction' ? statsOf(r.ctx, sourceOf(r, action)!).atk : amount;
+  const base = isAttack(action) || type === 'DamageAsAttackAction' ? statsOf(r.ctx, sourceOf(r, action)!).atk : amount;
   return Math.floor(Math.max(0, Math.max(0, base + bonus) * multiplier - absorbed));
 }
 
@@ -109,8 +116,9 @@ export function coveredBy(resolver: Resolver, card: Card, aura: Omit<Aura, 'gran
   const { state, ctx } = resolver;
   const { reaches = ['board'] } = aura;
   const inRange = ({ x, y }: Position) => Math.abs(x - card.x) <= aura.radius && Math.abs(y - card.y) <= aura.radius;
+  const column = aura.besideGeneralsColumn ? generalOf(state, card.owner!) : null;
   const found: (Card | undefined)[] = [];
-  if (reaches.includes('board')) found.push(...allTiles(ctx).filter(inRange).map((at) => (aura.kind === 'tile' ? tileAt(resolver, at) : unitStillAt(resolver, at))));
+  if (reaches.includes('board')) found.push(...allTiles(ctx).filter(inRange).map((at) => (aura.kind === 'tile' ? tileAt(resolver, at) : anyUnitStillAt(resolver, at))));
   const held = (indices: (number | null)[]) => indices.filter((i) => i !== null).map((i) => cardAt(state, i));
   if (reaches.includes('hand')) found.push(...state.players.flatMap((p) => held(p.hand)));
   if (reaches.includes('spell')) found.push(...held(state.players.map((p) => p.spell)));
@@ -120,6 +128,6 @@ export function coveredBy(resolver: Resolver, card: Card, aura: Omit<Aura, 'gran
     .filter((c) => (aura.generals || !c.general) && (!aura.kind || c.kind === aura.kind)
       && (!aura.only || aura.only.includes(c.id)) && (aura.race === undefined || belongsTo(ctx, c, aura.race)) && (!aura.having || has(c, aura.having))
       && (!aura.havingKind || hasKind(c, aura.havingKind))
-      && (!aura.tribal || hasTribe(ctx, c)))
+      && (!aura.tribal || hasTribe(ctx, c)) && (!column || (c.x === column.x && Math.abs(c.y - column.y) <= 1)))
     .map((c) => c.index);
 }

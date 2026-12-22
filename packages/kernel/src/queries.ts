@@ -108,38 +108,50 @@ function upToFixed(modifiers: Modifier[], stat: Stat): Modifier[] {
 }
 
 /** Shadow creep's damage, which is also shown as its Attack. */
-export const creepDamage = (card: Card): number => card.modifiers
-  .reduce((total, m) => (m.active && m.type === 'ModifierStackingShadowsBonusDamage' ? total * m.amount! : total), 1);
+export function creepDamage(state: GameState, card: Card): number {
+  if (!has(card, 'ModifierStackingShadows')) return 0;
+  const active = card.modifiers.filter((m) => m.active);
+  // As many as its owner has, itself included. Abyssal Tormentors add to each other.
+  const owned = boardCards(state).filter((c) => c.id === card.id && c.owner === card.owner).length;
+  const more = active.filter((m) => m.type === 'ModifierStackingShadowsBonusDamageEqualNumberTiles').length * Math.max(0, owned - 1);
+  return active.reduce((total, m) => (m.type === 'ModifierStackingShadowsBonusDamage' ? total * m.amount! : total), 1 + more);
+}
 
 /**
  * A unit's Attack as its card or the latest thing to replace it says. The original leaves out buffs that
  * only add, but not consistently: with an aura of any kind on the unit, buffs count alongside a replaced
  * printed Attack, and an aura that sets Attack brings the auras before it along.
  */
-export function baseAtkOf(ctx: Context, card: Card): number {
+export function baseAtkOf(ctx: Context, card: Card): number { return baseOf(ctx, card, 'atk'); }
+
+function baseOf(ctx: Context, card: Card, stat: 'atk' | 'maxHP'): number {
   const active = card.modifiers.filter((m) => m.active);
   const upToBase = (group: Modifier[]): Modifier[] | null => {
-    const buffs = group.filter((m) => m.buffs?.atk !== undefined);
+    const buffs = group.filter((m) => m.buffs?.[stat] !== undefined);
     let last: Modifier | undefined;
     for (const m of buffs) {
-      if (!last && m.fixed?.includes('atk')) last = m;
-      else if (m.rebased?.includes('atk') || m.absolute?.includes('atk')) last = m;
+      if (!last && m.fixed?.includes(stat)) last = m;
+      else if (m.rebased?.includes(stat) || m.absolute?.includes(stat)) last = m;
     }
     return last ? buffs.slice(0, buffs.indexOf(last) + 1) : null;
   };
-  const printed = unitDefinition(ctx, card.id).atk;
+  const definition = unitDefinition(ctx, card.id);
+  const printed = stat === 'atk' ? definition.atk : card.baseHp ?? definition.hp;
   const own = active.filter((m) => !m.fromAura);
   const auras = active.filter((m) => m.fromAura);
   const base = upToBase(own);
   const last = base?.at(-1);
-  if (base && last && !last.rebased?.includes('atk')) return Math.max(0, applyBuffs(printed, 'atk', base));
-  const replaced = !last ? printed : auras.length === 0 ? last.buffs!.atk! : applyBuffs(printed, 'atk', own);
+  if (base && last && !last.rebased?.includes(stat)) return Math.max(0, applyBuffs(printed, stat, base));
+  const replaced = !last ? printed : auras.length === 0 ? last.buffs![stat]! : applyBuffs(printed, stat, own);
   const granted = upToBase(auras);
-  return Math.max(0, granted ? applyBuffs(replaced, 'atk', granted) : replaced);
+  return Math.max(0, granted ? applyBuffs(replaced, stat, granted) : replaced);
 }
 
+/** As `baseAtkOf`, for health. */
+export function baseMaxHpOf(ctx: Context, card: Card): number { return baseOf(ctx, card, 'maxHP'); }
+
 export function statsOf(ctx: Context, card: Card, withAuras = true): Stats {
-  if (card.kind !== 'unit') return { atk: has(card, 'ModifierStackingShadows') ? creepDamage(card) : 0, maxHp: 0, hp: 0, speed: 0, reach: 0, attacks: 1, moves: 1 };
+  if (card.kind !== 'unit') return { atk: 0, maxHp: 0, hp: 0, speed: 0, reach: 0, attacks: 1, moves: 1 };
   const { atk, hp: printedHp, speed, reach } = unitDefinition(ctx, card.id);
   const hp = card.baseHp ?? printedHp;
   const active = card.modifiers.filter((m) => m.active);
@@ -182,11 +194,20 @@ export function replacesAllowed(ctx: Context, state: GameState, player: PlayerIn
 
 export const has = (card: Card, type: ModifierType): boolean => card.modifiers.some((m) => m.active && m.type === type);
 
+/**
+ * An invulnerable unit. It takes up its tile, but the original leaves it out when it looks for units, for a
+ * target or for anything else, except in the few places that ask for it.
+ */
+export const isHidden = (card: Card): boolean => has(card, 'ModifierInvulnerable');
+
 /** Abilities that are subclasses of another in the original. Only some of its checks count them. */
 const BUILT_ON: Partial<Record<ModifierType, ModifierType[]>> = {
   ModifierRanged: ['ModifierBandedRanged'],
   ModifierProvoke: ['ModifierBandedProvoke'],
   ModifierImmuneToAttacks: ['ModifierImmuneToAttacksByMinions'],
+  ModifierStunned: ['ModifierStunnedVanar'],
+  ModifierBlastAttack: ['ModifierBlastAttackStrong'],
+  ModifierGrow: ['ModifierGrowPermanent'],
 };
 /** The original's hasActiveModifierClass: this ability, or one built on it. */
 export const hasKind = (card: Card, type: ModifierType): boolean => has(card, type) || (BUILT_ON[type] ?? []).some((t) => has(card, t));
@@ -289,11 +310,11 @@ const isNextToAlly = (state: GameState, player: PlayerIndex | null, at: Position
 export function canSummonAt(ctx: Context, state: GameState, card: Card, at: Position): boolean {
   const there = unitAt(state, at);
   if (has(card, 'ModifierAirdrop')) return onBoard(ctx, at) && !there;
-  if (has(card, 'ModifierCustomSpawnOnOtherUnit')) return there !== undefined && !there.general;
+  if (has(card, 'ModifierCustomSpawnOnOtherUnit')) return there !== undefined && !there.general && !isHidden(there);
   return onBoard(ctx, at) && !there && isNextToAlly(state, card.owner, at);
 }
 
-export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: PlayerIndex): boolean => unit.kind === 'unit'
+export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: PlayerIndex): boolean => unit.kind === 'unit' && !isHidden(unit)
   && (!unit.general || filter.generals === true)
   && (filter.side === 'any' || (filter.side === 'ally') === (unit.owner === player))
   && (!filter.only || filter.only.includes(unit.id))
@@ -304,7 +325,7 @@ export const matches = (ctx: Context, unit: Card, filter: UnitFilter, player: Pl
   && (!filter.carrying || unit.modifiers.some((m) => filter.carrying!.includes(m.type)))
   && (!filter.having || has(unit, filter.having))
   && (!filter.havingKind || hasKind(unit, filter.havingKind))
-  && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)
+  && (filter.damaged === undefined || (statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp) === filter.damaged)
   && (!filter.notBattlePet || !unit.modifiers.some((m) => m.type === 'ModifierBattlePet'))
   && (!filter.onEnemyHalf || isOnEnemyHalf(ctx, unit, player));
 
@@ -330,6 +351,9 @@ export const inFrontOf = (unit: Card, { x, y }: Position = unit): Position => ({
 const isOwnTile = (state: GameState, player: PlayerIndex, tile: number, at: Position): boolean => (
   boardCards(state).some((c) => c.kind === 'tile' && c.id === tile && c.owner === player && samePlace(c, at)));
 
+/** Whether there is a unit here that can be targeted. */
+const isSeen = (state: GameState, at: Position): boolean => boardCards(state).some((c) => c.kind === 'unit' && samePlace(c, at) && !isHidden(c));
+
 /** Whether a spell, or the follow-up of `source`, can be aimed at a tile. */
 export function canTarget(
   ctx: Context, state: GameState, player: PlayerIndex, targets: Targets, at: Position, source?: Card,
@@ -341,12 +365,13 @@ export function canTarget(
   const unit = unitAt(state, at);
   if (targets === 'square') return squareFrom(ctx, at) !== null;
   if (targets === 'middle') return blockAround(ctx, at) !== null;
+  if (targets === 'notTopOrBottom') return at.y > 0 && at.y < ctx.rules.board.rows - 1;
   const those = (filter: UnitFilter) => boardCards(state).filter((c) => matches(ctx, c, filter, player));
   if ('ifTwo' in targets) return those(targets.ifTwo).length >= 2;
-  if ('occupied' in targets) return boardCards(state).some((c) => samePlace(c, at));
+  if ('occupied' in targets) return boardCards(state).some((c) => samePlace(c, at) && !isHidden(c));
   if ('intoFrontOfGeneral' in targets) {
     const front = inFrontOf(generalOf(state, player));
-    return onBoard(ctx, front) && !unitAt(state, front) && unit !== undefined && matches(ctx, unit, targets, player);
+    return onBoard(ctx, front) && !isSeen(state, front) && unit !== undefined && matches(ctx, unit, targets, player);
   }
   const centre = targets.near === 'general' ? generalOf(state, player)
     : targets.near === 'enemyGeneral' ? generalOf(state, player === 0 ? 1 : 0) : source;
@@ -355,9 +380,12 @@ export function canTarget(
   } else if (targets.near && !(centre && isAdjacent(centre, at))) return false;
   if ('anyTile' in targets) return true;
   if ('empty' in targets) {
-    if (unit || (targets.movesSource && !(source && unitAt(state, source)))) return false;
+    // Where the original looks for a unit in the way, rather than for an obstacle, it misses one that can't be targeted.
+    const overlooks = targets.movesSource || targets.within !== undefined || targets.on !== undefined;
+    if ((unit && !(overlooks && isHidden(unit))) || (targets.movesSource && !(source && unitAt(state, source)))) return false;
+
     if (targets.on !== undefined && !isOwnTile(state, player, targets.on, at)) return false;
-    if (targets.behindEnemies && !boardCards(state).some((c) => c.kind === 'unit' && c.owner !== player && isBehind(at, c))) return false;
+    if (targets.behindEnemies && !boardCards(state).some((c) => c.kind === 'unit' && c.owner !== player && !isHidden(c) && isBehind(at, c))) return false;
     if (targets.ifFallen && fallenMinions(state, player).length === 0) return false;
     const start = targets.from === 'general' ? generalOf(state, player) : source;
     return targets.within === undefined
@@ -369,7 +397,7 @@ export function canTarget(
   if (targets.on !== undefined && !isOwnTile(state, player, targets.on, at)) return false;
   if (targets.attackedLastTurn && !(unit && state.turn > 1 && state.attackers[state.turn - 1]?.includes(unit.index))) return false;
   if (targets.ifTileFree !== undefined
-    && !allTiles(ctx).some((t) => !unitAt(state, t) && isOwnTile(state, player, targets.ifTileFree!, t))) return false;
+    && !allTiles(ctx).some((t) => !isSeen(state, t) && isOwnTile(state, player, targets.ifTileFree!, t))) return false;
   if (targets.weakest && unit && those(targets).some((c) => statsOf(ctx, c).atk < statsOf(ctx, unit).atk)) return false;
   return unit !== undefined && matches(ctx, unit, targets, player);
 }

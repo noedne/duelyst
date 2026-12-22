@@ -24,8 +24,8 @@ const TREANT = 516;
 const [ARCANYST, GOLEM, VESPYR, DERVISH] = [2, 1, 5, 3];
 
 /** Cards of one kind in your hand cost this much more or less. */
-const costs = (
-  manaCost: number, kind: 'unit' | 'spell', rest: Partial<ModifierSpec> = {}, more: { race?: number; spellToo?: boolean } = {},
+export const costs = (
+  manaCost: number, kind: 'unit' | 'spell' | 'artifact', rest: Partial<ModifierSpec> = {}, more: { race?: number; spellToo?: boolean } = {},
 ): ModifierSpec => ({
   type: 'PlayerModifierManaModifier',
   bonusMana: 0,
@@ -36,19 +36,20 @@ const costs = (
   },
   ...rest,
 });
-const whileInPlay = (affects: ('me' | 'opponent')[], ...gives: ModifierSpec[]): ModifierSpec => ({
+export const whileInPlay = (affects: ('me' | 'opponent')[], ...gives: ModifierSpec[]): ModifierSpec => ({
   type: 'ModifierCardControlledPlayerModifiers', affects, gives,
 });
 
 const MECHAZ0R = 19001;
 /** Every fifth part lets you summon MECHAZ0R, on any free tile. */
-const mechaz0rPart = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => targeted(id, {
+export const mechaz0rPart = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => makesMechaz0r(id, 1, ...abilities);
+export const makesMechaz0r = (id: number, parts: number, ...abilities: ModifierSpec[]): UnitDefinition => targeted(id, {
   spell: HIDDEN.deployMechaz0r,
   needs: 'mechaz0r',
   targets: { empty: true },
   effects: [{ type: 'summon', card: MECHAZ0R }, { type: 'applyToOwnGeneral', modifiers: [{ type: 'PlayerModifierMechazorSummoned' }] }],
 }, ...abilities, {
-  type: 'ModifierOpeningGambitApplyMechazorPlayerModifiers', gives: [{ type: 'PlayerModifierMechazorBuildProgress', amount: 1 }],
+  type: 'ModifierOpeningGambitApplyMechazorPlayerModifiers', gives: [{ type: 'PlayerModifierMechazorBuildProgress', amount: parts }],
 });
 
 /** Gone at the end of the turn. */

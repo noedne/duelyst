@@ -289,8 +289,8 @@
   {
    "name": "Catalyst Quillbeast spares itself",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "for (const unit of unitsOnBoard(r).filter((u) => !u.general)) damage(r, card, unit, m.amount!);",
-   "to": "for (const unit of unitsOnBoard(r).filter((u) => !u.general && u !== card)) damage(r, card, unit, m.amount!);"
+   "from": "for (const unit of allUnits(r).filter((u) => !u.general)) damage(r, card, unit, m.amount!);",
+   "to": "for (const unit of allUnits(r).filter((u) => !u.general && u !== card)) damage(r, card, unit, m.amount!);"
   },
   {
    "name": "Reassemble's obelysk keeps its cost",
@@ -379,14 +379,14 @@
   {
    "name": "Rizen's eggs don't share labels",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.index } };",
+   "from": "summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.listFrom ?? m.index } };",
    "to": "summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null } };"
   },
   {
    "name": "Rizen forgets its labels when the game is rebuilt",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "see restoreSnapshot().\n      r.state.lists[m.index] ??= savedListOf(m);",
-   "to": "see restoreSnapshot().\n      r.state.lists[m.index] ??= [];"
+   "from": "see restoreSnapshot().\n  if (m.listFrom === undefined) r.state.lists[m.index] ??= savedListOf(m);",
+   "to": "see restoreSnapshot().\n  if (m.listFrom === undefined) r.state.lists[m.index] ??= [];"
   },
   {
    "name": "Phantasm can buff a spell",
@@ -453,8 +453,8 @@
   {
    "name": "Scroll Bandit steals from the front too",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "&& !!target && isBehind(card, target)\n      && card.modifiers",
-   "to": "&& !!target\n      && card.modifiers"
+   "from": "&& !!target && isBehind(card, target) && card.modifiers",
+   "to": "&& !!target && card.modifiers"
   },
   {
    "name": "Scroll Bandit steals any card",
@@ -615,13 +615,13 @@
   {
    "name": "Flicker goes in front of enemies",
    "file": "packages/kernel/src/queries.ts",
-   "from": "c.kind === 'unit' && c.owner !== player && isBehind(at, c)",
-   "to": "c.kind === 'unit' && c.owner !== player && samePlace(at, inFrontOf(c))"
+   "from": "c.owner !== player && !isHidden(c) && isBehind(at, c)",
+   "to": "c.owner !== player && !isHidden(c) && samePlace(at, inFrontOf(c))"
   },
   {
    "name": "Nethermeld needs no free creep",
    "file": "packages/kernel/src/queries.ts",
-   "from": "!unitAt(state, t) && isOwnTile(state, player, targets.ifTileFree!, t)",
+   "from": "!isSeen(state, t) && isOwnTile(state, player, targets.ifTileFree!, t)",
    "to": "isOwnTile(state, player, targets.ifTileFree!, t)"
   },
   {
@@ -639,14 +639,14 @@
   {
    "name": "Inkling Surge always draws",
    "file": "packages/kernel/src/spells.ts",
-   "from": "if (unitsOnBoard(r).some((u) => u.owner === player && u.id === effect.card)) r.submit",
-   "to": "r.submit"
+   "from": "if (!unitsOnBoard(r).some((u) => u.owner === player && u.id === effect.card)) return;",
+   "to": ""
   },
   {
    "name": "Inkling Surge minds the enemy's Wraithlings",
    "file": "packages/kernel/src/spells.ts",
-   "from": "u.owner === player && u.id === effect.card)) r.submit",
-   "to": "u.id === effect.card)) r.submit"
+   "from": "u.owner === player && u.id === effect.card)) return;",
+   "to": "u.id === effect.card)) return;"
   },
   {
    "name": "Shadowstalk puts Wraithlings in front",
@@ -885,13 +885,13 @@
   {
    "name": "Dagona lands anywhere",
    "file": "packages/kernel/src/queries.ts",
-   "from": "return there !== undefined && !there.general;",
+   "from": "return there !== undefined && !there.general && !isHidden(there);",
    "to": "return !there || !there.general;"
   },
   {
    "name": "Dagona lands on generals",
    "file": "packages/kernel/src/queries.ts",
-   "from": "return there !== undefined && !there.general;",
+   "from": "return there !== undefined && !there.general && !isHidden(there);",
    "to": "return there !== undefined;"
   },
   {

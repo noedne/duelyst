@@ -174,8 +174,8 @@
   {
    "name": "pet order move",
    "file": "packages/kernel/src/legality.ts",
-   "from": "    if (isUncontrollable(unit)) return 'That unit acts by itself';\n    return whyCantMove",
-   "to": "    return whyCantMove"
+   "from": "    if (isUncontrollable(unit)) return 'That unit acts by itself';\n    if (isHidden(unit)) return 'That unit cannot move';\n",
+   "to": "    if (isHidden(unit)) return 'That unit cannot move';\n"
   },
   {
    "name": "ranged provoked both",
@@ -284,7 +284,7 @@
   {
    "name": "creep amount",
    "file": "packages/kernel/src/modifiers.ts",
-   "from": "amount: creepDamage(card)",
+   "from": "amount: creepDamage(resolver.state, card)",
    "to": "amount: 1"
   },
   {

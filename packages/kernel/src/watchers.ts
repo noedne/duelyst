@@ -4,10 +4,10 @@
 import type { Action, Card, Modifier, ModifierSpec, ModifierType, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  coveredBy, damageOf, dealtBy, isChosenAttack, isDamage, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
+  coveredBy, damageOf, dealtBy, isAttack, isChosenAttack, isDamage, isForcedAttack, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, baseAtkOf, boardCards, cardAt, EGG, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, isBehind, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
+  allTiles, baseAtkOf, boardCards, cardAt, costOf, EGG, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, isBehind, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts, hasKind,
 } from './queries.ts';
 import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, isOurTile, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
@@ -15,8 +15,10 @@ import {
 import { startBuffering } from './events.ts';
 import { PLAYS } from './actions.ts';
 import { hatch } from './modifiers.ts';
-import { applyModifier, identityOf, listOf, removeModifier, savedListOf } from './lifecycle.ts';
-import { cloneCard, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
+import { progressBuildings } from './building.ts';
+import { shareKeywords } from './sharing.ts';
+import { applyModifier, createFromList, identityOf, listed, listOf, removeModifier, savedListOf } from './lifecycle.ts';
+import { allUnits, anyUnitStillAt, cloneCard, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 
 type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
 type Test = (r: Resolver, card: Card, modifier: Modifier, action: Action) => boolean;
@@ -103,7 +105,9 @@ const myGeneralDamaged = after('afterCleanup', (r, card, _m, a) => {
   return isDamage(a) && !!a.damage && (target?.general === true || target?.wasGeneral === true) && target.owner === card.owner;
 });
 
-const attacking = after('action', (_r, card, _m, a) => isChosenAttack(a, card));
+const attacking = after('action', (_r, card, _m, a) => isChosenAttack(a, card) || isForcedAttack(a, card));
+const attackingOrStrikingBack = after('action', (_r, card, _m, a) => isChosenAttack(a, card) || isForcedAttack(a, card)
+  || (a.type === 'AttackAction' && a.source === card.index && a.trigger === 'ModifierStrikeback'));
 const myMinionAttacking = after('action', (r, card, _m, a) => {
   const source = sourceOf(r, a);
   return a.type === 'AttackAction' && !a.parent && source?.owner === card.owner && !source?.general;
@@ -114,7 +118,7 @@ const myGeneralAttacking = after('action', (r, card, _m, a) => {
 });
 const enemyAttacking = after('action', (r, card, _m, a) => a.type === 'AttackAction' && !a.parent && sourceOf(r, a)?.owner !== card.owner);
 const attackingOrAttacked = after('action', (_r, card, _m, a) => (
-  a.type === 'AttackAction' && !a.parent && (a.source === card.index || a.target === card.index)));
+  isAttack(a) && (!a.parent || a.type === 'ForcedAttackAction') && (a.source === card.index || a.target === card.index)));
 const moving = after('action', (_r, card, _m, a) => a.type === 'MoveAction' && a.source === card.index);
 const TELEPORTS: ReadonlySet<Action['type']> = new Set(['TeleportAction', 'RandomTeleportAction', 'TeleportInFrontOfUnitAction', 'TeleportBehindUnitAction']);
 /** Your minions that moved, were teleported somewhere else, or swapped places. */
@@ -140,7 +144,7 @@ const unitDying = after('afterCleanup', (r, card, _m, a) => (
 /** Stunned in any way, whether or not the stun is working. */
 const shatters = (r: Resolver, card: Card, a: Action) => {
   const target = targetOf(r, a);
-  return a.type === 'AttackAction' && a.source === card.index && !!target && !target.general
+  return isAttack(a) && a.source === card.index && !!target && !target.general
     && target.modifiers.some((m) => m.type === 'ModifierStunned' || m.type === 'ModifierStunnedVanar');
 };
 const healing = after('afterCleanup', (_r, _c, _m, a) => a.type === 'HealAction' && (a.healed ?? 0) > 0);
@@ -199,6 +203,7 @@ const healSelf = (r: Resolver, card: Card, amount: number, source?: Card) => (
 /** Units on the eight tiles around a card. */
 const around = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).filter((at) => isAdjacent(card, at))
   .map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined);
+export const friendsAround = (r: Resolver, card: Card) => around(r, card).filter((unit) => unit.owner === card.owner);
 const enemiesAround = (r: Resolver, card: Card) => around(r, card).filter((unit) => unit.owner !== card.owner);
 /** Your other minions within reach. */
 // The original leaves out the card's own tile, so once it has died the unit that took its place is left out too.
@@ -212,6 +217,33 @@ const myMinionsNearOrComing = (r: Resolver, card: Card, { radius = 1, withSelf }
   .filter((unit): unit is Card => unit !== undefined && unit.owner === card.owner && !unit.general);
 const enemyUnits = (r: Resolver, card: Card): Card[] => unitsOnBoard(r).filter((unit) => unit.owner !== card.owner);
 const SHADOW_CREEP = 40004;
+/** Those in a list of units played or summoned that its owner did, other than itself. The tribe is as it is now. */
+const ofItsTribe = (r: Resolver, card: Card, m: Modifier, list: { card: number; player: PlayerIndex }[]) => list.filter(({ card: i, player }) => (
+  player === card.owner && i !== card.index && belongsTo(r.ctx, cardAt(r.state, i), m.race!)));
+/** An attack from behind by a unit with Backstab, whether or not that is working. */
+const backstabbing = after('action', (r, card, _m, a) => {
+  const target = targetOf(r, a);
+  return isAttack(a) && a.source === card.index && !!target && isBehind(card, target) && card.modifiers.some((m) => m.type === 'ModifierBackstab');
+});
+/**
+ * An egg from an ability that lays them. All its eggs share one list of labels for what hatches, as copies of
+ * one egg do, because the original gives them all the card data the ability holds.
+ */
+const eggFrom = (r: Resolver, m: Modifier): ModifierSpec => {
+  // A cancelled choice rebuilds the game, and the labels stay with the ability: see restoreSnapshot().
+  if (m.listFrom === undefined) r.state.lists[m.index] ??= savedListOf(m);
+  return { type: 'ModifierEgg', summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.listFrom ?? m.index } };
+};
+/** How tired a unit is, for one that takes its place. */
+const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } });
+/** Its owner's other units, generals too, in the order they arrived. */
+const friendsOf = (r: Resolver, card: Card) => unitsOnBoard(r).filter((unit) => unit !== card && unit.owner === card.owner);
+/** Silently summons around a point. The original puts up to eight free tiles in a random order, then picks among those. */
+const summonAround = (r: Resolver, card: Card, centre: Card, { summon, count = 1 }: Modifier) => {
+  for (const to of pickSome(r, pickSome(r, freeTilesAround(r, centre), 8), count)) {
+    r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: summon! });
+  }
+};
 const isMyCreep = (tile: Card | undefined, card: Card) => tile?.id === SHADOW_CREEP && tile.owner === card.owner;
 
 /** Gives its own card something for as long as this ability lasts. */
@@ -370,7 +402,7 @@ export const WATCHERS = {
   }),
   ModifierOpeningGambitDispel: openingGambit((r, card) => { // friends, generals and tiles included
     for (const at of allTiles(r.ctx).filter((tile) => isAdjacent(card, tile))) {
-      for (const found of [unitStillAt(r, at), tileAt(r, at)]) if (found) give(r, found, [{ type: 'ModifierSilence' }]);
+      for (const found of [anyUnitStillAt(r, at), tileAt(r, at)]) if (found) give(r, found, [{ type: 'ModifierSilence' }]);
     }
   }),
   ModifierOpeningGambitDrawRandomBattlePet: openingGambit((r, card, m) => putInHand(r, card, pickFromPool(r, m.summonFrom!))),
@@ -507,11 +539,7 @@ export const WATCHERS = {
   ModifierMyAttackWatchBuffSelf: attacking(buffSelf),
   ModifierWildTahr: enemyAttacking((r, card, m) => give(r, card, m.gives)),
   // Scroll Bandit: any attack from behind, whether or not its Backstab is working. The spell changes hands: it isn't a copy.
-  ModifierBackstabWatchStealSpellFromDeck: after('action', (r, card, _m, a) => {
-    const target = targetOf(r, a);
-    return a.type === 'AttackAction' && a.source === card.index && !!target && isBehind(card, target)
-      && card.modifiers.some((m) => m.type === 'ModifierBackstab');
-  })((r, card) => {
+  ModifierBackstabWatchStealSpellFromDeck: backstabbing((r, card) => {
     const theirs = r.state.players[card.owner === 0 ? 1 : 0].deck.map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'spell');
     for (const spell of pickSome(r, theirs, 1)) {
       r.submit({ type: 'RemoveCardFromDeckAction', target: spell, option: 'changingHands' });
@@ -749,7 +777,7 @@ export const WATCHERS = {
   ModifierImmuneToDamageByGeneral: {
     limit: 1,
     modify(r, card, _m, action) {
-      if (action.type === 'AttackAction' && action.target === card.index && sourceOf(r, action)?.general) action.multiplier = 0;
+      if (isAttack(action) && action.target === card.index && sourceOf(r, action)?.general) action.multiplier = 0;
     },
   },
   ModifierImmuneToDamageFromMinionsAndGenerals: { // including what their Opening Gambits target
@@ -790,7 +818,7 @@ export const WATCHERS = {
   ModifierSpellWatchApplyModifiers: castingSpell(buffSelf),
   // Catalyst Quillbeast: every minion, itself included, before the spell lands.
   ModifierSpellWatchDamageAllMinions: castingSpell((r, card, m) => {
-    for (const unit of unitsOnBoard(r).filter((u) => !u.general)) damage(r, card, unit, m.amount!);
+    for (const unit of allUnits(r).filter((u) => !u.general)) damage(r, card, unit, m.amount!);
   }),
   ModifierSpellWatchBloodLeech: castingSpell((r, card, m) => {
     damageEnemyGeneral(r, card, m);
@@ -820,14 +848,10 @@ export const WATCHERS = {
 
   // ---- Summoning ----
   ModifierOpponentSummonWatchBuffSelf: opponentSummoning(buffSelf),
-  // Rizen: an egg of itself, on a free tile next to it. Its eggs share one list of labels for what hatches,
-  // as copies of one egg do, because the original gives them all the card data its ability holds.
+  // Rizen: an egg of itself, on a free tile next to it.
   ModifierOpponentSummonWatchSummonEgg: opponentSummoning((r, card, m) => {
     for (const to of pickSome(r, freeTilesAround(r, card), 1)) {
-      // A cancelled choice rebuilds the game, and the labels stay with the ability: see restoreSnapshot().
-      r.state.lists[m.index] ??= savedListOf(m);
-      const egg: ModifierSpec = { type: 'ModifierEgg', summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.index } };
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: EGG, summonWith: [egg] });
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: EGG, summonWith: [eggFrom(r, m)] });
     }
   }),
   // Phantasm: one of the minions in your hand, at random.
@@ -1032,7 +1056,8 @@ export const WATCHERS = {
   // Eternal Heart: nothing kills it, but it is left with 1 health once the blow is over.
   ModifierEternalHeart: {
     limit: 1,
-    refuses(r, _card, m) {
+    refuses(r, card, m, { type, target }) {
+      if (type !== 'DieAction' || target !== card) return false;
       m.savedFrom = r.executing?.index;
       return true;
     },
@@ -1044,7 +1069,7 @@ export const WATCHERS = {
   ModifierMirage: {
     removable: false,
     before(r, card, _m, a) {
-      if (a.type !== 'AttackAction' || a.target !== card.index) return;
+      if (!isAttack(a) || a.target !== card.index) return;
       a.noStrikeback = true;
       if (!a.parent && isActive(card)) r.submit({ type: 'RemoveAction', player: card.owner!, target: card, immediate: true });
     },
@@ -1073,8 +1098,7 @@ export const WATCHERS = {
   }),
   // One for each minion of the tribe its owner has played from a hand, on free tiles anywhere.
   ModifierOpeningGambitSirocco: openingGambit((r, card, m) => {
-    const played = r.state.minionsPlayed.filter(({ card: i, player }) => (
-      player === card.owner && i !== card.index && belongsTo(r.ctx, cardAt(r.state, i), m.race!)));
+    const played = ofItsTribe(r, card, m, r.state.minionsPlayed);
     for (const to of pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), played.length)) {
       r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
     }
@@ -1117,7 +1141,10 @@ export const WATCHERS = {
     healSelf(r, card, m.amount!);
     healMyGeneral(r, card, m);
   }),
-  ModifierInfiltrate: whileThere((r, card) => { // the opponent's half, without the middle column
+  // The opponent's half, without the middle column. Denadoro's ability does as well, even one that doesn't work.
+  ModifierInfiltrate: whileThere((r, card) => {
+    if (card.modifiers.some((m) => m.type === 'ModifierAlwaysInfiltrated')) return true;
+    if (friendsOf(r, card).some((unit) => has(unit, 'ModifierProvidesAlwaysInfiltrated'))) return true;
     const { columns } = r.ctx.rules.board;
     return card.owner === 0 ? card.x >= Math.floor(columns / 2 + 1) : card.x >= 0 && card.x <= Math.floor(columns / 2 - 1);
   }),
@@ -1165,7 +1192,7 @@ export const WATCHERS = {
   },
   PlayerModiferCanSummonAnywhere: { activeIn: 'everywhere', removable: false }, // an aura. (The original's spelling)
   ModifierCannotStrikeback: {
-    modify(_r, card, _m, action) { if (action.type === 'AttackAction' && action.target === card.index) action.noStrikeback = true; },
+    modify(_r, card, _m, action) { if (isAttack(action) && action.target === card.index) action.noStrikeback = true; },
   },
   ModifierCannotAttackGeneral: {}, // enforced by legality.ts
   ModifierDyingWishDamageNearbyAllies: dyingWish((r, card, m) => {
@@ -1203,6 +1230,7 @@ export const WATCHERS = {
     },
   },
   ModifierStackingShadowsBonusDamage: {}, // read by creepDamage()
+  ModifierStackingShadowsBonusDamageEqualNumberTiles: { limit: 1 }, // the same
 
   // ---- Changing what can be done ----
   ModifierBattlePet: { limit: 1, removable: false }, // see pets.ts
@@ -1325,8 +1353,238 @@ export const WATCHERS = {
     const { atk, hp } = statsOf(r.ctx, card, false);
     applyModifier(r, card, { type: 'Modifier', buffs: { atk: hp, maxHP: atk }, absolute: ['atk', 'maxHP'] });
   }),
+
+  // ---- Wartech: Blood Surge ----
+  ModifierSynergizeBuffSelf: bloodSurge(buffSelf),
+  ModifierSynergizePutCardInHand: bloodSurge((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierSynergizeSummonMinionNearby: bloodSurge((r, card, m) => summonAround(r, card, card, m)),
+  ModifierSynergizeSummonMinionNearGeneral: bloodSurge((r, card, m) => summonAround(r, card, myGeneral(r, card), m)),
+  ModifierSynergizeDamageClosestEnemy: bloodSurge((r, card, m) => {
+    const distance = (unit: Card) => Math.abs(card.x - unit.x) + Math.abs(card.y - unit.y);
+    const enemies = enemyUnits(r, card).filter(isActive);
+    const nearest = Math.min(...enemies.map(distance));
+    for (const unit of pickSome(r, enemies.filter((u) => distance(u) === nearest), 1)) damage(r, card, unit, m.amount!);
+  }),
+  ModifierSynergizeRazorArchitect: bloodSurge((r, card) => { // Hydrogarm
+    for (const unit of enemyUnits(r, card).filter((u) => u.y === card.y && !u.general)) {
+      damage(r, card, unit, 1);
+      give(r, unit, [{ type: 'ModifierStunnedVanar' }]);
+    }
+  }),
+  ModifierSynergizeDrawBloodboundSpell: bloodSurge((r, card) => {
+    const spell = spellOf(r.ctx, myGeneral(r, card));
+    if (spell !== undefined) putInHand(r, card, spell);
+  }),
+
+  // ---- Wartech: Mechs ----
+  ModifierSituationalBuffSelfIfHaveMech: whileThere((r, card) => friendsOf(r, card).some((unit) => belongsTo(r.ctx, unit, MECH))),
+  // Project Omega: for every one summoned, before it was made or since.
+  ModifierSummonWatchAnywhereByRaceBuffSelf: {
+    activeIn: ['hand', 'deck', 'board'],
+    activated(r, card, m) {
+      for (const _summoned of ofItsTribe(r, card, m, r.state.unitsSummoned)) buffSelf(r, card, m);
+    },
+    ...summoning(ofRace)(buffSelf),
+  },
+  // Echo Deliverant: beside the one summoned. A copy isn't copied again.
+  ModifierSummonWatchByRaceSummonCopy: summoning((r, card, m, a) => ofRace(r, card, m, a) && a.trigger !== 'ModifierSummonWatchByRaceSummonCopy')((r, card, _m, a) => {
+    const unit = targetOf(r, a)!;
+    for (const to of pickSome(r, freeTilesAround(r, unit), 1)) {
+      r.submit({ type: 'CloneEntityAction', player: card.owner!, source: unit, to, target: cloneUnit(r, unit, card.owner!) });
+    }
+  }),
+  ModifierSummonWatchFromActionBarByRaceBothPlayersDraw: summoning((r, card, m, a) => fromHand(r, card, m, a) && ofRace(r, card, m, a))((r, card) => {
+    draw(r, card.owner);
+    draw(r, card.owner === 0 ? 1 : 0);
+  }),
+  ModifierSummonWatchMechsShareKeywords: {
+    activated(r, card) { shareKeywords(r, card, MECH); },
+    ...summoning((r, _c, _m, a) => belongsTo(r.ctx, targetOf(r, a)!, MECH))((r, card) => shareKeywords(r, card, MECH)),
+  },
+  // Deceptib0t: a Mech from its owner's deck, but never another of itself. Picks the Mech, then the tile.
+  ModifierKillWatchDeceptibot: killing((r, card) => {
+    const mechs = r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i))
+      .filter((c) => c.kind === 'unit' && raceOf(r.ctx, c) === MECH && c.id !== card.id);
+    for (const target of pickSome(r, mechs, 1)) {
+      for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target });
+    }
+  }),
+  ModifierOpeningGambitDrawCopyFromDeck: openingGambit((r, card) => { // Replicant: the first there is, at once
+    const target = r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i)).find((c) => c.id === card.id);
+    if (target) r.submit({ type: 'DrawCardAction', player: card.owner!, target, immediate: true });
+  }),
+  ModifierBackstabWatchAddCardToHand: backstabbing((r, card, m) => putInHand(r, card, m.summon!)),
+  ModifierDyingWishAddCardToDeck: dyingWish((r, card, m) => r.submit({ type: 'PutCardInDeckAction', target: createCard(r, m.summon!, card.owner!) })),
+
+  // ---- Wartech: Build ----
+  ModifierOpeningGambitProgressBuild: openingGambit((r, card) => progressBuildings(r, card)),
+  // Penumbraxx: back to being built, this time for a turn.
+  ModifierBackstabWatchTransformToBuilding: { sharesList: true, ...backstabbing((r, card, m) => {
+    const player = card.owner!;
+    const to = { x: card.x, y: card.y };
+    const target = createFromList(r, m, listed(r, m, m.build!.ability), (abilities) => createCard(r, m.build!.token, player, abilities));
+    const standing = unitStillAt(r, to);
+    if (standing) r.submit({ type: 'RemoveAction', player, target: standing });
+    r.submit({ type: 'PlayCardAsTransformAction', player, to, target });
+  }) },
+  // Ironcliffe Monument. Like Eternity Painter, it adds how tired each minion was to the one card its ability
+  // names, so later ones get the whole list, and are as tired as the first was.
+  ModifierSummonWatchNearbyTransform: summoning(nearby)((r, card, m, a) => {
+    const unit = targetOf(r, a)!;
+    const player = card.owner!;
+    r.submit({ type: 'RemoveAction', player, target: unit });
+    const labels = r.state.lists[m.index] ??= savedListOf(m);
+    const label = asTiredAs(unit);
+    labels.push(label);
+    const earlier = r.hatching.get(m.index) ?? [];
+    for (const other of earlier) if (!other.played) other.unattached.push(label);
+    const target = createCard(r, m.summon!, player, labels as ModifierSpec[]);
+    r.hatching.set(m.index, [...earlier, target]);
+    r.submit({ type: 'PlayCardAsTransformAction', player, to: { x: unit.x, y: unit.y }, target });
+  }),
+
+  // ---- Wartech: the rest ----
+  ModifierSummonWatchNearbyApplyModifiersToBoth: summoning(nearby)((r, card, m, a) => {
+    give(r, card, m.gives);
+    give(r, targetOf(r, a)!, m.gives);
+  }),
+  ModifierSituationalBuffSelfIfFullHealth: whileThere((r, card) => {
+    const { hp, maxHp } = statsOf(r.ctx, card);
+    return hp === maxHp;
+  }),
+  ModifierDyingWishDrawEnemyLegendaryArtifact: dyingWish((r, card, m) => { // Skyppy
+    const faction = factionOf(r.ctx, enemyGeneral(r, card));
+    putInHand(r, card, pickFromPool(r, m.summonFrom!.map((filter) => ({ ...filter, faction }))));
+  }),
+  ModifierOpeningGambitSniperZen: openingGambit((r, card) => { // Grapnel Paradigm: enemies in its row with 2 Attack or less
+    for (const target of enemyUnits(r, card).filter((u) => u.y === card.y && !u.general && statsOf(r.ctx, u).atk <= 2)) {
+      r.submit({ type: 'SwapUnitAllegianceAction', target });
+    }
+  }),
+  ModifierDeathWatchBuffMinionsInHand: unitDying((r, card, m) => { // Stygian Observer
+    for (const i of r.state.players[card.owner!].hand) if (i !== null && cardAt(r.state, i).kind === 'unit') give(r, cardAt(r.state, i), m.gives);
+  }),
+  ModifierDeathWatchFriendlyMinionSwapAllegiance: unitDying((r, card, _m, a) => { // Capricious Marauder
+    if (targetOf(r, a)!.owner === card.owner) r.submit({ type: 'SwapUnitAllegianceAction', target: card });
+  }),
+  ModifierDyingWishDestroyRandomEnemyNearby: dyingWish((r, card) => {
+    for (const target of pickSome(r, enemiesAround(r, card).filter((u) => !u.general), 1)) r.submit({ type: 'KillAction', player: card.owner!, target });
+  }),
+  // Progenitor: an Egg of each of your other minions behind it, if there is room.
+  ModifierOpeningGambitProgenitor: openingGambit((r, card) => {
+    for (const unit of friendsOf(r, card).filter((u) => u.id !== EGG && !u.general && !samePlace(u, card))) {
+      const to = { x: unit.x + (card.owner === 0 ? -1 : 1), y: unit.y };
+      if (!onBoard(r.ctx, to) || isBlocked(r, to)) continue;
+      const summonWith: ModifierSpec[] = [{ type: 'ModifierEgg', summon: unit.id, summonWith: identityOf(r, unit) }];
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: EGG, summonWith });
+    }
+  }),
+  ModifierMyAttackOrCounterattackWatchTransformIntoEgg: attackingOrStrikingBack((r, card) => { // Erratic Raptyr
+    const player = card.owner!;
+    const summonWith: ModifierSpec[] = [{ type: 'ModifierEgg', summon: card.id, summonWith: identityOf(r, card) }, asTiredAs(card)];
+    const target = createCard(r, EGG, player, summonWith);
+    r.submit({ type: 'RemoveAction', player, target: card });
+    r.submit({ type: 'PlayCardAsTransformAction', player, to: { x: card.x, y: card.y }, target });
+  }),
+  // Animus Plate: every minion of the tribe, however far. The wearer's own general isn't one.
+  ModifierMyAttackOrCounterattackWatchApplyModifiersToFriendlyMinions: attackingOrStrikingBack((r, card, m) => {
+    const general = myGeneral(r, card);
+    for (const unit of allUnits(r)) {
+      if (unit !== general && unit.owner === card.owner && belongsTo(r.ctx, unit, m.race!)) give(r, unit, m.gives);
+    }
+  }),
+  // ---- Reliquarian's relics ----
+  ModifierForgedArtifactDescription: { removable: false, limit: 1 }, // only says what the relic does
+  ModifierTakeDamageWatchHealMyGeneral: damaged((r, card, m) => r.submit({ type: 'HealAction', player: card.owner!, source: card, target: myGeneral(r, card), amount: m.amount! })),
+  ModifierMyAttackOrCounterattackWatchDamageRandomEnemy: attackingOrStrikingBack((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals')),
+  // Each is picked before its tile, and used up even if there is no tile left for it.
+  ModifierMyAttackWatchSummonDeadMinions: attacking((r, card, m) => {
+    const dead = r.fallenMinions(card.owner!);
+    for (let left = Math.min(m.count!, dead.length); left > 0; left -= 1) {
+      const minion = dead.splice(r.randomInt(dead.length), 1)[0]!;
+      const free = allTiles(r.ctx).filter((at) => !isBlocked(r, at));
+      if (free.length === 0) continue;
+      const to = free[r.randomInt(free.length)]!;
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: minion.id, summonWith: identityOf(r, minion) });
+    }
+  }),
+  ModifierMyAttackMinionWatchStealGeneralHealth: after('action', (r, card, _m, a) => isChosenAttack(a, card) && !targetOf(r, a)?.general)((r, card, m) => {
+    heal(r, card, myGeneral(r, card), m.amount!);
+    r.submit({ type: 'DamageAction', player: card.owner!, target: enemyGeneral(r, card), amount: m.amount! });
+  }),
+  ModifierDealDamageWatchApplyModifiersToAllies: after('afterCleanup', (_r, card, _m, a) => dealtBy(a, card))((r, card, m) => {
+    for (const unit of [card, ...friendsOf(r, card)]) if (!unit.general) give(r, unit, m.gives);
+  }),
+  ModifierMyAttackWatchApplyModifiersToAllies: attacking((r, card, m) => { // Gigaloth
+    for (const unit of friendsOf(r, card)) if (!unit.general) give(r, unit, m.gives);
+  }),
+  ModifierDoubleDamageToStunnedEnemies: { // Cryoblade
+    modify(r, card, _m, action) {
+      const target = targetOf(r, action);
+      if (!isDamage(action) || action.source !== card.index || !target || target.owner === card.owner || !hasKind(target, 'ModifierStunned')) return;
+      action.multiplier = (action.multiplier ?? 1) * 2;
+    },
+  },
+  ModifierCannotDamageGenerals: {
+    modify(r, card, _m, action) {
+      if (isDamage(action) && action.source === card.index && targetOf(r, action)?.general) action.multiplier = 0;
+    },
+  },
+  ModifierInvulnerable: {
+    activeIn: 'everywhere',
+    removable: false,
+    limit: 1,
+    refuses(_r, card, _m, { type, target, source }) {
+      if (target === card && (type === 'DieAction' || type === 'HealAction' || (isDamage({ type }) && type !== 'HurtingDamageAction'))) return true;
+      return source === card && (type === 'MoveAction' || isAttack({ type }));
+    },
+  },
+  ModifierDeathWatchSpawnRandomDemon: unitDying(summonNext), // Gate to the Undervault
+  // Denadoro, read by ModifierInfiltrate.
+  ModifierProvidesAlwaysInfiltrated: {},
+  ModifierAlwaysInfiltrated: {},
+  ModifierAuraAboveAndBelow: {}, // Sunbond Pavise: an aura
+  // Qorrhlmaa: minions that cost this little now, from its owner's deck, then the opponent's.
+  ModifierOpeningGambitRemoveCardsFromDecksByCost: openingGambit((r, card, m) => {
+    for (const player of [card.owner!, card.owner === 0 ? 1 : 0] as const) {
+      for (const target of r.state.players[player].deck.map((i) => cardAt(r.state, i))) {
+        if (target.kind === 'unit' && costOf(r.ctx, target) <= m.amount!) r.submit({ type: 'RemoveCardFromDeckAction', target });
+      }
+    }
+  }),
+  ModifierEnemyAttackWatchGainAttack: enemyAttacking((r, card, m, a) => { if (a.target === card.index) give(r, card, m.gives); }), // Impervious Giago
+  ModifierSpellWatchDrawCard: castingSpell(drawForMe),
+  ModifierKillWatchSpawnEgg: killing((r, card, m, a) => { // Rage Reactor
+    const { x, y } = targetOf(r, a)!;
+    for (const to of pickSome(r, isBlocked(r, { x, y }) ? [] : [{ x, y }], 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: EGG, summonWith: [eggFrom(r, m)] });
+    }
+  }),
+  ModifierStartTurnWatchApplyTempArtifactModifier: { // Iris Barrier
+    activated(r, card, m) { if (r.state.current === card.owner) buffMyGeneral(r, card, m); },
+    ...startOfTurn((r, card, m) => buffMyGeneral(r, card, m)),
+  },
+
+  // ---- Wartech: given by spells ----
+  // Infest: spreads to the minions next to it.
+  ModifierOnDyingInfest: dying((r, card, m) => {
+    damage(r, card, myGeneral(r, card), 2);
+    for (const unit of friendsAround(r, card)) if (!unit.general) give(r, unit, [{ type: m.type }]);
+  }),
+  ModifierDyingWishRespawnEntity: dyingWish((r, card) => r.submit({ // Auroraboros: whatever stands there by then
+    type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, summon: card.id, summonWith: identityOf(r, card),
+  })),
+  ModifierWhenAttackedDestroyThis: { // Deathmark
+    after(r, card, _m, a) {
+      if (a.type === 'AttackAction' && !a.parent && a.target === card.index && isActive(card)) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: card });
+    },
+  },
 } satisfies Partial<Record<ModifierType, ModifierBehaviour>>;
 
+const MECH = 4;
+const buffMyGeneral: TurnRun = (r, card, m) => {
+  for (const spec of m.gives ?? []) applyModifier(r, myGeneral(r, card), spec, m);
+};
 const NEUTRAL = 100;
 const FREE: ModifierSpec = { type: 'ModifierManaCostChange', buffs: { manaCost: 0 }, absolute: ['manaCost'] };
 /** Whether this has just come true. It stays true once it is. */

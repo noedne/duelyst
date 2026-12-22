@@ -102,8 +102,14 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    remain. They pick from pools that reach later sets, so they go with step 6. Next: Wartech.
 4. **Wartech.** Build is the main mechanism: 14 cards and 24 tokens, structures that count down
    and transform (`ModifierBuild`, `ModifierBuilding`, `ModifierBuildComplete*`). Mechs sharing
-   keywords and more Blood Surge too. Themes: building interrupted (dispel, transform, death,
-   theft, a cancelled choice), mechs.
+   keywords and more Blood Surge too.
+
+   Done: 93 of 94, in `packages/cards/src/wartech.ts` and `spells.ts`, with scripts in `wartech.test.ts`. Themes: "Build",
+   "more building", "Blood Surge from Wartech", "Mechs from Wartech", "Mechs with keywords", "the Undervault", "moving around
+   the Undervault", "Reliquarian's relics", "one-offs from Wartech", "more one-offs from Wartech", "artifacts from Wartech",
+   and one for the spells of each two factions. Abyssal Tormentor came along from Coreshatter, because the Gate to the
+   Undervault can summon it. Only Monolithic Vision is left. It picks from every Vetruvian card, 32 of which are not ported, so
+   it goes with step 6. Next: Coreshatter.
 5. **Coreshatter.** Intensify (`ModifierCounterIntensify`, 13 cards, counted per player and per
    card name) and the Mythron trials: 7 cards that start in hand, can't leave it, and give emblems
    with quests (`ModifierStartsInHand`, `ModifierCannotBeRemovedFromHand`, `PlayerModifierEmblem*`,

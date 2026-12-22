@@ -15,7 +15,9 @@ spells, all but three of its minions, all six artifacts, and Spirit of Valknu, w
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
 From First Watch, 90 of 93 cards: the Sentinels, Exhuming Sands, Hallowed Ground, Primal Flourish and all the
 rest (`packages/cards/src/firstwatch.ts`) but Matter Shaper and Twilight Reiki, which pick from pools that reach
-later sets, and Bloodsworn Gambler, which can't be compared.
+later sets, and Bloodsworn Gambler, which can't be compared. From Wartech, 93 of 94 cards, with the tokens they
+bring: Build, the last of Blood Surge, the Mechs, Gate to the Undervault, Reliquarian and its relics, and all the
+rest (`packages/cards/src/wartech.ts`) but Monolithic Vision, which picks from a pool that reaches later sets.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -250,6 +252,9 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Lavastorm Obelysk's damage having no source. Nothing ported asks where that damage came from
 - a minion's base Attack, which Auroara asks for, counting auras that set it, or a new printed Attack. No aura
   here sets Attack, and only a general is given a new printed one
+- the finished Gate to the Undervault refusing to be destroyed outright. Everything here that could destroy it misses it
+  or tries to damage it, which it refuses first
+- Animus Plate leaving out your general. No general here is a Vespyr or counts as every tribe
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -480,3 +485,23 @@ outside the game's seeded random numbers, so no two runs of it agree.
   the board, then returns it to your hand with that cost.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
   Mark of Solitude, but the ban on attacking generals can.
+- An invulnerable unit, the finished Gate to the Undervault, is left out of most searches for units: spells, choices, areas
+  and attacks all miss it. It still takes up its tile, and auras still reach it. Fealty, Betrayal, Neurolink, SILVER,
+  Animus Plate and a few others ask for units in a way that finds it. It lives on with 0 health, and a dispel removes itself.
+- Teleports can be aimed at the tile an invulnerable unit stands on, and then nothing moves.
+- A building's abilities are its own: the card it becomes gets what the card gained in the hand, but nothing that the
+  building gained on the board. It can't be dispelled out of being built.
+- Copies of one building share the data of the card they become, as copies of one egg do. Each adds a label to it, so later
+  ones have more. Copies of Penumbraxx share what they turn back into, and copies of Simulacra Obelysk's building what it
+  replicates, so later buildings carry the same ability several times. Only the first works.
+- Architect-T2K5 draws for a building that Timekeeper finishes too.
+- Ironcliffe Monument remembers how tired each minion it turned was, and gives every later Guardian the whole list, so all
+  of them are as tired as the first.
+- Rage Reactor's eggs share one list of labels for what hatches, as Rizen's do, also after Droplift takes it.
+- Droplift takes one of Reliquarian's relics with the strength it was forged with.
+- The Vetruvian relic uses up a dead minion even when there is no tile left for it.
+- Progenitor's eggs go behind each minion, and nowhere if that is off the board.
+- Homeostatic Rebuke and Betrayal don't use up an attack. A minion with Frenzy that hits itself hits its enemies around it as well.
+- Abyssal Tormentors add to each other: with two of them, a tile of Shadow Creep does the bonus twice.
+- Upper Hand does nothing at all with an empty hand.
+- Sunstrike always covers the whole row, wherever in it you aim. Wintertide can't be aimed at the top or bottom row.

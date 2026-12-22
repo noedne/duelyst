@@ -93,6 +93,7 @@ function play(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
   const at = must(action.to);
   if (isActive(card)) return; // two abilities picked the same one
+  if (card.kind === 'unit' && !action.type.endsWith('AsTransformAction')) r.state.unitsSummoned.push({ card: card.index, player: action.player });
   const landsOnOthers = action.type === 'PlayCardFromHandAction' && card.modifiers.some((m) => m.type === 'ModifierCustomSpawnOnOtherUnit');
   if (card.kind === 'unit' && isBlocked(r, at) && !landsOnOthers) { // something got there first
     detach(r, card); // lost, even if it came from a deck or a hand
@@ -126,7 +127,7 @@ function equip(r: Resolver, card: Card): void {
   const general = generalOf(r.state, ownerOf(card));
   const worn = wornArtifacts(r.state, general);
   if (worn.length >= maxArtifacts) for (const modifier of worn[0]!) removeModifier(r, general, modifier);
-  for (const spec of definition.gives) {
+  for (const spec of card.gives ?? definition.gives) {
     applyModifier(r, general, { ...spec, removable: false, durability: artifactDurability });
   }
 }
@@ -219,6 +220,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     }
   },
 
+  ForcedAttackAction: dealDamage, // doesn't use up an attack
   DamageAction: dealDamage,
   DamageAsAttackAction: dealDamage,
   /** Each strikes the other for its Attack, the source first. */
@@ -367,13 +369,18 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   BonusManaAction(r, action) {
     const { owner } = targetOf(r, action);
     if (owner === null) return;
-    const bonusMana = Math.min(1, r.ctx.rules.maxMana - availableMana(r.state, owner));
+    const bonusMana = Math.min(action.amount ?? 1, r.ctx.rules.maxMana - availableMana(r.state, owner));
     applyModifier(r, generalOf(r.state, owner), { type: 'PlayerModifierManaModifier', bonusMana, durationEndTurn: 1 });
   },
 
   BonusManaCoreAction(r, action) {
     const player = r.state.players[action.player];
     if (player.maxMana < r.ctx.rules.maxMana) player.maxMana += 1;
+  },
+
+  RemoveManaCoreAction(r, action) {
+    const player = r.state.players[action.player];
+    player.maxMana = Math.max(0, player.maxMana - must(action.amount));
   },
 
   DrawToXCardsAction(r, action) {
@@ -398,6 +405,10 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
 /** Where a random teleport may land. */
 function tilesFor(r: Resolver, action: Action): Position[] {
   if (action.option === 'corners') return corners(r.ctx);
+  if (action.option === 'oneStep') {
+    const { x, y } = sourceOf(r, action);
+    return allTiles(r.ctx).filter((t) => Math.abs(t.x - x) + Math.abs(t.y - y) <= 1);
+  }
   const { columns } = r.ctx.rules.board;
   if (action.option === 'left') return allTiles(r.ctx).filter(({ x }) => x < Math.floor(columns / 2));
   if (action.option === 'right') return allTiles(r.ctx).filter(({ x }) => x >= Math.ceil(columns / 2));
