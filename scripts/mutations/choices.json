@@ -114,8 +114,8 @@
   },
   {
    "name": "egg siblings",
-   "file": "packages/kernel/src/modifiers.ts",
-   "from": "for (const sibling of siblings) if (!sibling.played) sibling.unattached.push({ type: 'ModifierSpawnedFromEgg' });",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "for (const other of earlier) if (!other.played && other.id === card.id) other.unattached.push(added);",
    "to": ""
   },
   {

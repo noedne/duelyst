@@ -13,7 +13,7 @@
   {
    "name": "filter damaged",
    "file": "packages/kernel/src/queries.ts",
-   "from": "\n  && (!filter.damaged || statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp)",
+   "from": "\n  && (filter.damaged === undefined || (statsOf(ctx, unit).hp < statsOf(ctx, unit).maxHp) === filter.damaged)",
    "to": ""
   },
   {
@@ -37,13 +37,13 @@
   {
    "name": "occupied",
    "file": "packages/kernel/src/queries.ts",
-   "from": "return boardCards(state).some((c) => samePlace(c, at));",
+   "from": "return boardCards(state).some((c) => samePlace(c, at) && !isHidden(c));",
    "to": "return unit !== undefined;"
   },
   {
    "name": "front free",
    "file": "packages/kernel/src/queries.ts",
-   "from": "&& !unitAt(state, front) ",
+   "from": "&& !isSeen(state, front) ",
    "to": ""
   },
   {
@@ -226,8 +226,8 @@
   {
    "name": "away",
    "file": "packages/kernel/src/spells.ts",
-   "from": "\n      && (!awayFromGenerals || !generals.some((general) => isAdjacent(general, unit))));",
-   "to": ");"
+   "from": "\n      && (!awayFromGenerals || !generals.some((general) => isAdjacent(general, unit)))",
+   "to": ""
   },
   {
    "name": "by tile",

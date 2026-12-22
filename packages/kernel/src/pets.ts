@@ -4,7 +4,7 @@
 import type { Action, Card, Modifier, PetAction, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, cardAt, canMove, generalOf, has, hasBlast, hasKind, isActive, isAdjacent, isUncontrollable, reachableTiles, samePlace, statsOf, unitAt,
+  allTiles, cardAt, canMove, generalOf, has, hasBlast, hasKind, isActive, isAdjacent, isHidden, isUncontrollable, reachableTiles, samePlace, statsOf, unitAt,
 } from './queries.ts';
 import { whyCantAttack, whyCantMove } from './legality.ts';
 import { unitsOnBoard } from './board.ts';
@@ -22,7 +22,7 @@ const isTarget = (r: Resolver, pet: Card, unit: Card) => unit.owner !== pet.owne
   && !hasKind(unit, 'ModifierImmuneToAttacks') && !(unit.general && has(pet, 'ModifierCannotAttackGeneral'));
 
 const unitsAround = (r: Resolver, at: Position): Card[] => allTiles(r.ctx).filter((tile) => isAdjacent(tile, at))
-  .map((tile) => unitAt(r.state, tile)).filter((unit) => unit !== undefined);
+  .flatMap((tile) => unitAt(r.state, tile) ?? []).filter((unit) => !isHidden(unit));
 
 /** The nearest units it could attack from a tile. Units that provoke come first. */
 function targetsFrom(r: Resolver, pet: Card, at: Position, meleeOnly: boolean): Card[] {

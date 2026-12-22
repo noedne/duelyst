@@ -3,7 +3,7 @@
 
 import type { ActionType, Card, ModifierSpec, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
-import { cardAt, definitionOf, generalOf, isActive, samePlace, spellOf } from './queries.ts';
+import { cardAt, definitionOf, generalOf, isActive, samePlace, spellOf, isHidden } from './queries.ts';
 import { PLAYS } from './actions.ts';
 import { applyModifier, copiesOf, removeModifier, sync } from './lifecycle.ts';
 
@@ -120,9 +120,12 @@ export function arrivedThisTurn(r: Resolver, card: Card): boolean {
   return card.arrived === turnNow(r) && isActive(card) && !isDoomed(r, card);
 }
 
-export function unitsOnBoard(r: Resolver): Card[] {
+/** Every unit, with those that can't be targeted. See `isHidden`. */
+export function allUnits(r: Resolver): Card[] {
   return r.state.board.map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'unit');
 }
+
+export function unitsOnBoard(r: Resolver): Card[] { return allUnits(r).filter((c) => !isHidden(c)); }
 
 /** Already queued to leave the board. The original treats such units as gone. */
 export function isDoomed(r: Resolver, card: Card): boolean {
@@ -132,6 +135,11 @@ export function isDoomed(r: Resolver, card: Card): boolean {
 /** A unit on this tile that is not queued to leave. `unitAt` in queries.ts counts those too. */
 export function unitStillAt(r: Resolver, at: Position): Card | undefined {
   return unitsOnBoard(r).find((c) => samePlace(c, at) && !isDoomed(r, c));
+}
+
+/** As `unitStillAt`, but one that can't be targeted counts too. */
+export function anyUnitStillAt(r: Resolver, at: Position): Card | undefined {
+  return allUnits(r).find((c) => samePlace(c, at) && !isDoomed(r, c));
 }
 
 export function tileAt(r: Resolver, at: Position): Card | undefined {
@@ -157,7 +165,7 @@ export const otherHalf = (unit: Card) => (unit.owner === 0 ? 'right' : 'left');
 
 /** Occupied, or about to be by something queued. */
 export function isBlocked(r: Resolver, at: Position): boolean {
-  return unitStillAt(r, at) !== undefined || r.queue.some((a) => a !== r.executing
+  return anyUnitStillAt(r, at) !== undefined || r.queue.some((a) => a !== r.executing
     && PLAYS.has(a.type) && a.to !== null && samePlace(a.to, at)
     && a.target !== null && cardAt(r.state, a.target).kind === 'unit');
 }

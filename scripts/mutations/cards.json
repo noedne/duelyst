@@ -22,7 +22,7 @@
   {
    "name": "pointless existing",
    "file": "packages/kernel/src/resolver.ts",
-   "from": "    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && board.unitStillAt(this, to) !== undefined;\n",
+   "from": "    if (PLAYS.has(type) && target?.kind === 'unit') return to != null && board.anyUnitStillAt(this, to) !== undefined;\n",
    "to": "",
    "known": true
   },

@@ -1,0 +1,399 @@
+{
+ "themes": [
+  "more building",
+  "Blood Surge from Wartech",
+  "Mechs from Wartech",
+  "Mechs with keywords",
+  "the Undervault",
+  "moving around the Undervault",
+  "Reliquarian's relics",
+  "one-offs from Wartech",
+  "more one-offs from Wartech",
+  "artifacts from Wartech",
+  "Lyonar and Songhai spells from Wartech",
+  "Vetruvian and Abyssian spells from Wartech",
+  "Magmar and Vanar spells from Wartech"
+ ],
+ "mutations": [
+  {
+   "name": "a building is a turn slow",
+   "file": "packages/kernel/src/building.ts",
+   "from": "if (m.turnsLeft > 0) return;",
+   "to": "if (m.turnsLeft >= 0) return;"
+  },
+  {
+   "name": "a finished building is tired",
+   "file": "packages/kernel/src/building.ts",
+   "from": "{ type: 'ModifierTransformed', exhaustion: { exhausted: false, movesMade: 0, attacksMade: 0 } }",
+   "to": "{ type: 'ModifierTransformed', exhaustion: { exhausted: true, movesMade: 0, attacksMade: 0 } }"
+  },
+  {
+   "name": "a building forgets what the card gained in hand",
+   "file": "packages/kernel/src/building.ts",
+   "from": "(gained.length > 0 ? { with: gained } : {})",
+   "to": "{}"
+  },
+  {
+   "name": "the countdown is shown without a source",
+   "file": "packages/kernel/src/building.ts",
+   "from": "r.trigger(card, m, () => countdown.recount!(r, card, m))",
+   "to": "countdown.recount!(r, card, m)"
+  },
+  {
+   "name": "Vigilator buffs your general",
+   "file": "packages/kernel/src/building.ts",
+   "from": "for (const unit of friendsAround(r, card)) if (!unit.general) for",
+   "to": "for (const unit of friendsAround(r, card)) for"
+  },
+  {
+   "name": "Simulacra Obelysk summons the Dervish on the building's tile",
+   "file": "packages/kernel/src/building.ts",
+   "from": "tiles.filter((at) => at !== first)",
+   "to": "tiles"
+  },
+  {
+   "name": "Architect draws for its opponent's buildings",
+   "file": "packages/kernel/src/building.ts",
+   "from": "|| player !== card.owner ||",
+   "to": "||"
+  },
+  {
+   "name": "Architect ignores Timekeeper",
+   "file": "packages/kernel/src/building.ts",
+   "from": " && trigger !== 'ModifierOpeningGambitProgressBuild'",
+   "to": ""
+  },
+  {
+   "name": "Timekeeper helps both players",
+   "file": "packages/kernel/src/building.ts",
+   "from": "unit !== card && unit.owner === card.owner",
+   "to": "unit !== card"
+  },
+  {
+   "name": "copies of a building don't share labels",
+   "file": "packages/kernel/src/building.ts",
+   "from": "    identity: true,\n    sharesList: true,\n",
+   "to": "    identity: true,\n"
+  },
+  {
+   "name": "copies of Penumbraxx don't share buildings",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "ModifierBackstabWatchTransformToBuilding: { sharesList: true, ",
+   "to": "ModifierBackstabWatchTransformToBuilding: { "
+  },
+  {
+   "name": "buildings from one list don't share labels",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "if (modifier.listFrom === undefined) return ability;",
+   "to": "if (modifier.index >= 0) return ability;"
+  },
+  {
+   "name": "a rebuilt list forgets the lists in it",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "if (usesLists(list)) modifier[key] = withNewLists(r, list, lists);",
+   "to": ""
+  },
+  {
+   "name": "Penumbraxx takes two turns the second time",
+   "file": "packages/cards/src/wartech.ts",
+   "from": "builds: { card: 149, turns: 1 }",
+   "to": "builds: { card: 149, turns: 2 }"
+  },
+  {
+   "name": "Ironcliffe Monument starts a new list each time",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const other of earlier) if (!other.played) other.unattached.push(label);",
+   "to": ""
+  },
+  {
+   "name": "Ironcliffe Monument turns out fresh Guardians",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const target = createCard(r, m.summon!, player, labels as ModifierSpec[]);",
+   "to": "const target = createCard(r, m.summon!, player);"
+  },
+  {
+   "name": "Gigaloth buffs the general",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "  ModifierMyAttackWatchApplyModifiersToAllies: attacking((r, card, m) => { // Gigaloth\n    for (const unit of friendsOf(r, card)) if (!unit.general) give",
+   "to": "  ModifierMyAttackWatchApplyModifiersToAllies: attacking((r, card, m) => { // Gigaloth\n    for (const unit of friendsOf(r, card)) give"
+  },
+  {
+   "name": "the Gate can be hurt",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "type === 'HealAction' || (isDamage({ type }) && type !== 'HurtingDamageAction'))) return true;",
+   "to": "type === 'HealAction')) return true;"
+  },
+  {
+   "name": "the Gate can be destroyed",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (target === card && (type === 'DieAction' || ",
+   "to": "if (target === card && (",
+   "known": true
+  },
+  {
+   "name": "the Gate can be dispelled",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": "if (isHidden(card)) return removeModifier(resolver, card, silence); // it shrugs it off",
+   "to": ""
+  },
+  {
+   "name": "teleports cannot be aimed at the Gate",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "(unit && !(overlooks && isHidden(unit)))",
+   "to": "unit"
+  },
+  {
+   "name": "spells find the Gate",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "unit.kind === 'unit' && !isHidden(unit)\n",
+   "to": "unit.kind === 'unit'\n"
+  },
+  {
+   "name": "Fealty misses the Gate",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "generalOf(r.state, player), anyUnitStillAt)) if (unit.owner",
+   "to": "generalOf(r.state, player))) if (unit.owner"
+  },
+  {
+   "name": "Abyssal Tormentor counts one tile too many",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "Math.max(0, owned - 1)",
+   "to": "owned"
+  },
+  {
+   "name": "Abyssal Tormentor counts both players' creep",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "c.id === card.id && c.owner === card.owner).length",
+   "to": "c.id === card.id).length"
+  },
+  {
+   "name": "a relic's gift is not as strong as the minion",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "{ [relic.strength]: atk }",
+   "to": "{ [relic.strength]: 1 }"
+  },
+  {
+   "name": "Droplift makes a relic empty",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "card.gives ?? definition.gives",
+   "to": "definition.gives"
+  },
+  {
+   "name": "Droplift doesn't say what a relic does",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "gives ? [FORGED] : []",
+   "to": "[]"
+  },
+  {
+   "name": "a Vetruvian relic can bring one minion back twice",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const minion = dead.splice(r.randomInt(dead.length), 1)[0]!;",
+   "to": "const minion = dead[r.randomInt(dead.length)]!;"
+  },
+  {
+   "name": "an Abyssian relic works on generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "isChosenAttack(a, card) && !targetOf(r, a)?.general)((r, card, m) => {\n    heal",
+   "to": "isChosenAttack(a, card))((r, card, m) => {\n    heal"
+  },
+  {
+   "name": "a Magmar relic leaves out your general's friends",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of [card, ...friendsOf(r, card)]) if (!unit.general) give",
+   "to": "for (const unit of [card, ...friendsOf(r, card)]) if (unit.general) give"
+  },
+  {
+   "name": "Armada hits the first enemy, near or far",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "enemies.filter((u) => distance(u) === nearest)",
+   "to": "enemies"
+  },
+  {
+   "name": "Hydrogarm hits generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "filter((u) => u.y === card.y && !u.general)) {\n      damage",
+   "to": "filter((u) => u.y === card.y)) {\n      damage"
+  },
+  {
+   "name": "Deceptib0t finds itself",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "raceOf(r.ctx, c) === MECH && c.id !== card.id",
+   "to": "raceOf(r.ctx, c) === MECH"
+  },
+  {
+   "name": "Replicant draws after what comes next",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "player: card.owner!, target, immediate: true });\n  }),\n  ModifierBackstabWatchAdd",
+   "to": "player: card.owner! });\n  }),\n  ModifierBackstabWatchAdd"
+  },
+  {
+   "name": "SILVER adds Backstab without counting what is there",
+   "file": "packages/kernel/src/sharing.ts",
+   "from": "(next === 'ModifierGrow' ? grows : backstabs) - add(amountsOf(unit, next))",
+   "to": "(next === 'ModifierGrow' ? grows : backstabs)"
+  },
+  {
+   "name": "Abhorrent Unbirth loses Airdrop",
+   "file": "packages/kernel/src/sharing.ts",
+   "from": "withAirdrop ? [...KEYWORDS, AIRDROP] : KEYWORDS",
+   "to": "KEYWORDS"
+  },
+  {
+   "name": "Surgeforger buffs only the newcomer",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "    give(r, card, m.gives);\n    give(r, targetOf(r, a)!, m.gives);",
+   "to": "    give(r, targetOf(r, a)!, m.gives);"
+  },
+  {
+   "name": "Decorated Enlistee is strong while hurt",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "return hp === maxHp;",
+   "to": "return hp > 0 && maxHp > 0;"
+  },
+  {
+   "name": "Grapnel Paradigm takes 3 Attack",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "statsOf(r.ctx, u).atk <= 2)) {\n      r.submit({ type: 'SwapUnit",
+   "to": "statsOf(r.ctx, u).atk <= 3)) {\n      r.submit({ type: 'SwapUnit"
+  },
+  {
+   "name": "Capricious Marauder minds enemies dying",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (targetOf(r, a)!.owner === card.owner) r.submit({ type: 'SwapUnitAllegianceAction', target: card });",
+   "to": "r.submit({ type: 'SwapUnitAllegianceAction', target: card });"
+  },
+  {
+   "name": "Cacophynos can take the general along",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "pickSome(r, enemiesAround(r, card).filter((u) => !u.general), 1)) r.submit({ type: 'KillAction'",
+   "to": "pickSome(r, enemiesAround(r, card), 1)) r.submit({ type: 'KillAction'"
+  },
+  {
+   "name": "Progenitor lays Eggs off the board",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (!onBoard(r.ctx, to) || isBlocked(r, to)) continue;",
+   "to": "if (isBlocked(r, to)) continue;"
+  },
+  {
+   "name": "Erratic Raptyr hatches rested",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "summonWith: identityOf(r, card) }, asTiredAs(card)];",
+   "to": "summonWith: identityOf(r, card) }];"
+  },
+  {
+   "name": "Animus Plate buffs its wearer",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "unit !== general && unit.owner === card.owner && belongsTo",
+   "to": "unit.owner === card.owner && belongsTo",
+   "known": true
+  },
+  {
+   "name": "Cryoblade ignores Vanar stuns",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "  ModifierStunned: ['ModifierStunnedVanar'],\n",
+   "to": ""
+  },
+  {
+   "name": "Assassination Protocol lets generals be hurt",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "targetOf(r, action)?.general) action.multiplier = 0;",
+   "to": "targetOf(r, action)?.general) action.multiplier = 1;"
+  },
+  {
+   "name": "Qorrhlmaa looks at printed costs up to 3",
+   "file": "packages/cards/src/wartech.ts",
+   "from": "'ModifierOpeningGambitRemoveCardsFromDecksByCost', amount: 2",
+   "to": "'ModifierOpeningGambitRemoveCardsFromDecksByCost', amount: 3"
+  },
+  {
+   "name": "Rage Reactor's eggs don't share labels",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "to, summon: EGG, summonWith: [eggFrom(r, m)] });\n    }\n  }),\n  ModifierStartTurnWatchApplyTemp",
+   "to": "to, summon: EGG, summonWith: [{ type: 'ModifierEgg', summon: m.summon! }] });\n    }\n  }),\n  ModifierStartTurnWatchApplyTemp"
+  },
+  {
+   "name": "Droplift gives a Rage Reactor new labels",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "if (gives || shared) target.gives",
+   "to": "if (gives) target.gives"
+  },
+  {
+   "name": "Iris Barrier waits for your next turn",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "    activated(r, card, m) { if (r.state.current === card.owner) buffMyGeneral(r, card, m); },\n",
+   "to": ""
+  },
+  {
+   "name": "Infest doesn't spread",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of friendsAround(r, card)) if (!unit.general) give(r, unit, [{ type: m.type }]);",
+   "to": ""
+  },
+  {
+   "name": "Auroraboros comes back again",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "summon: card.id, summonWith: identityOf(r, card),\n  })),",
+   "to": "summon: card.id, summonWith: [...identityOf(r, card), { type: 'ModifierDyingWishRespawnEntity' }],\n  })),"
+  },
+  {
+   "name": "a unit forced to attack itself has no Frenzy",
+   "file": "packages/kernel/src/modifiers.ts",
+   "from": " && !samePlace(card, target)) return; // a unit",
+   "to": ") return; // a unit"
+  },
+  {
+   "name": "Thunderbomb splashes on everyone",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "const friends = neighbours(r, unit).filter((u) => u.owner === unit.owner);",
+   "to": "const friends = neighbours(r, unit);"
+  },
+  {
+   "name": "Lost in the Desert ignores neighbours",
+   "file": "packages/cards/src/spells.ts",
+   "from": "generals: true }, alone: true }",
+   "to": "generals: true } }"
+  },
+  {
+   "name": "Sunstrike hits a square",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: 'row', effects",
+   "to": "area: 'square', effects"
+  },
+  {
+   "name": "Wintertide can be cast at the edge",
+   "file": "packages/cards/src/spells.ts",
+   "from": "targets: 'notTopOrBottom'",
+   "to": "targets: 'anywhere'"
+  },
+  {
+   "name": "Bamboozle draws one card",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "r.submit({ type: 'KillAction', player, target: unit });\n    drawUntilFull(r, player);",
+   "to": "r.submit({ type: 'KillAction', player, target: unit });\n    r.submit({ type: 'DrawCardAction', player });"
+  },
+  {
+   "name": "Crystalline Reinforcement doubles everything",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "[stats.atk - baseAtkOf(r.ctx, unit), stats.maxHp - baseMaxHpOf(r.ctx, unit)]",
+   "to": "[stats.atk, stats.maxHp]"
+  },
+  {
+   "name": "Saurian Finality takes two crystals",
+   "file": "packages/cards/src/spells.ts",
+   "from": "type: 'removeManaCrystals', count: 3",
+   "to": "type: 'removeManaCrystals', count: 2"
+  },
+  {
+   "name": "Neurolink lasts",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "{ ...keyword, durationEndTurn: 1 }",
+   "to": "keyword"
+  },
+  {
+   "name": "Aspect of the Bear leaves a rested bear",
+   "file": "packages/cards/src/spells.ts",
+   "from": "card: URSAPLOMB, justAsTired: true",
+   "to": "card: URSAPLOMB"
+  }
+ ]
+}

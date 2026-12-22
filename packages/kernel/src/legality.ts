@@ -3,7 +3,7 @@
 import type { Card, Command, GameState, Position } from './types.ts';
 import {
   allTiles, availableMana, bloodboundSpell, boardCards, canMove, canSummonAt, canTarget, cardAt, costOf, definitionOf, has,
-  inReach, isReady, isStunned, isUncontrollable, mustAttackElsewhere, onBoard, pendingChoice, reachableTiles, replacesAllowed, samePlace, shrugsOff, statsOf,
+  inReach, isHidden, isReady, isStunned, isUncontrollable, mustAttackElsewhere, onBoard, pendingChoice, reachableTiles, replacesAllowed, samePlace, shrugsOff, statsOf,
   unitAt, type Context,
 } from './queries.ts';
 
@@ -56,6 +56,7 @@ const CHECKS: Checks = {
     const unit = unitAt(state, command.from);
     if (!unit || unit.owner !== state.current) return 'Not your unit';
     if (isUncontrollable(unit)) return 'That unit acts by itself';
+    if (isHidden(unit)) return 'That unit cannot move';
     return whyCantMove(ctx, state, unit, command.to);
   },
 
@@ -65,11 +66,11 @@ const CHECKS: Checks = {
     if (!unit || unit.owner !== state.current) return 'Not your unit';
     // Two units can end up on one tile, as when two Freeblades swap with the same minion. The
     // original then lets either attack that tile, which finds the same unit both times.
-    if (!target || (target === unit && !isShared(state, unit))) return 'Nothing to attack there';
+    if (!target || isHidden(target) || (target === unit && !isShared(state, unit))) return 'Nothing to attack there';
     if (!ctx.rules.friendlyFire && target.owner === unit.owner) return 'That is your own unit';
     if (isUncontrollable(unit)) return 'That unit acts by itself';
     const { atk, reach } = statsOf(ctx, unit);
-    if (!isReady(ctx, unit) || atk <= 0 || reach <= 0) return 'That unit cannot attack';
+    if (isHidden(unit) || !isReady(ctx, unit) || atk <= 0 || reach <= 0) return 'That unit cannot attack';
     return whyCantAttack(ctx, state, unit, target);
   },
 

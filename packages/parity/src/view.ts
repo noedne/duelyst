@@ -1,7 +1,7 @@
 // Puts kernel state into the same ID-free form the oracle exports.
 
 import {
-  costOf, statsOf, type Card, type Context, type GameState, type Modifier,
+  costOf, creepDamage, statsOf, type Card, type Context, type GameState, type Modifier,
 } from '../../kernel/src/index.ts';
 import type { HeldView, View } from './oracle.ts';
 
@@ -26,14 +26,14 @@ const heldView = (ctx: Context, card: Card) => ({
   id: card.id, cost: costOf(ctx, card), ...(card.modifiers.length ? { modifiers: card.modifiers.map(modifierView) } : {}),
 });
 
-function cardView(ctx: Context, card: Card) {
+function cardView(ctx: Context, state: GameState, card: Card) {
   const place = { id: card.id, kind: card.kind, owner: card.owner === null ? null : card.owner === 0 ? 1 as const : 2 as const, x: card.x, y: card.y };
   const modifiers = card.modifiers.length ? { modifiers: card.modifiers.map(modifierView) } : {};
   if (card.kind === 'spell' || card.kind === 'artifact') return { ...place, ...modifiers };
   const { atk, hp, maxHp, speed, reach, attacks, moves } = statsOf(ctx, card);
   return {
     ...place,
-    atk, hp, maxHp, damage: card.damage, speed, reach, attacks, moves,
+    atk: card.kind === 'tile' ? creepDamage(state, card) : atk, hp, maxHp, damage: card.damage, speed, reach, attacks, moves,
     exhausted: card.exhausted,
     movesMade: card.movesMade,
     attacksMade: card.attacksMade,
@@ -62,7 +62,7 @@ export function viewOf(ctx: Context, state: GameState): View {
       hand: p.hand.map((i) => (i === null ? null : heldView(ctx, card(i)))),
       deck: p.deck.map((i) => card(i).id),
     })),
-    board: [...receivers].filter((i) => state.board.includes(i)).map((i) => cardView(ctx, card(i))),
+    board: [...receivers].filter((i) => state.board.includes(i)).map((i) => cardView(ctx, state, card(i))),
   };
 }
 

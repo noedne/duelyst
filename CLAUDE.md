@@ -57,7 +57,8 @@ seeds that haven't been used, on the exact code being committed.
 - `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order, with
   help from `lifecycle.ts` (modifiers coming and going), `board.ts` (cards and where they are), `events.ts`
   (phases and buffering) and `rollback.ts` (cancelling a choice). `actions.ts` says what each action does,
-  `spells.ts` what a spell's effects do. `watchers.ts` and `modifiers.ts` are abilities, `legality.ts`
+  `spells.ts` what a spell's effects do. `watchers.ts` and `modifiers.ts` are abilities, with Build in
+  `building.ts` and shared keywords in `sharing.ts`, `legality.ts`
   decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped.
 - `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`. It is

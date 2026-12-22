@@ -138,8 +138,8 @@ export interface UnitFilter {
   having?: ModifierType;
   /** Like `having`, but abilities built on it count too, as Zeal's Ranged counts as Ranged. */
   havingKind?: ModifierType;
-  /** Must have lost some health. */
-  damaged?: true;
+  /** Must have lost some health, or none. */
+  damaged?: boolean;
   /** Not a Battle Pet, even a tamed one. */
   notBattlePet?: true;
   /** On the opponent's half of the board, the middle column left out. */
@@ -152,6 +152,8 @@ export type Targets =
   | 'square'
   /** A tile with all eight neighbours on the board. */
   | 'middle'
+  /** Any tile but those of the top and bottom rows. */
+  | 'notTopOrBottom'
   /** Any tile, but only while there are two of these units. */
   | { ifTwo: UnitFilter }
   /** A tile with a unit or a tile card on it. */
@@ -197,6 +199,8 @@ export type Area =
     byTile?: true;
     /** Only next to your general. */
     aroundGeneral?: true;
+    /** Only those with no unit of their own side next to them. */
+    alone?: true;
   }
   /** The tile aimed at, then a general's, once if they are the same. */
   | { plus: 'ownGeneral' | 'enemyGeneral' }
@@ -204,6 +208,12 @@ export type Area =
   | 'middle'
   /** The enemy's, then yours. */
   | 'bothGenerals'
+  /** Your general, then your minions next to it. */
+  | 'generalAndNeighbours'
+  /** The four tiles diagonally next to your general, your left first and top before bottom. */
+  | 'generalsDiagonals'
+  /** The whole row of the tile aimed at, or that tile and the ones above and below. */
+  | 'row' | 'threeInColumn'
   | { randomEnemies: number }
   | 'square'
   | 'ownGeneral'
@@ -236,12 +246,15 @@ export interface When {
   zeal?: true;
 }
 
+export type EffectOf<T extends Effect['type']> = Extract<Effect, { type: T }>;
 export type Effect = { when?: When } & (
   | { type: 'damage'; amount: number }
   /** More if anything was healed this turn. */
   | { type: 'damageMoreIfHealed'; amount: number; healed: number }
   /** More damage while you have an Egg. */
   | { type: 'damageMoreWithEgg'; amount: number; withEgg: number }
+  /** Heals whatever is yours, and hurts the rest. */
+  | { type: 'healOrDamage'; amount: number }
   | { type: 'damageOwnGeneral'; amount: number }
   | { type: 'heal'; amount: number }
   | { type: 'healOwnGeneral'; amount: number }
@@ -301,7 +314,7 @@ export type Effect = { when?: When } & (
   /** Heals it by this much for each of your minions. */
   | { type: 'healPerMinion'; amount: number }
   /** If you have one of these in play. */
-  | { type: 'drawIfInPlay'; card: number }
+  | { type: 'drawIfInPlay'; card: number; count?: number }
   | { type: 'ready' }
   /** Makes a Battle Pet act now, or readies anything else. */
   | { type: 'callPet' }
@@ -309,7 +322,8 @@ export type Effect = { when?: When } & (
   | { type: 'doubleStats' }
   | { type: 'hatch' }
   | { type: 'healFully' }
-  | { type: 'damageByHand' }
+  /** `unlessNone`: with no cards in the opponent's hand, nothing at all. */
+  | { type: 'damageByHand'; unlessNone?: true }
   | { type: 'addHealthToAttack' }
   | { type: 'swapStats' }
   | { type: 'buffPerArtifact'; atk: number }
@@ -319,7 +333,8 @@ export type Effect = { when?: When } & (
   /** Silently summons random minions that died this turn or last turn, beside your general. */
   | { type: 'reviveRecent'; count: number }
   | { type: 'swapWithSource' }
-  | { type: 'teleportRandomly' }
+  /** Anywhere, or only to a tile next to it that isn't a diagonal step away. */
+  | { type: 'teleportRandomly'; oneStep?: true }
   | { type: 'teleportOwnGeneral' }
   /** Summons one of your dead minions at random. Tokens don't count. */
   | { type: 'revive' }
@@ -372,6 +387,38 @@ export type Effect = { when?: When } & (
   | { type: 'teleportToOtherHalf' }
   /** A copy beside it, on a random free tile. */
   | { type: 'cloneNearby' }
+  /** Hurts it, and its friends next to it less. */
+  | { type: 'damageAndSplash'; amount: number; splash: number }
+  /** Destroys it, and hurts enemies next to it, generals too. */
+  | { type: 'detonate'; amount: number }
+  /** Each of the friends standing next to it attacks it. */
+  | { type: 'betray' }
+  /** It attacks itself. */
+  | { type: 'attackItself' }
+  /** One for each of your minions next to your general. */
+  | { type: 'drawPerMinionNearGeneral' }
+  /**
+   * Kills the unit and equips a relic with its Attack: `relics` by the unit's faction, or `plain` for any other.
+   * `ability` is what a relic does. Its strength is the unit's Attack: how much, how many, or how big a buff.
+   */
+  | { type: 'forge'; relics: Record<number, { card: number; ability: ModifierSpec; strength: 'amount' | 'count' | 'buff' }>; plain: number }
+  /** Turns into this card, or if it is one already, dies and refills your hand. */
+  | { type: 'bamboozle'; card: number }
+  | { type: 'swapWithGeneral' }
+  /** A fresh copy goes to your hand. */
+  | { type: 'copyToHand' }
+  /** Its health becomes its Attack. */
+  | { type: 'healthBecomesAttack' }
+  /** Its general's player loses this many mana crystals. */
+  | { type: 'removeManaCrystals'; count: number }
+  /** Your general's Attack is added to its own. */
+  | { type: 'addGeneralsAttack' }
+  /** Whatever it has over its base stats, or under them, counts double. */
+  | { type: 'doubleBuffs' }
+  /** Destroys your minions for one with all their stats and keywords. */
+  | { type: 'mergeMinions'; card: number }
+  /** Your general gets your minions' keywords until the turn ends. */
+  | { type: 'shareKeywordsWithGeneral' }
   /** Every minion in your hand, then in your deck, becomes this card. */
   | { type: 'replaceMinionsHeld'; card: number; with: ModifierSpec[] }
 );
@@ -563,7 +610,32 @@ export type ModifierType =
   | 'ModifierOpeningGambitEquipArtifact' | 'ModifierOpeningGambitSirocco' | 'ModifierOpeningGambitGoleminate'
   | 'ModifierOpeningGambitDeathKnell' | 'ModifierDyingWishTransformRandomMinion' | 'ModifierDrawCardWatchCopySpell'
   | 'ModifierHealWatchDamageRandomEnemy' | 'ModifierKillWatchSpawnCopyNearby' | 'ModifierOnRemoveSpawnRandomDeadEntity'
-  | 'ModifierShatteringHeart';
+  | 'ModifierShatteringHeart'
+  // Wartech: Build, and the counter that shows how long it has left.
+  | 'ModifierBuild' | 'ModifierBuilding' | 'ModifierBuildCompleteApplyModifiersToNearbyAllies' | 'ModifierBuildCompleteGainTempMana'
+  | 'ModifierBuildCompleteHealGeneral' | 'ModifierBuildCompleteReplicateAndSummonDervish' | 'ModifierBuildingSlowEnemies'
+  | 'ModifierCounterBuildProgress' | 'ModifierCounterBuildProgressDescription'
+  | 'ModifierMyBuildWatchDrawCards' | 'ModifierOpeningGambitProgressBuild' | 'ModifierBackstabWatchTransformToBuilding'
+  // Wartech: Blood Surge, and Mechs.
+  | 'ModifierSynergizeBuffSelf' | 'ModifierSynergizeDamageClosestEnemy' | 'ModifierSynergizeDrawBloodboundSpell' | 'ModifierSynergizePutCardInHand'
+  | 'ModifierSynergizeRazorArchitect' | 'ModifierSynergizeSummonMinionNearGeneral' | 'ModifierSynergizeSummonMinionNearby'
+  | 'ModifierSituationalBuffSelfIfHaveMech' | 'ModifierSummonWatchAnywhereByRaceBuffSelf' | 'ModifierSummonWatchByRaceSummonCopy'
+  | 'ModifierSummonWatchFromActionBarByRaceBothPlayersDraw' | 'ModifierSummonWatchMechsShareKeywords' | 'ModifierKillWatchDeceptibot'
+  | 'ModifierOpeningGambitDrawCopyFromDeck' | 'ModifierBackstabWatchAddCardToHand' | 'ModifierDyingWishAddCardToDeck'
+  // Wartech: the rest.
+  | 'ModifierAlwaysInfiltrated' | 'ModifierProvidesAlwaysInfiltrated' | 'ModifierAuraAboveAndBelow' | 'ModifierCannotDamageGenerals'
+  | 'ModifierDeathWatchBuffMinionsInHand' | 'ModifierDeathWatchFriendlyMinionSwapAllegiance' | 'ModifierDoubleDamageToStunnedEnemies'
+  | 'ModifierDyingWishDestroyRandomEnemyNearby' | 'ModifierDyingWishDrawEnemyLegendaryArtifact' | 'ModifierDyingWishRespawnEntity'
+  | 'ModifierEnemyAttackWatchGainAttack' | 'ModifierKillWatchSpawnEgg' | 'ModifierMyAttackWatchApplyModifiersToAllies'
+  | 'ModifierMyAttackOrCounterattackWatchApplyModifiersToFriendlyMinions' | 'ModifierMyAttackOrCounterattackWatchTransformIntoEgg'
+  | 'ModifierOnDyingInfest' | 'ModifierOpeningGambitProgenitor' | 'ModifierOpeningGambitRemoveCardsFromDecksByCost'
+  | 'ModifierOpeningGambitSniperZen' | 'ModifierSituationalBuffSelfIfFullHealth' | 'ModifierSpellWatchDrawCard'
+  | 'ModifierStartTurnWatchApplyTempArtifactModifier' | 'ModifierSummonWatchNearbyApplyModifiersToBoth' | 'ModifierSummonWatchNearbyTransform'
+  | 'ModifierWhenAttackedDestroyThis' | 'ModifierInvulnerable' | 'ModifierDeathWatchSpawnRandomDemon'
+  | 'ModifierStackingShadowsBonusDamageEqualNumberTiles' // from Coreshatter: the Gate to the Undervault can summon it
+  // Reliquarian's relics
+  | 'ModifierForgedArtifactDescription' | 'ModifierTakeDamageWatchHealMyGeneral' | 'ModifierMyAttackOrCounterattackWatchDamageRandomEnemy'
+  | 'ModifierMyAttackWatchSummonDeadMinions' | 'ModifierMyAttackMinionWatchStealGeneralHealth' | 'ModifierDealDamageWatchApplyModifiersToAllies';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
 
@@ -584,6 +656,8 @@ export interface Aura {
   having?: ModifierType;
   /** Like `having`, but abilities built on it count too. */
   havingKind?: ModifierType;
+  /** Only units in the column of its owner's general, at most a tile away from it. */
+  besideGeneralsColumn?: true;
   /** Only units of some tribe. */
   tribal?: true;
   /** Only these cards. */
@@ -671,6 +745,10 @@ export interface ModifierSpec {
   /** Units an ability reaches all at once, as an aura would but only when it acts. */
   reaching?: Omit<Aura, 'grants'>;
   sentinel?: { token: number; ability: ModifierSpec };
+  /** For a card with Build: what it is played as, and the ability that turns that into the card. */
+  build?: { token: number; ability: ModifierSpec };
+  /** For a building: what it becomes, in how many of its owner's turns, and with what it gained in hand. */
+  builds?: { card: number; turns: number; with?: ModifierSpec[] };
   /** What a hidden card turns into, with what it gained in hand, and how much it hurts what woke it, if at all. */
   reveal?: { card: number; with?: ModifierSpec[]; damage?: number };
 }
@@ -688,6 +766,8 @@ export interface Modifier extends ModifierSpec {
   startTurnsElapsed: number;
   /** For a card that costs as much as your general has health. */
   cost?: number;
+  /** For a building: turns still to go. */
+  turnsLeft?: number;
   /** For Zeal: whether its condition is met. What it grants works only then. */
   met?: boolean;
   /** For counters: the count last time. */
@@ -769,6 +849,8 @@ export interface Card {
   arrived: number | null;
   /** The action that last played it. One artifact can be equipped twice, by two abilities at once. */
   playedBy?: number;
+  /** For an artifact made during the game: what it gives, in place of what is printed on it. */
+  gives?: ModifierSpec[];
   /** False if it replaced another unit, which doesn't count as summoning. */
   summoned: boolean;
   /** For the spell that carries out a follow-up: the card that was played first. */
@@ -828,7 +910,7 @@ export interface Action {
   /** A new Bloodbound Spell, as the player's general had it when this was decided on. */
   spell?: number;
   /** Random teleports: corners only, or one side of the board. Random damage: generals too. Leaving a deck: about to go to a hand. Replacing: a card did it, so it isn't one of the turn's. */
-  option?: 'corners' | 'generals' | 'left' | 'right' | 'changingHands' | 'forced';
+  option?: 'corners' | 'oneStep' | 'generals' | 'left' | 'right' | 'changingHands' | 'forced';
   exhaustion?: Exhaustion;
   modifier?: Modifier;
 }
@@ -904,6 +986,8 @@ export interface GameState {
   spellsCast: number[];
   /** Minions played from a hand by either player, oldest first. */
   minionsPlayed: { card: number; player: PlayerIndex }[];
+  /** Units put on the board in any way but by turning into something, oldest first. */
+  unitsSummoned: { card: number; player: PlayerIndex }[];
   /** Lists that copies share, by the modifier that was copied. */
   lists: Record<number, SharedList>;
   nextIndex: number;
@@ -925,7 +1009,7 @@ export type Command =
 /** Names match the original engine's, so traces can be compared directly. */
 export type ActionType =
   | 'DrawStartingHandAction' | 'PlayCardFromHandAction' | 'ReplaceCardFromHandAction'
-  | 'MoveAction' | 'AttackAction' | 'HurtingDamageAction' | 'DieAction'
+  | 'MoveAction' | 'AttackAction' | 'ForcedAttackAction' | 'HurtingDamageAction' | 'DieAction'
   | 'EndTurnAction' | 'StartTurnAction' | 'DrawCardAction' | 'ActivateSignatureCardAction'
   | 'BonusManaAction' | 'ApplyModifierAction' | 'RemoveModifierAction'
   | 'PlayCardAction' | 'PlayCardSilentlyAction' | 'CloneEntityAction' | 'CloneEntityAsTransformAction' | 'PlayCardAsTransformAction'
@@ -935,7 +1019,7 @@ export type ActionType =
   | 'HealAction' | 'SetDamageAction' | 'KillAction' | 'TeleportAction' | 'SetExhaustionAction'
   | 'RandomDamageAction' | 'TeleportInFrontOfUnitAction' | 'TeleportBehindUnitAction'
   | 'SwapUnitsAction'
-  | 'SwapGeneralAction' | 'BonusManaCoreAction' | 'DrawToXCardsAction'
+  | 'SwapGeneralAction' | 'BonusManaCoreAction' | 'RemoveManaCoreAction' | 'DrawToXCardsAction'
   | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
   | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction'
   | 'RemoveCardFromHandAction' | 'RemoveCardFromDeckAction' | 'PutCardInDeckAction';

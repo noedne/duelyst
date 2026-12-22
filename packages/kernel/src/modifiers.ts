@@ -7,14 +7,16 @@
 import type { Action, Card, Modifier, ModifierSpec, ModifierType } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  dealtBy, isChosenAttack, isDamage, isPlay, sourceOf, targetOf, type ModifierBehaviour,
+  dealtBy, isAttack, isChosenAttack, isDamage, isForcedAttack, isPlay, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import { summonBeside } from './spawning.ts';
 import { WATCHERS } from './watchers.ts';
+import { BUILDING } from './building.ts';
+import { counter } from './counter.ts';
 import {
-  allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
+  allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
 } from './queries.ts';
-import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, listOf, removeModifier } from './lifecycle.ts';
+import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, createFromList, removeModifier } from './lifecycle.ts';
 import { PLAYS } from './actions.ts';
 import { arrivedThisTurn, createCard, isBlocked, isDoomed, unitStillAt, unitsOnBoard } from './board.ts';
 
@@ -38,22 +40,6 @@ const STUN: ModifierBehaviour = {
     modifier.durationEndTurn = resolver.state.current === card.owner ? 3 : 2;
   },
 };
-
-/** Shows a number on a general, as a label that is replaced whenever it changes. */
-const counter = (label: ModifierType, count: (resolver: Resolver, card: Card) => number): ModifierBehaviour => ({
-  activeIn: 'everywhere',
-  removable: false,
-  limit: 1,
-  recount(resolver, card, modifier) {
-    if (!modifier.active) return;
-    const now = count(resolver, card);
-    const changed = now !== (modifier.counted ?? 0);
-    modifier.counted = now;
-    if (!changed) return;
-    for (const shown of card.modifiers.filter((m) => m.parent === modifier.index).reverse()) removeModifier(resolver, card, shown);
-    applyModifier(resolver, card, { type: label }, modifier);
-  },
-});
 
 /** Blast: a chosen attack along a row or column hits every enemy in that direction. */
 const BLAST: ModifierBehaviour = {
@@ -82,15 +68,8 @@ export function hatch(resolver: Resolver, card: Card, modifier: Modifier): void 
   resolver.submit({ type: 'RemoveAction', player, target: card });
   // Copies of one egg share a list of labels for what hatches, and each adds one to it. Only
   // the first label on a unit works, so the rest just show that the list was shared.
-  const { listFrom } = modifier;
-  const labels = listOf(resolver, modifier) as ModifierSpec[];
-  labels.push({ type: 'ModifierSpawnedFromEgg' });
-  const hatchling = createCard(resolver, modifier.summon!, player, [...modifier.summonWith ?? [], ...labels]);
-  if (listFrom !== undefined) {
-    const siblings = resolver.hatching.get(listFrom) ?? [];
-    for (const sibling of siblings) if (!sibling.played) sibling.unattached.push({ type: 'ModifierSpawnedFromEgg' });
-    resolver.hatching.set(listFrom, [...siblings, hatchling]);
-  }
+  const hatchling = createFromList(resolver, modifier, { type: 'ModifierSpawnedFromEgg' }, (labels) => (
+    createCard(resolver, modifier.summon!, player, [...modifier.summonWith ?? [], ...labels])));
   resolver.submit({ type: 'PlayCardAsTransformAction', player, to: { x: card.x, y: card.y }, target: hatchling });
 }
 
@@ -105,6 +84,7 @@ function newSpell(r: Resolver, card: Card): void {
 
 export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ...WATCHERS,
+  ...BUILDING,
 
   Modifier: { activeIn: 'everywhere' }, // plain buffs and auras
   PlayerModifierBattlePetManager: { activeIn: 'everywhere', removable: false }, // see pets.ts
@@ -118,8 +98,8 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     removable: false,
     cloneable: false,
     before(resolver, card, _modifier, action) {
-      if (action.type !== 'AttackAction' || action.target !== card.index || action.noStrikeback) return;
-      if (action.parent && action.trigger !== 'ModifierBlastAttack' && action.trigger !== 'ModifierBlastAttackStrong') return;
+      if (!isAttack(action) || action.target !== card.index || action.noStrikeback) return;
+      if (action.parent && action.type !== 'ForcedAttackAction' && action.trigger !== 'ModifierBlastAttack' && action.trigger !== 'ModifierBlastAttackStrong') return;
       const attacker = sourceOf(resolver, action);
       if (!attacker || attacker === card || !isActive(attacker)) return;
       const { atk, reach } = statsOf(resolver.ctx, card);
@@ -150,7 +130,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
 
   ModifierDoubleDamageToMinions: {
     modify(resolver, card, _modifier, action) {
-      if (action.type !== 'AttackAction' || action.source !== card.index) return;
+      if (!isAttack(action) || action.source !== card.index) return;
       if (targetOf(resolver, action)?.general) return;
       action.multiplier = (action.multiplier ?? 1) * 2;
     },
@@ -159,14 +139,15 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ModifierDispelOnAttack: {
     limit: 1,
     before(resolver, card, _modifier, action) {
-      if (action.type !== 'AttackAction' || action.source !== card.index || action.target === null) return;
+      if (!isAttack(action) || action.source !== card.index || action.target === null) return;
       applyModifier(resolver, cardAt(resolver.state, action.target), { type: 'ModifierSilence' });
     },
   },
 
   ModifierSilence: {
     activeIn: 'everywhere',
-    attaching(resolver, card) {
+    attaching(resolver, card, silence) {
+      if (isHidden(card)) return removeModifier(resolver, card, silence); // it shrugs it off
       if (card.kind === 'tile') { // dispelling a tile destroys it
         resolver.submit({ type: 'DieAction', target: card });
         return;
@@ -232,7 +213,8 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     limit: 1,
     before(resolver, card, _modifier, action) {
       const target = targetOf(resolver, action);
-      if (!target || !isChosenAttack(action, card) || !isAdjacent(card, target)) return;
+      if (!target || !(isChosenAttack(action, card) || isForcedAttack(action, card))) return;
+      if (!isAdjacent(card, target) && !samePlace(card, target)) return; // a unit forced to attack itself strikes around it
       for (const at of allTiles(resolver.ctx).filter((tile) => isAdjacent(card, tile))) {
         const unit = unitStillAt(resolver, at);
         if (!unit || unit === target || unit.owner === card.owner) continue;
@@ -248,7 +230,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ModifierBackstab: {
     modify(resolver, card, modifier, action) {
       const target = targetOf(resolver, action);
-      if (action.type !== 'AttackAction' || action.source !== card.index || !target || !isBehind(card, target)) return;
+      if (!isAttack(action) || action.source !== card.index || !target || !isBehind(card, target)) return;
       action.bonus = (action.bonus ?? 0) + (modifier.backstabBonus ?? 0);
       action.noStrikeback = true;
     },
@@ -364,7 +346,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     endTurn(resolver, card) {
       const unit = unitStillAt(resolver, card);
       if (resolver.state.current !== card.owner || !unit || unit.owner === card.owner) return;
-      resolver.submit({ type: 'DamageAction', source: card, target: unit, amount: creepDamage(card) });
+      resolver.submit({ type: 'DamageAction', source: card, target: unit, amount: creepDamage(resolver.state, card) });
     },
   },
   ModifierStackingShadowsDebuff: {}, // marks units standing on it
@@ -584,7 +566,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     modify(resolver, card, modifier, action) {
       if (action.type !== 'PlayCardFromHandAction' || action.target !== card.index) return;
       const { token, ability } = modifier.sentinel!;
-      const gained = card.modifiers.filter((m) => !m.inherent && m.type !== 'ModifierManaCostChange').map((m) => cloneOf(resolver, m));
+      const gained = gainedInHand(resolver, card);
       const replacement = createCard(resolver, token, card.owner!);
       const revealed = structuredClone(ability);
       if (gained.length) revealed.reveal = { ...revealed.reveal!, with: [...revealed.reveal!.with ?? [], ...gained] };
@@ -620,6 +602,10 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ModifierSentinelOpponentSpellCast: sentinel(opponentCastsSpell),
 };
 
+/** What a card has gained since it was made, other than changes to its cost, for what is played in its place. */
+export const gainedInHand = (resolver: Resolver, card: Card): ModifierSpec[] => card.modifiers
+  .filter((m) => !m.inherent && m.type !== 'ModifierManaCostChange').map((m) => cloneOf(resolver, m));
+
 type Wakes = (resolver: Resolver, card: Card, action: Action) => boolean;
 type Reveals = (resolver: Resolver, card: Card, modifier: Modifier, action: Action, revealed: Card | undefined) => void;
 
@@ -631,7 +617,7 @@ function opponentSummons(resolver: Resolver, card: Card, action: Action): boolea
 }
 /** Any attack the opponent's general makes, a counterattack included. */
 function opponentGeneralAttacks(resolver: Resolver, card: Card, action: Action): boolean {
-  return action.type === 'AttackAction' && action.source === generalOf(resolver.state, card.owner === 0 ? 1 : 0).index;
+  return isAttack(action) && action.source === generalOf(resolver.state, card.owner === 0 ? 1 : 0).index;
 }
 /** A spell, its own second choice included, but not the second choice of a minion. */
 function opponentCastsSpell(resolver: Resolver, card: Card, action: Action): boolean {

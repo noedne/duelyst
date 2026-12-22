@@ -50,7 +50,7 @@
   },
   {
    "name": "counter limit",
-   "file": "packages/kernel/src/modifiers.ts",
+   "file": "packages/kernel/src/counter.ts",
    "from": "  activeIn: 'everywhere',\n  removable: false,\n  limit: 1,\n  recount",
    "to": "  activeIn: 'everywhere',\n  removable: false,\n  recount",
    "known": true

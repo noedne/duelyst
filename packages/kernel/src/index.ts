@@ -18,7 +18,7 @@ import { arrive, createCard, createTile, placeOnBoard, readySpell } from './boar
 export type * from './types.ts';
 export { FINAL_RULES } from './rules.ts';
 export * as keywords from './keywords.ts';
-export { costOf, definitionOf, fallenMinions, poolOf, statsOf, type Context, type Stats } from './queries.ts';
+export { costOf, creepDamage, definitionOf, fallenMinions, poolOf, statsOf, type Context, type Stats } from './queries.ts';
 
 export type StepResult =
   | { ok: true; state: GameState; events: GameEvent[] }
@@ -121,7 +121,7 @@ function createGame(
   const state: GameState = {
     status: 'new', turn: 0, turnEnded: false, current: 0,
     players: [player(rules.startingMana), player(rules.startingMana + 1)],
-    cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], healedThisTurn: false, fallenByCause: [], heals: [0, 0], lists: {},
+    cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [], unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], healedThisTurn: false, fallenByCause: [], heals: [0, 0], lists: {},
     nextIndex: 1, rng: seed >>> 0,
   };
   const resolver = new Resolver(ctx, state, observer);

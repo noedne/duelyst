@@ -567,8 +567,95 @@ const FIRSTWATCH_SPELLS: SpellDefinition[] = [
   }),
 ];
 
+const PANDDO = 113;
+const URSAPLOMB = 553;
+const HEARTSEEKER = 108;
+const ABOMINATION = 354;
+const EGGS = [411];
+/** Until your next turn is over. */
+const TWO_TURNS = { durationEndTurn: 2 };
+
+export const WARTECH_SPELLS: SpellDefinition[] = [
+  // Lyonar
+  spell(20316, { targets: 'square', area: { units: ALLY, square: true }, effects: [apply(keywords.PROVOKE)] }), // Steadfast Formation
+  spell(20317, { targets: 'anywhere', effects: [{ type: 'drawPerMinionNearGeneral' }] }), // Fealty
+  spell(20318, { // Call to Arms
+    targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'ModifierSummonWatchNearbyApplyModifiers', gives: [buff(3, 3)] })],
+  }),
+  spell(20320, { targets: 'anywhere', area: 'row', effects: [{ type: 'healOrDamage', amount: 3 }] }), // Sunstrike
+  spell(20325, { targets: { ...ALLY, damaged: false }, effects: [apply(buff(4, 4))] }), // Invincible
+  spell(20332, { targets: 'anywhere', area: 'generalAndNeighbours', effects: [apply({ type: 'ModifierImmuneToDamage', ...THIS_TURN })] }), // Dauntless Advance
+  // Songhai
+  spell(20314, { targets: { side: 'enemy', generals: true }, effects: [{ type: 'damageAndSplash', amount: 3, splash: 1 }] }), // Thunderbomb
+  spell(20323, { // Assassination Protocol
+    targets: ALLY,
+    effects: [{ type: 'ready' }, apply(
+      { type: 'ModifierCannotAttackGeneral', removable: false, ...THIS_TURN }, { type: 'ModifierCannotDamageGenerals', removable: false, ...THIS_TURN },
+    )],
+  }),
+  spell(20326, { targets: { empty: true }, area: 'generalsDiagonals', effects: [{ type: 'summon', card: HEARTSEEKER }] }), // Seeker Squad
+  spell(20327, { targets: { ...ENEMY, near: 'general' }, effects: [{ type: 'bamboozle', card: PANDDO }] }), // Bamboozle
+  spell(20328, { targets: ALLY, effects: [{ type: 'swapWithGeneral' }] }), // Substitution
+  spell(20341, allMinions('ally', apply({ ...keywords.FLYING, ...THIS_TURN }))), // Mass Flight
+  // Vetruvian
+  spell(20313, { // Kinematic Projection
+    targets: ANY_MINION,
+    effects: [apply(keywords.BLAST, { type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] })],
+  }),
+  spell(20335, { targets: 'anywhere', area: 'ownGeneral', effects: [damage(3), DRAW] }), // Burden of Knowledge
+  spell(20336, { targets: ANY_MINION, effects: [{ type: 'healthBecomesAttack' }] }), // Equality Constraint
+  spell(20342, { targets: 'anywhere', area: { units: { side: 'enemy', generals: true }, alone: true }, effects: [damage(5)] }), // Lost in the Desert
+  spell(20350, { targets: 'anywhere', effects: [{ type: 'shareKeywordsWithGeneral' }] }), // Neurolink
+  // Abyssian
+  spell(20321, { targets: ENEMY, effects: [apply({ type: 'ModifierOnDyingInfest' })] }), // Infest
+  spell(20331, { targets: 'anywhere', effects: [{ type: 'betray' }] }), // Betrayal
+  spell(20333, { // Deathmark
+    targets: ENEMY, effects: [damage(1), apply({ type: 'ModifierWhenAttackedDestroyThis', removable: false, ...THIS_TURN })],
+  }),
+  spell(20334, { targets: ALLY, effects: [{ type: 'kill' }, DRAW, DRAW, DRAW] }), // Vellumscry
+  spell(20340, allMinions('enemy', apply(buff(-4, 0, TWO_TURNS)))), // Horrific Visage
+  spell(20348, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'mergeMinions', card: ABOMINATION }] }), // Abhorrent Unbirth
+  // Magmar
+  spell(20312, { targets: 'anywhere', effects: [{ type: 'drawIfInPlay', card: EGGS[0]!, count: 2 }] }), // Embryotic Insight
+  spell(20319, { targets: { ...ALLY, only: EGGS }, effects: [{ type: 'detonate', amount: 4 }] }), // Pupabomb
+  spell(20338, { targets: ENEMY, effects: [{ type: 'damageByHand', unlessNone: true }] }), // Upper Hand
+  spell(20339, { // Saurian Finality
+    targets: 'anywhere',
+    area: 'bothGenerals',
+    effects: [
+      { type: 'removeManaCrystals', count: 3 },
+      { ...apply({ type: 'ModifierStunned' }), when: { side: 'enemy' } },
+      { type: 'heal', amount: 10, when: { side: 'ally' } },
+      { ...apply(buff(3, 0)), when: { side: 'ally' } },
+    ],
+  }),
+  spell(20344, allMinions('any', { type: 'attackItself' })), // Homeostatic Rebuke
+  spell(20346, { targets: ALLY, effects: [{ type: 'addGeneralsAttack' }] }), // Effulgent Infusion
+  // Vanar
+  spell(20324, { targets: { ...ANY_MINION }, effects: [{ type: 'transform', card: URSAPLOMB, justAsTired: true }] }), // Aspect of the Bear
+  spell(20329, { // Essence Sculpt
+    targets: { ...ANY_MINION, carrying: ['ModifierStunned', 'ModifierStunnedVanar'] }, effects: [{ type: 'copyToHand' }],
+  }),
+  spell(20330, { targets: 'notTopOrBottom', area: 'threeInColumn', effects: [{ type: 'summon', card: 518 }] }), // Wintertide
+  spell(20337, { targets: { ...ENEMY, havingKind: 'ModifierStunned' }, effects: [{ type: 'kill' }] }), // Shatter
+  spell(20343, allMinions('ally', apply({ type: 'ModifierDyingWishRespawnEntity' }))), // Auroraboros
+  spell(20347, allMinions('ally', { type: 'doubleBuffs' })), // Crystalline Reinforcement
+  // From Dusk Rigger: a part for MECHAZ0R
+  spell(20349, {
+    targets: 'anywhere',
+    area: 'ownGeneral',
+    effects: [apply({ type: 'PlayerModifierMechazorBuildProgress', amount: 1 })],
+    followUp: {
+      spell: HIDDEN.deployMechaz0r,
+      needs: 'mechaz0r',
+      targets: { empty: true },
+      effects: [{ type: 'summon', card: 19001 }, { type: 'applyToOwnGeneral', modifiers: [{ type: 'PlayerModifierMechazorSummoned' }] }],
+    },
+  }),
+];
+
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({
   kind: 'spell', id, name, cost: 0, targets: 'anywhere', effects: [], ...(printed(id).direct ? { direct: true } : {}),
 }));
 
-export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...FIRSTWATCH_SPELLS, ...HIDDEN_SPELLS];
+export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...FIRSTWATCH_SPELLS, ...WARTECH_SPELLS, ...HIDDEN_SPELLS];

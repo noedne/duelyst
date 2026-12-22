@@ -62,7 +62,7 @@ export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | 
 export function specOf(modifier: Modifier): ModifierSpec {
   const {
     index: _i, active: _a, wasActive: _w, removed: _r, depleted: _d, endTurnsElapsed: _e, startTurnsElapsed: _t, met: _m, triggered: _g, used: _u, counted: _n, countedBefore: _h, cost: _k,
-    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, savedFrom: _sf, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, ...spec
+    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, savedFrom: _sf, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, turnsLeft: _tl, ...spec
   } = modifier;
   return spec;
 }
@@ -89,7 +89,10 @@ export function cloneOf(r: Resolver, m: Modifier): ModifierSpec {
   };
 }
 
-export function savedListOf({ savedList, gives = [] }: Modifier): SharedList { return structuredClone(savedList ?? gives); }
+/** For a building, the list is what the card it becomes will have. */
+export function savedListOf({ savedList, builds, gives = [] }: Modifier): SharedList {
+  return structuredClone(savedList ?? (builds ? builds.with ?? [] : gives));
+}
 
 /**
  * The list an ability uses up or adds to. A unit's own starts out as printed. Its copies all
@@ -98,6 +101,31 @@ export function savedListOf({ savedList, gives = [] }: Modifier): SharedList { r
 export function listOf(r: Resolver, modifier: Modifier): SharedList {
   if (modifier.listFrom !== undefined) return r.state.lists[modifier.listFrom]!;
   return modifier.list ??= savedListOf(modifier);
+}
+
+/**
+ * Makes the card that a unit's ability puts in play, from a list the ability adds one thing to each time. Copies
+ * of the ability share the list. So later cards get what was added for earlier ones, and so does an earlier one
+ * that has yet to be played.
+ */
+export function createFromList(r: Resolver, modifier: Modifier, added: ModifierSpec, create: (list: ModifierSpec[]) => Card): Card {
+  const list = listOf(r, modifier) as ModifierSpec[];
+  list.push(added);
+  const card = create(list);
+  const { listFrom } = modifier;
+  if (listFrom === undefined) return card;
+  const earlier = r.hatching.get(listFrom) ?? [];
+  for (const other of earlier) if (!other.played && other.id === card.id) other.unattached.push(added);
+  r.hatching.set(listFrom, [...earlier, card]);
+  return card;
+}
+
+/** An ability for a card made from a list. If the list is shared, all who get the ability from it share a list of its own. */
+export function listed(r: Resolver, modifier: Modifier, ability: ModifierSpec): ModifierSpec {
+  if (modifier.listFrom === undefined) return ability;
+  const list = r.nextIndex();
+  r.state.lists[list] = [];
+  return { ...ability, copyOf: { ends: 0, starts: 0, sourceCard: null, list } };
 }
 
 /** What makes a card this card beyond what is printed on it: such as what hatches from an egg. */
