@@ -1,21 +1,25 @@
 // npm run mutate                        plant every bug listed in scripts/mutations/
 // npm run mutate -- corespells          only those in corespells.json
 // npm run mutate -- corespells "wisp limit" "half"     only these
+// npm run mutate -- --part 2/8          the second of eight equal shares, as the weekly workflow does
 //
 // Plants one bug at a time in a throwaway copy of the project and checks that something notices:
-// first the test file the list is named after, then 20 games from its themes. A bug nothing
-// notices means a rule nothing checks. Write a script that shows it, or if no card can, mark it
+// first the test file the list is named after, then 20 games from its themes, then the saved games
+// in packages/parity/corpus. A bug nothing notices means a rule nothing checks. Write a script that shows it, or if no card can, mark it
 // `known` and say so in the README. A full run takes hours on two cores.
 
 import { execFile } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lists, plant, ROOT } from './plant.ts';
 
-const [only, ...names] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [part, parts] = args[0] === '--part' ? (args.splice(0, 2)[1] ?? '').split('/').map(Number) : [1, 1];
+if (!Number.isInteger(part) || !Number.isInteger(parts) || part! < 1 || part! > parts!) throw new Error('Give a part as 2/8');
+const [only, ...names] = args;
 const queue = Object.entries(lists()).filter(([test]) => !only || test === only).flatMap(([test, { themes, mutations }]) =>
-  mutations.filter(({ name }) => names.length === 0 || names.includes(name)).map((mutation) => ({ ...mutation, test, themes })));
+  mutations.filter(({ name }) => names.length === 0 || names.includes(name)).map((mutation) => ({ ...mutation, test, themes }))).filter((_, i) => i % parts! === part! - 1);
 if (queue.length === 0) throw new Error('No such list or bug in scripts/mutations');
 
 /** Resolves to the first sign of trouble, or null if the command succeeded. */
@@ -28,6 +32,8 @@ const trouble = (cwd: string, args: string[]) => new Promise<string | null>((don
       : /^not ok \d+ - (.*)/m.exec(output)?.[1] ?? /^Seed .*/m.exec(output)?.[0] ?? 'crashed');
   });
 });
+
+const CORPUS = globSync('packages/parity/test/corpus-*.test.ts', { cwd: ROOT });
 
 const counts = { caught: 0, known: 0, missed: 0, stale: 0 };
 async function work(): Promise<void> {
@@ -52,6 +58,7 @@ async function work(): Promise<void> {
       writeFileSync(path, bad);
       let found = await trouble(copy, ['--test', '--test-reporter=tap', `packages/parity/test/${bug.test}.test.ts`]);
       for (const theme of bug.themes) found ??= await trouble(copy, ['packages/parity/src/cli.ts', theme, String(Math.ceil(20 / bug.themes.length)), '--brief']);
+      found ??= await trouble(copy, ['--test', '--test-reporter=tap', '--test-concurrency=1', ...CORPUS]);
       writeFileSync(path, good);
       if (found?.startsWith('INVALID')) report('stale', found);
       else if (found) report('caught', bug.known ? `${found} (no longer needs to be marked known)` : found);

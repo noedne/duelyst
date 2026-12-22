@@ -61,8 +61,9 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
 
 GitHub Actions runs `npm test` on every push. Each night it plays 500 themed games with seeds
-taken from the date, and opens an issue for a difference, one per theme. Each week it plants
-every bug in `scripts/mutations`.
+taken from the date, and opens an issue for a difference, one per theme, or for a crash. Each week it
+plants every bug in `scripts/mutations`, shared out among eight machines, and keeps one issue listing those
+that nothing noticed.
 
 ```ts
 import { createEngine } from './packages/kernel/src/index.ts';
@@ -205,8 +206,6 @@ changes nothing the comparison can see, so check them again as cards are added:
   a second copy of either of their one-at-a-time abilities; and Dunecaster sparing other cards'
   abilities that happen to be the same as a Wind Dervish's
 - three checks that something hasn't taken the tile before a clone or a Star's Fury Dervish arrives
-- the order of the dead being worked out from their causes, level by level. In 606 games it
-  was always the order they died in
 - extra labels on hatched eggs after cancelling a choice, when some copies had already hatched
 - a card played out of a deck or a hand that finds its tile taken; The Scientist's ability
   having no interest in spells that only aim at enemies, or that nobody chose to cast; and
