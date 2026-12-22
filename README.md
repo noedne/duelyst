@@ -60,7 +60,7 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
 
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
 
-GitHub Actions runs `npm test` on every push. Each night it plays 500 themed games with seeds
+GitHub Actions runs `npm test` on every push. Each night it plays 1,500 themed games with seeds
 taken from the date, and opens an issue for a difference, one per theme, or for a crash. Each week it
 plants every bug in `scripts/mutations`, shared out among eight machines, and keeps one issue listing those
 that nothing noticed.
