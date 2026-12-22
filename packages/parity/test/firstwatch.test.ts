@@ -1316,3 +1316,12 @@ test('Dagona gives back an egg that still hatches', () => {
     assert.equal(s.unit(at(7, 2))!.owner, 1);
   });
 });
+
+test('Blood Rage counts a blow that casting it set off', () => {
+  scenario([CARD.BloodRage, CARD.BloodrageMask, SQUIRE], [SQUIRE], (s) => {
+    s.play(CARD.BloodrageMask, ME).play(SQUIRE, at(1, 2));
+    const before = s.unit(at(1, 2))!.modifiers.length;
+    s.play(CARD.BloodRage, at(1, 2));
+    assert.deepEqual(s.unit(at(1, 2))!.modifiers[before]!.buffs, { atk: 1, maxHP: 1 });
+  });
+});
