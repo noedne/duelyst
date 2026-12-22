@@ -14,7 +14,7 @@ A new card could, such as one from the boss battles.
 - Applying aura bonuses after all others, which needs a rebased minion
 - Rush doing nothing if gained after the turn a unit arrived
 - Godhammer's aura including the card it is on. That is always a general, which the aura leaves out
-- Corpse Combustion skipping a minion that died and is back. No card here puts a dead one back on the board
+- Corpse Combustion and Nether Summoning skipping a minion that died and is back. No card here puts a dead one back on the board
 - No Rebirth egg when something else is already on its way to that tile
 - Rebirth and Dying Wish waiting until the unit has really left the board
 - Absorbing damage after doubling it, and using up the absorption on a hit that a Forcefield
@@ -25,6 +25,7 @@ A new card could, such as one from the boss battles.
   creates a minion that has one, and they stay quiet then
 - A tile already queued for destruction being treated as gone, as units are
 - Which action an ability answers, when it answers one of several at the end of a chain
+- The order of deaths in one step, when an action that is carried out at once leads to some of them
 - An ability that wears out skipping whatever it does when it starts or stops working
 - Healing doing nothing to a unit that died in the meantime
 - An ability that isn't working still running out of time, without taking effect
@@ -77,6 +78,8 @@ Something else in the rules or in the card itself always gets there first.
 
 - Nature's Confluence summoning twice on every tile after the first. The second always finds the tile taken
 - Lightning Blitz buffing each minion before sending it off. The teleport waits in the queue either way
+- Consuming Rebirth leaving the minion's return to its owner's general, not the caster's. It can be aimed only
+  at your own minions, so they are the same
 - Aphotic Drain healing only the general among the tiles it reaches. The minion it kills is gone
   before a heal could land
 - Which of several cards changing the Bloodbound Spell wins, and one that isn't working being
