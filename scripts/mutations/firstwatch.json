@@ -134,7 +134,7 @@
   },
   {
    "name": "Drake Dowager calls a drake when attacked too",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "ModifierMyAttackWatchSpawnMinionNearby: attacking(summonNext),",
    "to": "ModifierMyAttackWatchSpawnMinionNearby: attackingOrAttacked(summonNext),"
   },
@@ -171,7 +171,7 @@
   },
   {
    "name": "A kill puts sands over our own tiles",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "(at: Position) => !isOurTile(r, at, card) :",
    "to": "(_at: Position) => true :"
   },
@@ -244,7 +244,7 @@
   },
   {
    "name": "Letigress summons loudly",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });",
    "to": "freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardAction', player: card.owner!, source: card, to, summon: m.summon! });"
   },
@@ -324,19 +324,19 @@
   },
   {
    "name": "Flamewreath spares generals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": ".map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined && unit.owner !== card.owner);",
    "to": ".map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined && unit.owner !== card.owner && !unit.general);"
   },
   {
    "name": "Flamewreath burns only when it walks",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "      if (!myMinionsMoved(r, card, a).includes(card)) return;",
    "to": "      if (a.type !== 'MoveAction' || a.source !== card.index) return;"
   },
   {
    "name": "Quahog's copy goes to you",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "r.submit({ type: 'PutCardInHandAction', player: dead.owner!, summon: dead.id, summonWith: identityOf(r, dead) });",
    "to": "r.submit({ type: 'PutCardInHandAction', player: card.owner!, summon: dead.id, summonWith: identityOf(r, dead) });"
   },
@@ -458,7 +458,7 @@
   },
   {
    "name": "Scroll Bandit steals any card",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'spell');\n    for (const spell",
    "to": "map((i) => cardAt(r.state, i));\n    for (const spell"
   },
@@ -512,7 +512,7 @@
   },
   {
    "name": "Thunderhorn hits only what touches its target",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "        struck.push({ x: unit.x, y: unit.y });\n        spread(unit);",
    "to": "        struck.push({ x: unit.x, y: unit.y });"
   },
@@ -530,7 +530,7 @@
   },
   {
    "name": "Binky heals for hitting generals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "if (!targetOf(r, a)!.general) healMyGeneral(r, card, m);",
    "to": "healMyGeneral(r, card, m);"
   },
@@ -854,19 +854,19 @@
   },
   {
    "name": "mirages strike back",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "      a.noStrikeback = true;\n      if (!a.parent",
    "to": "      if (!a.parent"
   },
   {
    "name": "mirages take the blow",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "target: card, immediate: true });\n    },",
    "to": "target: card });\n    },"
   },
   {
    "name": "mirages vanish for any attack",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "if (!a.parent && isActive(card)) r.submit({ type: 'RemoveAction'",
    "to": "if (isActive(card)) r.submit({ type: 'RemoveAction'"
   },
@@ -914,19 +914,19 @@
   },
   {
    "name": "Mindlathe leaves minions tired",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "    r.submit({ type: 'RefreshExhaustionAction', target });\n    const durationEndTurn",
    "to": "    const durationEndTurn"
   },
   {
    "name": "Mindlathe always lets go as the turn ends",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "const durationEndTurn = r.state.current === card.owner ? 1 : 2;",
    "to": "const durationEndTurn = 1;"
   },
   {
    "name": "Mindlathe's hold can be dispelled",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "type: 'ModifierEndTurnWatchSwapAllegiance', durationEndTurn, removable: false }",
    "to": "type: 'ModifierEndTurnWatchSwapAllegiance', durationEndTurn }"
   },
@@ -938,13 +938,13 @@
   },
   {
    "name": "Eternal Heart leaves 2 health",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "amount: statsOf(r.ctx, card).maxHp - 1 }",
    "to": "amount: statsOf(r.ctx, card).maxHp - 2 }"
   },
   {
    "name": "Eternal Heart saves without healing",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "      if (a.index === m.savedFrom) r.submit",
    "to": "      if (a.index === m.savedFrom && a.index < 0) r.submit"
   },

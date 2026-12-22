@@ -154,14 +154,14 @@
   },
   {
    "name": "Bur transforms every time",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "    if (m.used) return;\n    m.used = true;\n    r.submit({ type: 'RemoveAction'",
    "to": "    r.submit({ type: 'RemoveAction'",
    "known": true
   },
   {
    "name": "Bur may become Bur",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "pickFromPool(r, m.summonFrom!, card.id)",
    "to": "pickFromPool(r, m.summonFrom!)"
   },
@@ -210,7 +210,7 @@
   },
   {
    "name": "Soboro kills any faction",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "&& factionOf(r.ctx, target) === NEUTRAL",
    "to": ""
   },
@@ -240,7 +240,7 @@
   },
   {
    "name": "Panddo hits generals not",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "for (const unit of enemyUnits(r, card)) damage(r, card, unit, m.amount!);",
    "to": "for (const unit of enemyUnits(r, card).filter((u) => !u.general)) damage(r, card, unit, m.amount!);"
   },
@@ -258,19 +258,19 @@
   },
   {
    "name": "Spinecleaver totem for the killer",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "killing(summonWhereItDied((_r, _card, dead) => dead.owner!))",
    "to": "killing(summonWhereItDied((_r, card) => card.owner!))"
   },
   {
    "name": "no roll for the dead's tile",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "for (const to of pickSome(r, [{ x: dead.x, y: dead.y }].filter(free), 1)) {",
    "to": "for (const to of [{ x: dead.x, y: dead.y }].filter(free)) {"
   },
   {
    "name": "Morin-Khur hatches enemy eggs",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "for (const unit of unitsOnBoard(r).filter((u) => u.owner === card.owner)) {\n      const egg",
    "to": "for (const unit of unitsOnBoard(r)) {\n      const egg"
   },

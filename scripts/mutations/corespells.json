@@ -182,7 +182,7 @@
   },
   {
    "name": "strikeback",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "action.noStrikeback = true;",
    "to": "{}"
   },
