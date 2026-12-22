@@ -251,26 +251,26 @@
   },
   {
    "name": "sister owner",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "isSpellDamage(r, action) && action.player === card.owner)",
    "to": "isSpellDamage(r, action))"
   },
   {
    "name": "prophet source",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": " && sourceOf(r, action)?.kind === 'spell') action.multiplier",
    "to": ") action.multiplier",
    "known": true
   },
   {
    "name": "prophet limit",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "PlayerModifierPreventSpellDamage: { activeIn: 'everywhere', removable: false, limit: 1 }",
    "to": "PlayerModifierPreventSpellDamage: { activeIn: 'everywhere', removable: false }"
   },
   {
    "name": "immune spell limit",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "  ModifierImmuneToSpellDamage: {\n    limit: 1,",
    "to": "  ModifierImmuneToSpellDamage: {"
   },

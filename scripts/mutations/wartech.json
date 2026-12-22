@@ -77,7 +77,7 @@
   },
   {
    "name": "copies of Penumbraxx don't share buildings",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "ModifierBackstabWatchTransformToBuilding: { sharesList: true, ",
    "to": "ModifierBackstabWatchTransformToBuilding: { "
   },
@@ -113,19 +113,19 @@
   },
   {
    "name": "Gigaloth buffs the general",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "  ModifierMyAttackWatchApplyModifiersToAllies: attacking((r, card, m) => { // Gigaloth\n    for (const unit of friendsOf(r, card)) if (!unit.general) give",
    "to": "  ModifierMyAttackWatchApplyModifiersToAllies: attacking((r, card, m) => { // Gigaloth\n    for (const unit of friendsOf(r, card)) give"
   },
   {
    "name": "the Gate can be hurt",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "type === 'HealAction' || (isDamage({ type }) && type !== 'HurtingDamageAction'))) return true;",
    "to": "type === 'HealAction')) return true;"
   },
   {
    "name": "the Gate can be destroyed",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "if (target === card && (type === 'DieAction' || ",
    "to": "if (target === card && (",
    "known": true
@@ -186,19 +186,19 @@
   },
   {
    "name": "a Vetruvian relic can bring one minion back twice",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "const minion = dead.splice(r.randomInt(dead.length), 1)[0]!;",
    "to": "const minion = dead[r.randomInt(dead.length)]!;"
   },
   {
    "name": "an Abyssian relic works on generals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "isChosenAttack(a, card) && !targetOf(r, a)?.general)((r, card, m) => {\n    heal",
    "to": "isChosenAttack(a, card))((r, card, m) => {\n    heal"
   },
   {
    "name": "a Magmar relic leaves out your general's friends",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "for (const unit of [card, ...friendsOf(r, card)]) if (!unit.general) give",
    "to": "for (const unit of [card, ...friendsOf(r, card)]) if (unit.general) give"
   },
@@ -216,7 +216,7 @@
   },
   {
    "name": "Deceptib0t finds itself",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "raceOf(r.ctx, c) === MECH && c.id !== card.id",
    "to": "raceOf(r.ctx, c) === MECH"
   },
@@ -276,13 +276,13 @@
   },
   {
    "name": "Erratic Raptyr hatches rested",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "summonWith: identityOf(r, card) }, asTiredAs(card)];",
    "to": "summonWith: identityOf(r, card) }];"
   },
   {
    "name": "Animus Plate buffs its wearer",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "unit !== general && unit.owner === card.owner && belongsTo",
    "to": "unit.owner === card.owner && belongsTo",
    "known": true
@@ -295,7 +295,7 @@
   },
   {
    "name": "Assassination Protocol lets generals be hurt",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "targetOf(r, action)?.general) action.multiplier = 0;",
    "to": "targetOf(r, action)?.general) action.multiplier = 1;"
   },
@@ -307,9 +307,9 @@
   },
   {
    "name": "Rage Reactor's eggs don't share labels",
-   "file": "packages/kernel/src/watchers.ts",
-   "from": "to, summon: EGG, summonWith: [eggFrom(r, m)] });\n    }\n  }),\n  ModifierStartTurnWatchApplyTemp",
-   "to": "to, summon: EGG, summonWith: [{ type: 'ModifierEgg', summon: m.summon! }] });\n    }\n  }),\n  ModifierStartTurnWatchApplyTemp"
+   "file": "packages/kernel/src/combat.ts",
+   "from": "to, summon: EGG, summonWith: [eggFrom(r, m)] });\n    }\n  }),\n\n  // ---- Taking damage ----",
+   "to": "to, summon: EGG, summonWith: [{ type: 'ModifierEgg', summon: m.summon! }] });\n    }\n  }),\n\n  // ---- Taking damage ----"
   },
   {
    "name": "Droplift gives a Rage Reactor new labels",

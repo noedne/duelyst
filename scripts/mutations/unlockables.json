@@ -514,13 +514,13 @@
   },
   {
    "name": "Rancour gains 1",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } }, m);",
    "to": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: 1 } }, m);"
   },
   {
    "name": "Rancour's buff outlives a dispel of the watcher",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } }, m);",
    "to": "applyModifier(r, card, { type: 'Modifier', buffs: { atk: a.damage! } });",
    "known": true
@@ -558,7 +558,7 @@
   },
   {
    "name": "Juggernaut lays one Egg",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "for (const to of pickSome(r, freeTilesAround(r, card), a.damage!)) {",
    "to": "for (const to of pickSome(r, freeTilesAround(r, card), 1)) {"
   },
@@ -728,13 +728,13 @@
   },
   {
    "name": "Thunderclap forgets the hatchling",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "source: card, to, summon: dead.id, summonWith: identityOf(r, dead) });",
    "to": "source: card, to, summon: dead.id });"
   },
   {
    "name": "Thunderclap spawns without a random tile",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "for (const to of pickSome(r, freeTilesAround(r, card), 1)) {\n      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead.id",
    "to": "for (const to of freeTilesAround(r, card).slice(0, 1)) {\n      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead.id"
   },
@@ -794,19 +794,19 @@
   },
   {
    "name": "Iceshatter allows strikeback",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "modify(r, card, _m, a) { if (shatters(r, card, a)) a.noStrikeback = true; },",
    "to": "modify() {},"
   },
   {
    "name": "Iceshatter kills generals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "return isAttack(a) && a.source === card.index && !!target && !target.general\n",
    "to": "return isAttack(a) && a.source === card.index && !!target\n"
   },
   {
    "name": "Iceshatter ignores Vanar stuns",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/combat.ts",
    "from": "target.modifiers.some((m) => m.type === 'ModifierStunned' || m.type === 'ModifierStunnedVanar');",
    "to": "target.modifiers.some((m) => m.type === 'ModifierStunned');"
   }
