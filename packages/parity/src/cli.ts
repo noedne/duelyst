@@ -28,7 +28,7 @@ const jobs: Job[] = name === 'check'
   ? [...Object.keys(THEMES).map((theme, i) => ({ seed: i + 1, theme })), ...[1, 2, 3, 4, 5, 6].map((seed) => ({ seed }))]
   : seeds.map((seed) => (name === null ? { seed } : { seed, theme: name === 'themes' ? true : name }));
 
-const total = { commands: 0, actions: 0, draws: 0, legalMoves: 0, finished: 0, drawn: 0, burned: 0 };
+const total = { commands: 0, actions: 0, draws: 0, legalMoves: 0, finished: 0, drawn: 0, burned: 0, crashed: 0 };
 const types: Record<string, number> = {};
 const failure: { played?: Played } = {};
 await playAll(jobs, (played) => {
@@ -44,6 +44,7 @@ await playAll(jobs, (played) => {
   total.finished += Number(coverage.finished);
   total.drawn += Number(coverage.drawnGame);
   total.burned += coverage.burned;
+  total.crashed += Number(coverage.crashed);
   for (const [type, n] of Object.entries(coverage.types)) types[type] = (types[type] ?? 0) + n;
   return true;
 }, brief ? 1 : CORES);
@@ -80,6 +81,7 @@ if (failure.played) {
 
 const n = (value: number) => value.toLocaleString('en');
 console.log(`${n(jobs.length)} games identical (${n(total.finished)} played to a finish, ${n(total.drawn)} of them drawn)`);
+if (total.crashed > 0) console.log(`${n(total.crashed)} of them cut short because the original crashed`);
 console.log(`${n(total.commands)} commands, ${n(total.actions)} actions, ${n(total.draws)} random draws, ${n(total.legalMoves)} legal moves compared, ${n(total.burned)} cards burned`);
 if (name !== 'check') {
   for (const [type, seen] of Object.entries(types).sort((a, b) => b[1] - a[1])) console.log(`  ${type.padEnd(30)}${n(seen).padStart(9)}`);

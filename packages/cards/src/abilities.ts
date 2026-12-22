@@ -26,7 +26,7 @@ export const thenTeleport = (within?: number): FollowUp => ({
 
 /** Then place this many copies of the unit on the source tile, each beside the last. */
 export const thenClone = (count = 1): FollowUp => ({
-  spell: [HIDDEN.cloneSource, HIDDEN.cloneSourceTwice, HIDDEN.cloneSourceThrice][count - 1]!,
+  spell: [HIDDEN.cloneSource, HIDDEN.cloneSourceTwice, HIDDEN.cloneSourceThrice, HIDDEN.cloneSourceFourTimes][count - 1]!,
   targets: { empty: true, near: 'source' },
   effects: [{ type: 'cloneSource' }],
   ...(count > 1 ? { then: thenClone(count - 1) } : {}),

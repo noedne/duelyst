@@ -24,6 +24,10 @@ export interface ModifierBehaviour {
   overwatch?: Hook;
   /** Before an action executes. Anything queued here lands ahead of its results. */
   before?: Hook;
+  /** Whether it stops its card from dying. */
+  refuses?(resolver: Resolver, card: Card, modifier: Modifier): boolean;
+  /** For Grow: grows now, whatever the time. */
+  grow?(resolver: Resolver, card: Card, modifier: Modifier): void;
   /** Just after an action executed. */
   action?: Hook;
   /** Once the queue has emptied and the dead are gone, for each action that ran. */
@@ -41,7 +45,7 @@ export interface ModifierBehaviour {
   /** How many of these one card can have working at once. Default: no limit. */
   limit?: number;
   /** For conditional abilities: what they grant works only while this holds. */
-  met?(resolver: Resolver, card: Card): boolean;
+  met?(resolver: Resolver, card: Card, modifier: Modifier): boolean;
   /** Just before it is removed for running out of time. */
   expired?(resolver: Resolver, card: Card, modifier: Modifier): void;
   ownerChanged?(resolver: Resolver, card: Card, modifier: Modifier): void;
@@ -71,7 +75,7 @@ export interface ModifierBehaviour {
   refreshed?(resolver: Resolver, card: Card, modifier: Modifier): void;
 }
 
-export const sourceOf = (resolver: Resolver, action: Action) => (
+export const sourceOf = (resolver: Resolver, action: Pick<Action, 'source'>) => (
   action.source === null ? null : cardAt(resolver.state, action.source));
 export const targetOf = (resolver: Resolver, action: Action) => (
   action.target === null ? null : cardAt(resolver.state, action.target));
@@ -83,7 +87,7 @@ export const isChosenAttack = (action: Action, by: Card) => action.type === 'Att
   && !action.parent && action.source === by.index;
 
 /** What an action's damage comes to, with everything that has changed it so far. */
-export function damageOf(r: Resolver, action: Action): number {
+export function damageOf(r: Resolver, action: Pick<Action, 'type' | 'source' | 'amount' | 'bonus' | 'multiplier' | 'absorbed'>): number {
   const { type, amount = 0, bonus = 0, multiplier = 1, absorbed = 0 } = action;
   if (type === 'HurtingDamageAction') return r.ctx.rules.fatigueDamage; // nothing can change or prevent fatigue
   const base = type === 'AttackAction' || type === 'DamageAsAttackAction' ? statsOf(r.ctx, sourceOf(r, action)!).atk : amount;

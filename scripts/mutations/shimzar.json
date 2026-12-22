@@ -52,8 +52,8 @@
   {
    "name": "dying wish nearby ignored",
    "file": "packages/kernel/src/spawning.ts",
-   "from": "modifier.type === 'ModifierDyingWishSpawnEntity' && !modifier.nearby",
-   "to": "modifier.type === 'ModifierDyingWishSpawnEntity'"
+   "from": "kindOf(modifier) === 'ModifierDyingWishSpawnEntity' && !modifier.nearby",
+   "to": "kindOf(modifier) === 'ModifierDyingWishSpawnEntity'"
   },
   {
    "name": "one summon each",
@@ -659,20 +659,20 @@
   {
    "name": "Lightning Blitz lands anywhere",
    "file": "packages/kernel/src/actions.ts",
-   "from": "  if (action.option !== 'otherHalf') return allTiles(r.ctx);",
-   "to": "  return allTiles(r.ctx);"
+   "from": "  const { columns } = r.ctx.rules.board;\n  if (action.option === 'left')",
+   "to": "  const { columns } = r.ctx.rules.board;\n  if (columns) return allTiles(r.ctx);\n  if (action.option === 'left')"
   },
   {
    "name": "Lightning Blitz takes the middle",
    "file": "packages/kernel/src/actions.ts",
-   "from": "(firstPlayers ? x >= Math.ceil(columns / 2) : x < Math.floor(columns / 2))",
-   "to": "(firstPlayers ? x >= Math.floor(columns / 2) : x < Math.floor(columns / 2))"
+   "from": "  if (action.option === 'right') return allTiles(r.ctx).filter(({ x }) => x >= Math.ceil(columns / 2));",
+   "to": "  if (action.option === 'right') return allTiles(r.ctx).filter(({ x }) => x >= Math.floor(columns / 2));"
   },
   {
    "name": "Lightning Blitz on the second player's own half",
-   "file": "packages/kernel/src/actions.ts",
-   "from": "(firstPlayers ? x >= Math.ceil(columns / 2) : x < Math.floor(columns / 2))",
-   "to": "(firstPlayers ? x >= Math.ceil(columns / 2) : x >= Math.ceil(columns / 2))"
+   "file": "packages/kernel/src/board.ts",
+   "from": "(unit.owner === 0 ? 'right' : 'left')",
+   "to": "(unit.owner === 0 ? 'right' : 'right')"
   },
   {
    "name": "Lightning Blitz teleports first",

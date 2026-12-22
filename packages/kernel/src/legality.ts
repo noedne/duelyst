@@ -25,6 +25,10 @@ export function whyCantAttack(ctx: Context, state: GameState, unit: Card, target
   return mustAttackElsewhere(state, unit, target) ? 'That unit is provoked by something else' : null;
 }
 
+/** Magesworn: neither player can cast spells that cost so little. */
+const tooCheapToCast = (ctx: Context, state: GameState, card: Card): boolean => boardCards(state).some((c) => (
+  c.modifiers.some((m) => m.active && m.type === 'ModifierCannotCastSpellsByCost' && costOf(ctx, card) <= m.amount!)));
+
 type CommandOf<T extends Command['type']> = Extract<Command, { type: T }>;
 type TurnCommand = Exclude<Command['type'], 'mulligan'>;
 type Choice = NonNullable<ReturnType<typeof pendingChoice>>;
@@ -40,6 +44,7 @@ const CHECKS: Checks = {
     if (!spell) return 'That general has no Bloodbound Spell';
     if (!player.spellActive) return 'Your Bloodbound Spell is not ready';
     if (costOf(ctx, spell.card) > availableMana(state, state.current)) return 'Not enough mana';
+    if (tooCheapToCast(ctx, state, spell.card)) return 'That spell costs too little';
     if (shrugsOff(ctx, state, spell.card.id, state.current, command.at)) return 'Immune to your spells';
     return canTarget(ctx, state, state.current, spell.definition.targets, command.at) ? null : 'Not a valid target';
   },
@@ -77,6 +82,7 @@ const CHECKS: Checks = {
     if (costOf(ctx, card) > availableMana(state, state.current)) return 'Not enough mana';
     if (definition.kind === 'artifact') return onBoard(ctx, command.at) ? null : 'Not on the board';
     if (definition.kind === 'spell') {
+      if (tooCheapToCast(ctx, state, card)) return 'That spell costs too little';
       if (shrugsOff(ctx, state, card.id, state.current, command.at)) return 'Immune to your spells';
       return canTarget(ctx, state, state.current, definition.targets, command.at)
         ? null : 'Not a valid target';

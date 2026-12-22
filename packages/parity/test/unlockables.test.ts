@@ -256,7 +256,7 @@ test('Myriad summons one of Vanar\'s walls next to itself', () => {
   scenario([CARD.Myriad], [SQUIRE], (s) => {
     s.play(CARD.Myriad, at(1, 2)).end(4).spell(at(1, 2));
     // The last is Frost Bomb in the original's code.
-    const walls = [CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.GravityWellUnit, CARD.LuminousCharge];
+    const walls = [CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.GravityWellUnit, CARD.LuminousChargeUnit];
     assert.equal(walls.flatMap((id) => s.units(id, 0)).length, 1);
   });
 });
@@ -264,7 +264,7 @@ test('Myriad summons one of Vanar\'s walls next to itself', () => {
 test('Thraex buffs the wall Myriad has only queued to summon', () => {
   scenario([CARD.Myriad, CARD.Thraex], [SQUIRE], (s) => {
     s.play(CARD.Myriad, at(1, 2)).play(CARD.Thraex, at(1, 1)).end(4).spell(at(1, 2));
-    const walls = [CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.GravityWellUnit, CARD.LuminousCharge];
+    const walls = [CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.GravityWellUnit, CARD.LuminousChargeUnit];
     const [wall] = walls.flatMap((id) => s.units(id, 0));
     assert.ok(wall!.modifiers.some((m) => m.buffs?.atk === 1));
   });

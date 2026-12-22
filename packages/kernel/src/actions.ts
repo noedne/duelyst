@@ -45,8 +45,8 @@ function dealDamage(r: Resolver, action: Action): void {
 /** Puts a card in a hand slot (the first free one by default). Burns it if there is none. */
 function putInHand(r: Resolver, card: Card, slot?: number): void {
   const { hand } = r.state.players[ownerOf(card)];
+  detach(r, card); // first, so a card drawn twice, as by two Nekomatas, can go back in the slot it was in
   const at = slot ?? hand.indexOf(null);
-  detach(r, card);
   if (at === -1) {
     card.removed = true;
     return;
@@ -93,7 +93,8 @@ function play(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
   const at = must(action.to);
   if (isActive(card)) return; // two abilities picked the same one
-  if (card.kind === 'unit' && isBlocked(r, at)) { // something got there first
+  const landsOnOthers = action.type === 'PlayCardFromHandAction' && card.modifiers.some((m) => m.type === 'ModifierCustomSpawnOnOtherUnit');
+  if (card.kind === 'unit' && isBlocked(r, at) && !landsOnOthers) { // something got there first
     detach(r, card); // lost, even if it came from a deck or a hand
     Object.assign(card, { removed: true, location: 'void' });
     return;
@@ -173,7 +174,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const player = r.state.players[action.player];
     const slot = must(action.slots?.[0]);
     const old = cardAt(r.state, must(player.hand[slot]));
-    player.replacesMade += 1;
+    if (action.option !== 'forced') player.replacesMade += 1;
     const positions = player.deck.map((_, i) => i);
     let chosen = player.deck.length - 1;
     while (positions.length > 0) {
@@ -237,6 +238,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     if (action.healed > 0) r.state.heals[action.player] += 1;
     if (action.healed > 0) r.state.healedThisTurn = true;
   },
+  SetDamageAction(r, action) { targetOf(r, action).damage = must(action.amount); },
   KillAction(r, action) {
     if (action.target === null) return; // after random damage with nobody to hit
     r.submit({ type: 'DieAction', source: action.source === null ? null : sourceOf(r, action), target: targetOf(r, action) });
@@ -393,13 +395,13 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   RollbackToSnapshotAction(r) { r.requestRollback(); },
 };
 
-/** Where a random teleport may land. The other half starts past the middle for the first player's units. */
+/** Where a random teleport may land. */
 function tilesFor(r: Resolver, action: Action): Position[] {
   if (action.option === 'corners') return corners(r.ctx);
-  if (action.option !== 'otherHalf') return allTiles(r.ctx);
   const { columns } = r.ctx.rules.board;
-  const firstPlayers = sourceOf(r, action).owner === 0;
-  return allTiles(r.ctx).filter(({ x }) => (firstPlayers ? x >= Math.ceil(columns / 2) : x < Math.floor(columns / 2)));
+  if (action.option === 'left') return allTiles(r.ctx).filter(({ x }) => x < Math.floor(columns / 2));
+  if (action.option === 'right') return allTiles(r.ctx).filter(({ x }) => x >= Math.ceil(columns / 2));
+  return allTiles(r.ctx);
 }
 
 /** Choices an action makes just before it executes, ahead of any modifier. */

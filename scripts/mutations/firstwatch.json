@@ -6,7 +6,15 @@
   "Zeal Ranged",
   "obelysks and one-offs",
   "more one-offs",
-  "yet more one-offs"
+  "yet more one-offs",
+  "one-offs that watch",
+  "one-offs with hands and decks",
+  "Hallowed Ground and Primal Flourish",
+  "Lyonar and Magmar spells from First Watch",
+  "Abyssian, Songhai and Vanar spells from First Watch",
+  "spells that look back",
+  "copies, ambushes and Dagona",
+  "artifacts from First Watch"
  ],
  "mutations": [
   {
@@ -377,8 +385,8 @@
   {
    "name": "Rizen forgets its labels when the game is rebuilt",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "r.state.lists[m.index] ??= savedListOf(m);",
-   "to": "r.state.lists[m.index] ??= [];"
+   "from": "see restoreSnapshot().\n      r.state.lists[m.index] ??= savedListOf(m);",
+   "to": "see restoreSnapshot().\n      r.state.lists[m.index] ??= [];"
   },
   {
    "name": "Phantasm can buff a spell",
@@ -397,6 +405,547 @@
    "file": "packages/kernel/src/pets.ts",
    "from": "!hasKind(unit, 'ModifierImmuneToAttacks')",
    "to": "!has(unit, 'ModifierImmuneToAttacks')"
+  },
+  {
+   "name": "Auroara goes by Attack with buffs",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "baseAtkOf(r.ctx, targetOf(r, a)!) <= m.amount!",
+   "to": "statsOf(r.ctx, targetOf(r, a)!).atk <= m.amount!"
+  },
+  {
+   "name": "base Attack ignores what replaced it",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "const replaced = !last ? printed :",
+   "to": "const replaced = !last || last ? printed :"
+  },
+  {
+   "name": "base Attack never counts auras",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "const granted = upToBase(auras);",
+   "to": "const granted = upToBase([]);",
+   "known": true
+  },
+  {
+   "name": "Alabaster Titan ignores spells in the deck",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (r.state.players[card.owner!].deck.some((i) => cardAt(r.state, i).kind === 'spell')) return;",
+   "to": ""
+  },
+  {
+   "name": "Eternity Painter paints generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const unit of enemiesAround(r, card).filter((u) => !u.general)) {\n      const label",
+   "to": "for (const unit of enemiesAround(r, card)) {\n      const label"
+  },
+  {
+   "name": "Eternity Painter remembers each model on its own",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      labels.push(label);\n      for (const earlier",
+   "to": "      labels.splice(0, labels.length, label);\n      for (const earlier"
+  },
+  {
+   "name": "Eternity Painter's earlier Panddos miss the later labels",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "for (const earlier of painted) earlier.unattached.push(label);",
+   "to": ""
+  },
+  {
+   "name": "Scroll Bandit steals from the front too",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "&& !!target && isBehind(card, target)\n      && card.modifiers",
+   "to": "&& !!target\n      && card.modifiers"
+  },
+  {
+   "name": "Scroll Bandit steals any card",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'spell');\n    for (const spell",
+   "to": "map((i) => cardAt(r.state, i));\n    for (const spell"
+  },
+  {
+   "name": "Duskweaver always gives the first wish",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!)), // Duskweaver",
+   "to": "m.summonOneOf![0]!)), // Duskweaver"
+  },
+  {
+   "name": "Fate Watcher watches its own player",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "{ sharesList: true, ...opponentDrawing(gainAbility) }",
+   "to": "{ sharesList: true, ...endOfTurn(gainAbility) }"
+  },
+  {
+   "name": "Nekomata draws any minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "c.kind === 'unit' && c.modifiers.some((held) => keywordOf(held) === 'dyingWish')",
+   "to": "c.kind === 'unit'"
+  },
+  {
+   "name": "Wild Tahr minds its own side attacking",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "a.type === 'AttackAction' && !a.parent && sourceOf(r, a)?.owner !== card.owner);",
+   "to": "a.type === 'AttackAction' && !a.parent);"
+  },
+  {
+   "name": "Magesworn lets a spell of exactly 2 through",
+   "file": "packages/kernel/src/legality.ts",
+   "from": "costOf(ctx, card) <= m.amount!",
+   "to": "costOf(ctx, card) < m.amount!"
+  },
+  {
+   "name": "Magesworn allows Bloodbound Spells",
+   "file": "packages/kernel/src/legality.ts",
+   "from": "    if (tooCheapToCast(ctx, state, spell.card)) return 'That spell costs too little';\n",
+   "to": ""
+  },
+  {
+   "name": "Theobule uses up your replace",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "if (action.option !== 'forced') player.replacesMade += 1;",
+   "to": "player.replacesMade += 1;"
+  },
+  {
+   "name": "Theobule replaces cards bound to your hand",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (held === null || has(cardAt(r.state, held), 'ModifierCannotBeReplaced')) return;",
+   "to": "if (held === null) return;"
+  },
+  {
+   "name": "Thunderhorn hits only what touches its target",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "        struck.push({ x: unit.x, y: unit.y });\n        spread(unit);",
+   "to": "        struck.push({ x: unit.x, y: unit.y });"
+  },
+  {
+   "name": "Spriggin brings the same animals to both",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "animals.splice(r.randomInt(animals.length), 1)[0]!",
+   "to": "animals[r.randomInt(animals.length)]!"
+  },
+  {
+   "name": "Glub grows for anyone's death",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (targetOf(r, a)!.id === m.card) buffSelf(r, card, m); }), // Glub",
+   "to": "buffSelf(r, card, m); }), // Glub"
+  },
+  {
+   "name": "Binky heals for hitting generals",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (!targetOf(r, a)!.general) healMyGeneral(r, card, m);",
+   "to": "healMyGeneral(r, card, m);"
+  },
+  {
+   "name": "Moro is always strong",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "unitsOnBoard(r).some((u) => u.id === m.card && !isDoomed(r, u))), // Moro",
+   "to": "m.card !== undefined), // Moro"
+  },
+  {
+   "name": "Hallowed Ground heals enemies",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (unit?.owner === card.owner) healSelf(r, unit, m.amount!, card);",
+   "to": "if (unit) healSelf(r, unit, m.amount!, card);"
+  },
+  {
+   "name": "Hallowed Ground has no aura for the general",
+   "file": "packages/cards/src/firstwatch.ts",
+   "from": "radius: 0, generals: true, grants: [{ type: 'Modifier' }]",
+   "to": "radius: 0, generals: false, grants: [{ type: 'Modifier' }]"
+  },
+  {
+   "name": "a card drawn twice looks for a free slot before leaving its own",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "  detach(r, card); // first, so a card drawn twice, as by two Nekomatas, can go back in the slot it was in\n  const at = slot ?? hand.indexOf(null);",
+   "to": "  const at = slot ?? hand.indexOf(null);\n  detach(r, card);"
+  },
+  {
+   "name": "Sanctify leaves no Hallowed Ground",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [apply(buff(1, 1)), { type: 'summon', card: HALLOWED_GROUND }] }), // Sanctify",
+   "to": "effects: [apply(buff(1, 1))] }), // Sanctify"
+  },
+  {
+   "name": "Channeled Breath counts everyone's minions",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "filter((u) => u.owner === player && !u.general).length;\n    if (unit) r.submit({ type: 'HealAction'",
+   "to": "filter((u) => !u.general).length;\n    if (unit) r.submit({ type: 'HealAction'"
+  },
+  {
+   "name": "Aperion's Claim hallows ground under generals",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'summon', card: HALLOWED_GROUND, when: { minion: true } }",
+   "to": "{ type: 'summon', card: HALLOWED_GROUND, when: {} }"
+  },
+  {
+   "name": "Aperion's Claim spares your own",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'kill', when: { minion: true } }],\n  }),\n  spell(20285",
+   "to": "{ type: 'kill', when: { minion: true, side: 'enemy' } }],\n  }),\n  spell(20285"
+  },
+  {
+   "name": "Vale Ascension can be played with nobody dead",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "if (targets.ifFallen && fallenMinions(state, player).length === 0) return false;",
+   "to": ""
+  },
+  {
+   "name": "Vale Ascension revives on any free tile",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ empty: true, on: HALLOWED_GROUND, ifFallen: true }",
+   "to": "{ empty: true, ifFallen: true }"
+  },
+  {
+   "name": "tiles of either player count as yours",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "c.kind === 'tile' && c.id === tile && c.owner === player && samePlace(c, at)));",
+   "to": "c.kind === 'tile' && c.id === tile && samePlace(c, at)));"
+  },
+  {
+   "name": "Fortified Assault counts the tile under its target twice",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "c.id === effect.tile && c.owner === player && !samePlace(c, at));",
+   "to": "c.id === effect.tile && c.owner === player);"
+  },
+  {
+   "name": "Gotatsu draws at once",
+   "file": "packages/cards/src/spells.ts",
+   "from": "effects: [damage(1), DRAW_LATER] }), // Gotatsu",
+   "to": "effects: [damage(1), DRAW] }), // Gotatsu"
+  },
+  {
+   "name": "Flicker goes in front of enemies",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "c.kind === 'unit' && c.owner !== player && isBehind(at, c)",
+   "to": "c.kind === 'unit' && c.owner !== player && samePlace(at, inFrontOf(c))"
+  },
+  {
+   "name": "Nethermeld needs no free creep",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "!unitAt(state, t) && isOwnTile(state, player, targets.ifTileFree!, t)",
+   "to": "isOwnTile(state, player, targets.ifTileFree!, t)"
+  },
+  {
+   "name": "Nethermeld moves a minion anywhere",
+   "file": "packages/cards/src/spells.ts",
+   "from": "targets: { empty: true, on: SHADOW_CREEP, movesSource: true }",
+   "to": "targets: { empty: true, movesSource: true }"
+  },
+  {
+   "name": "Choking Tendrils reaches enemies off the creep",
+   "file": "packages/cards/src/spells.ts",
+   "from": "targets: { ...ENEMY, on: SHADOW_CREEP }",
+   "to": "targets: ENEMY"
+  },
+  {
+   "name": "Inkling Surge always draws",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "if (unitsOnBoard(r).some((u) => u.owner === player && u.id === effect.card)) r.submit",
+   "to": "r.submit"
+  },
+  {
+   "name": "Inkling Surge minds the enemy's Wraithlings",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "u.owner === player && u.id === effect.card)) r.submit",
+   "to": "u.id === effect.card)) r.submit"
+  },
+  {
+   "name": "Shadowstalk puts Wraithlings in front",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: 'behindEnemies', effects",
+   "to": "area: 'inFrontOfEnemies', effects"
+  },
+  {
+   "name": "Corporeal Cadence hits for health",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "const { atk } = statsOf(r.ctx, unit);\n    r.submit({ type: 'KillAction', player, target: unit });\n    r.submit({ type: 'DamageAction'",
+   "to": "const { hp: atk } = statsOf(r.ctx, unit);\n    r.submit({ type: 'KillAction', player, target: unit });\n    r.submit({ type: 'DamageAction'"
+  },
+  {
+   "name": "Primal Ballast dispels its own buff",
+   "file": "packages/cards/src/spells.ts",
+   "from": "[{ type: 'dispel' }, { ...apply(buff(2, 2)), when: { minion: true } }]",
+   "to": "[{ ...apply(buff(2, 2)), when: { minion: true } }, { type: 'dispel' }]"
+  },
+  {
+   "name": "Primal Ballast buffs generals",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ ...apply(buff(2, 2)), when: { minion: true } }] }), // Primal",
+   "to": "apply(buff(2, 2))] }), // Primal"
+  },
+  {
+   "name": "Vaath's Brutality strengthens nobody",
+   "file": "packages/cards/src/spells.ts",
+   "from": "apply({ type: 'ModifierStunned' }), { type: 'applyToOwnGeneral', modifiers: [buff(1, 0)] }",
+   "to": "apply({ type: 'ModifierStunned' })"
+  },
+  {
+   "name": "Glacial Fissure hits enemies only",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: 'middleColumn', effects: [damage(8)]",
+   "to": "area: 'middleColumn', effects: [{ ...damage(8), when: { side: 'enemy' } }]"
+  },
+  {
+   "name": "Luminous Charge places four",
+   "file": "packages/cards/src/spells.ts",
+   "from": "followUp: thenClone(4)",
+   "to": "followUp: thenClone(3)"
+  },
+  {
+   "name": "Vespyrian Might counts every unit of yours",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "filter((u) => u.owner === player && belongsTo(r.ctx, u, effect.race)).length",
+   "to": "filter((u) => u.owner === player).length"
+  },
+  {
+   "name": "Blood Rage misses blows struck back",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "const now = this.submitted.filter(isDamage)",
+   "to": "const now = this.submitted.filter((a) => isDamage(a) && !a.parent)"
+  },
+  {
+   "name": "Blood Rage counts last turn's blows too",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "      state.damageThisTurn = [];\n      state.spellsThisTurn = 0;",
+   "to": "      state.spellsThisTurn = 0;"
+  },
+  {
+   "name": "Blood Rage counts blows that came to nothing",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": ".filter((total) => total > 0).length;",
+   "to": ".length;"
+  },
+  {
+   "name": "a cancelled choice leaves old damage as it was",
+   "file": "packages/kernel/src/rollback.ts",
+   "from": "for (const record of state.damageThisTurn) record.total = null;",
+   "to": "for (const record of state.damageThisTurn) record.total ??= null;"
+  },
+  {
+   "name": "Firestorm Mantra leaves itself out",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "return this.state.spellsThisTurn + Number(this.isSpellPlayed());",
+   "to": "return this.state.spellsThisTurn;"
+  },
+  {
+   "name": "Firestorm Mantra counts last turn's spells too",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "      state.damageThisTurn = [];\n      state.spellsThisTurn = 0;",
+   "to": "      state.damageThisTurn = [];"
+  },
+  {
+   "name": "Firestorm Mantra counts second choices",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "return card.kind === 'spell' && card.followUpOf === undefined;",
+   "to": "return card.kind === 'spell';"
+  },
+  {
+   "name": "Firestorm Mantra heals nobody",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "type: unit.owner === player ? 'HealAction' : 'DamageAction'",
+   "to": "type: unit.owner === null ? 'HealAction' : 'DamageAction'"
+  },
+  {
+   "name": "Spiral Counter hits whoever struck back this turn",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "state.attackers[state.turn - 1]?.includes(unit.index)",
+   "to": "state.attackers.slice(-2).flat().includes(unit.index)"
+  },
+  {
+   "name": "Doom comes a turn early",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (m.endTurnsElapsed > 1) becomes(r, card, m, 'ModifierDoomed');",
+   "to": "becomes(r, card, m, 'ModifierDoomed');"
+  },
+  {
+   "name": "Doom works on either player's turn",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const doom = (run: TurnRun): ModifierBehaviour => ({ removable: false, limit: 1, ...endOfTurn(run) });",
+   "to": "const doom = (run: TurnRun): ModifierBehaviour => ({ removable: false, limit: 1, ...endOfEveryTurn(run) });"
+  },
+  {
+   "name": "Verdant Fulmination leaves minions as they are",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "BEHAVIOURS[m.type].grow?.(r, unit, m);",
+   "to": "if (!m.active) BEHAVIOURS[m.type].grow?.(r, unit, m);"
+  },
+  {
+   "name": "Verdant Fulmination puts ground under the general",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "const mine = (unit: Card | undefined) => unit?.owner === player && !unit.general;",
+   "to": "const mine = (unit: Card | undefined) => unit?.owner === player;"
+  },
+  {
+   "name": "Evolutionary Apex picks its tile once",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "          r.randomInt(1); // the original picks from its one tile again\n",
+   "to": ""
+  },
+  {
+   "name": "Evolutionary Apex starts with the opponent",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "const hands = ([player, player === 0 ? 1 : 0] as const)",
+   "to": "const hands = ([player === 0 ? 1 : 0, player] as const)"
+  },
+  {
+   "name": "Flawless Reflection takes neighbours over",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "      const owner = ownerOf(neighbour);",
+   "to": "      const owner = player;"
+  },
+  {
+   "name": "Flawless Reflection leaves everyone tired",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "      copy.unattached.push({ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } });",
+   "to": "      copy.unattached.push({ type: 'ModifierTransformed', exhaustion: { exhausted: exhausted || !exhausted, movesMade, attacksMade } });"
+  },
+  {
+   "name": "Flawless Reflection reaches generals",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "if (!neighbour || neighbour.general) continue;",
+   "to": "if (!neighbour) continue;"
+  },
+  {
+   "name": "Icebreak Ambush lands on your side",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "isOnHalf(ctx, t, player === 0 ? 1 : 0) && !isBlocked(r, t)",
+   "to": "isOnHalf(ctx, t, player) && !isBlocked(r, t)"
+  },
+  {
+   "name": "Icebreak Ambush brings four Wolfravens",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "summon: effect.cards[next]!",
+   "to": "summon: effect.cards[next * 0]!"
+  },
+  {
+   "name": "Blinding Snowstorm spares the general",
+   "file": "packages/cards/src/spells.ts",
+   "from": "area: { units: { side: 'enemy', generals: true } },\n    effects: [damage(1)",
+   "to": "area: { units: { side: 'enemy' } },\n    effects: [damage(1)"
+  },
+  {
+   "name": "Blinding Snowstorm is over at once",
+   "file": "packages/cards/src/spells.ts",
+   "from": "worksIn: ['board'], durationEndTurn: 2 })],",
+   "to": "worksIn: ['board'], durationEndTurn: 1 })],"
+  },
+  {
+   "name": "Azure Summoning draws for any minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "unit.index === m.sourceCard || !flies(unit)) return;",
+   "to": "unit.index === m.sourceCard) return;"
+  },
+  {
+   "name": "Azure Summoning draws any minion",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "c.kind === 'unit' && flies(c));",
+   "to": "c.kind === 'unit');"
+  },
+  {
+   "name": "Azure Summoning minds summons",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      if (a.type !== 'PlayCardFromHandAction' || a.player",
+   "to": "      if (!isPlay(a) || a.player"
+  },
+  {
+   "name": "Azure Summoning lasts",
+   "file": "packages/cards/src/spells.ts",
+   "from": "type: 'PlayerModifierSummonWatchIfFlyingDrawFlyingMinion', durationEndTurn: 1",
+   "to": "type: 'PlayerModifierSummonWatchIfFlyingDrawFlyingMinion'"
+  },
+  {
+   "name": "mirages strike back",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      a.noStrikeback = true;\n      if (!a.parent",
+   "to": "      if (!a.parent"
+  },
+  {
+   "name": "mirages take the blow",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "target: card, immediate: true });\n    },",
+   "to": "target: card });\n    },"
+  },
+  {
+   "name": "mirages vanish for any attack",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "if (!a.parent && isActive(card)) r.submit({ type: 'RemoveAction'",
+   "to": "if (isActive(card)) r.submit({ type: 'RemoveAction'"
+  },
+  {
+   "name": "Superior Mirage makes two",
+   "file": "packages/cards/src/spells.ts",
+   "from": "{ type: 'mirages', count: 3 }",
+   "to": "{ type: 'mirages', count: 2 }"
+  },
+  {
+   "name": "Droplift takes the oldest",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "const taken = worn[r.randomInt(worn.length)]!;",
+   "to": "const taken = worn[r.randomInt(worn.length) * 0]!;"
+  },
+  {
+   "name": "Dagona lands anywhere",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "return there !== undefined && !there.general;",
+   "to": "return !there || !there.general;"
+  },
+  {
+   "name": "Dagona lands on generals",
+   "file": "packages/kernel/src/queries.ts",
+   "from": "return there !== undefined && !there.general;",
+   "to": "return there !== undefined;"
+  },
+  {
+   "name": "Dagona gives minions to its own player",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "{ summon: eaten.id, summonFor: eaten.owner }",
+   "to": "{ summon: eaten.id, summonFor: card.owner }"
+  },
+  {
+   "name": "Dagona's minion comes back anywhere near",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "  ModifierDyingWishDagona: 'ModifierDyingWishSpawnEntity',\n",
+   "to": ""
+  },
+  {
+   "name": "Mindlathe leaves minions tired",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "    r.submit({ type: 'RefreshExhaustionAction', target });\n    const durationEndTurn",
+   "to": "    const durationEndTurn"
+  },
+  {
+   "name": "Mindlathe always lets go as the turn ends",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "const durationEndTurn = r.state.current === card.owner ? 1 : 2;",
+   "to": "const durationEndTurn = 1;"
+  },
+  {
+   "name": "Mindlathe's hold can be dispelled",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "type: 'ModifierEndTurnWatchSwapAllegiance', durationEndTurn, removable: false }",
+   "to": "type: 'ModifierEndTurnWatchSwapAllegiance', durationEndTurn }"
+  },
+  {
+   "name": "The Dredger throws enemies to their own side",
+   "file": "packages/kernel/src/board.ts",
+   "from": "(unit.owner === 0 ? 'right' : 'left')",
+   "to": "(unit.owner === 0 ? 'left' : 'right')"
+  },
+  {
+   "name": "Eternal Heart leaves 2 health",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "amount: statsOf(r.ctx, card).maxHp - 1 }",
+   "to": "amount: statsOf(r.ctx, card).maxHp - 2 }"
+  },
+  {
+   "name": "Eternal Heart saves without healing",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "      if (a.index === m.savedFrom) r.submit",
+   "to": "      if (a.index === m.savedFrom && a.index < 0) r.submit"
+  },
+  {
+   "name": "Vespyrian Might with no Vespyrs gives a buff of 0",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "buffs: count > 0 ? { atk: count * effect.atk, maxHP: count * effect.maxHP } : {} });",
+   "to": "buffs: { atk: count * effect.atk, maxHP: count * effect.maxHP } });"
   }
  ]
 }
