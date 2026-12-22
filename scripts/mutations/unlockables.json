@@ -124,8 +124,8 @@
   },
   {
    "name": "a card keeps its owner in another hand",
-   "file": "packages/kernel/src/actions.ts",
-   "from": "card.owner = action.player; // a card can change hands, as Joseki's do",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "if (request.target && request.target.owner !== null && CLAIMS.has(action.type)) request.target.owner = action.player;",
    "to": ""
   },
   {

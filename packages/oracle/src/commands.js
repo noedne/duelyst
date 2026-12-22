@@ -115,6 +115,11 @@ function legalCommands(session) {
   }
   player.getDeck().getCardsInHand().forEach((card, hand) => {
     if (!card) return;
+    // A trial that looks back can leave a held card with the other player, until its holder tries to play it.
+    if (card.getOwnerId() !== player.getPlayerId()) {
+      card.setOwnerId(player.getPlayerId());
+      card.flushCachedValidTargetPositions();
+    }
     if (card.getManaCost() <= player.getRemainingMana()) {
       for (const at of card.getValidTargetPositions()) add({ type: 'play', hand, at: xy(at) });
     }

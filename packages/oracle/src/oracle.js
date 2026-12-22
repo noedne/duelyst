@@ -26,8 +26,8 @@ const { SeededRng } = require('./rng');
  * @param {import('./original').Card | null} card
  * @returns {import('./views').CardRef | null}
  */
-const refOf = (card) => (card && card.getId
-  ? { id: card.getId(), ...(card.position ? { x: card.position.x, y: card.position.y } : {}) }
+const refOf = (card) => (card && 'getBaseCardId' in card
+  ? { id: card.getBaseCardId(), ...(card.position ? { x: card.position.x, y: card.position.y } : {}) }
   : null);
 
 class Oracle {
@@ -151,7 +151,7 @@ class Oracle {
    */
   fallen() {
     return observe(this.session, () => this.session.players.map((p) => (
-      this.session.getDeadUnits(p.getPlayerId()).map((card) => card.getId()))));
+      this.session.getDeadUnits(p.getPlayerId()).map((card) => card.getBaseCardId()))));
   }
 
   /**

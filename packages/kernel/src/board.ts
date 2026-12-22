@@ -71,9 +71,8 @@ export function readySpell(r: Resolver, owner: PlayerIndex, spell?: number): voi
   const id = spell ?? spellOf(r.ctx, generalOf(r.state, owner));
   if (id === undefined) return;
   const card = createCard(r, id, owner);
-  card.location = 'spell';
   r.state.players[owner].spell = card.index;
-  arrive(r, card);
+  arriveIn(r, card, 'spell');
 }
 
 const BASICS = new Set<string>(['PlayerModifierBattlePetManager', 'ModifierStrikeback']);
@@ -92,6 +91,15 @@ export function arrive(r: Resolver, card: Card): void {
     for (const modifier of [...card.modifiers]) sync(r, card, modifier);
     for (const spec of specs.slice(early)) applyModifier(r, card, spec, null, true);
   });
+}
+
+/** Brings a card to life in a hand, a deck or as a Bloodbound Spell. */
+export function arriveIn(r: Resolver, card: Card, location: 'hand' | 'deck' | 'spell'): void {
+  const isNew = card.location === 'void';
+  card.location = location;
+  card.removed = false;
+  if (isNew) r.whileNew(card, () => arrive(r, card));
+  else arrive(r, card);
 }
 
 export function placeOnBoard(r: Resolver, card: Card, { x, y }: Position, onArrival?: () => void): void {

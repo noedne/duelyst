@@ -72,6 +72,7 @@ function toAction(resolver: Resolver, command: Command): ActionRequest {
       return { type: 'AttackAction', source: unitAt(state, command.from)!, target: unitAt(state, command.to)! };
     case 'play': {
       const card = cardAt(state, state.players[state.current].hand[command.hand]!);
+      card.owner = state.current;
       return { type: 'PlayCardFromHandAction', target: card, to: command.at, cost: costOf(ctx, card) };
     }
     case 'spell': {
@@ -108,6 +109,11 @@ function openFollowUp(ctx: Context, before: GameState, state: GameState, { type,
   state.buffering = true;
 }
 
+const startsInHand = (ctx: Context, id: number): boolean => {
+  const definition = definitionOf(ctx, id);
+  return 'abilities' in definition && definition.abilities?.some(({ type }) => type === 'ModifierStartsInHand') === true;
+};
+
 function createGame(
   ctx: Context,
   { decks, seed }: { decks: [number[], number[]]; seed: number },
@@ -116,12 +122,12 @@ function createGame(
   const { rules } = ctx;
   const player = (mana: number): PlayerState => ({
     mana, maxMana: mana, hasStartingHand: false, winner: false, spellActive: false, spell: null,
-    replacesMade: 0, hand: Array(rules.handSize).fill(null), deck: [], receivers: [],
+    replacesMade: 0, noTwoAlike: false, hand: Array(rules.handSize).fill(null), deck: [], receivers: [],
   });
   const state: GameState = {
     status: 'new', turn: 0, turnEnded: false, current: 0,
     players: [player(rules.startingMana), player(rules.startingMana + 1)],
-    cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [], unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], putOnBoard: [], healedThisTurn: false, fallenByCause: [], heals: [0, 0], lists: {},
+    cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [], unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], putOnBoard: [], healedThisTurn: false, fallenByCause: [], heals: [0, 0], doneBySpells: [], handedTo: [], forgotten: [], lists: {},
     nextIndex: 1, rng: seed >>> 0,
   };
   const resolver = new Resolver(ctx, state, observer);
@@ -150,6 +156,9 @@ function createGame(
       arrive(resolver, card);
       return card.index;
     };
+    state.players[owner].noTwoAlike = new Set(decks[owner]).size === decks[owner].length;
+    const first = ids.findIndex((id) => startsInHand(ctx, id)); // only one does, after the others and whatever it is
+    if (first !== -1) hand[rules.openingHand] = add(ids.splice(first, 1)[0]!, 'hand');
     for (let slot = 0; slot < rules.openingHand; slot += 1) {
       hand[slot] = add(ids.splice(resolver.randomInt(ids.length), 1)[0]!, 'hand');
     }

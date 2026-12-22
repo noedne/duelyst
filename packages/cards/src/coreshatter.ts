@@ -35,7 +35,38 @@ const BIG_SCARZIG = 11158;
 const WATERBALL = 20352;
 const BRILLIANT_PLUME = 20388;
 
+/** A Mythron starts in hand and can't leave it unplayed. Its general keeps its emblems for good. `trialFirst` is the order it has them in. */
+const mythron = (id: number, trial: ModifierSpec, emblems: ModifierSpec[], trialFirst = false): UnitDefinition => {
+  const summoned: ModifierSpec = { type: 'ModifierOnSummonFromHandApplyEmblems', gives: emblems.map((emblem) => ({ ...emblem, removable: false })) };
+  return minion(id, { type: 'ModifierStartsInHand' }, { type: 'ModifierCannotBeReplaced' }, ...(trialFirst ? [trial, summoned] : [summoned, trial]), { type: 'ModifierCannotBeRemovedFromHand' });
+};
+const forGood = (ability: ModifierSpec): ModifierSpec => ({ ...ability, removable: false });
+const GRAND_STRATEGOS = 57;
+/** The structures that Wartech's cards with Build are played as. */
+const BUILDINGS = [46, 52, 147, 153, 248, 255, 349, 356, 443, 450, 551, 559, 11130, 11140];
+
 export const CORESHATTER_MINIONS: UnitDefinition[] = [
+  // ---- Mythrons: see trials.ts ----
+  mythron(GRAND_STRATEGOS, { type: 'ModifierFateLyonarSmallMinionQuest', amount: 12 }, [{ type: 'PlayerModifierEmblemEndTurnWatchLyonarSmallMinionQuest', card: GRAND_STRATEGOS }]),
+  mythron(154, { type: 'ModifierFateSonghaiMinionQuest', amount: 7 }, [{ type: 'PlayerModifierEmblemSummonWatchSonghaiMeltdownQuest' }]), // Hideatsu the Ebon Ox
+  mythron(259, { type: 'ModifierFateVetruvianMovementQuest' }, [ // Notion of Starless Eternity
+    { type: 'PlayerModifierEmblemSituationalVetQuestFrenzy', count: 1, gives: [keywords.FRENZY] },
+    { type: 'PlayerModifierEmblemSituationalVetQuestFlying', count: 2, gives: [keywords.FLYING] },
+    { type: 'PlayerModifierEmblemSituationalVetQuestCelerity', count: 3, gives: [keywords.CELERITY] },
+  ], true),
+  mythron(357, { type: 'ModifierFateAbyssianDyingQuest', amount: 6 }, [ // Underlord Xor'Xuul
+    { type: 'PlayerModifierEmblemSummonWatchAbyssUndyingQuest', gives: [forGood({ type: 'ModifierQuestBuffAbyssian' })] },
+  ]),
+  mythron(456, { type: 'ModifierFateMagmarBuffQuest', amount: 7 }, [ // Hatefurnace
+    { type: 'PlayerModifierEmblemSummonWatchFromHandMagmarBuffQuest', gives: [forGood(keywords.RUSH), forGood(keywords.FRENZY)] },
+  ]),
+  mythron(564, { type: 'ModifierFateVanarTokenQuest', amount: 5, cards: BUILDINGS }, [ // Oak in the Nemeton
+    { type: 'PlayerModifierEmblemSummonWatchVanarTokenQuest', gives: [forGood({ ...buff(4, 4), type: 'ModifierQuestBuffVanar' })] },
+  ], true),
+  mythron(11149, { type: 'ModifierFateSingleton' }, [ // Mythron Wanderer
+    { type: 'PlayerModifierEmblemSummonWatchSingletonQuest', gives: [forGood({ ...buff(1, 1), type: 'ModifierQuestBuffNeutral' })] },
+  ]),
+
   // ---- Intensify ----
   intensifies(53, { type: 'ModifierIntensifyOneManArmy', summon: CRESTFALLEN }), // Legion
   intensifies(160, { type: 'ModifierIntensifyTempBuffNearbyMinion', gives: [{ ...buff(2), durationEndTurn: 1 }] }), // Coalfist

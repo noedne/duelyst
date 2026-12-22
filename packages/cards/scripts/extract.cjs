@@ -122,6 +122,10 @@ const WITH_ABILITIES = [
   30051, 30052, 30053, 30054, 30055, 30056,
   20355, 20359, 20360, 20361, 20362, 20363, 20365, 20366, 20367, 20369, 20370, 20371, 20373, 20374, 20376, 20378, 20380, 20381, 20382,
   20383, 20384, 20385, 20386, 20389, 20390, 20391, 20392, 20394,
+  // Coreshatter: the Mythrons
+  57, 154, 259, 357, 456, 564, 11149,
+  // Cards of every set that pick from wide pools, and two that flip coins
+  11041, 11049, 20124, 125, 231, 11061, 20209, 20214, 137, 11094, 11095, 20244, 20258, 20259, 11110, 11122, 20267, 20322, 11145, 11153, 20377, 20393,
 ];
 
 const session = SDK.GameSession.create();
@@ -246,8 +250,10 @@ function writePool() {
     kind: KIND[card.getType()].toLowerCase(),
     faction: card.getFactionId(),
     rarity: card.getRarityId(),
+    cost: card.manaCost,
     ...(card.getRaceId?.() ? { race: card.getRaceId() } : {}),
     ...(card.getRarityId() === Rarity.TokenUnit ? { token: true } : {}),
+    ...(card.getRarityId() === Rarity.Mythron ? { mythron: true } : {}),
     ...(card.getIsGeneral?.() ? { general: true } : {}),
     ...(card.getIsHiddenInCollection() ? { hidden: true } : {}),
   }));

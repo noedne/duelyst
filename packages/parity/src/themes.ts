@@ -8,6 +8,9 @@
 
 import { CARD } from '../../cards/src/index.ts';
 
+/** Themes played with decks of different cards. */
+export const NO_TWO_ALIKE: ReadonlySet<string> = new Set(['one of each card']);
+
 export const THEMES: Record<string, number[]> = {
   'deaths and Wraithlings': [CARD.BloodtidePriestess, CARD.SilverguardSquire, CARD.PhoenixFire, CARD.Heartseeker, CARD.Gloomchaser, CARD.Tempest],
   'summoning as turns end': [CARD.AbyssalCrawler, CARD.Pandora, CARD.SilitharElder, CARD.BlisteringSkorn],
@@ -254,6 +257,84 @@ export const THEMES: Record<string, number[]> = {
     CARD.ExtinctionEvent, CARD.Bellow, CARD.Bellow, CARD.IceAge, CARD.CryonicPotential, CARD.CryonicPotential, CARD.EndlessHunt, CARD.EndlessHunt,
     CARD.Permafrost, CARD.Permafrost, CARD.Permafrost, CARD.EggMorph, CARD.EggMorph, CARD.HailstonePrison, CARD.EphemeralShroud, CARD.DominateWill,
     CARD.MirageMaster, CARD.CrystalCloaker,
+  ],
+  'trial of Lyonar': [
+    CARD.GrandStrategos, CARD.GrandStrategos, CARD.WraithlingSwarm, CARD.WraithlingSwarm, CARD.WraithlingSwarm, CARD.WraithlingSwarm, CARD.WraithlingSwarm,
+    CARD.SilverguardSquire, CARD.SilverguardSquire, CARD.AzureHerald, CARD.KomodoCharger, CARD.CrystalCloaker, CARD.MirageMaster, CARD.Gloomchaser, CARD.Gloomchaser,
+    CARD.EvolutionaryApex, CARD.KoanOfHorns, CARD.DominateWill, CARD.DominateWill, CARD.EggMorph, CARD.HailstonePrison, CARD.Tempest, CARD.EphemeralShroud,
+    CARD.ThumpingWave, CARD.WarSurge, CARD.MarchingOrders,
+  ],
+  'trial of Songhai': [
+    CARD.HideatsuTheEbonOx, CARD.HideatsuTheEbonOx, CARD.WraithlingSwarm, CARD.SilverguardSquire, CARD.CrystalCloaker, CARD.HealingMystic, CARD.HealingMystic,
+    CARD.SaberspineTiger, CARD.EmeraldRejuvenator, CARD.Bonecrusher, CARD.Riftwalker, CARD.MirageMaster, CARD.Khanuumka, CARD.Indominus, CARD.HailstonePrison,
+    CARD.EvolutionaryApex, CARD.EggMorph, CARD.DominateWill, CARD.EphemeralShroud, CARD.FlashReincarnation, CARD.Kujata, CARD.Legion, CARD.SpiritOfTheWild,
+  ],
+  'trial of Vetruvian': [
+    CARD.NotionOfStarlessEternity, CARD.NotionOfStarlessEternity, CARD.NotionOfStarlessEternity, CARD.SunstoneBracers, CARD.SunstoneBracers, CARD.SunstoneBracers,
+    CARD.SunstoneBracers, CARD.StaffOfYKir, CARD.StaffOfYKir, CARD.StaffOfYKir, CARD.CycloneMask, CARD.CycloneMask, CARD.SkywindGlaives, CARD.SkywindGlaives,
+    CARD.MistWalking, CARD.MistWalking, CARD.MistWalking, CARD.Juxtaposition, CARD.Juxtaposition, CARD.Magnetize, CARD.RustCrawler, CARD.ArtifactHunter,
+    CARD.EphemeralShroud, CARD.DominateWill, CARD.HailstonePrison, CARD.IronShroud, CARD.AerialRift, CARD.AerialRift, CARD.InnerFocus,
+  ],
+  'trial of the Abyss': [
+    CARD.UnderlordXorXuul, CARD.UnderlordXorXuul, CARD.UnderlordXorXuul, CARD.WraithlingSwarm, CARD.WraithlingSwarm, CARD.WraithlingSwarm, CARD.WraithlingSwarm,
+    CARD.WraithlingSwarm, CARD.DarkfireSacrifice, CARD.DarkfireSacrifice, CARD.DarkfireSacrifice, CARD.RitualBanishing, CARD.RitualBanishing, CARD.RitualBanishing,
+    CARD.Tempest, CARD.Tempest, CARD.BoneSwarm, CARD.BoneSwarm, CARD.PhoenixFire, CARD.PhoenixFire, CARD.TrueStrike, CARD.TrueStrike, CARD.Avalanche, CARD.Amplification,
+    CARD.Amplification, CARD.EggMorph, CARD.HailstonePrison, CARD.DominateWill, CARD.DominateWill, CARD.EphemeralShroud, CARD.MirageMaster, CARD.ConsumingRebirth,
+  ],
+  'trial of Magmar': [
+    CARD.Hatefurnace, CARD.Hatefurnace, CARD.Hatefurnace, CARD.GreaterFortitude, CARD.GreaterFortitude, CARD.GreaterFortitude, CARD.GreaterFortitude, CARD.Roar,
+    CARD.Afterblaze, CARD.Afterblaze, CARD.PrimalBallast, CARD.PrimalBallast, CARD.Amplification, CARD.Amplification, CARD.VoidSteal, CARD.KillingEdge, CARD.KillingEdge,
+    CARD.RazorSkin, CARD.RazorSkin, CARD.VaathsBrutality, CARD.VaathsBrutality, CARD.WarSurge, CARD.SaberspineSeal, CARD.SaberspineSeal, CARD.WraithlingSwarm,
+    CARD.WraithlingSwarm, CARD.SilverguardSquire, CARD.SilverguardSquire, CARD.SilverguardSquire, CARD.SilitharElder, CARD.EggMorph, CARD.EphemeralShroud,
+    CARD.DominateWill, CARD.HailstonePrison, CARD.SaberspineTiger,
+  ],
+  'trial of Vanar': [
+    CARD.OakInTheNemeton, CARD.OakInTheNemeton, CARD.OakInTheNemeton, CARD.Treant, CARD.Treant, CARD.GhostWolf, CARD.GhostWolf, CARD.Wraithling, CARD.Wraithling,
+    CARD.Wraithling, CARD.Fog, CARD.Rok, CARD.Building46, CARD.Building46, CARD.Building147, CARD.Building147, CARD.MiniJax, CARD.MiniJax, CARD.WindDervish,
+    CARD.GravityWell, CARD.GravityWell, CARD.BlazingSpines, CARD.BonechillBarrier, CARD.WraithlingSwarm, CARD.WhisperOfTheSands, CARD.DominateWill, CARD.DominateWill,
+    CARD.EggMorph, CARD.HailstonePrison, CARD.EphemeralShroud, CARD.MirageMaster, CARD.LuminousCharge,
+  ],
+  'one of each card': [
+    CARD.MythronWanderer, CARD.SilverguardSquire, CARD.WraithlingSwarm, CARD.MirageMaster, CARD.DominateWill, CARD.EggMorph, CARD.HailstonePrison, CARD.EphemeralShroud,
+    CARD.Tempest, CARD.RitualBanishing, CARD.HealingMystic, CARD.SaberspineTiger, CARD.CrystalCloaker, CARD.ConsumingRebirth, CARD.PhoenixFire, CARD.SunstoneBracers,
+    CARD.KoanOfHorns, CARD.EvolutionaryApex,
+  ],
+  'Mythrons together': [
+    CARD.GrandStrategos, CARD.HideatsuTheEbonOx, CARD.NotionOfStarlessEternity, CARD.UnderlordXorXuul, CARD.Hatefurnace, CARD.OakInTheNemeton, CARD.MythronWanderer,
+    CARD.KoanOfHorns, CARD.KoanOfHorns, CARD.EvolutionaryApex, CARD.EvolutionaryApex, CARD.EvolutionaryApex, CARD.MistWalking, CARD.SunstoneBracers, CARD.SunstoneBracers,
+    CARD.WraithlingSwarm, CARD.WraithlingSwarm, CARD.WraithlingSwarm, CARD.DominateWill, CARD.DominateWill, CARD.Tempest, CARD.HailstonePrison, CARD.SaurianFinality,
+    CARD.AstralFlood, CARD.PhoenixFire, CARD.PhoenixFire,
+    CARD.GrandmasterZir, CARD.GrandmasterZir, CARD.GrandmasterZir, CARD.Joseki, CARD.MindSteal, CARD.UnfathomableRite, CARD.DemonicConversion, CARD.Theobule,
+  ],
+  'cards out of nowhere': [
+    CARD.SwornSisterLKian, CARD.SwornSisterLKian, CARD.Grincher, CARD.Grincher, CARD.Xho, CARD.Xho, CARD.Xho, CARD.Z0r, CARD.Z0r, CARD.Z0r,
+    CARD.Calligrapher, CARD.Calligrapher, CARD.BlueConjurer, CARD.BlueConjurer, CARD.VespyricCall, CARD.VespyricCall, CARD.TwilightReiki, CARD.TwilightReiki,
+    CARD.MatterShaper, CARD.MatterShaper, CARD.Tempest, CARD.PhoenixFire, CARD.PhoenixFire, CARD.SunstoneBracers, CARD.SunstoneBracers, CARD.EphemeralShroud,
+    CARD.DominateWill, CARD.MirageMaster, CARD.EggMorph, CARD.SaberspineTiger, CARD.GrandmasterZir,
+  ],
+  'minions out of nowhere': [
+    CARD.ChrysalisBurst, CARD.ChrysalisBurst, CARD.ChrysalisBurst, CARD.AspectOfShimZar, CARD.AspectOfShimZar,
+    CARD.Allomancer, CARD.Allomancer, CARD.Allomancer, CARD.Grimes, CARD.Grimes, CARD.Grimes, CARD.CascadingRebirth, CARD.CascadingRebirth,
+    CARD.CascadingRebirth, CARD.CascadingRebirth, CARD.AspectOfEgo, CARD.AspectOfEgo, CARD.AspectOfEgo, CARD.AspectOfEgo, CARD.WraithlingSwarm,
+    CARD.WraithlingSwarm, CARD.Tempest, CARD.TrueStrike, CARD.EphemeralShroud, CARD.DominateWill, CARD.MirageMaster, CARD.RitualBanishing,
+    CARD.SilverguardSquire, CARD.SunstoneTemplar, CARD.HailstonePrison,
+  ],
+  'a new hand': [
+    CARD.OrboTheOstentatious, CARD.OrboTheOstentatious, CARD.OrboTheOstentatious, CARD.OrboTheOstentatious, CARD.MonolithicVision, CARD.MonolithicVision,
+    CARD.MonolithicVision, CARD.MonolithicVision, CARD.AutarchsGifts, CARD.AutarchsGifts, CARD.AutarchsGifts, CARD.MatterShaper, CARD.KoanOfHorns,
+    CARD.Theobule, CARD.MythronWanderer, CARD.SunstoneBracers, CARD.EphemeralShroud, CARD.GrandStrategos, CARD.OakInTheNemeton, CARD.DominateWill,
+  ],
+  'Kensho Vortex': [
+    CARD.KenshoVortex, CARD.KenshoVortex, CARD.KenshoVortex, CARD.KenshoVortex, CARD.KenshoVortex, CARD.KenshoVortex, CARD.PhoenixFire, CARD.PhoenixFire,
+    CARD.ManaVortex, CARD.ManaVortex, CARD.ManaVortex, CARD.InnerFocus, CARD.InnerFocus, CARD.MistDragonSeal, CARD.KillingEdge, CARD.RitualBanishing,
+    CARD.Tempest, CARD.WraithlingSwarm, CARD.HeavensEclipse, CARD.HeavensEclipse, CARD.TwilightReiki, CARD.AspectOfEgo, CARD.GrandmasterZir, CARD.LanternFox,
+    CARD.UnfathomableRite, CARD.MindSteal, CARD.Joseki, CARD.EphemeralShroud, CARD.SilverguardSquire,
+  ],
+  'left to chance': [
+    CARD.BloodswornGambler, CARD.BloodswornGambler, CARD.BloodswornGambler, CARD.BloodswornGambler, CARD.Lodestar, CARD.Lodestar, CARD.Lodestar,
+    CARD.Lodestar, CARD.SaberspineTiger, CARD.SilverguardSquire, CARD.SunstoneTemplar, CARD.PrimusShieldmaster, CARD.HailstonePrison, CARD.EphemeralShroud,
+    CARD.DominateWill, CARD.MirageMaster, CARD.GreaterFortitude, CARD.GreaterFortitude, CARD.KillingEdge, CARD.KillingEdge, CARD.WraithlingSwarm,
+    CARD.WraithlingSwarm, CARD.SilitharElder, CARD.Shivers, CARD.Decimus, CARD.TimeMaelstrom, CARD.JaxTruesight, CARD.MatronElveiti, CARD.SunSisterSterope,
   ],
   'random abilities': [CARD.Rook, CARD.Grailmaster, CARD.Elkowl, CARD.FractalReplication, CARD.MirageMaster, CARD.SunBloom, CARD.CrystalWisp, CARD.DarkTransformation, CARD.KeeperOfTheVale, CARD.BloodtidePriestess, CARD.Gloomchaser],
   'stronger Bloodbound Spells': [CARD.GrandmasterVariax, CARD.GrandmasterVariax, CARD.AbyssalJuggernaut, CARD.DarkspineElemental, CARD.DarkTransformation, CARD.DominateWill, CARD.Gloomchaser, CARD.LuminousChargeUnit, CARD.SunBloom],

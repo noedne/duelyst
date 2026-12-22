@@ -89,16 +89,19 @@ export interface ArtifactDefinition {
 
 /**
  * A card as the original's card cache describes it. Cards picked at random come from that cache,
- * so its order decides which card a random number picks, and it includes cards not ported yet.
+ * so its order decides which card a random number picks, and it says nothing about what is ported.
  */
 export interface PoolEntry {
   id: number;
   kind: Card['kind'];
   faction: number;
   rarity: number;
+  /** Printed. */
+  cost: number;
   race?: number;
   token?: true;
   general?: true;
+  mythron?: true;
   /** Can't be put in a deck. */
   hidden?: true;
 }
@@ -232,6 +235,7 @@ export type Area =
   | 'besideGeneral'
   /** Every tile of the middle column, top to bottom. */
   | 'middleColumn'
+  | { randomAnywhere: number }
   | { randomNearGeneral: number }
   | { randomNearEnemyGeneral: number }
   /** Free tiles on the opponent's side, without the middle column. */
@@ -371,7 +375,17 @@ export type Effect = { when?: When } & (
   | { type: 'drawKind'; kind: Card['kind']; count: number; race?: number }
   | { type: 'giveOpponent'; card: number }
   | { type: 'randomCard'; from: number[]; with?: ModifierSpec[] }
-  | { type: 'randomFromPool'; summonFrom: PoolFilter[]; count?: number }
+  | { type: 'randomFromPool'; summonFrom: PoolFilter[]; count?: number; with?: ModifierSpec[] }
+  /** Replaces your hand with this many random cards, fewer by those that can't leave it. */
+  | { type: 'newHand'; summonFrom: PoolFilter[]; count: number; with: ModifierSpec[] }
+  /** Silently equips random artifacts, no two the same. */
+  | { type: 'equipRandom'; summonFrom: PoolFilter[]; count: number }
+  /** A random one of these, just as tired. `sameCost`: that costs what it costs now, and isn't the same or a Mythron. */
+  | { type: 'transformRandomly'; summonFrom: PoolFilter[]; except?: number; sameCost?: true }
+  /** Destroys the source, and silently summons a random one of these that costs one more. */
+  | { type: 'rebirth'; summonFrom: PoolFilter[] }
+  /** An egg on each tile, the first with a random one of the first of these, and so on. */
+  | { type: 'eggsHolding'; summonFrom: PoolFilter[] }
   /** One beside each of your units of these kinds. */
   | { type: 'summonBesideEach'; card: number; beside: number[] }
   /** Your minions with a Dying Wish that died this turn or in the opponent's last, on random tiles. */
@@ -705,7 +719,21 @@ export type ModifierType =
   | 'ModifierEnemyStunWatchTransformThis' | 'ModifierEnemyStunWatchFullyHeal' | 'ModifierStartOpponentsTurnWatchRemoveEntity'
   | 'ModifierKillWatchRefreshExhaustionIfTargetStunned' | 'ModifierEnemySpellWatchHealMyGeneral' | 'ModifierEndTurnWatchGainLastSpellPlayedThisTurn'
   | 'ModifierDyingWishDamageGeneral' | 'ModifierReplaceWatchShuffleCardIntoDeck' | 'ModifierOpponentSummonWatchSummonMinionInFront'
-  | 'ModifierSummonWatchBurnOpponentCards' | 'ModifierKillWatchAndSurviveScarzig' | 'ModifierEndTurnWatchAnyPlayerHsuku';
+  | 'ModifierSummonWatchBurnOpponentCards' | 'ModifierKillWatchAndSurviveScarzig' | 'ModifierEndTurnWatchAnyPlayerHsuku'
+  // Coreshatter: the Mythrons, their trials and emblems.
+  | 'ModifierStartsInHand' | 'ModifierCannotBeRemovedFromHand' | 'ModifierOnSummonFromHandApplyEmblems' | 'ModifierFateLyonarSmallMinionQuest'
+  | 'ModifierFateSonghaiMinionQuest' | 'ModifierFateAbyssianDyingQuest' | 'ModifierFateMagmarBuffQuest' | 'ModifierFateVetruvianMovementQuest'
+  | 'ModifierOpeningGambitDrawFactionCards' | 'ModifierOpeningGambitGrincher' | 'ModifierDyingWishXho' | 'ModifierDyingWishDrawMechazorCard'
+  | 'ModifierMyAttackWatchGetSonghaiSpells' | 'ModifierSpellWatchDrawRandomArcanyst' | 'ModifierDyingWishSpawnRandomEntity'
+  | 'ModifierOpeningGambitRemoveArtifactToDrawArtifactFromFaction' | 'ModifierOpeningGambitTransformHandIntoLegendaries'
+  | 'ModifierOpeningGambitSpawnTribal' | 'ModifierDyingWishSpawnTribal' | 'PlayerModifierSpellWatchHollowVortex'
+  | 'ModifierSpellWatchAnywhereApplyModifiers' | 'ModifierMyAttackWatchGamble' | 'ModifierEndTurnWatchAnyPlayerPullRandomUnits'
+  | 'ModifierFateVanarTokenQuest' | 'ModifierFateSingleton' | 'ModifierQuestStatusLyonar' | 'ModifierQuestStatusSonghai' | 'ModifierQuestStatusVetruvian'
+  | 'ModifierQuestStatusAbyssian' | 'ModifierQuestStatusMagmar' | 'ModifierQuestStatusVanar' | 'ModifierQuestStatusNeutral' | 'PlayerModifierEmblemEndTurnWatchLyonarSmallMinionQuest'
+  | 'PlayerModifierEmblemSummonWatchSonghaiMeltdownQuest' | 'PlayerModifierEmblemSituationalVetQuestFrenzy' | 'PlayerModifierEmblemSituationalVetQuestFlying'
+  | 'PlayerModifierEmblemSituationalVetQuestCelerity' | 'PlayerModifierEmblemSummonWatchAbyssUndyingQuest' | 'PlayerModifierEmblemSummonWatchVanarTokenQuest'
+  | 'PlayerModifierEmblemSummonWatchSingletonQuest' | 'PlayerModifierEmblemSummonWatchFromHandMagmarBuffQuest' | 'ModifierQuestBuffVanar'
+  | 'ModifierQuestBuffNeutral' | 'ModifierQuestBuffAbyssian';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
 
@@ -809,6 +837,8 @@ export interface ModifierSpec {
   card?: number;
   /** Who the summoned card belongs to, if not this card's owner. */
   summonFor?: PlayerIndex;
+  /** For the label of a trial. */
+  completed?: true;
   /** Counts the death of your own units too. */
   alsoAllies?: true;
   /** Counts the death of generals too. */
@@ -860,7 +890,12 @@ export interface Modifier extends ModifierSpec {
   used?: boolean;
   /** Has had its chance and stays off: for good, or until the turn ends if it works once a turn. */
   triggered?: boolean;
-  /** For Exhuming Sands: the card whose play put it on the board, or -1 if none did. */
+  /** Will be gone as soon as the card gains or loses any other. See PutCardInHandAction. */
+  fleeting?: true;
+  /** For a trial: whether it is over, and what counted towards that. The original forgets both when a choice is cancelled. */
+  fulfilled?: boolean;
+  tally?: number[];
+  /** For Exhuming Sands: the card whose play put it on the board, or -1 if none did. For Flash Reincarnation: what will deal its damage. */
   broughtBy?: number;
   /** Action that applied this, or -1 if the card started the game with it. */
   appliedBy: number;
@@ -912,6 +947,8 @@ export interface Card {
   removed: boolean;
   /** Set when removed by an action. The card keeps reacting until that action's cleanup. */
   awaitingCleanup: number | null;
+  /** Abilities it no longer has, though what gave them doesn't know, until the game is rebuilt. See `fleeting`. */
+  dropped?: Modifier[];
   damage: number;
   exhausted: boolean;
   movesMade: number;
@@ -923,6 +960,8 @@ export interface Card {
   arrived: number | null;
   /** The action that last played it. One artifact can be equipped twice, by two abilities at once. */
   playedBy?: number;
+  /** What the player did that led to that: the first action of its step. */
+  playedIn?: number;
   /** For an artifact made during the game: what it gives, in place of what is printed on it. */
   gives?: ModifierSpec[];
   /** False if it replaced another unit, which doesn't count as summoning. */
@@ -977,6 +1016,10 @@ export interface Action {
   damage?: number;
   /** Health actually gained. */
   healed?: number;
+  /** For a card put in a hand: the index of the newest ability it had when this was queued. */
+  newestThen?: number;
+  /** For random teleports: to a tile next to this one. */
+  around?: Position;
   /** For teleports: the unit to land in front of. */
   inFrontOf?: number;
   /** The unit to land behind. */
@@ -1016,6 +1059,8 @@ export interface PlayerState {
   /** The card waiting in the Bloodbound Spell's place. A fresh one arrives after each use. */
   spell: number | null;
   replacesMade: number;
+  /** Whether all cards of the deck this player brought were different. */
+  noTwoAlike: boolean;
   hand: (number | null)[];
   deck: number[];
   /** What the original takes the deck to be when it passes events on, if that is out of date. Cards made since don't count. */
@@ -1066,6 +1111,11 @@ export interface GameState {
   unitsSummoned: { card: number; player: PlayerIndex }[];
   /** Everything anyone has tried to put on the board, in any way, oldest first. */
   putOnBoard: { card: number; player: PlayerIndex; type: ActionType }[];
+  /** Units that spells destroyed, or gave Attack to, oldest first. `spell` is the action that cast it. For the Mythrons' trials. */
+  /** Cards put in a hand or deck, and whose. `forgotten`: those not looked up since a cancelled choice. See lookBack(). */
+  handedTo: { card: number; player: PlayerIndex }[];
+  forgotten: { card: number; player: PlayerIndex }[];
+  doneBySpells: { action: number; type: 'DieAction' | 'ApplyModifierAction'; player: PlayerIndex; card: number; spell: number }[];
   /** Lists that copies share, by the modifier that was copied. */
   lists: Record<number, SharedList>;
   nextIndex: number;

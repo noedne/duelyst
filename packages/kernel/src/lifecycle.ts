@@ -65,7 +65,7 @@ export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | 
 export function specOf(modifier: Modifier): ModifierSpec {
   const {
     index: _i, active: _a, wasActive: _w, removed: _r, depleted: _d, endTurnsElapsed: _e, startTurnsElapsed: _t, met: _m, triggered: _g, used: _u, counted: _n, countedBefore: _h, cost: _k,
-    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, savedFrom: _sf, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, turnsLeft: _tl, ...spec
+    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, savedFrom: _sf, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, turnsLeft: _tl, fulfilled: _ff, fleeting: _fl, tally: _ta, ...spec
   } = modifier;
   return spec;
 }
@@ -140,19 +140,30 @@ export function isIdentity(modifier: ModifierSpec): boolean {
   return typeof identity === 'function' ? identity(modifier) : identity;
 }
 
+/** The card loses these, but whatever gave them still knows them, and later takes them back for all to see. */
+function dropFleeting(card: Card): void {
+  const dropped = card.modifiers.filter((m) => m.fleeting);
+  if (dropped.length === 0) return;
+  card.modifiers = card.modifiers.filter((m) => !m.fleeting);
+  card.dropped = [...card.dropped ?? [], ...dropped];
+}
+
 export function attach(r: Resolver, card: Card, modifier: Modifier): void {
   if (card.removed) return;
   modifier.sourceCard ??= r.arriving.at(-1)?.index ?? card.index;
+  dropFleeting(card);
   card.modifiers.push(modifier);
   BEHAVIOURS[modifier.type].attaching?.(r, card, modifier);
   sync(r, card, modifier);
 }
 
 export function unattach(r: Resolver, card: Card, modifier: Modifier): void {
-  const current = card.modifiers.find((m) => m.index === modifier.index);
+  const current = [...card.modifiers, ...card.dropped ?? []].find((m) => m.index === modifier.index);
   if (!current) return;
   BEHAVIOURS[current.type].removing?.(r, card, current);
+  dropFleeting(card);
   card.modifiers = card.modifiers.filter((m) => m !== current);
+  if (card.dropped) card.dropped = card.dropped.filter((m) => m !== current);
   current.removed = true;
   sync(r, card, current);
   r.trigger(card, current, () => { // whatever it gave goes with it, even if an aura has lost track
@@ -163,7 +174,7 @@ export function unattach(r: Resolver, card: Card, modifier: Modifier): void {
 /** Modifiers that came from another one, in the order it gave them. */
 function givenBy(r: Resolver, modifier: Modifier): { on: Card; owned: Modifier }[] {
   return Object.values(r.state.cards)
-    .flatMap((on) => on.modifiers.filter((m) => m.parent === modifier.index).map((owned) => ({ on, owned })))
+    .flatMap((on) => [...on.modifiers, ...on.dropped ?? []].filter((m) => m.parent === modifier.index).map((owned) => ({ on, owned })))
     .sort((a, b) => a.owned.index - b.owned.index);
 }
 
@@ -176,9 +187,9 @@ export function swapGenerals(r: Resolver, modifier: Modifier): void {
 
 /** Takes a modifier off one card and puts a fresh one, just as old, on another. */
 export function moveModifier(r: Resolver, modifier: Modifier, from: Card, to: Card, parent: Modifier | null = parentOf(r, modifier)): void {
-  const { endTurnsElapsed, startTurnsElapsed } = modifier;
+  const { endTurnsElapsed, startTurnsElapsed, sourceCard } = modifier;
   const copy = newModifier(r, specOf(modifier), parent);
-  Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });
+  Object.assign(copy, { endTurnsElapsed, startTurnsElapsed, sourceCard });
   removeModifier(r, from, modifier);
   r.submit({ type: 'ApplyModifierAction', target: to, modifier: copy });
 }
@@ -200,11 +211,12 @@ export function shouldBeActive(r: Resolver, card: Card, modifier: Modifier): boo
   if (r.state.status !== 'active' || modifier.removed || modifier.triggered || !worksWhere(modifier, whereabouts(card))) return false;
   const parent = card.modifiers.find((m) => m.index === modifier.parent);
   if (parent && BEHAVIOURS[parent.type].met && !parent.met) return false;
-  const { limit } = BEHAVIOURS[modifier.type];
+  const { limit, sameAs } = BEHAVIOURS[modifier.type];
   if (limit === undefined) return true;
   // One that is already working only gives way to earlier ones. Otherwise any of them keeps it out.
   const rivals = modifier.active ? card.modifiers.slice(0, card.modifiers.indexOf(modifier)) : card.modifiers;
-  return rivals.filter((m) => m !== modifier && m.active && m.type === modifier.type && m.originalCard === modifier.originalCard).length < limit;
+  return rivals.filter((m) => m !== modifier && m.active && m.type === modifier.type && m.originalCard === modifier.originalCard
+    && (sameAs?.(m, modifier) ?? true)).length < limit;
 }
 
 export function checkCondition(r: Resolver, card: Card, modifier: Modifier): void {

@@ -9,8 +9,8 @@ import {
 import { damageOf } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { cast } from './spells.ts';
-import { corners } from './spawning.ts';
-import { arrive, detach, isBlocked, noticeDeck, placeOnBoard, readySpell, tileAt, unitStillAt } from './board.ts';
+import { corners, freeTilesAround } from './spawning.ts';
+import { arriveIn, detach, isBlocked, noticeDeck, placeOnBoard, readySpell, tileAt, unitStillAt } from './board.ts';
 import { applyModifier, attach, moveModifier, parentOf, removeModifier, specOf, swapGenerals, unattach } from './lifecycle.ts';
 import { announce, stopBuffering } from './events.ts';
 
@@ -53,17 +53,13 @@ function putInHand(r: Resolver, card: Card, slot?: number): void {
     return;
   }
   hand[at] = card.index;
-  card.location = 'hand';
-  card.removed = false;
-  arrive(r, card);
+  arriveIn(r, card, 'hand');
 }
 
 function putInDeck(r: Resolver, card: Card): void {
   detach(r, card);
-  card.location = 'deck';
-  card.removed = false;
   r.state.players[ownerOf(card)].deck.push(card.index);
-  arrive(r, card);
+  arriveIn(r, card, 'deck');
 }
 
 function remove(r: Resolver, action: Action): void {
@@ -87,7 +83,9 @@ function discard(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
   detach(r, card);
   vanish(r, action, card);
-  arrive(r, card);
+  noticeDeck(r, card);
+  // Its abilities stop, but without noticing: a Riddle thrown out of a hand leaves its curse behind for good.
+  for (const modifier of card.modifiers) modifier.active = false;
 }
 
 /** The tile was chosen before execution. If it is no longer free, nothing happens. */
@@ -120,6 +118,7 @@ function play(r: Resolver, action: Action): void {
   }
   card.summoned = action.type !== 'PlayCardAsTransformAction' && action.type !== 'CloneEntityAsTransformAction';
   card.playedBy = action.index;
+  card.playedIn = action.root ?? action.index;
   placeOnBoard(r, card, at, () => {
     if (card.kind === 'spell') cast(r, action, card);
     if (card.kind === 'artifact') equip(r, card);
@@ -276,7 +275,9 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   },
   PutCardInHandAction(r, action) {
     const card = targetOf(r, action);
-    card.owner = action.player; // a card can change hands, as Joseki's do
+    // The original wrote down a stolen card's abilities when it queued this. One gained since is still there, but
+    // only until the card next gains or loses another.
+    for (const modifier of card.modifiers) if (action.newestThen !== undefined && modifier.index > action.newestThen) modifier.fleeting = true;
     putInHand(r, card);
   },
   PutCardInDeckAction(r, action) { putInDeck(r, targetOf(r, action)); },
@@ -439,6 +440,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
 
 /** Where a random teleport may land. */
 function tilesFor(r: Resolver, action: Action): Position[] {
+  if (action.around) return freeTilesAround(r, action.around);
   if (action.option === 'corners') return corners(r.ctx);
   if (action.option === 'oneStep') {
     const { x, y } = sourceOf(r, action);

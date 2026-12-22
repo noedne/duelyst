@@ -14,6 +14,8 @@ import { WATCHERS } from './watchers.ts';
 import { BUILDING } from './building.ts';
 import { INTENSIFY } from './intensify.ts';
 import { CORESHATTER } from './coreshatter.ts';
+import { TRIALS } from './trials.ts';
+import { POOLS } from './pools.ts';
 import { counter } from './counter.ts';
 import {
   allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
@@ -89,6 +91,8 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ...BUILDING,
   ...INTENSIFY,
   ...CORESHATTER,
+  ...TRIALS,
+  ...POOLS,
 
   Modifier: { activeIn: 'everywhere' }, // plain buffs and auras
   PlayerModifierBattlePetManager: { activeIn: 'everywhere', removable: false }, // see pets.ts
@@ -247,7 +251,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ModifierStunnedVanar: STUN,
   ModifierCantMove: {}, // its card data fixes speed at 0
   ModifierWraithlingFury: { activeIn: 'everywhere' },
-  ModifierCannotBeReplaced: { activeIn: 'everywhere' },
+  ModifierCannotBeReplaced: { activeIn: ['hand', 'board'] },
   PlayerModifierCardDrawModifier: { activeIn: 'everywhere', removable: false },
 
   ModifierImmuneToDamage: {
@@ -536,16 +540,18 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     },
   },
 
-  // Flash Reincarnation ends with the next card from hand, minion or not. A minion is hurt.
+  // Flash Reincarnation ends with the next card from hand, minion or not. A minion is hurt, by the spell that was
+  // cast or, if a new general inherited this outside of a card's play, by that general.
   PlayerModifierFlashReincarnation: {
     activeIn: 'everywhere',
     removable: false,
+    attaching(resolver, card, modifier) { modifier.broughtBy = resolver.rootCard()?.index ?? card.index; },
     action(resolver, card, modifier, action) {
       if (action.type !== 'PlayCardFromHandAction' || action.player !== card.owner || action.index <= modifier.appliedBy) return;
       const unit = targetOf(resolver, action);
       if (unit?.kind === 'unit') {
         resolver.submit({
-          type: 'DamageAction', player: card.owner, source: cardAt(resolver.state, modifier.sourceCard!), target: unit, amount: modifier.amount!,
+          type: 'DamageAction', player: card.owner, source: cardAt(resolver.state, modifier.broughtBy!), target: unit, amount: modifier.amount!,
         });
       }
       removeModifier(resolver, card, modifier);

@@ -25,6 +25,13 @@ export interface Modifier {
   /** Only on ModifierAbsorbDamage. */
   canAbsorb?: boolean;
   intensifyLevel?: number;
+  /** Only on the labels of the Mythrons' trials, each of which has its own way to count. */
+  questCompleted?: boolean;
+  appliedDescription?: string;
+  numMinionsSummoned?: number;
+  deathSpellActionCount?: number;
+  numBuffSpells?: number;
+  numTokensFound?: number;
   /** Only on PlayerModifierManaModifier. */
   bonusMana?: number;
   getIsManagedByAura(): boolean;
@@ -40,9 +47,14 @@ export interface Card {
   attacksMade: number;
   isGeneral: boolean;
   getId(): number;
+  /** Without what marks a prismatic or skinned copy. */
+  getBaseCardId(): number;
   getType(): number;
   /** Null for neutral cards, such as mana tiles. */
+  ownerId: string | null;
   getOwnerId(): string | null;
+  setOwnerId(id: string): void;
+  flushCachedValidTargetPositions(): void;
   getOwner(): Player;
   getPosition(): Position;
   getManaCost(): number;

@@ -24,6 +24,8 @@ export interface ModifierView {
   canAbsorb?: boolean;
   /** What an Intensify card's label says. */
   level?: number;
+  /** What the label of a Mythron's trial says. */
+  trial?: { completed: boolean; count?: number };
   endTurnsLeft?: number;
   startTurnsLeft?: number;
   bonusMana?: number;
