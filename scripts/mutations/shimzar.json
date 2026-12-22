@@ -142,7 +142,7 @@
   },
   {
    "name": "grow only on own turn",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "if (r.state.current === card.owner || card.modifiers.some((m) => m.type === 'ModifierGrowOnBothTurns')) run(r, card, modifier);",
    "to": "if (r.state.current === card.owner) run(r, card, modifier);"
   },
@@ -216,7 +216,7 @@
   },
   {
    "name": "Onyx Jaguar ignores swaps",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "if (a.type === 'SwapUnitsAction') return [...mine(sourceOf(r, a)), ...mine(targetOf(r, a))];",
    "to": ""
   },
@@ -252,7 +252,7 @@
   },
   {
    "name": "kills of allies never count",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "&& (m.alsoAllies === true || dead.owner !== card.owner)",
    "to": "&& dead.owner !== card.owner"
   },
@@ -276,7 +276,7 @@
   },
   {
    "name": "Plague Totem only on its owner's turn",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "({ ...endOfTurn(run), endTurn: run })",
    "to": "({ ...endOfTurn(run) })"
   },

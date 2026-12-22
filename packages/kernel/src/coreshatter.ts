@@ -9,10 +9,13 @@ import { applyModifier, identityOf } from './lifecycle.ts';
 import { freeTilesAround, pickSome } from './spawning.ts';
 import { createCard, isBlocked, isDoomed, unitsOnBoard, unitStillAt } from './board.ts';
 import {
-  affected, after, asTiredAs, attacking, backstabbing, besideMyGeneral, damage, damaged, draw, drawForMe, dyingWish, endOfEveryTurn, endOfTurn, enemiesAround, enemyCastingSpell,
-  enemyGeneral, give, heal, healMyGeneral, healSelf, killing, myGeneral, myGeneralAttacking, myMinionsMoved, myUnitDying, openingGambit, opponentSummoning, putInHand, replacing,
-  startOfTurn, summoning, takePlaceOf, unitsAround, whileThere,
-} from './watchers.ts';
+  after, attacking, backstabbing, besideMyGeneral, damaged, dyingWish, endOfEveryTurn, endOfTurn, enemyCastingSpell, killing, myGeneralAttacking,
+  myMinionsMoved, myUnitDying, openingGambit, opponentSummoning, replacing, startOfTurn, summoning, whileThere,
+} from './when.ts';
+import {
+  affected, asTiredAs, damage, draw, drawForMe, enemiesAround, enemyGeneral, give, heal, healMyGeneral, healSelf, myGeneral, putInHand, takePlaceOf,
+  unitsAround,
+} from './what.ts';
 
 const opponentOf = (card: Card) => (card.owner === 0 ? 1 : 0);
 const deckOf = (r: Resolver, card: Card): Card[] => r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i));

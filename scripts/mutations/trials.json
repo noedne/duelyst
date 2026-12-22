@@ -37,7 +37,7 @@
   {"name": "the undying can come back where they died", "file": "packages/kernel/src/trials.ts", "from": "everywhereElse(r, card).filter((at) => !isBlocked(r, at))", "to": "allTiles(r.ctx).filter((at) => !isBlocked(r, at) || (at.x === card.x && at.y === card.y))"},
   {"name": "a Mythron protects only itself", "file": "packages/kernel/src/trials.ts", "from": "r.state.players.some(({ hand }) => hand[slot] != null && has(cardAt(r.state, hand[slot]), 'ModifierCannotBeRemovedFromHand'))", "to": "has(card, 'ModifierCannotBeRemovedFromHand')"},
   {"name": "a Mythron can be thrown out of a hand", "file": "packages/kernel/src/resolver.ts", "from": "    if (target && request.type === 'RemoveCardFromHandAction' && isStuckInHand(this, target)) return true;\n", "to": ""},
-  {"name": "a minion about to be replaced still picks itself", "file": "packages/kernel/src/watchers.ts", "from": "unit === card ? unitStillAt(r, card) === card : withSelf", "to": "unit === card || withSelf"},
+  {"name": "a minion about to be replaced still picks itself", "file": "packages/kernel/src/what.ts", "from": "unit === card ? unitStillAt(r, card) === card : withSelf", "to": "unit === card || withSelf"},
   {"name": "a card new to the game hears of its own arrival", "file": "packages/kernel/src/resolver.ts", "from": "(card.location !== 'void' || card.awaitingCleanup !== null) && !this.#unheard.includes(card)", "to": "card.location !== 'void' || card.awaitingCleanup !== null"}
  ]
 }

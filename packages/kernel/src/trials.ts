@@ -9,7 +9,8 @@ import { PLAYS } from './plays.ts';
 import { applyModifier, identityOf, removeModifier } from './lifecycle.ts';
 import { everywhereElse, minionsCosting, pickSome } from './spawning.ts';
 import { isBlocked, unitsOnBoard, unitStillAt } from './board.ts';
-import { after, asTiredAs, dying, endOfTurn, give, myGeneral, whenPlayed, whileThere } from './watchers.ts';
+import { after, dying, endOfTurn, whenPlayed, whileThere } from './when.ts';
+import { asTiredAs, give, myGeneral } from './what.ts';
 
 type TurnRun = (r: Resolver, card: Card, m: Modifier) => void;
 

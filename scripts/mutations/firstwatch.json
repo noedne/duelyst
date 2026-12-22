@@ -128,7 +128,7 @@
   },
   {
    "name": "Pureblade Enforcer grows on your own spells too",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "const enemyCastingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player !== card.owner);",
    "to": "const enemyCastingSpell = after('before', (r, card, _m, a) => isCasting(r, a));"
   },
@@ -238,7 +238,7 @@
   },
   {
    "name": "Letigress watches any of your attacks",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "source?.owner === card.owner && source.general;",
    "to": "source?.owner === card.owner;"
   },
@@ -378,13 +378,13 @@
   },
   {
    "name": "Rizen's eggs don't share labels",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.listFrom ?? m.index } };",
    "to": "summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null } };"
   },
   {
    "name": "Rizen forgets its labels when the game is rebuilt",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "see restoreSnapshot().\n  if (m.listFrom === undefined) r.state.lists[m.index] ??= savedListOf(m);",
    "to": "see restoreSnapshot().\n  if (m.listFrom === undefined) r.state.lists[m.index] ??= [];"
   },
@@ -452,7 +452,7 @@
   },
   {
    "name": "Scroll Bandit steals from the front too",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "(isAttack(a) && isBehind(card, target) && card.modifiers",
    "to": "(isAttack(a) && card.modifiers"
   },
@@ -482,7 +482,7 @@
   },
   {
    "name": "Wild Tahr minds its own side attacking",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "a.type === 'AttackAction' && !a.parent && sourceOf(r, a)?.owner !== card.owner);",
    "to": "a.type === 'AttackAction' && !a.parent);"
   },

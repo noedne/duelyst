@@ -16,7 +16,7 @@
   {"name": "Massacre Artist marks its own side", "file": "packages/cards/src/coreshatter.ts", "from": "    affects: ['opponent'],\n    gives: [{\n      type: 'PlayerModifierTeamAlwaysBackstabbed'", "to": "    affects: ['me'],\n    gives: [{\n      type: 'PlayerModifierTeamAlwaysBackstabbed'"},
   {"name": "the marked strike back", "file": "packages/kernel/src/coreshatter.ts", "from": "if (isAttack(action) && action.target === card.index) action.noStrikeback = true;", "to": ""},
   {"name": "Backstab ignores the mark", "file": "packages/kernel/src/modifiers.ts", "from": "if (!isBehind(card, target) && !has(target, 'ModifierAlwaysBackstabbed')) return;", "to": "if (!isBehind(card, target)) return;"},
-  {"name": "the mark doesn't set off abilities on Backstab", "file": "packages/kernel/src/watchers.ts", "from": "  return has(target, 'ModifierAlwaysBackstabbed')\n    || (", "to": "  return ("},
+  {"name": "the mark doesn't set off abilities on Backstab", "file": "packages/kernel/src/when.ts", "from": "  return has(target, 'ModifierAlwaysBackstabbed')\n    || (", "to": "  return ("},
   {"name": "Xenkai Cannoneer readies everyone", "file": "packages/kernel/src/coreshatter.ts", "from": "summoning((r, _c, _m, a) => hasKind(targetOf(r, a)!, 'ModifierRanged'))", "to": "summoning(() => true)"},
   {"name": "Fifth Canopic stops its owner's spells", "file": "packages/kernel/src/legality.ts", "from": "c.owner !== state.current && has(c, 'ModifierEnemyCannotCastBBS')", "to": "has(c, 'ModifierEnemyCannotCastBBS')"},
   {"name": "Khanuum-ka replaces any friend", "file": "packages/kernel/src/coreshatter.ts", "from": " && belongsTo(r.ctx, u, m.race!)", "to": ""},

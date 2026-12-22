@@ -8,7 +8,7 @@ import { counter } from './counter.ts';
 import { gainedInHand } from './modifiers.ts';
 import { applyModifier, createFromList, listed } from './lifecycle.ts';
 import { createCard, unitStillAt, unitsOnBoard } from './board.ts';
-import { friendsAround } from './watchers.ts';
+import { friendsAround } from './what.ts';
 import { freeTilesAround, pickSome } from './spawning.ts';
 
 const DERVISH = 217;
