@@ -96,6 +96,13 @@ test('Allomancer and Grimes leave a minion behind, or nothing where there is no 
     if (s.unit(at(1, 3))) s.play(PHOENIX_FIRE, at(1, 3));
     assert.equal(s.state.board.length, units);
   });
+  // Grimes in a corner with no free tile beside it still picks a minion.
+  scenario([CARD.Grimes, SQUIRE, SQUIRE, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(0, 1)).play(SQUIRE, at(1, 1)).play(SQUIRE, at(1, 0)).end(2);
+    const units = s.state.board.length;
+    s.play(CARD.Grimes, at(0, 0));
+    assert.equal(s.state.board.length, units + 1);
+  });
 });
 
 test('Bloodsworn Gambler attacks again half the time, and can go on', () => {
@@ -191,7 +198,7 @@ test('Monolithic Vision gives six cheaper Vetruvian cards for a hand, fewer by t
   });
 });
 
-test('Kensho Vortex costs 1 less for each spell its owner casts, and one made late catches up', () => {
+test('Kensho Vortex costs 1 less for each spell its owner casts', () => {
   scenario([CARD.KenshoVortex, CARD.ManaVortex, CARD.InnerFocus, SQUIRE], [PHOENIX_FIRE], (s) => {
     const held = () => hand(s, 0).filter((c) => c.id === CARD.KenshoVortex).map(discount);
     s.skipUnlessHolding(CARD.KenshoVortex, SQUIRE, CARD.InnerFocus);
@@ -229,5 +236,113 @@ test('a stolen Kensho Vortex forgets the discount it got from the spell that sto
     assert.equal(s.copiesInHand(0, CARD.KenshoVortex), 1);
     s.play(CARD.Joseki, at(4, 2));
     s.end(2);
+  });
+});
+
+/** Casts one spell each turn until Kensho Vortex costs little enough, then casts that. */
+function castVortex(s: Scenario, ...spells: number[]): void {
+  const castable = () => s.isLegal(CARD.KenshoVortex, at(4, 2));
+  for (let turn = 0; turn < 8 && !castable(); turn += 1) {
+    for (const id of spells) if (!castable() && s.isLegal(id, THEM)) s.play(id, THEM);
+    if (!castable()) s.end(2);
+  }
+  if (!castable()) s.skip();
+  s.play(CARD.KenshoVortex, at(4, 2));
+}
+
+test('what Kensho Vortex gives a general cannot be dispelled', () => {
+  scenario([CARD.KenshoVortex, CARD.ManaVortex, CARD.ManaVortex, CARD.SunBloom], [SQUIRE], (s) => {
+    castVortex(s, CARD.ManaVortex);
+    s.skipUnlessHolding(CARD.SunBloom);
+    if (!s.isLegal(CARD.SunBloom, ME)) s.skip();
+    s.play(CARD.SunBloom, ME);
+    assert.ok(s.unit(ME)!.modifiers.some((m) => m.type === 'PlayerModifierSpellWatchHollowVortex'));
+  }, LYONAR, 36);
+});
+
+test('a new Kensho Vortex counts every spell its owner has cast, Bloodbound Spells too', () => {
+  scenario([CARD.KenshoVortex, CARD.ManaVortex, CARD.ManaVortex, CARD.TwilightSorcerer], [SQUIRE], (s) => {
+    const bloodbound = () => s.pair.legal().find((c) => c.type === 'spell');
+    for (let turn = 0; turn < 4 && !bloodbound(); turn += 1) s.end(2);
+    s.do(bloodbound() ?? s.skip());
+    castVortex(s, CARD.ManaVortex);
+    s.end(2);
+    s.skipUnlessHolding(CARD.TwilightSorcerer);
+    s.play(CARD.TwilightSorcerer, [at(1, 2), at(1, 1), at(1, 3)].find((to) => s.isLegal(CARD.TwilightSorcerer, to)) ?? s.skip()); // a copy of a spell cast this game
+    if (!found(s).includes(CARD.KenshoVortex)) s.skip();
+    const [made, ...others] = hand(s, 0).filter((c) => c.id === CARD.KenshoVortex).sort((a, b) => b.index - a.index);
+    if (others.length === 0) s.skip();
+    assert.ok(discount(made!) <= -2);
+    assert.ok(others.every((c) => discount(c) === discount(made!)));
+  }, [CARD.LilitheBlightchaser, CARD.KaleosXaan]);
+});
+
+test('a Riddle thrown out of a hand leaves its curse behind', () => {
+  scenario([CARD.Sphynx], [CARD.MonolithicVision], (s) => {
+    s.play(CARD.Sphynx, at(1, 2)).end();
+    assert.equal(s.copiesInHand(1, CARD.Riddle), 1);
+    s.play(CARD.MonolithicVision, THEM).end(2);
+    assert.equal(s.copiesInHand(1, CARD.Riddle), 0);
+    assert.ok(!s.pair.legal().some((c) => c.type === 'replace'));
+  });
+});
+
+test('after a cancelled choice nothing remembers the discount a stolen Kensho Vortex has lost', () => {
+  scenario([CARD.Joseki, CARD.EphemeralShroud, PHOENIX_FIRE], [CARD.KenshoVortex], (s) => {
+    s.play(CARD.Joseki, at(4, 2)).play(CARD.EphemeralShroud, at(1, 2)).do({ type: 'cancelFollowup' });
+    castVortex(s, PHOENIX_FIRE);
+  });
+});
+
+test('a Kensho Vortex that Unfathomable Rite took still hears through its old owner\'s deck, so a spell counts twice', () => {
+  scenario([CARD.KenshoVortex], [CARD.UnfathomableRite, SQUIRE, CARD.Joseki], (s) => {
+    s.end();
+    for (const y of [0, 1, 3]) if (s.isLegal(SQUIRE, at(7, y))) s.play(SQUIRE, at(7, y));
+    s.end(2).play(CARD.UnfathomableRite, THEM);
+    const taken = hand(s, 1).find((c) => c.id === CARD.KenshoVortex) ?? s.skip();
+    s.play(CARD.Joseki, at(4, 2)); // what it got from being taken goes, and this counts twice
+    assert.equal(discount(s.state.cards[taken.index]!), -2);
+  });
+});
+
+test('a stolen card that is burned is cleaned up, if its old owner\'s deck is still taken to hold it', () => {
+  scenario([CARD.UnfathomableRite, SQUIRE], [CARD.Theobule], (s) => {
+    s.play(CARD.UnfathomableRite, at(4, 2));
+    const slot = s.state.players[0].hand.findIndex((i) => i !== null && s.state.cards[i]!.id === CARD.Theobule);
+    const stolen = s.state.players[0].hand[slot]!;
+    if (stolen == null) s.skip();
+    s.do({ type: 'replace', hand: slot }).end();
+    if (!s.state.cards[stolen]!.removed) s.skip(); // it has to be the card drawn at the end of the turn
+    assert.ok(s.lastEvents().some((e) => e.type === 'RemoveModifierAction' && e.target?.id === CARD.Theobule));
+  });
+});
+
+test('a stolen trial stops hearing through its old owner\'s deck as soon as a new card is on its way to them', () => {
+  const steal = (s: Scenario) => {
+    s.end(5).play(CARD.UnfathomableRite, at(4, 2)); // late enough for a Bloodbound Spell
+    if (s.copiesInHand(1, CARD.OakInTheNemeton) === 0) s.skip();
+    s.end();
+  };
+  scenario([CARD.OakInTheNemeton, CARD.IcebreakAmbush], [CARD.UnfathomableRite], (s) => {
+    steal(s);
+    s.play(CARD.IcebreakAmbush, at(4, 2));
+    assert.ok(s.lastEvents().some((e) => e.type.startsWith('PlayCard') && e.type !== 'PlayCardFromHandAction'));
+  });
+  scenario([CARD.OakInTheNemeton, SQUIRE], [CARD.UnfathomableRite], (s) => {
+    steal(s);
+    s.play(SQUIRE, at(1, 2)).do({ type: 'spell', at: at(1, 2) }); // here only the next Bloodbound Spell is new
+    assert.ok(s.lastEvents().some((e) => e.modifier === 'ModifierQuestStatusVanar'));
+  }, LYONAR);
+});
+
+test('a Battle Pet takes the tile of a general that cannot be targeted for a free one, and stays where it is', () => {
+  scenario([CARD.Indominus, CARD.Oni], [SQUIRE], (s) => {
+    s.move(ME, at(2, 2)).end(2).move(at(2, 2), at(4, 2)).end(2).move(at(4, 2), at(6, 2)).end(2);
+    for (let turn = 0; turn < 4 && !s.isLegal(CARD.Indominus, at(6, 1)); turn += 1) s.end(2);
+    s.skipUnlessHolding(CARD.Indominus, CARD.Oni);
+    s.play(CARD.Indominus, at(6, 1));
+    for (let turn = 0; turn < 2 && !s.isLegal(CARD.Oni, at(5, 2)); turn += 1) s.end(2);
+    s.play(CARD.Oni, at(5, 2)).end().play(SQUIRE, at(7, 3)).end();
+    assert.ok(s.unit(at(5, 2)));
   });
 });

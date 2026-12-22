@@ -11,11 +11,11 @@ const place = ({ x, y }: Position) => at(x, y); // so that a unit will do for wh
 
 class NotInHand extends Error {}
 
-/** Runs a script with the first seed that deals the cards it needs. */
+/** Runs a script with the first seed that deals the cards it needs. If few do, say from where to look, to save time. */
 export function scenario(
-  mine: number[], theirs: number[], script: (s: Scenario) => void, generals: [number, number] = [CARD.ArgeonHighmayne, CARD.KaleosXaan],
+  mine: number[], theirs: number[], script: (s: Scenario) => void, generals: [number, number] = [CARD.ArgeonHighmayne, CARD.KaleosXaan], from = 1,
 ): void {
-  for (let seed = 1; seed <= 200; seed += 1) {
+  for (let seed = from; seed < from + 200; seed += 1) {
     try {
       const s = new Scenario(mine, theirs, seed, generals);
       script(s);

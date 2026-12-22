@@ -59,11 +59,11 @@ export function detach(r: Resolver, card: Card): void {
   if (at !== -1) state.board.splice(at, 1);
 }
 
-/** Notices that a deck has changed, as the original does when a card goes into it, or when its owner gets a card that is new. */
+/** Notices that a player's deck has changed, as the original also does whenever that player gets a card that is new. */
 export function noticeDeck(r: Resolver, card: Card): void {
   if (card.owner === null) return;
   const player = r.state.players[card.owner];
-  if (player.deckBefore && (card.location === 'deck' || card.index >= player.deckBefore.since)) delete player.deckBefore;
+  if (player.deckBefore && card.index >= player.deckBefore.since) delete player.deckBefore;
 }
 
 /** Puts a fresh Bloodbound Spell in its place, replacing any that is still there. */

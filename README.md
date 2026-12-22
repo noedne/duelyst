@@ -256,6 +256,8 @@ changes nothing the comparison can see, so check them again as cards are added:
   or tries to damage it, which it refuses first
 - the copy Gibbet leaves in place of its victim keeping what made it a Gibbet. Nothing here turns a minion into one for a while
 - Animus Plate leaving out your general. No general here is a Vespyr or counts as every tribe
+- a search for a minion by cost leaving out the Mythrons only once it has settled on a cost, so that it can find nothing. Some other
+  minion always costs as much, except at 0, where no search gets to
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -514,7 +516,8 @@ comparison runs without, so a label that says one count is taken for one that sa
   counted afresh, and stays right.
 - Painful Pluck puts what is left over anywhere, but never on your own Shadow Creep.
 - The original doesn't notice that a deck has changed when Unfathomable Rite takes cards from it. Until something else changes that deck,
-  its owner's events still reach the stolen cards, so they can act twice: a stolen minion strikes back twice.
+  its owner's events still reach the stolen cards, so they can act twice: a stolen minion strikes back twice. A new card for that
+  owner counts as a change as soon as it is on its way.
 - Two Radiant Standards that pick the same minion summon it once, but from then on it is taken to be in the deck, and its
   abilities don't work. A Battle Pet picked that way does as it is told, and never tires.
 - Windcliffe Alarmist picks its Windcliffe Protector twice, when the choice comes up and when it is made. Only the second counts.
@@ -523,6 +526,7 @@ comparison runs without, so a label that says one count is taken for one that sa
 - Spells that look for a general on its tile miss it while Indominus protects it. Murasame doesn't look there, and reaches it.
   Most still send their damage or healing, at nobody. Circle of Life sends its damage a second time in place of the healing.
   Chromatic Cold and Primal Ballast can be aimed at anything invulnerable, for nothing.
+- A Battle Pet that could walk past an invulnerable unit takes its tile for a free one. If it picks that tile, it stays where it is.
 - Permafrost can stun a general. A stunned minion with nobody to pass it on to still uses up a random number.
 - Meditate and Alcuin Fugitive count Bloodbound Spells as spells you cast.
 - Chittering Tiller moves a general at the edge of the board to where it already is.
@@ -535,13 +539,13 @@ comparison runs without, so a label that says one count is taken for one that sa
   Mythron Wanderer isn't affected.
 - As the trials of Strategos, Hideatsu and Xor'Xuul look back after a cancelled choice, a stolen card goes back to whichever
   of the two last had it put in their hand or deck. That changes sides without an action. If the other player holds the
-  card, playing it makes it theirs again.
+  card, playing it makes it theirs again, and replacing it puts it in their own deck.
 - Hideatsu counts printed costs, but its emblem deals what the minion costs now.
 - All buildings together count as one kind of token for Oak in the Nemeton.
 - A second emblem of the same kind does nothing.
-- An emblem that spares its Mythron goes on sparing it when another unit takes over as general.
+- Mythron Wanderer and Xor'Xuul get their own gift, by hearing that they were played. When another unit takes over as
+  general the emblem gives it to all your minions again, but not to the Mythron. A second one does nothing.
 - Strategos uses up a random number for a minion even when nothing dearer was found, and leaves the minion alone.
-- A search for a minion by cost leaves out the Mythrons only after settling on a cost. If only Mythrons cost that much, it finds nothing.
 - Z0r can find MECHAZ0R itself.
 - Allomancer rolls twice, and only the second counts.
 - Orbo and Monolithic Vision leave a Mythron in hand. Monolithic Vision then gives a card less.
