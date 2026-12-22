@@ -194,6 +194,14 @@ export function replacesAllowed(ctx: Context, state: GameState, player: PlayerIn
 
 export const has = (card: Card, type: ModifierType): boolean => card.modifiers.some((m) => m.active && m.type === type);
 
+const TRIALS: ReadonlySet<ModifierType> = new Set([
+  'ModifierFateLyonarSmallMinionQuest', 'ModifierFateSonghaiMinionQuest', 'ModifierFateVetruvianMovementQuest', 'ModifierFateAbyssianDyingQuest',
+  'ModifierFateMagmarBuffQuest', 'ModifierFateVanarTokenQuest', 'ModifierFateSingleton',
+]);
+/** A Mythron whose owner has yet to pass its trial. */
+export const isLocked = (state: GameState, card: Card): boolean => card.modifiers.some((m) => m.active && TRIALS.has(m.type)
+  && !(m.type === 'ModifierFateSingleton' ? state.players[card.owner!].noTwoAlike : m.fulfilled));
+
 /**
  * An invulnerable unit. It takes up its tile, but the original leaves it out when it looks for units, for a
  * target or for anything else, except in the few places that ask for it.

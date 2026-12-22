@@ -4,23 +4,20 @@ A modern TypeScript rules engine for the final version of Duelyst, checked actio
 action against the original. The original is CC0 and pinned to OpenDuelyst `df69754`.
 
 **Working now:** generals, movement, attacks, counterattacks, death, mana and mana tiles,
-summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. All 18
-Bloodbound Spells, the three that Grandmaster Variax turns them into, and 103 of the 104 collectible Core spells (plus Kage Lightning and the Riddle, which other cards give).
-All 18 Core artifacts, with durability and the limit of three.
-243 of the 245 collectible Core minions. From Shimzar, 86 of 91 cards so far, with the tokens they bring: the Battle Pets and
-Zukong, who tames them, all but three of its minions, all six artifacts, all but two of its spells, and the first cards that pick a card at random
-from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards left pick from pools
-that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
-spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
-(`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
-From First Watch, 90 of 93 cards: the Sentinels, Exhuming Sands, Hallowed Ground, Primal Flourish and all the
-rest (`packages/cards/src/firstwatch.ts`) but Matter Shaper and Twilight Reiki, which pick from pools that reach
-later sets, and Bloodsworn Gambler, which can't be compared. From Wartech, 93 of 94 cards, with the tokens they
-bring: Build, the last of Blood Surge, the Mechs, Gate to the Undervault, Reliquarian and its relics, and all the
-rest (`packages/cards/src/wartech.ts`) but Monolithic Vision, which picks from a pool that reaches later sets.
-From Coreshatter, 90 of 101 cards: Intensify, all six artifacts, and nearly all the other minions and spells
-(`packages/cards/src/coreshatter.ts`). The seven Mythron trials are not started. Kensho Vortex, Aspect of Ego and Orbo
-the Ostentatious pick from pools that reach cards not ported, and Lodestar can't be compared.
+summoning, drawing, burning, fatigue, replacing, opening hands, win and draw. And every card a deck can hold,
+from the final version's six sets, with all 18 generals and the tokens their cards bring:
+
+| Set | What it brought | Where, in `packages/cards/src` |
+|---|---|---|
+| Core | Bloodbound Spells, with the three that Grandmaster Variax turns them into | `minions.ts`, `spells.ts`, `artifacts.ts` |
+| Shimzar | Battle Pets and Zukong, who tames them; the first cards that pick a card at random | `shimzar.ts` |
+| Bloodborn and Ancient Bonds | tribes and Bond | `unlockables.ts` |
+| First Watch | Sentinels, Exhuming Sands, Hallowed Ground, Primal Flourish | `firstwatch.ts` |
+| Wartech | Build, Mechs, Gate to the Undervault, Reliquarian and its relics | `wartech.ts` |
+| Coreshatter | Intensify, and the seven Mythrons with their trials | `coreshatter.ts` |
+
+Spells of every set are in `spells.ts`. Minions of every set that pick from wide pools of cards, such as any
+minion of a faction, are in `pools.ts`.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -45,10 +42,7 @@ abilities.
 The spells cover buffs, damage, healing, stuns, dispels, destroying, mind control, teleports,
 card draw, costs, summoning, copying, transforming and eggs. `packages/cards/src/spells.ts` lists them all.
 
-**Not yet:** the last two Core minions (Sworn Sister L'Kian and Grincher, which pick from every card in
-the game), the last Core spell (Chrysalis Bloom, whose eggs can hold Magmar minions from every set), the
-rest of Shimzar, later sets and the remaining keywords. `CARDS.md` plans them. Resigning, turn timers,
-and hiding the opponent's cards.
+**Not yet:** boss battles and the units only they use, resigning, turn timers, and hiding the opponent's cards.
 
 ## Use
 
@@ -169,14 +163,15 @@ and a random number picks a place in that list. `npm run extract-cards` writes t
 filters it. A card that picks from it can be ported only once every card it could pick is.
 `npm run missing` says which those are.
 
+Bloodsworn Gambler and Lodestar flip coins with `Math.random()`, outside the original's seeded random numbers.
+The comparison gives the original's `Math.random()` numbers from the same stream, so these cards can be compared too.
+
 ## Ported but not yet provable
 
 These follow the original's code, but no card here makes them visible. Breaking them
 changes nothing the comparison can see, so check them again as cards are added:
 
 - actions carried over to the next step (`GameState.unresolved`)
-- the order of the card pool. The pools used so far, Battle Pet tokens and Vanar Battle Pets, are in
-  the same order as their IDs
 - delivering an event a second time after something interrupts it
 - applying aura bonuses after all others, which needs a rebased minion
 - Rush doing nothing if gained after the turn a unit arrived
@@ -264,8 +259,9 @@ changes nothing the comparison can see, so check them again as cards are added:
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
-Bloodsworn Gambler isn't ported: the original rolls its chance to attack again with `Math.random()`,
-outside the game's seeded random numbers, so no two runs of it agree. Lodestar isn't either, for the same reason.
+
+How far a trial has come can only be seen when it ends. Its label says so in the original's words, which the
+comparison runs without, so a label that says one count is taken for one that says another.
 
 ## Faithful oddities
 
@@ -530,3 +526,29 @@ outside the game's seeded random numbers, so no two runs of it agree. Lodestar i
 - Permafrost can stun a general. A stunned minion with nobody to pass it on to still uses up a random number.
 - Meditate and Alcuin Fugitive count Bloodbound Spells as spells you cast.
 - Chittering Tiller moves a general at the edge of the board to where it already is.
+- Only the first Mythron in a deck starts in hand, as a sixth card. It can't be replaced, but it can be sent back while
+  choosing an opening hand.
+- A Mythron can't be thrown out of a hand. The original compares only the slot, not whose hand it is, so a Mythron also
+  protects the card in the same slot of the other player's hand.
+- After a cancelled choice the original forgets that a trial was over. Trials that count look back over the game and find
+  out again with the next action. Starless Eternity and Oak in the Nemeton stay locked until what they ask for is so again.
+  Mythron Wanderer isn't affected.
+- As the trials of Strategos, Hideatsu and Xor'Xuul look back after a cancelled choice, a stolen card goes back to whichever
+  of the two last had it put in their hand or deck. That changes sides without an action. If the other player holds the
+  card, playing it makes it theirs again.
+- Hideatsu counts printed costs, but its emblem deals what the minion costs now.
+- All buildings together count as one kind of token for Oak in the Nemeton.
+- A second emblem of the same kind does nothing.
+- An emblem that spares its Mythron goes on sparing it when another unit takes over as general.
+- Strategos uses up a random number for a minion even when nothing dearer was found, and leaves the minion alone.
+- A search for a minion by cost leaves out the Mythrons only after settling on a cost. If only Mythrons cost that much, it finds nothing.
+- Z0r can find MECHAZ0R itself.
+- Allomancer rolls twice, and only the second counts.
+- Orbo and Monolithic Vision leave a Mythron in hand. Monolithic Vision then gives a card less.
+- A Riddle thrown out of a hand leaves its curse for good.
+- Kensho Vortex gains a discount from the very spell that steals it. That discount is gone when the card next gains or loses
+  an ability, but the card still takes it back, with an action, when it leaves the hand.
+- What Kensho Vortex gives a general can't be dispelled.
+- Bloodsworn Gambler reacts to the attacks it makes itself, so it can go on for as long as it is lucky.
+- Lodestar flips one coin more than it needs once it has everything.
+- Flash Reincarnation's damage comes from the spell. If another unit has taken over as general, it can come from that unit.

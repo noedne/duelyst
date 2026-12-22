@@ -3,7 +3,7 @@
 import type { Card, Command, GameState, Position } from './types.ts';
 import {
   allTiles, availableMana, bloodboundSpell, boardCards, canMove, canSummonAt, canTarget, cardAt, costOf, definitionOf, has,
-  inReach, isHidden, isReady, isStunned, isUncontrollable, mustAttackElsewhere, onBoard, pendingChoice, reachableTiles, replacesAllowed, samePlace, shrugsOff, statsOf,
+  inReach, isHidden, isLocked, isReady, isStunned, isUncontrollable, mustAttackElsewhere, onBoard, pendingChoice, reachableTiles, replacesAllowed, samePlace, shrugsOff, statsOf,
   unitAt, type Context,
 } from './queries.ts';
 
@@ -81,9 +81,10 @@ const CHECKS: Checks = {
   play(ctx, state, command) {
     const index = state.players[state.current].hand[command.hand];
     if (index == null) return 'No card in that slot';
-    const card = cardAt(state, index);
+    const card = { ...cardAt(state, index), owner: state.current }; // see lookBack() in trials.ts: it can still count as the other player's
     const definition = definitionOf(ctx, card.id);
     if (definition.kind === 'tile') return 'Tiles cannot be played from hand';
+    if (isLocked(state, card)) return 'Its trial is not over';
     if (costOf(ctx, card) > availableMana(state, state.current)) return 'Not enough mana';
     if (definition.kind === 'artifact') return onBoard(ctx, command.at) ? null : 'Not on the board';
     if (definition.kind === 'spell') {

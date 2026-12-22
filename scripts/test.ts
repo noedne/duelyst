@@ -15,7 +15,7 @@ import { availableParallelism } from 'node:os';
  */
 const SLOW = [
   'packages/oracle/test/oracle.test.js',
-  ...['artifacts', 'cards', 'choices', 'coreshatter', 'coreshatter-minions', 'coreshatter-spells', 'corespells', 'costs', 'grandmasters', 'wartech']
+  ...['artifacts', 'cards', 'choices', 'coreshatter', 'coreshatter-minions', 'coreshatter-spells', 'corespells', 'costs', 'grandmasters', 'pools', 'trials', 'wartech']
     .map((name) => `packages/parity/test/${name}.test.ts`),
 ];
 

@@ -1,9 +1,9 @@
 // What a spell does: which tiles it reaches, and what each of its effects does there.
 
-import type { Action, Card, Casting, Effect, EffectOf, ModifierSpec, ModifierType, PlayerIndex, Position, When } from './types.ts';
+import type { Action, Card, Casting, Effect, EffectOf, ModifierSpec, ModifierType, PlayerIndex, PoolFilter, Position, When } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, baseAtkOf, baseMaxHpOf, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, definitionOf, factionOf, generalOf, isHidden, isStunned, matches, must, onBoard,
+  allTiles, baseAtkOf, baseMaxHpOf, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, costOf, definitionOf, factionOf, generalOf, has, isHidden, isLocked, isStunned, matches, must, onBoard, poolOf,
   samePlace, squareFrom, statsOf, unitDefinition, wornArtifacts,
 } from './queries.ts';
 import { BEHAVIOURS, hatch } from './modifiers.ts';
@@ -97,13 +97,14 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
         const theirs = allTiles(ctx).filter((t) => isOnHalf(ctx, t, player === 0 ? 1 : 0) && !isBlocked(r, t));
         return pickSome(r, theirs, area.randomOnTheirSide);
       }
+      if ('randomAnywhere' in area) return pickSome(r, allTiles(ctx).filter((t) => !isBlocked(r, t)), area.randomAnywhere);
       if ('randomNearEnemyGeneral' in area) return pickSome(r, freeTilesAround(r, generalOf(state, player === 0 ? 1 : 0)), area.randomNearEnemyGeneral);
       return pickSome(r, freeTilesAround(r, general), area.randomNearGeneral);
     }
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'swapDeckCards', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent', 'growAll', 'stealArtifact', 'intensifyHealth', 'intensifySummon', 'intensifyCreep', 'intensifyLure',
+const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'swapDeckCards', 'randomFromPool', 'newHand', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent', 'growAll', 'stealArtifact', 'intensifyHealth', 'intensifySummon', 'intensifyCreep', 'intensifyLure',
   'copyLastSpell', 'summonEach', 'drawIfTiles', 'stealDeck', 'stealMinion', 'reviveWith']);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
@@ -147,6 +148,12 @@ function become(r: Resolver, player: PlayerIndex, unit: Card, card: number, summ
 const drawUntilFull = (r: Resolver, player: PlayerIndex) => {
   for (const slot of r.state.players[player].hand) if (slot === null) r.submit({ type: 'DrawCardAction', player });
 };
+function findCards(r: Resolver, player: PlayerIndex, from: PoolFilter[], count: number, summonWith?: ModifierSpec[]): void {
+  for (let i = 0; i < count; i += 1) {
+    r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, from), ...(summonWith ? { summonWith: summonWith.map(gained) } : {}) });
+  }
+}
+const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } });
 const spellOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.target));
 const deckOf = (r: Resolver, player: PlayerIndex): Card[] => r.state.players[player].deck.map((i) => cardAt(r.state, i));
 const tilesOf = (r: Resolver, player: PlayerIndex, id: number): number => boardCards(r.state).filter((c) => c.kind === 'tile' && c.id === id && c.owner === player).length;
@@ -307,9 +314,7 @@ const EFFECTS: Effects = {
   transform({ r, player, unit }, effect) {
     if (!unit) return;
     become(r, player, unit, effect.card, [
-      ...(effect.justAsTired ? [{
-        type: 'ModifierTransformed', exhaustion: { exhausted: unit.exhausted, movesMade: unit.movesMade, attacksMade: unit.attacksMade },
-      } satisfies ModifierSpec] : []),
+      ...(effect.justAsTired ? [asTiredAs(unit)] : []),
       ...(effect.turns ? [{
         type: 'ModifierRemoveAndReplaceEntity', summon: unit.id, summonWith: identityOf(r, unit), durationEndTurn: effect.turns, originalCard: unit.id,
       } satisfies ModifierSpec] : []),
@@ -374,7 +379,7 @@ const EFFECTS: Effects = {
     const hands = ([player, player === 0 ? 1 : 0] as const).map((owner) => ({
       owner,
       general: generalOf(r.state, owner),
-      minions: r.state.players[owner].hand.flatMap((i) => (i !== null && cardAt(r.state, i).kind === 'unit' ? [cardAt(r.state, i)] : [])),
+      minions: r.state.players[owner].hand.flatMap((i) => (i !== null && cardAt(r.state, i).kind === 'unit' && !isLocked(r.state, cardAt(r.state, i)) ? [cardAt(r.state, i)] : [])),
       done: false,
     }));
     while (hands.some((hand) => !hand.done)) {
@@ -632,7 +637,7 @@ const EFFECTS: Effects = {
   replaceMinionsHeld({ r, player }, effect) {
     const { hand, deck } = r.state.players[player];
     const minions = (list: (number | null)[]) => list.flatMap((i) => (i === null || cardAt(r.state, i).kind !== 'unit' ? [] : [cardAt(r.state, i)]));
-    for (const card of minions(hand)) {
+    for (const card of minions(hand).filter((c) => !has(c, 'ModifierCannotBeRemovedFromHand'))) {
       r.submit({ type: 'RemoveCardFromHandAction', player, target: card });
       r.submit({ type: 'PutCardInHandAction', player, summon: effect.card, summonWith: effect.with?.map(gained) });
     }
@@ -641,8 +646,40 @@ const EFFECTS: Effects = {
       r.submit({ type: 'PutCardInDeckAction', player, summon: effect.card, summonWith: effect.with?.map(gained) });
     }
   },
-  randomFromPool({ r, player }, effect) {
-    for (let i = 0; i < (effect.count ?? 1); i += 1) r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, effect.summonFrom) });
+  randomFromPool({ r, player }, effect) { findCards(r, player, effect.summonFrom, effect.count ?? 1, effect.with); },
+  newHand({ r, player }, effect) {
+    const held = r.state.players[player].hand.flatMap((i) => (i === null ? [] : [cardAt(r.state, i)]));
+    const leaving = held.filter((card) => !has(card, 'ModifierCannotBeRemovedFromHand'));
+    for (const target of leaving) r.submit({ type: 'RemoveCardFromHandAction', player, target });
+    findCards(r, player, effect.summonFrom, effect.count - (held.length - leaving.length), effect.with);
+  },
+  equipRandom({ r, action, player, at }, effect) {
+    for (const summon of pickSome(r, effect.summonFrom.flatMap((filter) => poolOf(r.ctx, filter)), effect.count)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player, source: spellOf(r, action), to: at, summon });
+    }
+  },
+  transformRandomly({ r, player, unit }, effect) {
+    if (!unit) return;
+    if (!effect.sameCost) return become(r, player, unit, pickFromPool(r, effect.summonFrom, effect.except), [asTiredAs(unit)]);
+    const cost = costOf(r.ctx, unit);
+    const options = effect.summonFrom.flatMap((filter) => poolOf(r.ctx, { ...filter, cost })).filter((id) => id !== unit.id);
+    if (options.length > 0) become(r, player, unit, options[r.randomInt(options.length)]!, [asTiredAs(unit)]);
+  },
+  rebirth({ r, action, player, at }, effect) {
+    const source = unitStillAt(r, sourceOf(r, action));
+    if (!source) return;
+    const cost = costOf(r.ctx, source) + 1;
+    r.submit({ type: 'KillAction', player, target: source });
+    const options = effect.summonFrom.flatMap((filter) => poolOf(r.ctx, { ...filter, cost }));
+    if (options.length === 0) return;
+    const summon = options[r.randomInt(options.length)]!;
+    if (!isBlocked(r, at)) r.submit({ type: 'PlayCardSilentlyAction', player, to: at, summon });
+  },
+  eggsHolding({ r, action, player, at }, effect) {
+    const nth = action.counted ?? 0;
+    action.counted = nth + 1;
+    const summon = pickFromPool(r, [effect.summonFrom[nth]!]);
+    if (!isBlocked(r, at)) r.submit({ type: 'PlayCardAction', player, to: at, summon: EGG, summonWith: [{ type: 'ModifierEgg', summon }] });
   },
   summonBesideEach({ r, action }, effect) {
     const spell = cardAt(r.state, must(action.target));

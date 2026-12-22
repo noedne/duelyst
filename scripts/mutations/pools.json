@@ -1,0 +1,33 @@
+{
+ "themes": ["cards out of nowhere", "minions out of nowhere", "a new hand", "Kensho Vortex", "left to chance"],
+ "mutations": [
+  {"name": "L'Kian finds cards of any faction", "file": "packages/kernel/src/pools.ts", "from": "const findFactionCards: TurnRun = (r, card, m) => {\n  for (let i = 0; i < (m.count ?? 1); i += 1) hold(r, card, m, pickFromPool(r, fromMyFaction(r, card, m)));", "to": "const findFactionCards: TurnRun = (r, card, m) => {\n  for (let i = 0; i < (m.count ?? 1); i += 1) hold(r, card, m, pickFromPool(r, m.summonFrom!));"},
+  {"name": "found cards cost what they usually do", "file": "packages/kernel/src/pools.ts", "from": "...(m.gives ? { summonWith: m.gives.map(gained) } : {})", "to": ""},
+  {"name": "L'Kian can find a Mythron", "file": "packages/cards/src/pools.ts", "from": "mythron: false", "to": ""},
+  {"name": "Matter Shaper always finds an artifact", "file": "packages/kernel/src/pools.ts", "from": "    if (wornArtifacts(r.state, target).length === 0) return;\n", "to": ""},
+  {"name": "Orbo throws out Mythrons", "file": "packages/kernel/src/pools.ts", "from": "if (!held || has(held, 'ModifierCannotBeRemovedFromHand')) continue;", "to": "if (!held) continue;"},
+  {"name": "Orbo finds only legendaries of its faction", "file": "packages/cards/src/pools.ts", "from": ", { ...COLLECTIBLE, rarity: LEGENDARY, faction: NEUTRAL }]", "to": "]"},
+  {"name": "Allomancer rolls once", "file": "packages/kernel/src/pools.ts", "from": "    r.randomInt(m.summonOneOf!.length);\n", "to": ""},
+  {"name": "Grimes finds no minion where there is no room", "file": "packages/kernel/src/pools.ts", "from": "  const summon = pickFromPool(r, m.summonFrom!);\n  for (const to of pickSome(r, freeTilesAround(r, card), 1))", "to": "  if (freeTilesAround(r, card).length === 0) return;\n  const summon = pickFromPool(r, m.summonFrom!);\n  for (const to of pickSome(r, freeTilesAround(r, card), 1))"},
+  {"name": "Kensho Vortex can be dispelled off a general", "file": "packages/kernel/src/pools.ts", "from": "PlayerModifierSpellWatchHollowVortex: { removable: false, ", "to": "PlayerModifierSpellWatchHollowVortex: { "},
+  {"name": "Kensho Vortex's minions cost no more than the spell", "file": "packages/kernel/src/pools.ts", "from": "costOf(r.ctx, targetOf(r, a)!) + m.amount!", "to": "costOf(r.ctx, targetOf(r, a)!)"},
+  {"name": "a new Kensho Vortex doesn't catch up", "file": "packages/kernel/src/pools.ts", "from": "      for (const _ of spells) cheapen(r, card, m);\n", "to": ""},
+  {"name": "Kensho Vortex doesn't count Bloodbound Spells cast before", "file": "packages/kernel/src/pools.ts", "from": "(type === 'PlayCardFromHandAction' || type === 'PlaySignatureCardAction')", "to": "type === 'PlayCardFromHandAction'"},
+  {"name": "Gambler doesn't react to its own attacks", "file": "packages/kernel/src/pools.ts", "from": "reactsToItself: (action) => action.type === 'ForcedAttackAction',", "to": ""},
+  {"name": "Gambler always attacks again", "file": "packages/kernel/src/pools.ts", "from": "if (r.random() <= 0.5) return;", "to": "r.random();"},
+  {"name": "Lodestar flips no coin at the end", "file": "packages/kernel/src/pools.ts", "from": "while (r.random() > 0.5 && count < far.length)", "to": "while (count < far.length && r.random() > 0.5)"},
+  {"name": "Lodestar pulls what is next to it", "file": "packages/kernel/src/pools.ts", "from": "!isAdjacent(unit, card) && !samePlace(unit, card)", "to": "!samePlace(unit, card)"},
+  {"name": "Lodestar's victims land anywhere", "file": "packages/kernel/src/actions.ts", "from": "  if (action.around) return freeTilesAround(r, action.around);\n", "to": ""},
+  {"name": "no cheaper minion will do", "file": "packages/kernel/src/spawning.ts", "from": "for (let cost = most; cost >= 0; cost -= 1)", "to": "for (let cost = most; cost >= most; cost -= 1)"},
+  {"name": "Mythrons are left out before looking for a cheaper minion", "file": "packages/kernel/src/spawning.ts", "from": "    if (found.length === 0) continue;\n    const mythrons = poolOf(r.ctx, { mythron: true });\n    return found.filter((id) => !mythrons.includes(id));", "to": "    const mythrons = poolOf(r.ctx, { mythron: true });\n    const fine = found.filter((id) => !mythrons.includes(id));\n    if (fine.length > 0) return fine;"},
+  {"name": "Monolithic Vision gives a full hand beside a Mythron", "file": "packages/kernel/src/spells.ts", "from": "effect.count - (held.length - leaving.length)", "to": "effect.count"},
+  {"name": "Aspect of Ego can find the same minion", "file": "packages/kernel/src/spells.ts", "from": ".filter((id) => id !== unit.id);\n    if (options.length > 0)", "to": ";\n    if (options.length > 0)"},
+  {"name": "Cascading Rebirth finds a minion of the same cost", "file": "packages/kernel/src/spells.ts", "from": "costOf(r.ctx, source) + 1", "to": "costOf(r.ctx, source)"},
+  {"name": "Chrysalis Bloom's eggs all hold the first rarity", "file": "packages/kernel/src/spells.ts", "from": "effect.summonFrom[nth]!", "to": "effect.summonFrom[0]!"},
+  {"name": "a Riddle thrown out of a hand takes its curse along", "file": "packages/kernel/src/actions.ts", "from": "  for (const modifier of card.modifiers) modifier.active = false;", "to": "  arriveIn(r, card, 'void' as 'deck');"},
+  {"name": "a stolen card keeps what it gained from the theft", "file": "packages/kernel/src/actions.ts", "from": "if (action.newestThen !== undefined && modifier.index > action.newestThen) modifier.fleeting = true;", "to": "{ /* kept */ }"},
+  {"name": "what gave a dropped ability doesn't take it back", "file": "packages/kernel/src/lifecycle.ts", "from": "[...on.modifiers, ...on.dropped ?? []].filter((m) => m.parent", "to": "on.modifiers.filter((m) => m.parent"},
+  {"name": "queueing a stolen card has its new owner's deck looked through again", "file": "packages/kernel/src/resolver.ts", "from": "CLAIMS.has(action.type)) request.target.owner = action.player;", "to": "CLAIMS.has(action.type)) {\n      request.target.owner = action.player;\n      delete this.state.players[action.player].deckBefore;\n    }"},
+  {"name": "a dropped ability outlasts a cancelled choice", "file": "packages/kernel/src/rollback.ts", "from": "    card.modifiers = card.modifiers.filter((m) => !m.fleeting);\n    delete card.dropped;\n", "to": "    card.dropped = [...card.dropped ?? [], ...card.modifiers.filter((m) => m.fleeting)];\n    card.modifiers = card.modifiers.filter((m) => !m.fleeting);\n"}
+ ]
+}

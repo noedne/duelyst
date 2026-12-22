@@ -57,7 +57,7 @@
   {
    "name": "move age",
    "file": "packages/kernel/src/lifecycle.ts",
-   "from": "  Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });\n",
+   "from": "  Object.assign(copy, { endTurnsElapsed, startTurnsElapsed, sourceCard });\n",
    "to": ""
   },
   {

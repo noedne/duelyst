@@ -46,6 +46,7 @@ const PLANS_WITH: Partial<Record<ModifierType, string>> = {
   ModifierTakeDamageWatchSpawnRandomBattlePet: 'damaged',
   ModifierTakeDamageWatchSpawnEntity: 'damaged',
   ModifierDyingWishDagona: 'ModifierDyingWishSpawnEntity',
+  ModifierDyingWishSpawnRandomEntity: 'ModifierDyingWishSpawnEntity',
 };
 const kindOf = ({ type }: Modifier) => PLANS_WITH[type] ?? type;
 
@@ -54,6 +55,17 @@ export function pickFromPool(r: Resolver, filters: PoolFilter[], except?: number
   const ids = filters.flatMap((filter) => poolOf(r.ctx, filter)).filter((id) => id !== except);
   if (ids.length === 0) throw new Error(`No card in the pool matches ${JSON.stringify(filters)}`);
   return ids[r.randomInt(ids.length)]!;
+}
+
+/** Cards that cost this much, or if there are none, the nearest cost below. The original leaves the Mythrons out only then. */
+export function minionsCosting(r: Resolver, filters: PoolFilter[], most: number, except?: number): number[] {
+  for (let cost = most; cost >= 0; cost -= 1) {
+    const found = filters.flatMap((filter) => poolOf(r.ctx, { ...filter, cost })).filter((id) => id !== except);
+    if (found.length === 0) continue;
+    const mythrons = poolOf(r.ctx, { mythron: true });
+    return found.filter((id) => !mythrons.includes(id));
+  }
+  return [];
 }
 
 /** The card an ability summons. If that is random, every look is a new roll. */

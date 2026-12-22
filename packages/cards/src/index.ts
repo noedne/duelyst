@@ -9,6 +9,7 @@ import { SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS } from './shimzar.ts';
 import { SPELLS } from './spells.ts';
 import { UNLOCKABLE_ARTIFACTS, UNLOCKABLE_MINIONS } from './unlockables.ts';
 import { WARTECH_ARTIFACTS, WARTECH_MINIONS } from './wartech.ts';
+import { POOL_MINIONS } from './pools.ts';
 import { CORESHATTER_ARTIFACTS, CORESHATTER_MINIONS } from './coreshatter.ts';
 import { FIRSTWATCH_ARTIFACTS, FIRSTWATCH_MINIONS, FIRSTWATCH_TILES } from './firstwatch.ts';
 
@@ -20,6 +21,7 @@ export { BLOODBOUND_SPELLS, CORE_SPELLS } from './spells.ts';
 export { CARD } from './names.ts';
 export { UNLOCKABLE_ARTIFACTS, UNLOCKABLE_MINIONS } from './unlockables.ts';
 export { WARTECH_ARTIFACTS, WARTECH_MINIONS } from './wartech.ts';
+export { POOL_MINIONS } from './pools.ts';
 export { CORESHATTER_ARTIFACTS, CORESHATTER_MINIONS } from './coreshatter.ts';
 export { FIRSTWATCH_ARTIFACTS, FIRSTWATCH_MINIONS, FIRSTWATCH_TILES } from './firstwatch.ts';
 
@@ -51,7 +53,7 @@ export const KEYWORD_UNITS: UnitDefinition[] = withKeywords.map(({ keywords: nam
   }),
 }));
 
-export const ALL_CARDS: CardDefinition[] = [...PLAIN_UNITS, ...KEYWORD_UNITS, ...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...UNLOCKABLE_MINIONS, ...FIRSTWATCH_MINIONS, ...WARTECH_MINIONS, ...CORESHATTER_MINIONS, ...SPELLS, ...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS, ...UNLOCKABLE_ARTIFACTS, ...FIRSTWATCH_ARTIFACTS, ...WARTECH_ARTIFACTS, ...CORESHATTER_ARTIFACTS, ...FIRSTWATCH_TILES];
+export const ALL_CARDS: CardDefinition[] = [...PLAIN_UNITS, ...KEYWORD_UNITS, ...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...UNLOCKABLE_MINIONS, ...FIRSTWATCH_MINIONS, ...WARTECH_MINIONS, ...CORESHATTER_MINIONS, ...POOL_MINIONS, ...SPELLS, ...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS, ...UNLOCKABLE_ARTIFACTS, ...FIRSTWATCH_ARTIFACTS, ...WARTECH_ARTIFACTS, ...CORESHATTER_ARTIFACTS, ...FIRSTWATCH_TILES];
 
 /** Every card of the original that others can pick at random, in its order. */
 export const POOL = pool as PoolEntry[];

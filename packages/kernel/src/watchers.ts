@@ -22,7 +22,7 @@ import { allUnits, anyUnitStillAt, cloneCard, cloneUnit, createCard, isBlocked, 
 
 type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
 type Test = (r: Resolver, card: Card, modifier: Modifier, action: Action) => boolean;
-type TurnRun = (r: Resolver, card: Card, modifier: Modifier) => void;
+export type TurnRun = (r: Resolver, card: Card, modifier: Modifier) => void;
 
 // ---- When ----
 
@@ -33,8 +33,7 @@ export const after = (phase: 'before' | 'action' | 'afterCleanup', test: Test) =
 });
 
 /** Only if the card is played, not summoned silently, and only once. Holds back other reactions. */
-export const openingGambit = (run: TurnRun): ModifierBehaviour => ({
-  keyword: 'openingGambit',
+export const whenPlayed = (run: TurnRun): ModifierBehaviour => ({
   activated(r, card, modifier) {
     if (modifier.triggered || !card.played) return;
     modifier.triggered = true;
@@ -43,7 +42,8 @@ export const openingGambit = (run: TurnRun): ModifierBehaviour => ({
     run(r, card, modifier);
   },
 });
-const dying = after('action', (_r, card, _m, a) => a.type === 'DieAction' && a.target === card.index && card.removed);
+export const openingGambit = (run: TurnRun): ModifierBehaviour => ({ keyword: 'openingGambit', ...whenPlayed(run) });
+export const dying = after('action', (_r, card, _m, a) => a.type === 'DieAction' && a.target === card.index && card.removed);
 export const dyingWish = (run: Run): ModifierBehaviour => ({ keyword: 'dyingWish', ...dying(run) });
 /** An ability that starts working once the turn has ended, whoever's turn it was, acts at once. */
 export const endOfTurn = (run: TurnRun): ModifierBehaviour => ({
@@ -150,9 +150,9 @@ const shatters = (r: Resolver, card: Card, a: Action) => {
 const healing = after('afterCleanup', (_r, _c, _m, a) => a.type === 'HealAction' && (a.healed ?? 0) > 0);
 export const replacing = after('action', (_r, card, _m, a) => a.type === 'ReplaceCardFromHandAction' && a.player === card.owner);
 const opponentDrawing = after('action', (_r, card, _m, a) => a.type === 'DrawCardAction' && a.player !== card.owner);
-const isCasting = (r: Resolver, a: Action) => (
+export const isCasting = (r: Resolver, a: Action) => (
   (a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction') && targetOf(r, a)?.kind === 'spell');
-const castingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player === card.owner);
+export const castingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player === card.owner);
 export const enemyCastingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player !== card.owner);
 
 const isSummon: Test = (r, card, _m, a) => isPlay(a) && targetOf(r, a)?.kind === 'unit' && a.target !== card.index;
@@ -166,6 +166,8 @@ const nearby: Test = (r, card, _m, a) => isAdjacent(card, targetOf(r, a)!) || sa
 
 // ---- What ----
 
+/** What a minion had from its general's emblem, and loses as it becomes the general. */
+const FROM_EMBLEMS: ReadonlySet<ModifierType> = new Set(['ModifierQuestBuffAbyssian', 'ModifierQuestBuffNeutral', 'ModifierQuestBuffVanar']);
 const flies = (card: Card) => card.modifiers.some((m) => m.type === 'ModifierFlying' || m.type === 'ModifierBandedFlying');
 const doom = (run: TurnRun): ModifierBehaviour => ({ removable: false, limit: 1, ...endOfTurn(run) });
 const becomes = (r: Resolver, card: Card, modifier: Modifier, type: ModifierType) => {
@@ -280,7 +282,7 @@ export const healMyGeneral: TurnRun = (r, card, { amount }) => heal(r, card, myG
 export const drawForMe: TurnRun = (r, card, { count = 1 }) => {
   for (let i = 0; i < count; i += 1) draw(r, card.owner);
 };
-const summonNext: TurnRun = (r, card, modifier) => summonBeside(r, card, modifier);
+export const summonNext: TurnRun = (r, card, modifier) => summonBeside(r, card, modifier);
 const playNext: TurnRun = (r, card, modifier) => summonBeside(r, card, modifier, false);
 
 /** Grants abilities to its own card that work only while `met` holds. */
@@ -1181,6 +1183,7 @@ export const WATCHERS = {
       const abilities = heir.modifiers.filter((m) => m.type === 'ModifierBackupGeneral');
       r.trigger(heir, abilities[0]!, () => {
         for (const ability of abilities) removeModifier(r, heir, ability);
+        for (const gift of heir.modifiers.filter(({ type }) => FROM_EMBLEMS.has(type))) removeModifier(r, heir, gift);
         r.submit({ type: 'SwapGeneralAction', source: general, target: heir });
       });
     },

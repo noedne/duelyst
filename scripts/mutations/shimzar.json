@@ -629,8 +629,8 @@
   {
    "name": "temporary transforms limit Thumping Wave",
    "file": "packages/kernel/src/lifecycle.ts",
-   "from": "m.type === modifier.type && m.originalCard === modifier.originalCard).length < limit;",
-   "to": "m.type === modifier.type).length < limit;"
+   "from": "m.type === modifier.type && m.originalCard === modifier.originalCard\n",
+   "to": "m.type === modifier.type\n"
   },
   {
    "name": "Thumping Wave carried into an Egg",

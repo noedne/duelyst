@@ -32,6 +32,7 @@ import { emit } from './events.ts';
 import { sync } from './lifecycle.ts';
 import { restoreSnapshot, throwAway } from './rollback.ts';
 import { letPetsAct } from './pets.ts';
+import { isStuckInHand, recordForTrials } from './trials.ts';
 import { nextRandom } from './rng.ts';
 
 /** The original finds these cards by their place in a hand or deck, and names no target. */
@@ -48,6 +49,7 @@ export interface ActionRequest {
   cost?: number;
   cast?: Casting;
   amount?: number;
+  around?: Position;
   inFrontOf?: Card;
   behind?: Card;
   spell?: number;
@@ -67,6 +69,9 @@ interface TurnPhases { drawn: boolean; aged: boolean; spellChecked: boolean }
 
 /** Ways of playing a card that set off its Opening Gambit. */
 const PLAYED: ReadonlySet<ActionType> = new Set(['PlayCardFromHandAction', 'PlaySignatureCardAction', 'PlayCardAction']);
+
+/** What plays a card or puts it in a hand makes it that player's. */
+const CLAIMS: ReadonlySet<ActionType> = new Set([...PLAYS, 'PutCardInHandAction']);
 
 export class Resolver {
   readonly state: GameState;
@@ -90,6 +95,7 @@ export class Resolver {
   #executing: Action | null = null;
   #resolving: Action | null = null;
   readonly #arriving: Card[] = [];
+  readonly #unheard: Card[] = [];
   private rollbackRequested = false;
   /** The action the current one interrupted. */
   private interrupted: Action | null = null;
@@ -117,6 +123,13 @@ export class Resolver {
     this.#arriving.push(card);
     then();
     this.#arriving.pop();
+  }
+
+  /** The same for a card that is new to the game. It hears of nothing until it is there. */
+  whileNew(card: Card, then: () => void): void {
+    this.#unheard.push(card);
+    then();
+    this.#unheard.pop();
   }
 
   /** Runs `then` with this action as the one whose consequences are being worked out. */
@@ -343,6 +356,11 @@ export class Resolver {
     if (action.type === 'EndFollowupAction' || action.type === 'StopBufferingEventsAction') {
       if (this.state.followUp) this.state.followUp.card = null;
     }
+    // A card changes hands as soon as this is queued. So one that Joseki takes already counts as the other player's.
+    if (request.target && request.target.owner !== null && CLAIMS.has(action.type)) request.target.owner = action.player;
+    if (request.target && action.type === 'PutCardInHandAction') {
+      action.newestThen = Math.max(-1, ...request.target.modifiers.map((m) => m.index));
+    }
     this.submitted.push(action);
     if (action.immediate) this.execute(action);
     else this.#queue.push(action);
@@ -372,6 +390,7 @@ export class Resolver {
       action.cast = request.cast;
       if (request.source && target) target.followUpOf = request.source.index;
     }
+    if (request.around) action.around = request.around;
     if (request.inFrontOf) action.inFrontOf = request.inFrontOf.index;
     if (request.behind) action.behind = request.behind.index;
     if (request.spell !== undefined) action.spell = request.spell;
@@ -395,6 +414,7 @@ export class Resolver {
   /** Whether an ability on the target, or on what is acting, keeps it from happening. */
   private isRefused(request: ActionRequest): boolean {
     const { target, source } = request;
+    if (target && request.type === 'RemoveCardFromHandAction' && isStuckInHand(this, target)) return true;
     return [target, source].some((card, i) => card != null && !(i === 1 && card === target)
       && card.modifiers.some((m) => m.active && BEHAVIOURS[m.type].refuses?.(this, card, m, request) === true));
   }
@@ -435,6 +455,7 @@ export class Resolver {
     emit(this, 'before', action);
     state.players[action.player].mana -= action.cost ?? 0;
     EXECUTE[action.type](this, action);
+    recordForTrials(this, this.submitted[0]!, action);
     emit(this, 'action', action);
     emit(this, 'after', action);
     this.record(action, started);
@@ -520,7 +541,7 @@ export class Resolver {
     const visitCards = (indices: number[], isNeutral: boolean) => {
       for (const index of indices) {
         const card = cardAt(state, index);
-        if (card.location !== 'void' || card.awaitingCleanup !== null) {
+        if ((card.location !== 'void' || card.awaitingCleanup !== null) && !this.#unheard.includes(card)) {
           first?.(card);
           for (const modifier of [...card.modifiers]) {
             if (!modifier.removed) visit(card, modifier);
@@ -586,6 +607,14 @@ export class Resolver {
     const index = this.state.nextIndex;
     this.state.nextIndex += 1;
     return index;
+  }
+
+  /** For the few places where the original flips a coin with Math.random. */
+  random(): number {
+    const { state, value } = nextRandom(this.state.rng);
+    this.state.rng = state;
+    this.observer.onDraw?.({ value, max: 1, result: value });
+    return value;
   }
 
   randomInt(max: number): number {

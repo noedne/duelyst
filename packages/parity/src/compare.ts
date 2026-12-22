@@ -8,7 +8,7 @@ import {
   ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS, POOL, SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS,
 } from '../../cards/src/index.ts';
 import { Oracle, SeededRng, type ActionEntry, type OracleGame, type View } from './oracle.ts';
-import { THEMES } from './themes.ts';
+import { NO_TWO_ALIKE, THEMES } from './themes.ts';
 import { comparable, viewOf } from './view.ts';
 
 export interface Script {
@@ -190,7 +190,14 @@ export function themedGame(seed: number, theme?: string): Result & { theme: stri
   const name = theme ?? (seed % 4 === 0 ? 'six random minions' : names[seed % names.length]!);
   const minions = CORE_MINIONS.map((c) => c.id).filter((id) => id !== 113);
   const pool = THEMES[name] ?? Array.from({ length: 6 }, () => bot.pick(minions));
-  const deck = () => [bot.pick(GENERALS), ...Array.from({ length: 39 }, () => bot.pick(bot.next() < 0.85 ? pool : PLAYABLE))];
+  const deck = () => {
+    const cards = [bot.pick(GENERALS)];
+    while (cards.length < 40) {
+      const card = bot.pick(bot.next() < 0.85 ? pool : PLAYABLE);
+      if (!NO_TWO_ALIKE.has(name) || !cards.includes(card)) cards.push(card);
+    }
+    return cards;
+  };
   const script: Script = { seed, decks: [deck(), deck()], commands: [], startingMana: 9 };
   return { theme: name, ...playOut(script, bot, { weights: { ...WEIGHTS, play: 14, replace: 2 }, sensible: false, maxTurns: 40 }) };
 }
@@ -203,7 +210,8 @@ function playOut(script: Script, bot: InstanceType<typeof SeededRng>, { weights,
   const apply = (command: Command) => { script.commands.push(command); pair.apply(command); };
 
   for (const player of [1, 2] as const) {
-    if (!pair.mismatch) apply({ type: 'mulligan', player, indices: [4, 3, 2, 1, 0].filter(() => bot.next() < 0.4).slice(0, 2) });
+    const held = pair.state.players[player === 1 ? 0 : 1].hand.flatMap((card, i) => (card === null ? [] : [i])).reverse(); // a sixth card if one starts in hand
+    if (!pair.mismatch) apply({ type: 'mulligan', player, indices: held.filter(() => bot.next() < 0.4).slice(0, 2) });
   }
   while (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over && pair.state.turn < maxTurns) {
     let commands = pair.legal();

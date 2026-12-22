@@ -25,6 +25,8 @@ export function restoreSnapshot(r: Resolver): void {
   // It also forgets what damage came to, though not that it was dealt.
   for (const record of state.damageThisTurn) record.total = null;
 
+  state.forgotten = [...state.handedTo];
+
   // The original rebuilds its lists from the board, so event order can change here.
   state.neutralReceivers = [];
   for (const player of state.players) {
@@ -35,11 +37,15 @@ export function restoreSnapshot(r: Resolver): void {
   const cards = Object.values(state.cards);
   const lists: GameState['lists'] = {};
   for (const card of cards) {
+    card.modifiers = card.modifiers.filter((m) => !m.fleeting);
+    delete card.dropped;
     for (const modifier of card.modifiers) {
       modifier.active = false;
       delete modifier.counted;
       delete modifier.cost;
       delete modifier.pets;
+      delete modifier.fulfilled;
+      delete modifier.tally;
       delete modifier.savedFrom;
       if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared
       delete modifier.listFrom;

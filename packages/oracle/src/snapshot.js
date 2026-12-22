@@ -61,9 +61,12 @@ function observe(session, read) {
     }
     o._private = copy;
   }
+  // The owner of a card isn't private, but playing a card from a hand sets it, and so does asking whether one could.
+  const owners = Object.values(session.cardsByIndex).map((card) => ({ card, owner: card.ownerId }));
   try {
     return read();
   } finally {
+    for (const { card, owner } of owners) card.ownerId = owner;
     objects.forEach((o, i) => { o._private = /** @type {Record<string, unknown>} */ (originals[i]); });
   }
 }
@@ -94,11 +97,23 @@ function modifierView(m) {
   if (m.maxDurability > 0) out.durability = m.durability;
   if (m.type === 'ModifierAbsorbDamage') out.canAbsorb = m.canAbsorb;
   if (m.intensifyLevel !== undefined) out.level = m.intensifyLevel;
+  if (m.type.startsWith('ModifierQuestStatus')) out.trial = trialView(m);
   if (m.durationEndTurn > 0) out.endTurnsLeft = m.durationEndTurn - (m.numEndTurnsElapsed || 0);
   if (m.durationStartTurn > 0) out.startTurnsLeft = m.durationStartTurn - (m.numStartTurnsElapsed || 0);
   if (m.type === 'PlayerModifierManaModifier') out.bonusMana = m.bonusMana;
   if (m.getIsManagedByAura()) out.fromAura = true;
   return out;
+}
+
+/**
+ * How far a Mythron's trial is. Two of them have only a text. The one that counts mana costs is left without its
+ * count: the label holds the trial's own list, so while it is being replaced it already shows the next count.
+ * @param {Modifier} m
+ */
+function trialView(m) {
+  if (m.questCompleted === undefined) return { completed: /quest_completed/.test(m.appliedDescription ?? '') };
+  const count = m.numMinionsSummoned ?? m.deathSpellActionCount ?? m.numBuffSpells ?? m.numTokensFound;
+  return { completed: m.questCompleted, ...(count === undefined ? {} : { count }) };
 }
 
 /** @type {Record<number, CardView['kind']>} */
@@ -112,7 +127,7 @@ const KINDS = { [CardType.Tile]: 'tile', [CardType.Unit]: 'unit', [CardType.Spel
 function boardCardView(session, card) {
   /** @type {CardView} */
   const out = {
-    id: card.getId(),
+    id: card.getBaseCardId(),
     kind: KINDS[card.getType()] ?? 'other',
     owner: ownerOf(session, card.getOwnerId()),
     x: card.position.x,
@@ -146,7 +161,7 @@ function boardCardView(session, card) {
 function handCardView(card) {
   if (!card) return null;
   const modifiers = card.getModifiers().filter(isModifier).map(modifierView);
-  return { id: card.getId(), cost: card.getManaCost(), ...(modifiers.length ? { modifiers } : {}) };
+  return { id: card.getBaseCardId(), cost: card.getManaCost(), ...(modifiers.length ? { modifiers } : {}) };
 }
 
 /**
@@ -183,7 +198,7 @@ function snapshot(session) {
       spell: handCardView(p.getCurrentSignatureCard()),
       replaced: p.deck.numCardsReplacedThisTurn,
       hand: Array.from(p.deck.hand, (i) => handCardView(i == null ? null : session.cardsByIndex[i])),
-      deck: p.deck.drawPile.map((i) => /** @type {Card} */ (session.cardsByIndex[i]).getId()),
+      deck: p.deck.drawPile.map((i) => /** @type {Card} */ (session.cardsByIndex[i]).getBaseCardId()),
     })),
     board: eventOrder(session).map((c) => boardCardView(session, c)),
   }));

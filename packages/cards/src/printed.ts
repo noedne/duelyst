@@ -40,6 +40,7 @@ export const HIDDEN = {
   cloneNearGeneral: 20221,
   cloneNearGeneralTwice: 20222,
   summonNeutral: 20253,
+  rebirth: 20259,
   fight: 20260,
   bounceAndSpawn: 20263,
   forgeArtifact: 20345,

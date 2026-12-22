@@ -17,6 +17,7 @@ const modifierView = (m: Modifier) => ({
   ...(m.durability !== undefined ? { durability: m.durability } : {}),
   ...(m.type === 'ModifierAbsorbDamage' ? { canAbsorb: !m.used } : {}),
   ...(m.type === 'ModifierCounterIntensifyDescription' ? { level: m.amount } : {}),
+  ...(m.type.startsWith('ModifierQuestStatus') ? { trial: { completed: m.completed === true, ...(m.amount === undefined || m.type === 'ModifierQuestStatusSonghai' ? {} : { count: m.amount }) } } : {}),
   ...(m.durationEndTurn ? { endTurnsLeft: m.durationEndTurn - m.endTurnsElapsed } : {}),
   ...(m.durationStartTurn ? { startTurnsLeft: m.durationStartTurn - m.startTurnsElapsed } : {}),
   ...(m.type === 'PlayerModifierManaModifier' ? { bonusMana: m.bonusMana } : {}),

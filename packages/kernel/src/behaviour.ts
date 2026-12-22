@@ -13,6 +13,10 @@ export interface ModifierBehaviour {
   activeIn?: Card['location'][] | 'everywhere';
   /** Can a dispel remove it? Default: yes. */
   removable?: boolean;
+  /** Reacts to such actions even if it caused them itself, which nothing else does. */
+  reactsToItself?(action: Action): boolean;
+  /** For those with a limit: does this one count towards it for another of its type? Default: yes. */
+  sameAs?(one: Modifier, other: Modifier): boolean;
   /** Which keyword this counts as, for cards that look for minions with it. */
   keyword?: 'openingGambit' | 'dyingWish';
   /** Does a copy of the unit get it too? Default: yes. */

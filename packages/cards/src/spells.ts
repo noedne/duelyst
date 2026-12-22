@@ -4,6 +4,7 @@ import {
   keywords, type Casting, type Effect, type FollowUp, type ModifierSpec, type PoolFilter, type SpellDefinition, type Targets,
 } from '../../kernel/src/index.ts';
 import { thenClone, thenTeleport } from './abilities.ts';
+import { COLLECTIBLE, costsLess } from './pools.ts';
 import { HIDDEN, printed } from './printed.ts';
 
 const spell = (id: number, casting: Casting & Pick<SpellDefinition, 'followUp' | 'abilities'>): SpellDefinition => {
@@ -732,8 +733,51 @@ const CORESHATTER_SPELLS: SpellDefinition[] = [
   spell(20394, { targets: ENEMY, effects: [apply({ type: 'ModifierStunnedVanar' }), { type: 'spreadStun' }] }), // Permafrost
 ];
 
+// Cards of every set that pick from wide pools.
+const FACTION = { songhai: 2, vetruvian: 3, magmar: 5, vanar: 6, neutral: 100 };
+const units = (faction: number): PoolFilter => ({ ...COLLECTIBLE, faction, kind: 'unit' });
+const RAWR = 11060;
+
+const POOL_SPELLS: SpellDefinition[] = [
+  spell(20124, { // Chrysalis Bloom: a common, a rare, an epic and a legendary
+    targets: { empty: true }, area: { randomAnywhere: 4 }, effects: [{ type: 'eggsHolding', summonFrom: [1, 2, 3, 4].map((rarity) => ({ ...units(FACTION.magmar), rarity })) }],
+  }),
+  spell(20209, { // Vespyric Call
+    targets: 'anywhere',
+    effects: [{ type: 'randomFromPool', summonFrom: [{ faction: FACTION.vanar, race: 5, general: false, token: false }], with: [costsLess(1), buff(1, 1)] }],
+  }),
+  spell(20214, { targets: ANY_MINION, effects: [{ type: 'transformRandomly', summonFrom: [{ race: 7 }], except: RAWR }] }), // Altered Beast
+  spell(20244, { // Autarch's Gifts
+    targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'equipRandom', summonFrom: [{ faction: FACTION.vetruvian, kind: 'artifact', token: false }], count: 2 }],
+  }),
+  spell(20258, { // Cascading Rebirth
+    targets: ALLY,
+    area: 'nowhere',
+    effects: [],
+    followUp: { spell: HIDDEN.rebirth, targets: { empty: true, near: 'source' }, effects: [{ type: 'rebirth', summonFrom: [{ ...units(FACTION.magmar), mythron: false }] }] },
+  }),
+  spell(20267, { // Twilight Reiki
+    targets: 'anywhere', effects: [{ type: 'randomFromPool', summonFrom: [{ ...units(FACTION.songhai), mythron: false }], count: 3, with: [costsLess(1)] }],
+  }),
+  spell(20322, { // Monolithic Vision
+    targets: 'anywhere', effects: [{ type: 'newHand', summonFrom: [{ ...COLLECTIBLE, faction: FACTION.vetruvian, mythron: false }], count: 6, with: [costsLess(4)] }],
+  }),
+  spell(20377, { // Kensho Vortex
+    targets: 'anywhere',
+    area: 'ownGeneral',
+    effects: [apply({
+      type: 'PlayerModifierSpellWatchHollowVortex', amount: 2, summonFrom: [{ ...COLLECTIBLE, kind: 'unit' }, units(FACTION.neutral)], ...THIS_TURN,
+    })],
+    abilities: [{ type: 'ModifierSpellWatchAnywhereApplyModifiers', gives: [costsLess(1)] }],
+  }),
+  spell(20393, { // Aspect of Ego
+    targets: ANY_MINION,
+    effects: [{ type: 'transformRandomly', summonFrom: [{ kind: 'unit', hidden: false, general: false, mythron: false }], sameCost: true }],
+  }),
+];
+
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({
   kind: 'spell', id, name, cost: 0, targets: 'anywhere', effects: [], ...(printed(id).direct ? { direct: true } : {}),
 }));
 
-export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...FIRSTWATCH_SPELLS, ...WARTECH_SPELLS, ...CORESHATTER_SPELLS, ...HIDDEN_SPELLS];
+export const SPELLS: SpellDefinition[] = [...BLOODBOUND_SPELLS, ...SWORD_SPELLS, ...CORE_SPELLS, ...SHIMZAR_SPELLS, ...UNLOCKABLE_SPELLS, ...FIRSTWATCH_SPELLS, ...WARTECH_SPELLS, ...CORESHATTER_SPELLS, ...POOL_SPELLS, ...HIDDEN_SPELLS];
