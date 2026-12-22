@@ -189,6 +189,12 @@
    "file": "packages/kernel/src/actions.ts",
    "from": "if (m.durability !== undefined) m.durability = artifactDurability;",
    "to": "if (m.durability !== undefined) m.durability += 1;"
+  },
+  {
+   "name": "Opening Gambits act on a silent summon",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "const PLAYED: ReadonlySet<ActionType> = new Set(['PlayCardFromHandAction', 'PlaySignatureCardAction', 'PlayCardAction']);",
+   "to": "const PLAYED: ReadonlySet<ActionType> = new Set(['PlayCardFromHandAction', 'PlaySignatureCardAction', 'PlayCardAction', 'PlayCardSilentlyAction']);"
   }
  ]
 }

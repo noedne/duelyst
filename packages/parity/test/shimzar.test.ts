@@ -546,6 +546,15 @@ test('Corpse Combustion brings back your minions with Dying Wish that died this 
   });
 });
 
+test('Corpse Combustion brings back a minion once for each Dying Wish it was printed with', () => {
+  scenario([CARD.MaliciousWisp, PHOENIX_FIRE, CARD.CorpseCombustion], [SQUIRE], (s) => {
+    s.play(CARD.MaliciousWisp, at(1, 2)).end(2).play(PHOENIX_FIRE, at(1, 2));
+    assert.equal(s.units(CARD.MaliciousWisp, 0).length, 0);
+    s.play(CARD.CorpseCombustion, ME);
+    assert.equal(s.units(CARD.MaliciousWisp, 0).length, 2);
+  });
+});
+
 test('Corpse Combustion brings back what died in the opponent\'s turn', () => {
   scenario([CARD.Jaxi, CARD.CorpseCombustion], [PHOENIX_FIRE], (s) => {
     s.play(CARD.Jaxi, at(1, 2)).play(CARD.Jaxi, at(1, 3)).end();
