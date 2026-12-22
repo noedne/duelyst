@@ -485,8 +485,8 @@ comparison runs without, so a label that says one count is taken for one that sa
   the board, then returns it to your hand with that cost.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
   Mark of Solitude, but the ban on attacking generals can.
-- An invulnerable unit, the finished Gate to the Undervault, is left out of most searches for units: spells, choices, areas
-  and attacks all miss it. It still takes up its tile, and auras still reach it. Fealty, Betrayal, Neurolink, SILVER,
+- An invulnerable unit, the finished Gate to the Undervault, is left out of most searches for units: spells, choices, areas,
+  attacks and buffs for your minions, as from Razorback, all miss it. It still takes up its tile, and auras still reach it. Fealty, Betrayal, Neurolink, SILVER,
   Animus Plate and a few others ask for units in a way that finds it. It lives on with 0 health, and a dispel removes itself.
 - Teleports can be aimed at the tile an invulnerable unit stands on, and then nothing moves.
 - A building's abilities are its own: the card it becomes gets what the card gained in the hand, but nothing that the

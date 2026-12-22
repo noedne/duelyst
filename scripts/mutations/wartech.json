@@ -400,6 +400,12 @@
    "file": "packages/kernel/src/spawning.ts",
    "from": "count: Math.max(1, m.count ?? 1), tiles:",
    "to": "count: m.count ?? 1, tiles:"
+  },
+  {
+   "name": "buffs for nearby minions reach the Gate",
+   "file": "packages/kernel/src/what.ts",
+   "from": "!isHidden(unit) && (unit === card",
+   "to": "(unit === card"
   }
  ]
 }

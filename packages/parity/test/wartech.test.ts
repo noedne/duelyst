@@ -200,6 +200,24 @@ test('Catalyst Quillbeast looks for every minion, and cannot hurt the Gate eithe
   });
 });
 
+test('buffs for minions all over the board or nearby miss the Gate', () => {
+  /** Plays a squire beside the Gate, then checks that only the squire gains a buff. */
+  const check = (mine: number[], theirs: number[], buff: (s: Scenario) => void) => scenario([GATE, SQUIRE, ...mine], theirs, (s) => {
+    const buffs = (p: { x: number; y: number }) => s.unit(p)!.modifiers.filter((m) => m.buffs).length;
+    openGate(s).play(SQUIRE, at(1, 3));
+    const before = buffs(at(1, 2)); // it has some of its own
+    buff(s);
+    assert.equal(buffs(at(1, 3)), 1);
+    assert.equal(buffs(at(1, 2)), before);
+  });
+  for (const card of [CARD.Razorback, CARD.SunElemental]) check([card], [SQUIRE], (s) => s.play(card, at(0, 3)));
+  for (const card of [CARD.ShiroPuppydragon, CARD.Bastion]) check([card], [SQUIRE], (s) => s.play(card, at(0, 3)).end());
+  check([CARD.WindRunner], [SQUIRE], (s) => s.play(CARD.WindRunner, at(0, 1)).end(2).move(at(0, 1), at(0, 3)));
+  check([CARD.AzureHornShaman], [PHOENIX_FIRE], (s) => {
+    s.play(CARD.AzureHornShaman, at(0, 3)).end().play(PHOENIX_FIRE, at(0, 3)).play(PHOENIX_FIRE, at(0, 3));
+  });
+});
+
 test('a teleport can be aimed at the Gate, and goes nowhere', () => {
   scenario([GATE, CARD.MistWalking], [SQUIRE], (s) => {
     openGate(s).play(CARD.MistWalking, at(1, 2));

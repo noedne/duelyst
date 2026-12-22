@@ -4,7 +4,7 @@
 import type { Action, Card, Modifier, ModifierSpec, PlayerIndex } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { coveredBy, type ModifierBehaviour } from './behaviour.ts';
-import { allTiles, cardAt, generalOf, isAdjacent, belongsTo, samePlace } from './queries.ts';
+import { allTiles, cardAt, generalOf, isAdjacent, belongsTo, samePlace, isHidden } from './queries.ts';
 import { summonBeside } from './spawning.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { applyModifier, listOf, savedListOf } from './lifecycle.ts';
@@ -45,11 +45,11 @@ export const unitsAround = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).
   .map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined);
 export const friendsAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner === card.owner);
 export const enemiesAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner !== card.owner);
-/** Your minions within reach, itself only if asked for and not about to leave. */
+/** Your minions within reach, itself only if asked for and not about to leave. Unlike an aura, this misses what can't be targeted. */
 // The original leaves out the card's own tile, so once it has died the unit that took its place is left out too.
 export const myMinionsNear = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => (
   coveredBy(r, card, { to: 'allies', radius, generals: false, self: withSelf === true }).map((i) => cardAt(r.state, i))
-    .filter((unit) => (unit === card ? unitStillAt(r, card) === card : withSelf || !samePlace(unit, card))));
+    .filter((unit) => !isHidden(unit) && (unit === card ? unitStillAt(r, card) === card : withSelf || !samePlace(unit, card))));
 export const enemyUnits = (r: Resolver, card: Card): Card[] => unitsOnBoard(r).filter((unit) => unit.owner !== card.owner);
 export const SHADOW_CREEP = 40004;
 /** Those in a list of units played or summoned that its owner did, other than itself. The tribe is as it is now. */
