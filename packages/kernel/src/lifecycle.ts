@@ -5,6 +5,7 @@
 import type { Card, GameState, Modifier, ModifierSpec, SharedList } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { cardAt, generalOf, isActive, statsOf } from './queries.ts';
+import { copyData } from './copy.ts';
 import { coveredBy } from './behaviour.ts';
 import { BEHAVIOURS, worksWhere } from './modifiers.ts';
 
@@ -16,11 +17,11 @@ export const usesLists = (specs: ModifierSpec[] | undefined): specs is ModifierS
 export function withNewLists(r: Resolver, specs: ModifierSpec[], into: GameState['lists']): ModifierSpec[] {
   return specs.map((spec) => {
     const { copyOf, summonWith } = spec;
-    const copy = structuredClone(spec);
+    const copy = copyData(spec);
     if (summonWith) copy.summonWith = withNewLists(r, summonWith, into);
     if (copyOf?.list !== undefined) {
       const list = r.nextIndex();
-      into[list] = structuredClone(r.state.lists[copyOf.list]!);
+      into[list] = copyData(r.state.lists[copyOf.list]!);
       copy.copyOf = { ...copyOf, list };
     }
     return copy;
@@ -49,14 +50,14 @@ export function removeModifier(r: Resolver, card: Card, modifier: Modifier): voi
 }
 
 export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | null = null): Modifier {
-  const { copyOf, ...own } = structuredClone(spec);
+  const { copyOf, ...own } = copyData(spec);
   return {
     ...own, index: r.nextIndex(), active: false, wasActive: false,
     removed: false, endTurnsElapsed: copyOf?.ends ?? 0, startTurnsElapsed: copyOf?.starts ?? 0, parent: parent?.index ?? null,
     // The original asks the whole line of parents, so what an aura's gift gives counts too.
     fromAura: parent !== null && (parent.aura !== undefined || BEHAVIOURS[parent.type].met !== undefined || parent.fromAura),
     appliedBy: -1, sourceCard: copyOf?.sourceCard ?? null,
-    ...(copyOf?.list === undefined ? {} : { listFrom: copyOf.list, savedList: structuredClone(r.state.lists[copyOf.list]!) }),
+    ...(copyOf?.list === undefined ? {} : { listFrom: copyOf.list, savedList: copyData(r.state.lists[copyOf.list]!) }),
     ...(usesLists(spec.summonWith) ? { savedWith: withNewLists(r, spec.summonWith, r.state.lists) } : {}),
     ...(spec.aura ? { coverage: { cards: [], leaving: [], stale: true } } : {}),
   };
@@ -99,7 +100,7 @@ export function cloneOf(r: Resolver, m: Modifier): ModifierSpec {
 
 /** For a building, the list is what the card it becomes will have. */
 export function savedListOf({ savedList, builds, gives = [] }: Modifier): SharedList {
-  return structuredClone(savedList ?? (builds ? builds.with ?? [] : gives));
+  return copyData(savedList ?? (builds ? builds.with ?? [] : gives));
 }
 
 /**

@@ -81,9 +81,12 @@ export const unitAt = (state: GameState, at: Position): Card | undefined => boar
   .find((c) => c.kind === 'unit' && samePlace(c, at));
 
 export function generalOf(state: GameState, player: PlayerIndex): Card {
-  const general = Object.values(state.cards).find((c) => c.general && c.owner === player);
-  if (!general) throw new Error(`Player ${player + 1} has no general`);
-  return general;
+  // Asked all the time, and generals are nearly always among the first cards made.
+  for (let index = 1; index < state.nextIndex; index += 1) {
+    const card = state.cards[index];
+    if (card?.general && card.owner === player) return card;
+  }
+  throw new Error(`Player ${player + 1} has no general`);
 }
 
 // ---- Stats ----

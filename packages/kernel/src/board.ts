@@ -4,6 +4,7 @@
 import type { ActionType, Card, ModifierSpec, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { cardAt, definitionOf, generalOf, isActive, samePlace, spellOf, isHidden } from './queries.ts';
+import { copyData } from './copy.ts';
 import { PLAYS } from './plays.ts';
 import { applyModifier, copiesOf, removeModifier, sync } from './lifecycle.ts';
 
@@ -34,7 +35,7 @@ function newCard(r: Resolver, id: number, owner: PlayerIndex | null, kind: Card[
   const card: Card = {
     index: r.nextIndex(), id, owner, kind, location: 'void', x: -1, y: -1, general: false,
     played: false, removed: false, awaitingCleanup: null, damage: 0, exhausted: true,
-    movesMade: 0, attacksMade: 0, modifiers: [], unattached: structuredClone(abilities),
+    movesMade: 0, attacksMade: 0, modifiers: [], unattached: copyData(abilities),
     arrived: null, summoned: false,
   };
   r.state.cards[card.index] = card;

@@ -370,7 +370,7 @@
   {
    "name": "pool rollback copy",
    "file": "packages/kernel/src/rollback.ts",
-   "from": "      if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared\n",
+   "from": "      if (modifier.listFrom !== undefined) modifier.list = copyData(state.lists[modifier.listFrom]!); // no longer shared\n",
    "to": ""
   },
   {

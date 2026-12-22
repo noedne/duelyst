@@ -7,6 +7,7 @@ import type { Resolver } from './resolver.ts';
 import { cardAt } from './queries.ts';
 import { coveredBy } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
+import { copyData } from './copy.ts';
 import { receiverList } from './board.ts';
 import { checkCondition, savedListOf, shouldBeActive, usesLists, withNewLists } from './lifecycle.ts';
 
@@ -47,7 +48,7 @@ export function restoreSnapshot(r: Resolver): void {
       delete modifier.fulfilled;
       delete modifier.tally;
       delete modifier.savedFrom;
-      if (modifier.listFrom !== undefined) modifier.list = structuredClone(state.lists[modifier.listFrom]!); // no longer shared
+      if (modifier.listFrom !== undefined) modifier.list = copyData(state.lists[modifier.listFrom]!); // no longer shared
       delete modifier.listFrom;
       for (const key of ['summonWith', 'savedWith'] as const) {
         if (usesLists(modifier[key])) modifier[key] = withNewLists(r, modifier[key], lists);

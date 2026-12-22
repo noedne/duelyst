@@ -29,12 +29,12 @@ function react(r: Resolver, { phase, action }: PhaseEvent, card: Card, modifier:
   }
   switch (phase) {
     case 'overwatch':
-      if (modifier.active) r.trigger(card, modifier, () => behaviour.overwatch?.(r, card, modifier, action));
+      if (modifier.active && behaviour.overwatch) r.trigger(card, modifier, () => behaviour.overwatch?.(r, card, modifier, action));
       break;
     case 'before':
     case 'action':
     case 'afterCleanup':
-      if (modifier.active && (!action.causes.includes(modifier.index) || behaviour.reactsToItself?.(action))) {
+      if (modifier.active && behaviour[phase] && (!action.causes.includes(modifier.index) || behaviour.reactsToItself?.(action))) {
         r.trigger(card, modifier, () => behaviour[phase]?.(r, card, modifier, action));
       }
       break;
