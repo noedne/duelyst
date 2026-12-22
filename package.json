@@ -17,6 +17,7 @@
     "replay": "node packages/parity/src/replay.ts",
     "mutate": "node scripts/mutate.ts",
     "missing": "node packages/cards/scripts/missing.cjs",
+    "bench": "node scripts/bench.ts",
     "lint": "biome lint --error-on-warnings"
   },
   "devDependencies": {

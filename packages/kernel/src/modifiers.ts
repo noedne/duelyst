@@ -21,6 +21,7 @@ import {
   allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf,
   unitDefinition,
 } from './queries.ts';
+import { copyData } from './copy.ts';
 import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, createFromList, removeModifier } from './lifecycle.ts';
 import { PLAYS } from './plays.ts';
 import { arrivedThisTurn, createCard, isBlocked, isDoomed, unitStillAt, unitsOnBoard } from './board.ts';
@@ -583,7 +584,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
       const { token, ability } = modifier.sentinel!;
       const gained = gainedInHand(resolver, card);
       const replacement = createCard(resolver, token, card.owner!);
-      const revealed = structuredClone(ability);
+      const revealed = copyData(ability);
       if (gained.length) revealed.reveal = { ...revealed.reveal!, with: [...revealed.reveal!.with ?? [], ...gained] };
       replacement.unattached.push(revealed);
       action.playedAs = card.index;

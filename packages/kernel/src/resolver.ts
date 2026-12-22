@@ -454,7 +454,8 @@ export class Resolver {
 
     prepare(this, action);
     this.deliver((card, modifier) => {
-      if (modifier.active) this.trigger(card, modifier, () => BEHAVIOURS[modifier.type].modify?.(this, card, modifier, action));
+      const behaviour = BEHAVIOURS[modifier.type];
+      if (modifier.active && behaviour.modify) this.trigger(card, modifier, () => behaviour.modify?.(this, card, modifier, action));
     });
     if (action.type === 'RevealHiddenCardAction') state.buffering = true;
     emit(this, 'overwatch', action);

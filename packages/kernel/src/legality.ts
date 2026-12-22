@@ -7,11 +7,19 @@ import {
   samePlace, shrugsOff, statsOf, unitAt, type Context,
 } from './queries.ts';
 
-/** Why a unit can't move to a tile, whoever is asking. */
-export function whyCantMove(ctx: Context, state: GameState, unit: Card, to: Position): string | null {
+/** Why a unit can't move anywhere at all, whoever is asking. */
+function whyHeld(ctx: Context, unit: Card): string | null {
   if (isStunned(unit)) return 'That unit is stunned';
   if (has(unit, 'ModifierProvoked')) return 'That unit is provoked';
-  if (!canMove(ctx, unit)) return 'That unit cannot move';
+  return canMove(ctx, unit) ? null : 'That unit cannot move';
+}
+
+/** Why a unit can't move to a tile, whoever is asking. */
+export function whyCantMove(ctx: Context, state: GameState, unit: Card, to: Position): string | null {
+  return whyHeld(ctx, unit) ?? whyOutOfRange(ctx, state, unit, to);
+}
+
+function whyOutOfRange(ctx: Context, state: GameState, unit: Card, to: Position): string | null {
   return reachableTiles(ctx, state, unit).some((p) => samePlace(p, to)) ? null : 'That tile is out of range';
 }
 
@@ -26,6 +34,14 @@ export function whyCantAttack(ctx: Context, state: GameState, unit: Card, target
   if (has(target, 'ModifierImmuneToAttacksByMinions') && !unit.general) return 'That unit cannot be attacked by minions';
   if (target.general && has(unit, 'ModifierCannotAttackGeneral')) return 'That unit cannot attack generals';
   return mustAttackElsewhere(state, unit, target) ? 'That unit is provoked by something else' : null;
+}
+
+/** Why the current player can't move a unit anywhere at all. */
+function whyMustStay(ctx: Context, state: GameState, unit: Card | undefined): string | null {
+  if (!unit || unit.owner !== state.current) return 'Not your unit';
+  if (actsByItself(unit)) return 'That unit acts by itself';
+  if (isHidden(unit)) return 'That unit cannot move';
+  return whyHeld(ctx, unit);
 }
 
 /** Magesworn: neither player can cast spells that cost so little. */
@@ -58,10 +74,7 @@ const CHECKS: Checks = {
 
   move(ctx, state, command) {
     const unit = unitAt(state, command.from);
-    if (!unit || unit.owner !== state.current) return 'Not your unit';
-    if (actsByItself(unit)) return 'That unit acts by itself';
-    if (isHidden(unit)) return 'That unit cannot move';
-    return whyCantMove(ctx, state, unit, command.to);
+    return whyMustStay(ctx, state, unit) ?? whyOutOfRange(ctx, state, unit!, command.to);
   },
 
   attack(ctx, state, command) {
@@ -140,21 +153,40 @@ export function whyIllegal(ctx: Context, state: GameState, command: Command): st
   return Object.hasOwn(CHECKS, command.type) ? check(command.type, ctx, state, command) : 'Unknown command';
 }
 
-/** Every legal command for the current player. Opening hands are chosen separately. */
+/** Where the current player can move the unit on this tile. Asking about each tile in turn is slow: each time looks at all of them. */
+function movesFrom(ctx: Context, state: GameState, from: Position): Position[] {
+  const unit = unitAt(state, from);
+  return whyMustStay(ctx, state, unit) ? [] : reachableTiles(ctx, state, unit!);
+}
+
+/**
+ * Every legal command for the current player. Opening hands are chosen separately.
+ * What could never be legal is left out before checking the rest, because checking is what takes the time.
+ */
 export function legalCommands(ctx: Context, state: GameState): Command[] {
   if (state.status !== 'active') return [];
   const tiles = allTiles(ctx);
-  const candidates: Command[] = [{ type: 'endTurn' }, { type: 'cancelFollowup' }];
-  for (const at of tiles) candidates.push({ type: 'followup', at }, { type: 'spell', at });
+  if (pendingChoice(state)) {
+    const choices: Command[] = [{ type: 'endTurn' }, { type: 'cancelFollowup' }, ...tiles.map((at): Command => ({ type: 'followup', at }))];
+    return choices.filter((c) => whyIllegal(ctx, state, c) === null);
+  }
+  const candidates: Command[] = [{ type: 'endTurn' }];
+  for (const at of tiles) candidates.push({ type: 'spell', at });
   for (const unit of boardCards(state).filter((c) => c.kind === 'unit' && c.owner === state.current)) {
     const from = { x: unit.x, y: unit.y };
     if (isReady(ctx, unit)) {
-      for (const to of tiles) candidates.push({ type: 'move', from, to }, { type: 'attack', from, to });
+      const moves = movesFrom(ctx, state, from);
+      for (const to of tiles) {
+        if (moves.some((p) => samePlace(p, to))) candidates.push({ type: 'move', from, to });
+        if (unitAt(state, to)) candidates.push({ type: 'attack', from, to });
+      }
     }
   }
+  const mana = availableMana(state, state.current);
   state.players[state.current].hand.forEach((index, hand) => {
     if (index == null) return;
     candidates.push({ type: 'replace', hand });
+    if (costOf(ctx, cardAt(state, index)) > mana) return;
     for (const at of tiles) candidates.push({ type: 'play', hand, at });
   });
   // Units sharing a tile have the same commands, listed once.
@@ -163,7 +195,7 @@ export function legalCommands(ctx: Context, state: GameState): Command[] {
     const key = JSON.stringify(c);
     if (seen.has(key)) return false;
     seen.add(key);
-    return whyIllegal(ctx, state, c) === null;
+    return c.type === 'move' || whyIllegal(ctx, state, c) === null; // moves were worked out above
   });
 }
 

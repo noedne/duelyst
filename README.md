@@ -55,6 +55,7 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
     npm run parity -- themes 100   # the same, with decks built around one mechanic
     npm run replay -- out/7.json   # show where a game that differed goes wrong
     npm run mutate -- corespells   # plant known bugs and check that each is noticed
+    npm run bench            # time the kernel by itself, without the original
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
     npm run missing -- pool '{"race":7}'   # list the cards a random pick could give
 
@@ -87,7 +88,7 @@ happened, in order, for animation and logs.
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
 
-`scripts` holds the test runner, the text of the nightly issues, and the bugs that `npm run mutate` plants. The quick tests check that
+`scripts` holds the test runner, the benchmark, the text of the nightly issues, and the bugs that `npm run mutate` plants. The quick tests check that
 each bug can still be planted: its text occurs once in its file, ignoring indentation.
 
 ## What the comparison checks

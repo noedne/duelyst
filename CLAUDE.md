@@ -26,6 +26,7 @@ oddities included. README.md explains the engine; this file is about working on 
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
 | `npm run mutate -- corespells` | plant the bugs in `scripts/mutations/corespells.json` and see that each is noticed |
+| `npm run bench` | time the kernel by itself. Its fingerprint must not change when only speed should |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
 | `npm run extract-cards` | refresh printed stats and the card names in `names.ts` after adding IDs to `packages/cards/scripts/extract.cjs` |
 
@@ -56,7 +57,7 @@ seeds that haven't been used, on the exact code being committed.
 
 - `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order, with
   help from `lifecycle.ts` (modifiers coming and going), `board.ts` (cards and where they are), `events.ts`
-  (phases and buffering) and `rollback.ts` (cancelling a choice). `actions.ts` says what each action does,
+  (phases and buffering), `rollback.ts` (cancelling a choice) and `copy.ts` (copying a state). `actions.ts` says what each action does,
   `spells.ts` what a spell's effects do. Abilities that pair a *when* from `when.ts` with a *what* from `what.ts` are in a file for each kind of *when*:
   `gambits.ts`, `wishes.ts`, `combat.ts`, `turns.ts`, `reactions.ts` and `ongoing.ts`, joined in `watchers.ts`. Those with rules of their own are in
   `modifiers.ts`, with Build in

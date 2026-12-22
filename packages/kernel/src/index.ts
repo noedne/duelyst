@@ -13,6 +13,7 @@ import { bloodboundSpell, cardAt, costOf, definitionOf, pendingChoice, unitAt, u
 import { legalCommands, whyIllegal } from './legality.ts';
 import { Resolver, type ActionRequest } from './resolver.ts';
 import { FINAL_RULES, MANA_TILE_ID } from './rules.ts';
+import { copyData } from './copy.ts';
 import { arrive, createCard, createTile, placeOnBoard, readySpell } from './board.ts';
 
 export type * from './types.ts';
@@ -47,7 +48,7 @@ export function createEngine({ cards, rules = FINAL_RULES, pool = [] }: {
     step(state, command, observer) {
       const reason = whyIllegal(ctx, state, command);
       if (reason) return { ok: false, reason };
-      const next = structuredClone(state);
+      const next = copyData(state);
       const resolver = new Resolver(ctx, next, observer);
       const request = toAction(resolver, command);
       openFollowUp(ctx, state, next, request);
@@ -105,7 +106,7 @@ function openFollowUp(ctx: Context, before: GameState, state: GameState, { type,
   if ((type !== 'PlayCardFromHandAction' && type !== 'PlaySignatureCardAction') || !target) return;
   const definition = definitionOf(ctx, target.id);
   if (!('followUp' in definition) || !definition.followUp) return;
-  state.followUp = { card: target.index, choice: definition.followUp, snapshot: structuredClone(before) };
+  state.followUp = { card: target.index, choice: definition.followUp, snapshot: copyData(before) };
   state.buffering = true;
 }
 
