@@ -64,7 +64,9 @@ seeds that haven't been used, on the exact code being committed.
 - `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`. It is
   JavaScript that `tsc` checks through JSDoc. `views.d.ts` is what it gives the parity package, and
   `original.d.ts` types the parts of the original it touches: add a member there after reading it in the original.
-- `packages/parity` compares the two. Its `corpus` holds shrunk games from fixed bugs.
+  `compile.js` keeps the compiled CoffeeScript in `vendor/compiled`, by a hash of its source.
+- `packages/parity` compares the two. Its `corpus` holds shrunk games from fixed bugs, which
+  the `corpus-*.test.ts` files share out so that they run on several cores.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 
 ## Traps
