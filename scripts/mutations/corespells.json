@@ -188,7 +188,7 @@
   },
   {
    "name": "curse allies",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "for (const unit of unitsAround(r, card)) if (unit.owner === card.owner) damage",
    "to": "for (const unit of unitsAround(r, card)) damage"
   },
