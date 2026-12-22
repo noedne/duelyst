@@ -8,7 +8,7 @@ import { PLAYS } from './plays.ts';
 import { applyModifier, removeModifier } from './lifecycle.ts';
 import { createCard } from './board.ts';
 import { freeTilesAround, pickSome } from './spawning.ts';
-import { friendsAround, unitsAround } from './watchers.ts';
+import { friendsAround, unitsAround } from './what.ts';
 
 /** A spell counts only when it is cast. A minion counts however it arrives, even as something else's new shape. */
 const CAST: ReadonlySet<ActionType> = new Set(['PlayCardFromHandAction', 'PlaySignatureCardAction', 'PlayCardAction']);

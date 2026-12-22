@@ -1,57 +1,40 @@
 // Abilities of the form "when this happens, do that". Each entry names when and what, so
 // most are one line. Anything with rules of its own is in modifiers.ts.
+// when.ts and what.ts have the parts they are made of.
 
 import type { Action, Card, Modifier, ModifierSpec, ModifierType, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  coveredBy, damageOf, dealtBy, isAttack, isChosenAttack, isDamage, isForcedAttack, isPlay, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
+  coveredBy, damageOf, dealtBy, isAttack, isChosenAttack, isDamage, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, baseAtkOf, boardCards, cardAt, costOf, EGG, definitionOf, factionOf, generalOf, has, inFrontOf, isActive, isAdjacent, isBehind, onBoard, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts, hasKind,
+  allTiles, baseAtkOf, boardCards, cardAt, costOf, EGG, definitionOf, factionOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf,
+  samePlace, spellOf, statsOf, wornArtifacts, hasKind,
 } from './queries.ts';
 import {
-  aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, isOurTile, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
+  aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, isOurTile, pickFromDeck, pickFromPool, pickSome, summonAmong,
+  summonBeside, summonTilesAmong,
 } from './spawning.ts';
-import { startBuffering } from './events.ts';
 import { PLAYS } from './plays.ts';
-import { BEHAVIOURS, hatch } from './modifiers.ts';
+import { hatch } from './modifiers.ts';
 import { progressBuildings } from './building.ts';
 import { shareKeywords } from './sharing.ts';
 import { applyModifier, createFromList, identityOf, listed, listOf, removeModifier, savedListOf } from './lifecycle.ts';
-import { allUnits, anyUnitStillAt, cloneCard, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
+import {
+  allUnits, anyUnitStillAt, cloneCard, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard,
+} from './board.ts';
+import {
+  type Test, after, openingGambit, dying, dyingWish, endOfTurn, endOfEveryTurn, startOfTurn, growing, dealingDamage, killing, damaged, enemyDamaged,
+  survivingDamage, myGeneralDamaged, attacking, attackingOrStrikingBack, myMinionAttacking, myGeneralAttacking, enemyAttacking, attackingOrAttacked,
+  moving, myMinionsMoved, anyoneDrawing, myUnitDying, bloodSurge, unitDying, healing, replacing, opponentDrawing, castingSpell, enemyCastingSpell,
+  opponentSummoning, summoning, ofRace, ofCard, fromHand, nearby, backstabbing, whileThere, besideMyGeneral, bond,
+} from './when.ts';
+import {
+  type Run, type TurnRun, myGeneral, enemyGeneral, damage, heal, draw, give, damageRandomEnemy, putInHand, returnToHand, healSelf, unitsAround,
+  friendsAround, enemiesAround, myMinionsNear, enemyUnits, SHADOW_CREEP, ofItsTribe, eggFrom, asTiredAs, takePlaceOf, friendsOf, buffSelf,
+  buffMyMinionsNear, damageMyGeneral, damageEnemyGeneral, healMyGeneral, drawForMe, summonNext, playNext, affected, gainAbility, keywordOf, MECH,
+} from './what.ts';
 
-type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) => void;
-type Test = (r: Resolver, card: Card, modifier: Modifier, action: Action) => boolean;
-export type TurnRun = (r: Resolver, card: Card, modifier: Modifier) => void;
-
-// ---- When ----
-
-export const after = (phase: 'before' | 'action' | 'afterCleanup', test: Test) => (run: Run): ModifierBehaviour => ({
-  [phase]: (r: Resolver, card: Card, modifier: Modifier, action: Action) => {
-    if (test(r, card, modifier, action)) run(r, card, modifier, action);
-  },
-});
-
-/** Only if the card is played, not summoned silently, and only once. Holds back other reactions. */
-export const whenPlayed = (run: TurnRun): ModifierBehaviour => ({
-  activated(r, card, modifier) {
-    if (modifier.triggered || !card.played) return;
-    modifier.triggered = true;
-    if (r.cardBeingPlayed() !== card) return;
-    startBuffering(r);
-    run(r, card, modifier);
-  },
-});
-export const openingGambit = (run: TurnRun): ModifierBehaviour => ({ keyword: 'openingGambit', ...whenPlayed(run) });
-export const dying = after('action', (_r, card, _m, a) => a.type === 'DieAction' && a.target === card.index && card.removed);
-export const dyingWish = (run: Run): ModifierBehaviour => ({ keyword: 'dyingWish', ...dying(run) });
-/** An ability that starts working once the turn has ended, whoever's turn it was, acts at once. */
-export const endOfTurn = (run: TurnRun): ModifierBehaviour => ({
-  endTurn(r, card, modifier) { if (r.state.current === card.owner) run(r, card, modifier); },
-  activated(r, card, modifier) { if (r.isEndingTurn(card)) run(r, card, modifier); },
-});
-/** As `endOfTurn`, on the opponent's turns too. */
-export const endOfEveryTurn = (run: TurnRun): ModifierBehaviour => ({ ...endOfTurn(run), endTurn: run });
 /**
  * Crystal Arbiter: at the end of your turn, a buff for the opponent's. Arriving on the opponent's turn,
  * a buff for the rest of it. The buffs are its own, not its ability's.
@@ -67,24 +50,6 @@ const crystalArbiter = (): ModifierBehaviour => {
     },
   };
 };
-export const startOfTurn = (run: TurnRun): ModifierBehaviour => ({
-  startTurn(r, card, modifier) { if (r.state.current === card.owner) run(r, card, modifier); },
-});
-/** At the start of its owner's turns, and of the opponent's too once it has learnt to. */
-const growing = (run: TurnRun): ModifierBehaviour => ({
-  startTurn(r, card, modifier) {
-    if (r.state.current === card.owner || card.modifiers.some((m) => m.type === 'ModifierGrowOnBothTurns')) run(r, card, modifier);
-  },
-  grow: run,
-});
-
-const dealingDamage = after('action', (_r, card, _m, a) => dealtBy(a, card));
-/** A unit other than itself died of something this card did. Generals don't count. */
-export const killing = after('action', (r, card, m, a) => {
-  const dead = targetOf(r, a);
-  return a.type === 'DieAction' && a.source === card.index && a.target !== card.index && dead?.kind === 'unit'
-    && (m.alsoGenerals === true || !dead.general) && (m.alsoAllies === true || dead.owner !== card.owner);
-});
 /** Silently summons on the tile where the dead unit stood, if it is free. A tile goes there unless one of ours is there. */
 const summonWhereItDied = (owner: (r: Resolver, card: Card, dead: Card) => PlayerIndex): Run => (r, card, m, a) => {
   const dead = targetOf(r, a)!;
@@ -93,78 +58,12 @@ const summonWhereItDied = (owner: (r: Resolver, card: Card, dead: Card) => Playe
     r.submit({ type: 'PlayCardSilentlyAction', player: owner(r, card, dead), source: card, to, summon: m.summon! });
   }
 };
-export const damaged = after('action', (_r, card, _m, a) => isDamage(a) && a.target === card.index && !!a.damage);
-// Damage that hits nobody counts: the original asks only that the target's owner isn't this card's.
-const enemyDamaged = after('action', (r, card, _m, a) => (
-  isDamage(a) && !!a.damage && (a.target === null || targetOf(r, a)!.owner !== card.owner)));
-/** Unlike `damaged`, once everything else has happened and only if it is still there. */
-const survivingDamage = after('afterCleanup', (_r, card, _m, a) => isDamage(a) && a.target === card.index && !!a.damage);
-/** The original asks whether the target was ever a general, so a general that has just been replaced counts. */
-const myGeneralDamaged = after('afterCleanup', (r, card, _m, a) => {
-  const target = targetOf(r, a);
-  return isDamage(a) && !!a.damage && (target?.general === true || target?.wasGeneral === true) && target.owner === card.owner;
-});
-
-export const attacking = after('action', (_r, card, _m, a) => isChosenAttack(a, card) || isForcedAttack(a, card));
-const attackingOrStrikingBack = after('action', (_r, card, _m, a) => isChosenAttack(a, card) || isForcedAttack(a, card)
-  || (a.type === 'AttackAction' && a.source === card.index && a.trigger === 'ModifierStrikeback'));
-const myMinionAttacking = after('action', (r, card, _m, a) => {
-  const source = sourceOf(r, a);
-  return a.type === 'AttackAction' && !a.parent && source?.owner === card.owner && !source?.general;
-});
-export const myGeneralAttacking = after('action', (r, card, _m, a) => {
-  const source = sourceOf(r, a);
-  return a.type === 'AttackAction' && !a.parent && source?.owner === card.owner && source.general;
-});
-const enemyAttacking = after('action', (r, card, _m, a) => a.type === 'AttackAction' && !a.parent && sourceOf(r, a)?.owner !== card.owner);
-const attackingOrAttacked = after('action', (_r, card, _m, a) => (
-  isAttack(a) && (!a.parent || a.type === 'ForcedAttackAction') && (a.source === card.index || a.target === card.index)));
-const moving = after('action', (_r, card, _m, a) => a.type === 'MoveAction' && a.source === card.index);
-const TELEPORTS: ReadonlySet<Action['type']> = new Set(['TeleportAction', 'RandomTeleportAction', 'TeleportInFrontOfUnitAction', 'TeleportBehindUnitAction']);
-/** Your minions that moved, were teleported somewhere else, or swapped places. */
-export function myMinionsMoved(r: Resolver, card: Card, a: Action): Card[] {
-  const mine = (unit: Card | null) => (unit && unit.owner === card.owner && !unit.general ? [unit] : []);
-  if (a.type === 'MoveAction') return mine(sourceOf(r, a));
-  if (TELEPORTS.has(a.type)) return a.to && a.from && !samePlace(a.to, a.from) ? mine(sourceOf(r, a)) : [];
-  if (a.type === 'SwapUnitsAction') return [...mine(sourceOf(r, a)), ...mine(targetOf(r, a))];
-  return [];
-}
-const anyoneDrawing = after('action', (_r, _card, _m, a) => a.type === 'DrawCardAction');
-export const myUnitDying = after('afterCleanup', (r, card, _m, a) => {
-  const dead = targetOf(r, a);
-  return a.type === 'DieAction' && dead?.kind === 'unit' && dead !== card && dead.owner === card.owner;
-});
-
-/** Blood Surge: after its owner casts their Bloodbound Spell. */
-const bloodSurge = after('afterCleanup', (r, card, _m, a) => (
-  a.type === 'PlaySignatureCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'));
-
-const unitDying = after('afterCleanup', (r, card, _m, a) => (
-  a.type === 'DieAction' && targetOf(r, a)?.kind === 'unit' && a.target !== card.index));
 /** Stunned in any way, whether or not the stun is working. */
 const shatters = (r: Resolver, card: Card, a: Action) => {
   const target = targetOf(r, a);
   return isAttack(a) && a.source === card.index && !!target && !target.general
     && target.modifiers.some((m) => m.type === 'ModifierStunned' || m.type === 'ModifierStunnedVanar');
 };
-const healing = after('afterCleanup', (_r, _c, _m, a) => a.type === 'HealAction' && (a.healed ?? 0) > 0);
-export const replacing = after('action', (_r, card, _m, a) => a.type === 'ReplaceCardFromHandAction' && a.player === card.owner);
-const opponentDrawing = after('action', (_r, card, _m, a) => a.type === 'DrawCardAction' && a.player !== card.owner);
-export const isCasting = (r: Resolver, a: Action) => (
-  (a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction') && targetOf(r, a)?.kind === 'spell');
-export const castingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player === card.owner);
-export const enemyCastingSpell = after('before', (r, card, _m, a) => isCasting(r, a) && a.player !== card.owner);
-
-const isSummon: Test = (r, card, _m, a) => isPlay(a) && targetOf(r, a)?.kind === 'unit' && a.target !== card.index;
-export const opponentSummoning = after('afterCleanup', (r, card, m, a) => isSummon(r, card, m, a) && a.player !== card.owner);
-export const summoning = (test?: Test) => after('afterCleanup', (r, card, m, a) => (
-  isSummon(r, card, m, a) && a.player === card.owner && (!test || test(r, card, m, a))));
-const ofRace: Test = (r, _c, m, a) => belongsTo(r.ctx, targetOf(r, a)!, m.race!);
-const ofCard: Test = (r, _c, m, a) => targetOf(r, a)!.id === m.card;
-const fromHand: Test = (_r, _c, _m, a) => a.type === 'PlayCardFromHandAction';
-const nearby: Test = (r, card, _m, a) => isAdjacent(card, targetOf(r, a)!) || samePlace(card, targetOf(r, a)!);
-
-// ---- What ----
 
 /** What a minion had from its general's emblem, and loses as it becomes the general. */
 const FROM_EMBLEMS: ReadonlySet<ModifierType> = new Set(['ModifierQuestBuffAbyssian', 'ModifierQuestBuffNeutral', 'ModifierQuestBuffVanar']);
@@ -174,93 +73,11 @@ const becomes = (r: Resolver, card: Card, modifier: Modifier, type: ModifierType
   applyModifier(r, card, { type });
   removeModifier(r, card, modifier);
 };
-
-export const myGeneral = (r: Resolver, card: Card) => generalOf(r.state, card.owner!);
-export const enemyGeneral = (r: Resolver, card: Card) => generalOf(r.state, card.owner === 0 ? 1 : 0);
-
-export const damage = (r: Resolver, card: Card, target: Card, amount: number, source = card) => {
-  r.submit({ type: 'DamageAction', player: card.owner!, source, target, amount });
-};
-export const heal = (r: Resolver, card: Card, target: Card, amount: number) => {
-  r.submit({ type: 'HealAction', player: card.owner!, target, amount });
-};
-export const draw = (r: Resolver, player: Card['owner']) => r.submit({ type: 'DrawCardAction', player: player! });
-export const give = (r: Resolver, unit: Card, specs: ModifierSpec[] = []) => {
-  for (const spec of specs) applyModifier(r, unit, spec);
-};
-const damageRandomEnemy = (r: Resolver, card: Card, amount: number, option?: 'generals') => {
-  r.submit({ type: 'RandomDamageAction', player: card.owner!, source: card, amount, ...(option ? { option } : {}) });
-};
-export const putInHand = (r: Resolver, card: Card, id: number) => {
-  r.submit({ type: 'PutCardInHandAction', player: card.owner!, summon: id });
-};
-const returnToHand = (r: Resolver, card: Card) => {
-  r.submit({ type: 'RemoveAction', player: card.owner!, target: card });
-  putInHand(r, card, card.id);
-};
-/** The original heals its own card as whoever's turn it is, which can be the opponent. */
-export const healSelf = (r: Resolver, card: Card, amount: number, source?: Card) => (
-  r.submit({ type: 'HealAction', target: card, amount, ...(source ? { source } : {}) }));
-
-/** Units on the eight tiles around a card. */
-export const unitsAround = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).filter((at) => isAdjacent(card, at))
-  .map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined);
-export const friendsAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner === card.owner);
-export const enemiesAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner !== card.owner);
-/** Your minions within reach, itself only if asked for and not about to leave. */
-// The original leaves out the card's own tile, so once it has died the unit that took its place is left out too.
-const myMinionsNear = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => (
-  coveredBy(r, card, { to: 'allies', radius, generals: false, self: withSelf === true }).map((i) => cardAt(r.state, i))
-    .filter((unit) => (unit === card ? unitStillAt(r, card) === card : withSelf || !samePlace(unit, card))));
 /** As `myMinionsNear`, tile by tile, but a free tile counts the first unit queued to arrive there. */
 const myMinionsNearOrComing = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => allTiles(r.ctx)
   .filter((at) => Math.abs(at.x - card.x) <= radius && Math.abs(at.y - card.y) <= radius && (withSelf || !samePlace(at, card)))
   .map((at) => unitStillAt(r, at) ?? queuedUnitAt(r, at))
   .filter((unit): unit is Card => unit !== undefined && unit.owner === card.owner && !unit.general);
-const enemyUnits = (r: Resolver, card: Card): Card[] => unitsOnBoard(r).filter((unit) => unit.owner !== card.owner);
-const SHADOW_CREEP = 40004;
-/** Those in a list of units played or summoned that its owner did, other than itself. The tribe is as it is now. */
-const ofItsTribe = (r: Resolver, card: Card, m: Modifier, list: { card: number; player: PlayerIndex }[]) => list.filter(({ card: i, player }) => (
-  player === card.owner && i !== card.index && belongsTo(r.ctx, cardAt(r.state, i), m.race!)));
-/**
- * An attack from behind by a unit with Backstab, whether or not that is working. Anything at all it does to
- * a unit that Massacre Artist has marked counts too, Backstab or not.
- */
-export const backstabbing = after('action', (r, card, _m, a) => {
-  const target = targetOf(r, a);
-  if (!target || a.source !== card.index) return false;
-  return has(target, 'ModifierAlwaysBackstabbed')
-    || (isAttack(a) && isBehind(card, target) && card.modifiers.some((m) => m.type === 'ModifierBackstab'));
-});
-/**
- * An egg from an ability that lays them. All its eggs share one list of labels for what hatches, as copies of
- * one egg do, because the original gives them all the card data the ability holds.
- */
-const eggFrom = (r: Resolver, m: Modifier): ModifierSpec => {
-  // A cancelled choice rebuilds the game, and the labels stay with the ability: see restoreSnapshot().
-  if (m.listFrom === undefined) r.state.lists[m.index] ??= savedListOf(m);
-  return { type: 'ModifierEgg', summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.listFrom ?? m.index } };
-};
-/** How tired a unit is, for one that takes its place. */
-export const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } });
-/**
- * The card an ability names takes a unit's place. Like Eternity Painter, the ability adds how tired each unit was
- * to that one card, so later ones get the whole list, and are as tired as the first was.
- */
-export function takePlaceOf(r: Resolver, card: Card, m: Modifier, unit: Card): void {
-  const player = card.owner!;
-  r.submit({ type: 'RemoveAction', player, target: unit });
-  const labels = r.state.lists[m.index] ??= savedListOf(m);
-  const label = asTiredAs(unit);
-  labels.push(label);
-  const earlier = r.hatching.get(m.index) ?? [];
-  for (const other of earlier) if (!other.played) other.unattached.push(label);
-  const target = createCard(r, m.summon!, player, labels as ModifierSpec[]);
-  r.hatching.set(m.index, [...earlier, target]);
-  r.submit({ type: 'PlayCardAsTransformAction', player, to: { x: unit.x, y: unit.y }, target });
-}
-/** Its owner's other units, generals too, in the order they arrived. */
-const friendsOf = (r: Resolver, card: Card) => unitsOnBoard(r).filter((unit) => unit !== card && unit.owner === card.owner);
 /** Silently summons around a point. The original puts up to eight free tiles in a random order, then picks among those. */
 const summonAround = (r: Resolver, card: Card, centre: Card, { summon, count = 1 }: Modifier) => {
   for (const to of pickSome(r, pickSome(r, freeTilesAround(r, centre), 8), count)) {
@@ -268,60 +85,16 @@ const summonAround = (r: Resolver, card: Card, centre: Card, { summon, count = 1
   }
 };
 const isMyCreep = (tile: Card | undefined, card: Card) => tile?.id === SHADOW_CREEP && tile.owner === card.owner;
-
-/** Gives its own card something for as long as this ability lasts. */
-const buffSelf: TurnRun = (r, card, modifier) => {
-  for (const spec of modifier.gives ?? []) applyModifier(r, card, spec, modifier);
-};
-const buffMyMinionsNear: TurnRun = (r, card, modifier) => {
-  for (const unit of myMinionsNear(r, card, modifier)) give(r, unit, modifier.gives);
-};
-const damageMyGeneral: TurnRun = (r, card, { amount }) => damage(r, card, myGeneral(r, card), amount!);
-const damageEnemyGeneral: TurnRun = (r, card, { amount }) => damage(r, card, enemyGeneral(r, card), amount!);
-export const healMyGeneral: TurnRun = (r, card, { amount }) => heal(r, card, myGeneral(r, card), amount!);
-export const drawForMe: TurnRun = (r, card, { count = 1 }) => {
-  for (let i = 0; i < count; i += 1) draw(r, card.owner);
-};
-export const summonNext: TurnRun = (r, card, modifier) => summonBeside(r, card, modifier);
-const playNext: TurnRun = (r, card, modifier) => summonBeside(r, card, modifier, false);
-
-/** Grants abilities to its own card that work only while `met` holds. */
-export const whileThere = (met: NonNullable<ModifierBehaviour['met']>): ModifierBehaviour => ({ attaching: buffSelf, met });
-export const besideMyGeneral = (r: Resolver, card: Card) => {
-  const general = myGeneral(r, card);
-  return isAdjacent(card, general) || samePlace(card, general);
-};
-
-/**
- * Bond acts each time the ability starts working, if another of your cards on the board shares
- * the unit's own tribe. A unit of no tribe would bond with your general.
- */
-const bond = (run: TurnRun): ModifierBehaviour => ({
-  activated(r, card, m) {
-    const race = raceOf(r.ctx, card) ?? 0;
-    if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);
-  },
-});
 const healAndHurtGenerals = (r: Resolver, card: Card, amount: number) => {
   heal(r, card, myGeneral(r, card), amount);
   damage(r, card, enemyGeneral(r, card), amount);
 };
 const ARCANYST = 2;
-
-export const affected = (r: Resolver, card: Card, { affects = [] }: Modifier): Card[] => (
-  affects.map((who) => (who === 'me' ? myGeneral : enemyGeneral)(r, card)));
 const playedFromHandBeside: Test = (r, card, m, a) => fromHand(r, card, m, a) && !samePlace(card, targetOf(r, a)!);
-
-/** One it hasn't had yet, out of those it can gain. */
-const gainAbility: TurnRun = (r, card, modifier) => {
-  const left = listOf(r, modifier) as ModifierSpec[];
-  if (left.length > 0) applyModifier(r, card, left.splice(r.randomInt(left.length), 1)[0]!);
-};
 
 const cloneOnto = (r: Resolver, card: Card, tiles: Position[]) => {
   for (const to of tiles) r.submit({ type: 'CloneEntityAction', player: card.owner!, source: card, to, target: cloneUnit(r, card, card.owner!) });
 };
-const keywordOf = ({ type }: Modifier): ModifierBehaviour['keyword'] => BEHAVIOURS[type].keyword;
 /** A second choice counts as well, unless the minion has been dispelled or the card says otherwise. */
 const hasOpeningGambit = (r: Resolver, card: Card): boolean => {
   const definition = definitionOf(r.ctx, card.id);
@@ -329,6 +102,24 @@ const hasOpeningGambit = (r: Resolver, card: Card): boolean => {
     || ('followUp' in definition && definition.followUp !== undefined && !('notOpeningGambit' in definition)
       && !card.modifiers.some((m) => m.type === 'ModifierSilence'));
 };
+const buffMyGeneral: TurnRun = (r, card, m) => {
+  for (const spec of m.gives ?? []) applyModifier(r, myGeneral(r, card), spec, m);
+};
+const NEUTRAL = 100;
+const FREE: ModifierSpec = { type: 'ModifierManaCostChange', buffs: { manaCost: 0 }, absolute: ['manaCost'] };
+/** Whether this has just come true. It stays true once it is. */
+function wishesGranted(r: Resolver, card: Card, m: Modifier): boolean {
+  if (m.used) return false;
+  const cast = new Set(r.state.spellsCast.map((i) => cardAt(r.state, i)).filter((spell) => spell.owner === card.owner).map((spell) => spell.id));
+  m.used = m.cards!.every((id) => cast.has(id));
+  return m.used;
+}
+
+/** The unit responsible for something: itself, or the one whose Opening Gambit a spell carries out. */
+function unitBehind(r: Resolver, source: Card | null): Card | null {
+  if (source?.kind === 'unit') return source;
+  return source?.followUpOf === undefined ? null : unitBehind(r, cardAt(r.state, source.followUpOf));
+}
 
 export const WATCHERS = {
   // ---- Acting on players: what cards cost, how many you draw or replace ----
@@ -471,6 +262,7 @@ export const WATCHERS = {
       }
     }
   }),
+
   // ---- Blood Surge ----
   ModifierSynergizeHealMyGeneral: bloodSurge((r, card, m) => heal(r, card, myGeneral(r, card), m.amount!)),
   ModifierSynergizeDamageEnemyGeneral: bloodSurge((r, card, m) => damageEnemyGeneral(r, card, m)),
@@ -1325,6 +1117,7 @@ export const WATCHERS = {
   ModifierDyingWishDamageNearbyEnemies: dyingWish((r, card, m) => {
     for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);
   }),
+
   // ---- Bond ----
   ModifierBelongsToAllRaces: { activeIn: 'everywhere' }, // read by belongsTo(), working or not
   ModifierBondApplyModifiers: bond((r, card, m) => {
@@ -1502,6 +1295,7 @@ export const WATCHERS = {
       if (unit !== general && unit.owner === card.owner && belongsTo(r.ctx, unit, m.race!)) give(r, unit, m.gives);
     }
   }),
+
   // ---- Reliquarian's relics ----
   ModifierForgedArtifactDescription: { removable: false, limit: 1 }, // only says what the relic does
   ModifierTakeDamageWatchHealMyGeneral: damaged((r, card, m) => r.submit({ type: 'HealAction', player: card.owner!, source: card, target: myGeneral(r, card), amount: m.amount! })),
@@ -1589,23 +1383,3 @@ export const WATCHERS = {
     },
   },
 } satisfies Partial<Record<ModifierType, ModifierBehaviour>>;
-
-const MECH = 4;
-const buffMyGeneral: TurnRun = (r, card, m) => {
-  for (const spec of m.gives ?? []) applyModifier(r, myGeneral(r, card), spec, m);
-};
-const NEUTRAL = 100;
-const FREE: ModifierSpec = { type: 'ModifierManaCostChange', buffs: { manaCost: 0 }, absolute: ['manaCost'] };
-/** Whether this has just come true. It stays true once it is. */
-function wishesGranted(r: Resolver, card: Card, m: Modifier): boolean {
-  if (m.used) return false;
-  const cast = new Set(r.state.spellsCast.map((i) => cardAt(r.state, i)).filter((spell) => spell.owner === card.owner).map((spell) => spell.id));
-  m.used = m.cards!.every((id) => cast.has(id));
-  return m.used;
-}
-
-/** The unit responsible for something: itself, or the one whose Opening Gambit a spell carries out. */
-function unitBehind(r: Resolver, source: Card | null): Card | null {
-  if (source?.kind === 'unit') return source;
-  return source?.followUpOf === undefined ? null : unitBehind(r, cardAt(r.state, source.followUpOf));
-}

@@ -101,13 +101,13 @@
   },
   {
    "name": "Ironcliffe Monument starts a new list each time",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "for (const other of earlier) if (!other.played) other.unattached.push(label);",
    "to": ""
   },
   {
    "name": "Ironcliffe Monument turns out fresh Guardians",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "const target = createCard(r, m.summon!, player, labels as ModifierSpec[]);",
    "to": "const target = createCard(r, m.summon!, player);"
   },

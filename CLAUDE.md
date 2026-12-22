@@ -36,7 +36,7 @@ help and a faster kernel doesn't.
 
 1. `npm run missing`, then read each card's classes in the original, and their parents.
 2. Add the IDs to `extract.cjs` and run `npm run extract-cards`. Define the cards in `packages/cards/src`.
-3. Reuse what is there: `watchers.ts` pairs a *when* with a *what*, and most cards are one line. Add an
+3. Reuse what is there: `watchers.ts` pairs a *when* from `when.ts` with a *what* from `what.ts`, and most cards are one line. Add an
    effect or ability type only if nothing fits.
 4. Add a theme to `packages/parity/src/themes.ts` with the new cards and whatever interferes with them.
 5. Play a few hundred themed games. Fix differences until there are none. Keep the shrunk game behind each
@@ -57,7 +57,7 @@ seeds that haven't been used, on the exact code being committed.
 - `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order, with
   help from `lifecycle.ts` (modifiers coming and going), `board.ts` (cards and where they are), `events.ts`
   (phases and buffering) and `rollback.ts` (cancelling a choice). `actions.ts` says what each action does,
-  `spells.ts` what a spell's effects do. `watchers.ts` and `modifiers.ts` are abilities, with Build in
+  `spells.ts` what a spell's effects do. `watchers.ts` and `modifiers.ts` are abilities, made of parts in `when.ts` and `what.ts`, with Build in
   `building.ts` and shared keywords in `sharing.ts`, `legality.ts`
   decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped.

@@ -64,7 +64,7 @@
   },
   {
    "name": "a Dying Wish reaches its own tile",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "withSelf || !samePlace(unit, card))));",
    "to": "true)));"
   },
@@ -173,19 +173,19 @@
   },
   {
    "name": "Blood Surge on any card played",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "a.type === 'PlaySignatureCardAction' && a.player === card.owner",
    "to": "(a.type === 'PlaySignatureCardAction' || a.type === 'PlayCardFromHandAction') && a.player === card.owner"
   },
   {
    "name": "Blood Surge on the enemy's Bloodbound Spell",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "a.type === 'PlaySignatureCardAction' && a.player === card.owner",
    "to": "a.type === 'PlaySignatureCardAction' && a.player !== card.owner"
   },
   {
    "name": "Blood Surge as the spell is cast",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "const bloodSurge = after('afterCleanup',",
    "to": "const bloodSurge = after('action',"
   },
@@ -380,7 +380,7 @@
   },
   {
    "name": "summon watchers ignore Ghoulie",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "const ofRace: Test = (r, _c, m, a) => belongsTo(r.ctx, targetOf(r, a)!, m.race!);",
    "to": "const ofRace: Test = (r, _c, m, a) => raceOf(r.ctx, targetOf(r, a)!) === m.race;"
   },
@@ -398,13 +398,13 @@
   },
   {
    "name": "Bond with any minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);",
    "to": "if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && !c.general)) run(r, card, m);"
   },
   {
    "name": "Bond with itself",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "if (boardCards(r.state).some((c) => c !== card && c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);",
    "to": "if (boardCards(r.state).some((c) => c.owner === card.owner && belongsTo(r.ctx, c, race))) run(r, card, m);"
   },
@@ -533,7 +533,7 @@
   },
   {
    "name": "kills of generals never count",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "&& (m.alsoGenerals === true || !dead.general)",
    "to": "&& !dead.general",
    "known": true
@@ -576,19 +576,19 @@
   },
   {
    "name": "Sirocco counts itself",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "player === card.owner && i !== card.index && belongsTo(",
    "to": "player === card.owner && belongsTo("
   },
   {
    "name": "Sirocco counts the opponent's Golems",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "player === card.owner && i !== card.index && belongsTo(",
    "to": "player !== undefined && i !== card.index && belongsTo("
   },
   {
    "name": "Sirocco counts every minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/what.ts",
    "from": "i !== card.index && belongsTo(r.ctx, cardAt(r.state, i), m.race!)));",
    "to": "i !== card.index && cardAt(r.state, i).kind === 'unit'));"
   },

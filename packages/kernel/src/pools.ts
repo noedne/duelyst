@@ -8,9 +8,8 @@ import { allTiles, cardAt, costOf, factionOf, has, isAdjacent, samePlace, wornAr
 import { applyModifier, gained } from './lifecycle.ts';
 import { freeTilesAround, minionsCosting, pickFromPool, pickSome } from './spawning.ts';
 import { unitsOnBoard, unitStillAt } from './board.ts';
-import {
-  attacking, castingSpell, dyingWish, endOfEveryTurn, enemyGeneral, isCasting, myGeneral, openingGambit, summonNext, type TurnRun,
-} from './watchers.ts';
+import { attacking, castingSpell, dyingWish, endOfEveryTurn, isCasting, openingGambit } from './when.ts';
+import { enemyGeneral, myGeneral, summonNext, type TurnRun } from './what.ts';
 
 /** These filters, with the faction of the card's general where none is named. */
 const fromMyFaction = (r: Resolver, card: Card, { summonFrom }: Modifier): PoolFilter[] => {

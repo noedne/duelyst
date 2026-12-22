@@ -159,7 +159,7 @@
   },
   {
    "name": "defender former general",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": " || target?.wasGeneral === true)",
    "to": ")"
   },
@@ -333,7 +333,7 @@
   },
   {
    "name": "ending turn",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/when.ts",
    "from": "  activated(r, card, modifier) { if (r.isEndingTurn(card)) run(r, card, modifier); },\n",
    "to": ""
   },
