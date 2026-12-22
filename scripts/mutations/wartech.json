@@ -319,7 +319,7 @@
   },
   {
    "name": "Iris Barrier waits for your next turn",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/turns.ts",
    "from": "    activated(r, card, m) { if (r.state.current === card.owner) buffMyGeneral(r, card, m); },\n",
    "to": ""
   },

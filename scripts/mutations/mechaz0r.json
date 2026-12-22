@@ -123,7 +123,7 @@
   },
   {
    "name": "dervish silent",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/turns.ts",
    "from": "ModifierStartTurnWatchSummonDervish: startOfTurn(playNext)",
    "to": "ModifierStartTurnWatchSummonDervish: startOfTurn(summonNext)"
   },

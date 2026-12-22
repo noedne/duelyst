@@ -9,46 +9,24 @@ import { allTiles, baseAtkOf, boardCards, cardAt, EGG, definitionOf, has, isActi
 import { freeTilesAround, freeTilesAroundWithout, pickSome } from './spawning.ts';
 import { PLAYS } from './plays.ts';
 import { shareKeywords } from './sharing.ts';
-import { applyModifier, listOf, removeModifier, savedListOf } from './lifecycle.ts';
-import { allUnits, cloneCard, cloneUnit, createCard, isBlocked, isDoomed, queuedUnitAt, unitStillAt, unitsOnBoard } from './board.ts';
+import { applyModifier, listOf, removeModifier } from './lifecycle.ts';
+import { allUnits, cloneCard, cloneUnit, isBlocked, isDoomed, queuedUnitAt, unitStillAt, unitsOnBoard } from './board.ts';
 import {
-  type Test, after, openingGambit, endOfTurn, endOfEveryTurn, startOfTurn, growing, myGeneralDamaged, anyoneDrawing, myUnitDying, bloodSurge,
-  unitDying, healing, replacing, opponentDrawing, castingSpell, enemyCastingSpell, opponentSummoning, summoning, ofRace, ofCard, fromHand, nearby,
-  whileThere, besideMyGeneral, bond,
+  type Test, after, openingGambit, endOfTurn, myGeneralDamaged, anyoneDrawing, myUnitDying, bloodSurge, unitDying, healing, replacing,
+  opponentDrawing, castingSpell, enemyCastingSpell, opponentSummoning, summoning, ofRace, ofCard, fromHand, nearby, whileThere, besideMyGeneral, bond,
 } from './when.ts';
 import {
-  type TurnRun, myGeneral, enemyGeneral, damage, heal, draw, give, damageRandomEnemy, putInHand, returnToHand, healSelf, unitsAround, enemiesAround,
-  myMinionsNear, enemyUnits, ofItsTribe, eggFrom, takePlaceOf, friendsOf, buffSelf, buffMyMinionsNear, damageMyGeneral, damageEnemyGeneral,
-  healMyGeneral, drawForMe, summonNext, playNext, affected, gainAbility, keywordOf, MECH,
+  myGeneral, enemyGeneral, damage, heal, draw, give, damageRandomEnemy, putInHand, healSelf, enemiesAround, enemyUnits, ofItsTribe, eggFrom,
+  takePlaceOf, friendsOf, buffSelf, damageEnemyGeneral, healMyGeneral, drawForMe, summonNext, playNext, affected, gainAbility, keywordOf, MECH,
 } from './what.ts';
 import { GAMBITS } from './gambits.ts';
 import { WISHES } from './wishes.ts';
 import { COMBAT } from './combat.ts';
-
-/**
- * Crystal Arbiter: at the end of your turn, a buff for the opponent's. Arriving on the opponent's turn,
- * a buff for the rest of it. The buffs are its own, not its ability's.
- */
-const crystalArbiter = (): ModifierBehaviour => {
-  const lasting = (turns: number): TurnRun => (r, card, m) => give(r, card, (m.gives ?? []).map((g) => ({ ...g, durationEndTurn: turns })));
-  const watch = endOfTurn(lasting(2));
-  return {
-    ...watch,
-    activated(r, card, m) {
-      watch.activated!(r, card, m);
-      if (r.state.current !== card.owner) lasting(1)(r, card, m);
-    },
-  };
-};
+import { TURNS } from './turns.ts';
 
 /** What a minion had from its general's emblem, and loses as it becomes the general. */
 const FROM_EMBLEMS: ReadonlySet<ModifierType> = new Set(['ModifierQuestBuffAbyssian', 'ModifierQuestBuffNeutral', 'ModifierQuestBuffVanar']);
 const flies = (card: Card) => card.modifiers.some((m) => m.type === 'ModifierFlying' || m.type === 'ModifierBandedFlying');
-const doom = (run: TurnRun): ModifierBehaviour => ({ removable: false, limit: 1, ...endOfTurn(run) });
-const becomes = (r: Resolver, card: Card, modifier: Modifier, type: ModifierType) => {
-  applyModifier(r, card, { type });
-  removeModifier(r, card, modifier);
-};
 /** As `myMinionsNear`, tile by tile, but a free tile counts the first unit queued to arrive there. */
 const myMinionsNearOrComing = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => allTiles(r.ctx)
   .filter((at) => Math.abs(at.x - card.x) <= radius && Math.abs(at.y - card.y) <= radius && (withSelf || !samePlace(at, card)))
@@ -73,9 +51,6 @@ const hasOpeningGambit = (r: Resolver, card: Card): boolean => {
     || ('followUp' in definition && definition.followUp !== undefined && !('notOpeningGambit' in definition)
       && !card.modifiers.some((m) => m.type === 'ModifierSilence'));
 };
-const buffMyGeneral: TurnRun = (r, card, m) => {
-  for (const spec of m.gives ?? []) applyModifier(r, myGeneral(r, card), spec, m);
-};
 const FREE: ModifierSpec = { type: 'ModifierManaCostChange', buffs: { manaCost: 0 }, absolute: ['manaCost'] };
 /** Whether this has just come true. It stays true once it is. */
 function wishesGranted(r: Resolver, card: Card, m: Modifier): boolean {
@@ -89,6 +64,7 @@ export const WATCHERS = {
   ...GAMBITS,
   ...WISHES,
   ...COMBAT,
+  ...TURNS,
 
   // ---- Acting on players: what cards cost, how many you draw or replace ----
   // Gives the generals something for as long as it is in play.
@@ -168,22 +144,6 @@ export const WATCHERS = {
       if (dead.length > 0) r.randomInt(dead.length);
     },
   },
-  // Doom: at the end of each of its owner's turns, a step closer.
-  ModifierDoomed3: doom((r, card, m) => becomes(r, card, m, 'ModifierDoomed2')),
-  ModifierDoomed2: doom((r, card, m) => { if (m.endTurnsElapsed > 1) becomes(r, card, m, 'ModifierDoomed'); }),
-  ModifierDoomed: doom((r, card, m) => {
-    if (m.endTurnsElapsed <= 1) return; // it came at the end of this same turn
-    r.submit({ type: 'KillAction', player: card.owner!, source: enemyGeneral(r, card), target: card });
-    removeModifier(r, card, m);
-  }),
-  // Psychic Conduit's: gives the unit back as the turn ends.
-  ModifierEndTurnWatchSwapAllegiance: endOfTurn((r, card) => r.submit({ type: 'SwapUnitAllegianceAction', target: card })),
-  ModifierEndTurnWatchRefreshArtifacts: endOfTurn((r, card) => {
-    r.submit({ type: 'RefreshArtifactChargesAction', player: card.owner!, source: card, target: myGeneral(r, card) });
-  }),
-  ModifierEndEveryTurnWatchDamageOwner: endOfEveryTurn((r, card, m) => {
-    r.submit({ type: 'DamageAction', player: card.owner!, source: card, target: myGeneral(r, card), amount: m.amount! });
-  }),
   ModifierCannotCastSpellsByCost: {}, // likewise, for Magesworn
 
   // ---- Deaths, healing, cards and spells ----
@@ -311,75 +271,6 @@ export const WATCHERS = {
   ModifierSummonWatchFromActionBarByOpeningGambitBuffSelf: summoning((r, card, m, a) => (
     fromHand(r, card, m, a) && hasOpeningGambit(r, targetOf(r, a)!)))(buffSelf),
 
-  // ---- Every turn ----
-  ModifierEndTurnWatchApplyModifiers: endOfTurn(buffMyMinionsNear),
-  ModifierEndTurnWatchGainTempBuff: crystalArbiter(),
-  ModifierEndTurnWatchDamageAllMinions: endOfTurn((r, card, m) => {
-    for (const at of allTiles(r.ctx)) {
-      const unit = unitStillAt(r, at);
-      if (unit && unit !== card && !unit.general) damage(r, card, unit, m.amount!);
-    }
-  }),
-  ModifierEndTurnWatchDamageNearbyEnemy: endOfTurn((r, card, m) => {
-    for (const unit of enemiesAround(r, card)) if (!unit.general) damage(r, card, unit, m.amount!);
-  }),
-  // Eternity Painter. The original adds how tired each enemy was to the one card its ability names, so all
-  // it ever paints get the whole list, and are as tired as the first was.
-  ModifierEndTurnWatchTransformNearbyEnemies: endOfTurn((r, card, m) => {
-    const labels = r.state.lists[m.index] ??= savedListOf(m);
-    const painted: Card[] = [];
-    for (const unit of enemiesAround(r, card).filter((u) => !u.general)) {
-      const label: ModifierSpec = { type: 'ModifierTransformed', exhaustion: { exhausted: unit.exhausted, movesMade: unit.movesMade, attacksMade: unit.attacksMade } };
-      r.submit({ type: 'RemoveAction', player: card.owner!, target: unit });
-      labels.push(label);
-      for (const earlier of painted) earlier.unattached.push(label);
-      const target = createCard(r, m.summon!, unit.owner!, labels as ModifierSpec[]);
-      painted.push(target);
-      r.submit({ type: 'PlayCardAsTransformAction', player: unit.owner!, to: { x: unit.x, y: unit.y }, target });
-    }
-  }),
-  ModifierEndTurnWatchHealNearby: endOfTurn((r, card, m) => {
-    for (const unit of unitsAround(r, card)) if (unit.owner === card.owner && !unit.general) heal(r, card, unit, m.amount!);
-  }),
-  ModifierEndTurnWatchSpawnEgg: endOfTurn(summonNext),
-  ModifierEndTurnWatchSpawnRandomEntity: endOfTurn(summonNext),
-  ModifierEndTurnWatchSpawnTile: endOfTurn(playNext),
-  ModifierGrow: growing(buffSelf),
-  ModifierGrowPermanent: growing((r, card, m) => give(r, card, m.gives)), // outlives what caused it
-  ModifierGrowOnBothTurns: {}, // read by Grow
-  ModifierEndTurnWatchApplyModifiersRandomly: endOfTurn((r, card, m) => {
-    for (const unit of pickSome(r, myMinionsNear(r, card, m), m.count ?? 1)) give(r, unit, m.gives);
-  }),
-  ModifierStartTurnWatchSummonDervish: startOfTurn(playNext),
-  // Wasteland Wraith: every enemy minion, then itself.
-  ModifierStartTurnWatchDestroySelfAndEnemies: startOfTurn((r, card) => {
-    for (const unit of enemyUnits(r, card).filter((u) => !u.general)) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: unit });
-    r.submit({ type: 'KillAction', player: card.owner!, source: card, target: card });
-  }),
-  // Lavastorm Obelysk: rightwards, then leftwards, with no source. The original spells the flag for
-  // generals two ways, so they are always spared.
-  ModifierStartTurnWatchDamageEnemiesInRow: startOfTurn((r, card, m) => {
-    const { columns } = r.ctx.rules.board;
-    const right = Array.from({ length: columns - card.x - 1 }, (_, i) => card.x + 1 + i);
-    const left = Array.from({ length: card.x }, (_, i) => card.x - 1 - i);
-    for (const x of [...right, ...left]) {
-      const unit = unitStillAt(r, { x, y: card.y });
-      if (unit && unit.owner !== card.owner && !unit.general) r.submit({ type: 'DamageAction', player: card.owner!, target: unit, amount: m.amount! });
-    }
-  }),
-  ModifierStartTurnWatchBounceToActionBar: {
-    limit: 1,
-    ...startOfTurn((r, card) => { if (isActive(card)) returnToHand(r, card); }),
-  },
-  ModifierStartTurnWatchDamageEnemyGeneralBuffSelf: startOfTurn((r, card, m) => {
-    damageEnemyGeneral(r, card, m);
-    buffSelf(r, card, m);
-  }),
-  ModifierStartTurnWatchDamageMyGeneral: startOfTurn(damageMyGeneral),
-  ModifierStartTurnWatchDamageRandom: startOfTurn((r, card, m) => { // anyone, itself included
-    for (const unit of pickSome(r, unitsOnBoard(r), 1)) damage(r, card, unit, m.amount!);
-  }),
-
   // ---- Standing in the right place ----
   ModifierSituationalBuffSelfIfSpriggin: whileThere((r, _card, m) => unitsOnBoard(r).some((u) => u.id === m.card && !isDoomed(r, u))), // Moro
   ModifierBandingAttack: whileThere(besideMyGeneral),
@@ -397,11 +288,6 @@ export const WATCHERS = {
       for (const target of pickSome(r, flyers, 1)) r.submit({ type: 'DrawCardAction', player: card.owner!, target, immediate: true });
     },
   },
-  // Hallowed Ground: heals your unit on it as your turn ends. The heal is whoever's turn it is.
-  ModifierHallowedGround: endOfTurn((r, card, m) => {
-    const unit = unitStillAt(r, card);
-    if (unit?.owner === card.owner) healSelf(r, unit, m.amount!, card);
-  }),
   ModifierHallowedGroundBuff: {}, // an aura that marks the unit on it
   ModifierPrimalTile: {}, // Primal Flourish: an aura that gives Grow
   ModifierPrimalProtection: {}, // marks the minion on it
@@ -451,22 +337,6 @@ export const WATCHERS = {
       const dead = targetOf(r, a);
       return a.type === 'DieAction' && dead?.kind === 'unit' && dead.owner === card.owner && dead !== card;
     })(drawForMe),
-  },
-  PlayerModifierEndTurnRespawnEntityWithBuff: {
-    activeIn: 'everywhere',
-    removable: false,
-    endTurn(r, card, m) {
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: m.at!, summon: m.summon!, summonWith: m.summonWith ?? [] });
-    },
-  },
-  PlayerModifierEndTurnRespawnEntityAnywhere: {
-    activeIn: 'everywhere',
-    removable: false,
-    endTurn(r, card, m) {
-      const free = allTiles(r.ctx).filter((at) => !isBlocked(r, at));
-      if (free.length === 0) return;
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: free[r.randomInt(free.length)]!, summon: m.summon!, summonWith: m.summonWith ?? [] });
-    },
   },
   PlayerModiferCanSummonAnywhere: { activeIn: 'everywhere', removable: false }, // an aura. (The original's spelling)
   ModifierBandingDealDamageWatchDrawCard: whileThere(besideMyGeneral),
@@ -570,11 +440,6 @@ export const WATCHERS = {
   ModifierBondSpawnEntity: bond((r, card, m) => {
     for (const to of pickSome(r, freeTilesAround(r, card), m.count ?? 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
   }),
-  ModifierStartTurnWatchSwapStats: startOfTurn((r, card) => {
-    card.damage = 0;
-    const { atk, hp } = statsOf(r.ctx, card, false);
-    applyModifier(r, card, { type: 'Modifier', buffs: { atk: hp, maxHP: atk }, absolute: ['atk', 'maxHP'] });
-  }),
 
   // ---- Wartech: Blood Surge ----
   ModifierSynergizeBuffSelf: bloodSurge(buffSelf),
@@ -651,8 +516,4 @@ export const WATCHERS = {
   ModifierAlwaysInfiltrated: {},
   ModifierAuraAboveAndBelow: {}, // Sunbond Pavise: an aura
   ModifierSpellWatchDrawCard: castingSpell(drawForMe),
-  ModifierStartTurnWatchApplyTempArtifactModifier: { // Iris Barrier
-    activated(r, card, m) { if (r.state.current === card.owner) buffMyGeneral(r, card, m); },
-    ...startOfTurn((r, card, m) => buffMyGeneral(r, card, m)),
-  },
 } satisfies Partial<Record<ModifierType, ModifierBehaviour>>;
