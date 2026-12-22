@@ -1244,3 +1244,75 @@ test('Eternal Heart still saves its wearer from the blow that breaks it, but not
     assert.equal(s.state.status, 'over');
   });
 });
+
+test('two Nekomatas that die together can draw the same minion', () => {
+  everySeed(40, [CARD.Nekomata, SQUIRE, SQUIRE, SQUIRE, SQUIRE, SQUIRE], [CARD.Tempest], (s) => {
+    s.play(CARD.Nekomata, at(1, 2)).play(CARD.Nekomata, at(1, 1)).play(SQUIRE, at(1, 3)).end().play(CARD.Tempest, at(4, 4));
+    assert.equal(s.unit(at(1, 2)), undefined);
+  });
+});
+
+test('Nethermeld needs Shadow Creep that nobody stands on', () => {
+  scenario([CARD.Nethermeld, CARD.ShadowNova, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 1)).play(SQUIRE, at(1, 2)).end().end();
+    s.play(SQUIRE, at(0, 1)).play(CARD.ShadowNova, at(0, 1)); // your general has the fourth tile
+    assert.equal(s.isLegal(CARD.Nethermeld, at(1, 1)), false);
+  });
+});
+
+test('Inkling Surge ignores the enemy\'s Wraithlings', () => {
+  scenario([CARD.InklingSurge], [CARD.InklingSurge], (s) => {
+    s.play(CARD.InklingSurge, at(1, 2)).end();
+    const held = s.handSize(1);
+    s.play(CARD.InklingSurge, at(7, 2));
+    assert.equal(s.handSize(1), held - 1);
+  });
+});
+
+test('Azure Summoning takes no notice of a copy, which isn\'t played from the hand', () => {
+  scenario([CARD.AzureSummoning, CARD.FractalReplication, CARD.WindShrike], [SQUIRE], (s) => {
+    s.play(CARD.WindShrike, at(1, 2)).end().end().skipUnlessHolding(CARD.AzureSummoning, CARD.FractalReplication);
+    s.play(CARD.AzureSummoning, at(4, 4));
+    const held = s.handSize(0);
+    s.play(CARD.FractalReplication, at(1, 2)).choose(at(1, 1)).choose(at(1, 3));
+    assert.equal(s.units(CARD.WindShrike, 0).length, 3);
+    assert.equal(s.handSize(0), held - 1);
+  });
+});
+
+test('a mirage hit by Frenzy, rather than attacked, stays', () => {
+  scenario([CARD.SuperiorMirage], [CARD.WildTahr], (s) => {
+    s.end().play(CARD.WildTahr, at(7, 2)).end().play(CARD.SuperiorMirage, at(7, 2)).end();
+    const [victim] = s.units(CARD.WildTahr, 0);
+    s.attack(at(7, 2), victim!);
+    const left = s.units(CARD.WildTahr, 0);
+    assert.equal(left.length, 2);
+    assert.ok(left.every((mirage) => mirage.damage > 0));
+  });
+});
+
+test('a minion that Mindlathe borrowed goes home even if it is dispelled', () => {
+  scenario([CARD.Mindlathe, CARD.SunBloom], [CARD.BrightmossGolem], (s) => {
+    s.play(CARD.Mindlathe, ME).move(ME, at(2, 2)).end().play(CARD.BrightmossGolem, at(7, 2)).end();
+    s.move(at(2, 2), at(4, 2)).end().move(at(7, 2), at(5, 2)).end();
+    s.attack(at(4, 2), at(5, 2)).play(CARD.SunBloom, at(5, 2));
+    assert.equal(s.unit(at(5, 2))!.owner, 0);
+    s.end();
+    assert.equal(s.unit(at(5, 2))!.owner, 1);
+  });
+});
+
+test('Dagona gives back an egg that still hatches', () => {
+  scenario([CARD.Dagona], [SQUIRE, CARD.EggMorph, PHOENIX_FIRE, PHOENIX_FIRE], (s) => {
+    s.end().play(SQUIRE, at(7, 2)).play(CARD.EggMorph, at(7, 2)).end().play(CARD.Dagona, at(7, 2)).end();
+    for (let turn = 0; turn < 6 && s.unit(at(7, 2))!.id === CARD.Dagona; turn += 1) {
+      s.skipUnlessHolding(PHOENIX_FIRE);
+      s.play(PHOENIX_FIRE, at(7, 2));
+      if (s.unit(at(7, 2))!.id === CARD.Dagona) s.end().end();
+    }
+    assert.equal(s.unit(at(7, 2))!.id, CARD.ChrysalisEgg);
+    s.end().end();
+    assert.equal(s.unit(at(7, 2))!.id, SQUIRE);
+    assert.equal(s.unit(at(7, 2))!.owner, 1);
+  });
+});

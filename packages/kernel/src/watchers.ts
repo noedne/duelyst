@@ -461,13 +461,13 @@ export const WATCHERS = {
 
   // ---- Dying Wish ----
   ModifierDyingWishSpawnEntity: dyingWish(summonNext),
-  // Dagona takes the place of a minion, and gives it back as it was printed when it dies.
+  // Dagona takes the place of a minion, and gives back a fresh one like it when it dies.
   ModifierCustomSpawnOnOtherUnit: { activeIn: 'everywhere' }, // read by canSummonAt
   ModifierOpeningGambitDagona: openingGambit((r, card) => {
     const eaten = unitStillAt(r, card);
     if (!eaten || eaten === card) return;
     const wish = card.modifiers.find((m) => m.type === 'ModifierDyingWishDagona');
-    if (wish) Object.assign(wish, { summon: eaten.id, summonFor: eaten.owner });
+    if (wish) Object.assign(wish, { summon: eaten.id, summonWith: identityOf(r, eaten), summonFor: eaten.owner });
     r.submit({ type: 'RemoveAction', player: card.owner!, target: eaten });
   }),
   ModifierDyingWishDagona: dyingWish((r, card, m) => { if (m.summon !== undefined) summonBeside(r, card, m); }),

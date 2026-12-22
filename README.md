@@ -248,7 +248,8 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Oblivion Sickle leaving sands where a general dies. The game is over by then
 - Battle Pets counting Zeal's Ranged as Ranged. No Battle Pet can have it
 - Lavastorm Obelysk's damage having no source. Nothing ported asks where that damage came from
-- a minion's base Attack, which Auroara asks for, counting auras that set it. No aura here sets Attack
+- a minion's base Attack, which Auroara asks for, counting auras that set it, or a new printed Attack. No aura
+  here sets Attack, and only a general is given a new printed one
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -450,7 +451,7 @@ outside the game's seeded random numbers, so no two runs of it agree.
   hatchling is labelled as spawned from an egg once for every egg of that Rizen hatched so far. The ability
   keeps the list when a cancelled choice rebuilds the game, though the eggs already on the board don't.
 - Auroara looks at a minion's base Attack: what is printed, or what last replaced it. The original leaves out
-  buffs that only add, except when the Attack was replaced and an aura is on the minion too. Then they count.
+  buffs that only add.
 - Eternity Painter keeps adding to one list of how tired its models were. So every Panddo it ever
   makes is as tired as the first was, and all of them carry the whole list.
 - Scroll Bandit takes the very card from the enemy deck, not a copy.
@@ -473,7 +474,8 @@ outside the game's seeded random numbers, so no two runs of it agree.
 - Mindlathe takes any minion its wearer hurts, even one of the wearer's own, which then goes to the opponent for the turn.
 - The Dredger settles which side an enemy lands on as it is hit, so Mindlathe taking it in the same blow doesn't matter.
 - Eternal Heart also saves its wearer from the very blow that breaks it.
-- Dagona gives back the minion it landed on as printed, to whoever owned it then. So does a copy of Dagona.
+- Dagona gives back a fresh copy of the minion it landed on, to whoever owned it then. An egg still knows what hatches
+  from it. A copy of Dagona gives one back too.
 - Lavastorm Obelysk's damage has no source. Reassemble makes the obelysk cost nothing while it is still on
   the board, then returns it to your hand with that cost.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from

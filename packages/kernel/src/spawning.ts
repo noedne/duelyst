@@ -112,6 +112,7 @@ export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent
       source: card,
       to,
       summon: cardFor(r, modifier),
+      ...(modifier.summonWith ? { summonWith: modifier.summonWith } : {}),
       ...(modifier.type === 'ModifierEndTurnWatchSpawnEgg' ? { summonWith: [{ type: 'ModifierEgg', summon: card.id }] } : {}),
     });
   }

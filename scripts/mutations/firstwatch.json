@@ -416,7 +416,8 @@
    "name": "base Attack ignores what replaced it",
    "file": "packages/kernel/src/queries.ts",
    "from": "const replaced = !last ? printed :",
-   "to": "const replaced = !last || last ? printed :"
+   "to": "const replaced = !last || last ? printed :",
+   "known": true
   },
   {
    "name": "base Attack never counts auras",
@@ -698,8 +699,8 @@
   {
    "name": "Blood Rage misses blows struck back",
    "file": "packages/kernel/src/resolver.ts",
-   "from": "const now = this.submitted.filter(isDamage)",
-   "to": "const now = this.submitted.filter((a) => isDamage(a) && !a.parent)"
+   "from": "submitted.filter(isDamage).map(({ type",
+   "to": "submitted.filter((a) => isDamage(a) && !a.parent).map(({ type"
   },
   {
    "name": "Blood Rage counts last turn's blows too",
@@ -896,8 +897,14 @@
   {
    "name": "Dagona gives minions to its own player",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "{ summon: eaten.id, summonFor: eaten.owner }",
-   "to": "{ summon: eaten.id, summonFor: card.owner }"
+   "from": "summonFor: eaten.owner }",
+   "to": "summonFor: card.owner }"
+  },
+  {
+   "name": "Dagona forgets what hatches from an egg",
+   "file": "packages/kernel/src/watchers.ts",
+   "from": "summonWith: identityOf(r, eaten), summonFor",
+   "to": "summonFor"
   },
   {
    "name": "Dagona's minion comes back anywhere near",
@@ -946,6 +953,12 @@
    "file": "packages/kernel/src/spells.ts",
    "from": "buffs: count > 0 ? { atk: count * effect.atk, maxHP: count * effect.maxHP } : {} });",
    "to": "buffs: { atk: count * effect.atk, maxHP: count * effect.maxHP } });"
+  },
+  {
+   "name": "Blood Rage misses blows still queued",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "const now = this.submitted.filter(isDamage)",
+   "to": "const now = this.submitted.filter(() => false)"
   }
  ]
 }
