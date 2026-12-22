@@ -244,6 +244,19 @@ test('Orb Weaver summons another, which makes no copy of its own', () => {
   });
 });
 
+test('a copy counts as summoned, for either player’s cards that watch for that', () => {
+  scenario([ORB_WEAVER, CARD.PortalGuardian], [CARD.CrimsonOculus], (s) => {
+    const guardian = at(0, 1);
+    const oculus = at(7, 2);
+    s.play(CARD.PortalGuardian, guardian).end().play(CARD.CrimsonOculus, oculus).end();
+    const atk = () => [guardian, oculus].map((p) => Number(s.stats(p).split('/')[0]));
+    const [mine, theirs] = atk();
+    s.play(ORB_WEAVER, at(1, 2)).choose(at(2, 3));
+    assert.ok(s.lastEvents().some((e) => e.type === 'CloneEntityAction'));
+    assert.deepEqual(atk(), [mine! + 2, theirs! + 2]); // once for the Orb Weaver, once for its copy
+  });
+});
+
 test('Star’s Fury: a Dervish before every enemy whose front is free', () => {
   scenario([STARS_FURY, SQUIRE], [SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 3)).play(SQUIRE, at(7, 2)).end();
