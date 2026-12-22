@@ -4,7 +4,7 @@
 import type { ActionType, Card, ModifierSpec, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { cardAt, definitionOf, generalOf, isActive, samePlace, spellOf, isHidden } from './queries.ts';
-import { PLAYS } from './actions.ts';
+import { PLAYS } from './plays.ts';
 import { applyModifier, copiesOf, removeModifier, sync } from './lifecycle.ts';
 
 /** A unit with one of these queued against it is treated as already gone. */

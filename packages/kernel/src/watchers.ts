@@ -13,7 +13,7 @@ import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, isOurTile, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
 } from './spawning.ts';
 import { startBuffering } from './events.ts';
-import { PLAYS } from './actions.ts';
+import { PLAYS } from './plays.ts';
 import { BEHAVIOURS, hatch } from './modifiers.ts';
 import { progressBuildings } from './building.ts';
 import { shareKeywords } from './sharing.ts';

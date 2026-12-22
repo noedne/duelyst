@@ -26,7 +26,8 @@ import {
 } from './queries.ts';
 import { damageOf, isDamage } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
-import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
+import { DEPTH_FIRST, EXECUTE, prepare } from './actions.ts';
+import { PLAYS } from './plays.ts';
 import * as board from './board.ts';
 import { emit } from './events.ts';
 import { sync } from './lifecycle.ts';

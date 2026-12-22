@@ -21,7 +21,7 @@ import {
   allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
 } from './queries.ts';
 import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, createFromList, removeModifier } from './lifecycle.ts';
-import { PLAYS } from './actions.ts';
+import { PLAYS } from './plays.ts';
 import { arrivedThisTurn, createCard, isBlocked, isDoomed, unitStillAt, unitsOnBoard } from './board.ts';
 
 /** Whether a player has just played a card that this made cheaper or dearer. */
