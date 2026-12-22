@@ -200,24 +200,20 @@ changes nothing the comparison can see, so check them again as cards are added:
   reaching the Bloodbound Spell's card; how far used or aged a stolen minion's gifts are;
   both players' hands being in the right order for one aura; Kujata sparing itself; Flash
   Reincarnation ignoring your opponent's cards; and the extra replace resisting a dispel
-- MECHAZ0R and Dervishes: parts that have stopped counting; a second progress counter; a Wind
-  Dervish on the opponent's turn, which is the only time it would show that it leaves at the
-  end of either turn;
-  a second copy of either of their one-at-a-time abilities; and Dunecaster sparing other cards'
+- a second copy of the ability that makes a Wind Dervish leave; and Dunecaster sparing other cards'
   abilities that happen to be the same as a Wind Dervish's
 - three checks that something hasn't taken the tile before a clone or a Star's Fury Dervish arrives
 - extra labels on hatched eggs after cancelling a choice, when some copies had already hatched
 - a card played out of a deck or a hand that finds its tile taken; The Scientist's ability
   having no interest in spells that only aim at enemies, or that nobody chose to cast; and
   Araki Headhunter passing over a minion that was dispelled as it arrived
-- an uncontrollable general with Celerity acting twice; one whose planned attack becomes
-  impossible before it lands; and what it has planned being dropped when a choice is cancelled
+- an uncontrollable general whose planned attack becomes impossible before it lands; and what it has planned being dropped when a choice is cancelled
 - Night Watcher sparing a general with Rush; Prophet of the White Palm ignoring spell damage that
   comes from something other than the spell; Darkspine Elemental leaving alone any tile of
   yours that isn't creep; which of Abyssal Juggernaut's bonuses goes first, and its count
   starting over if it stops working for a while; and Zurael passing over the dead who are
   already back
-- a unit that has been transformed twice over keeping only one of each marker; and Dance of Dreams
+- a unit transformed for a while twice over turning back only once; and Dance of Dreams
   ignoring its own general's death
 - an heir giving up its own gifts to its general as it takes over. Zir has none, so this is
   not ported

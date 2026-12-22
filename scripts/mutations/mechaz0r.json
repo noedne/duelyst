@@ -52,8 +52,7 @@
    "name": "counter limit",
    "file": "packages/kernel/src/counter.ts",
    "from": "  activeIn: 'everywhere',\n  removable: false,\n  limit: 1,\n  recount",
-   "to": "  activeIn: 'everywhere',\n  removable: false,\n  recount",
-   "known": true
+   "to": "  activeIn: 'everywhere',\n  removable: false,\n  recount"
   },
   {
    "name": "portal hand",
@@ -89,8 +88,7 @@
    "name": "ephemeral own turn",
    "file": "packages/kernel/src/modifiers.ts",
    "from": "endTurn(resolver, card) { resolver.submit({ type: 'RemoveAction'",
-   "to": "endTurn(resolver, card) { if (resolver.state.current === card.owner) resolver.submit({ type: 'RemoveAction'",
-   "known": true
+   "to": "endTurn(resolver, card) { if (resolver.state.current === card.owner) resolver.submit({ type: 'RemoveAction'"
   },
   {
    "name": "ephemeral dies",

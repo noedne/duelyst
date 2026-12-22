@@ -159,8 +159,7 @@
    "name": "transformed limit",
    "file": "packages/kernel/src/modifiers.ts",
    "from": "    cloneable: false,\n    limit: 1,\n    activated(resolver, card, modifier) {",
-   "to": "    cloneable: false,\n    activated(resolver, card, modifier) {",
-   "known": true
+   "to": "    cloneable: false,\n    activated(resolver, card, modifier) {"
   },
   {
    "name": "dreams owner",

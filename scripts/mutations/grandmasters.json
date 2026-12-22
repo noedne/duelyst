@@ -149,8 +149,7 @@
    "name": "pet celerity",
    "file": "packages/kernel/src/pets.ts",
    "from": "? [unit.index, unit.index] : [unit.index]",
-   "to": "? [unit.index] : [unit.index]",
-   "known": true
+   "to": "? [unit.index] : [unit.index]"
   },
   {
    "name": "pet leftover",

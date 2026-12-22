@@ -108,8 +108,7 @@
    "name": "pool sorted by ID",
    "file": "packages/kernel/src/queries.ts",
    "from": ")).map(({ id }) => id);",
-   "to": ")).map(({ id }) => id).sort((a, b) => a - b);",
-   "known": true
+   "to": ")).map(({ id }) => id).sort((a, b) => a - b);"
   },
   {
    "name": "pool misses its last card",
