@@ -294,7 +294,7 @@ export type Effect = { when?: When } & (
     turns?: number;
     with?: ModifierSpec[];
   }
-  /** Something silently takes its place, for the caster. It doesn't die. */
+  /** Takes it off the board. It doesn't die. */
   | { type: 'remove' }
   /** Turns a unit into an egg that hatches into it, or hatches an egg at once. */
   | { type: 'egg' }
@@ -392,7 +392,6 @@ export type Effect = { when?: When } & (
   | { type: 'reviveDyingWishes' }
   /** Your Battle Pets act at once. Other units of that race are readied. */
   | { type: 'callAllPets' }
-  /** Minions in your hand that have this ability. */
   /** Minions held with this ability, or with any ability of this kind. */
   | { type: 'applyToHand'; carrying: ModifierType | 'dyingWish'; alsoDeck?: true; modifiers: ModifierSpec[] }
   /** Destroys your shadow creep, and deals a damage for each one. */
@@ -843,9 +842,9 @@ export interface ModifierSpec {
   alsoAllies?: true;
   /** Counts the death of generals too. */
   alsoGenerals?: true;
-  /** For a hidden card: what it is played as, and what that does when it is revealed. */
   /** Units an ability reaches all at once, as an aura would but only when it acts. */
   reaching?: Omit<Aura, 'grants'>;
+  /** For a hidden card: what it is played as, and what that does when it is revealed. */
   sentinel?: { token: number; ability: ModifierSpec };
   /** For a card with Build: what it is played as, and the ability that turns that into the card. */
   build?: { token: number; ability: ModifierSpec };
@@ -884,9 +883,9 @@ export interface Modifier extends ModifierSpec {
   absorbed?: number;
   /** For Eternal Heart: the action that would have killed its unit last. */
   savedFrom?: number;
-  /** Already did its once-a-turn job. */
   /** Cards an ability has still to hand out, once it has started. A copy starts again from `cards`. */
   cardsLeft?: number[];
+  /** Has done its job already: for this turn, or for good if it works only once. */
   used?: boolean;
   /** Has had its chance and stays off: for good, or until the turn ends if it works once a turn. */
   triggered?: boolean;
@@ -1111,10 +1110,11 @@ export interface GameState {
   unitsSummoned: { card: number; player: PlayerIndex }[];
   /** Everything anyone has tried to put on the board, in any way, oldest first. */
   putOnBoard: { card: number; player: PlayerIndex; type: ActionType }[];
-  /** Units that spells destroyed, or gave Attack to, oldest first. `spell` is the action that cast it. For the Mythrons' trials. */
-  /** Cards put in a hand or deck, and whose. `forgotten`: those not looked up since a cancelled choice. See lookBack(). */
+  /** Cards put in a hand or deck, and whose. */
   handedTo: { card: number; player: PlayerIndex }[];
+  /** Those of `handedTo` not looked up since a cancelled choice. See lookBack(). */
   forgotten: { card: number; player: PlayerIndex }[];
+  /** Units that spells destroyed, or gave Attack to, oldest first. `spell` is the action that cast it. For the Mythrons' trials. */
   doneBySpells: { action: number; type: 'DieAction' | 'ApplyModifierAction'; player: PlayerIndex; card: number; spell: number }[];
   /** Lists that copies share, by the modifier that was copied. */
   lists: Record<number, SharedList>;

@@ -738,7 +738,6 @@ export const WATCHERS = {
       if (egg) r.trigger(unit, egg, () => hatch(r, unit, egg));
     }
   }),
-  // Psychic Conduit's: gives the unit back as the turn ends.
   // Doom: at the end of each of its owner's turns, a step closer.
   ModifierDoomed3: doom((r, card, m) => becomes(r, card, m, 'ModifierDoomed2')),
   ModifierDoomed2: doom((r, card, m) => { if (m.endTurnsElapsed > 1) becomes(r, card, m, 'ModifierDoomed'); }),
@@ -747,6 +746,7 @@ export const WATCHERS = {
     r.submit({ type: 'KillAction', player: card.owner!, source: enemyGeneral(r, card), target: card });
     removeModifier(r, card, m);
   }),
+  // Psychic Conduit's: gives the unit back as the turn ends.
   ModifierEndTurnWatchSwapAllegiance: endOfTurn((r, card) => r.submit({ type: 'SwapUnitAllegianceAction', target: card })),
   ModifierEndTurnWatchRefreshArtifacts: endOfTurn((r, card) => {
     r.submit({ type: 'RefreshArtifactChargesAction', player: card.owner!, source: card, target: myGeneral(r, card) });
@@ -1061,7 +1061,6 @@ export const WATCHERS = {
   ModifierBandingRanged: whileThere(besideMyGeneral),
 
   // ---- Tiles ----
-  // Hallowed Ground: heals your unit on it as your turn ends. The heal is whoever's turn it is.
   // Mindlathe: any minion, even one of yours, which then goes to the opponent until the turn ends.
   ModifierDealDamageWatchControlEnemyMinionUntilEOT: dealingDamage((r, card, _m, a) => {
     const target = targetOf(r, a);
@@ -1106,6 +1105,7 @@ export const WATCHERS = {
       for (const target of pickSome(r, flyers, 1)) r.submit({ type: 'DrawCardAction', player: card.owner!, target, immediate: true });
     },
   },
+  // Hallowed Ground: heals your unit on it as your turn ends. The heal is whoever's turn it is.
   ModifierHallowedGround: endOfTurn((r, card, m) => {
     const unit = unitStillAt(r, card);
     if (unit?.owner === card.owner) healSelf(r, unit, m.amount!, card);
