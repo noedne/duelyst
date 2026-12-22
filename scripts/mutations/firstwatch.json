@@ -536,7 +536,7 @@
   },
   {
    "name": "Moro is always strong",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "unitsOnBoard(r).some((u) => u.id === m.card && !isDoomed(r, u))), // Moro",
    "to": "m.card !== undefined), // Moro"
   },

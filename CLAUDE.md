@@ -36,7 +36,7 @@ help and a faster kernel doesn't.
 
 1. `npm run missing`, then read each card's classes in the original, and their parents.
 2. Add the IDs to `extract.cjs` and run `npm run extract-cards`. Define the cards in `packages/cards/src`.
-3. Reuse what is there: `watchers.ts` pairs a *when* from `when.ts` with a *what* from `what.ts`, and most cards are one line. Add an
+3. Reuse what is there: abilities pair a *when* from `when.ts` with a *what* from `what.ts`, and most cards are one line. Add an
    effect or ability type only if nothing fits.
 4. Add a theme to `packages/parity/src/themes.ts` with the new cards and whatever interferes with them.
 5. Play a few hundred themed games. Fix differences until there are none. Keep the shrunk game behind each
@@ -57,7 +57,9 @@ seeds that haven't been used, on the exact code being committed.
 - `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order, with
   help from `lifecycle.ts` (modifiers coming and going), `board.ts` (cards and where they are), `events.ts`
   (phases and buffering) and `rollback.ts` (cancelling a choice). `actions.ts` says what each action does,
-  `spells.ts` what a spell's effects do. `watchers.ts` and `modifiers.ts` are abilities, made of parts in `when.ts` and `what.ts`, with Build in
+  `spells.ts` what a spell's effects do. Abilities that pair a *when* from `when.ts` with a *what* from `what.ts` are in a file for each kind of *when*:
+  `gambits.ts`, `wishes.ts`, `combat.ts`, `turns.ts`, `reactions.ts` and `ongoing.ts`, joined in `watchers.ts`. Those with rules of their own are in
+  `modifiers.ts`, with Build in
   `building.ts` and shared keywords in `sharing.ts`, `legality.ts`
   decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped.
@@ -71,6 +73,9 @@ seeds that haven't been used, on the exact code being committed.
 
 ## Traps
 
+- The files of abilities import each other in circles, through `lifecycle.ts` and `modifiers.ts`. That works because
+  they are loaded by way of `index.ts`: a test that needs one of them imports `index.ts` first. What a file needs as it loads, rather
+  than when it is called, belongs in one that imports nothing but types, like `plays.ts`.
 - A cancelled choice restores a saved game, and the original rebuilds itself from JSON when it does. Shared
   lists stop being shared and some counters start over. `restoreSnapshot()` copies this. Test new state that
   lives on a modifier with a cancelled choice.

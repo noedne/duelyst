@@ -246,7 +246,7 @@
   },
   {
    "name": "Decorated Enlistee is strong while hurt",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "return hp === maxHp;",
    "to": "return hp > 0 && maxHp > 0;"
   },

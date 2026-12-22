@@ -192,13 +192,13 @@
   },
   {
    "name": "Pantheran counts the enemy spells",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": ".filter((spell) => spell.owner === card.owner).map((spell) => spell.id)",
    "to": ".map((spell) => spell.id)"
   },
   {
    "name": "Pantheran forgets history",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/ongoing.ts",
    "from": "activated(r, card, m) { if (wishesGranted(r, card, m)) applyModifier(r, card, FREE); },",
    "to": ""
   },
