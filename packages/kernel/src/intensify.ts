@@ -4,7 +4,7 @@ import type { ActionType, Card, Modifier, ModifierSpec, ModifierType } from './t
 import type { Resolver } from './resolver.ts';
 import type { ModifierBehaviour } from './behaviour.ts';
 import { cardAt, generalOf } from './queries.ts';
-import { PLAYS } from './actions.ts';
+import { PLAYS } from './plays.ts';
 import { applyModifier, removeModifier } from './lifecycle.ts';
 import { createCard } from './board.ts';
 import { freeTilesAround, pickSome } from './spawning.ts';

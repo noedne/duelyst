@@ -5,7 +5,7 @@ import type { Action, ActionType, Card, GameState, Modifier, ModifierType, Playe
 import type { Resolver } from './resolver.ts';
 import { targetOf, type ModifierBehaviour } from './behaviour.ts';
 import { allTiles, baseAtkOf, cardAt, costOf, factionOf, has, unitDefinition, wornArtifacts } from './queries.ts';
-import { PLAYS } from './actions.ts';
+import { PLAYS } from './plays.ts';
 import { applyModifier, identityOf, removeModifier } from './lifecycle.ts';
 import { everywhereElse, minionsCosting, pickSome } from './spawning.ts';
 import { isBlocked, unitsOnBoard, unitStillAt } from './board.ts';
@@ -145,7 +145,6 @@ const countingSpells = (test: (r: Resolver, card: Card, done: Done) => boolean):
   };
 };
 
-// (Sets can't include PLAYS: as this file loads, actions.ts may not have yet.)
 const MOVES: ReadonlySet<ActionType> = new Set([
   'MoveAction', 'TeleportAction', 'RandomTeleportAction', 'TeleportInFrontOfUnitAction', 'TeleportBehindUnitAction', 'SwapGeneralAction', 'SwapUnitsAction',
 ]);

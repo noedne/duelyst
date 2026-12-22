@@ -19,12 +19,6 @@ export const DEPTH_FIRST: ReadonlySet<ActionType> = new Set([
   'ApplyModifierAction', 'RemoveModifierAction', 'RevealHiddenCardAction', 'SwapGeneralAction',
 ]);
 
-/** These put a card on the board. */
-export const PLAYS: ReadonlySet<ActionType> = new Set([
-  'PlayCardFromHandAction', 'PlaySignatureCardAction', 'PlayCardAction', 'PlayCardSilentlyAction', 'CloneEntityAction',
-  'CloneEntityAsTransformAction', 'PlayCardAsTransformAction',
-]);
-
 const targetOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.target));
 const sourceOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.source));
 const ownerOf = (card: Card) => must(card.owner);
