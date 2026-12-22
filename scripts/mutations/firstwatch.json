@@ -245,8 +245,8 @@
   {
    "name": "Letigress summons loudly",
    "file": "packages/kernel/src/combat.ts",
-   "from": "freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });",
-   "to": "freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardAction', player: card.owner!, source: card, to, summon: m.summon! });"
+   "from": "freeTilesAround(r, card), 1)) {\n      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });",
+   "to": "freeTilesAround(r, card), 1)) {\n      r.submit({ type: 'PlayCardAction', player: card.owner!, source: card, to, summon: m.summon! });"
   },
   {
    "name": "Battle Pets don't see Zeal's Ranged",

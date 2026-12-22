@@ -18,7 +18,8 @@ import { TRIALS } from './trials.ts';
 import { POOLS } from './pools.ts';
 import { counter } from './counter.ts';
 import {
-  allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
+  allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf,
+  unitDefinition,
 } from './queries.ts';
 import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, createFromList, removeModifier } from './lifecycle.ts';
 import { PLAYS } from './plays.ts';
@@ -107,7 +108,8 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     cloneable: false,
     before(resolver, card, _modifier, action) {
       if (!isAttack(action) || action.target !== card.index || action.noStrikeback) return;
-      if (action.parent && action.type !== 'ForcedAttackAction' && action.trigger !== 'ModifierBlastAttack' && action.trigger !== 'ModifierBlastAttackStrong') return;
+      if (action.parent && action.type !== 'ForcedAttackAction'
+        && action.trigger !== 'ModifierBlastAttack' && action.trigger !== 'ModifierBlastAttackStrong') return;
       const attacker = sourceOf(resolver, action);
       if (!attacker || attacker === card || !isActive(attacker)) return;
       const { atk, reach } = statsOf(resolver.ctx, card);
@@ -498,7 +500,9 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     activeIn: 'everywhere',
     limit: 1,
     activated(resolver, card, modifier) {
-      applyModifier(resolver, card, { type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'], cloneable: false }, modifier);
+      applyModifier(resolver, card, {
+        type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'], cloneable: false,
+      }, modifier);
     },
     removing(resolver, card) {
       resolver.submit({ type: 'RemoveAction', player: card.owner!, source: card, target: card });

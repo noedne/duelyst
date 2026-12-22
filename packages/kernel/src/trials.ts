@@ -192,7 +192,9 @@ const wearing: ModifierBehaviour = { ...emblem, activeIn: ['board'], ...whileThe
 const promote: TurnRun = (r, card, m) => {
   const units = allTiles(r.ctx).flatMap((at) => unitStillAt(r, at) ?? []);
   for (const unit of units.filter((u) => u.owner === card.owner && !u.general && u.id !== m.card)) {
-    const options = minionsCosting(r, [{ faction: factionOf(r.ctx, card), kind: 'unit', hidden: false, token: false, general: false }], costOf(r.ctx, unit) + 1, m.card!);
+    const options = minionsCosting(r, [{
+      faction: factionOf(r.ctx, card), kind: 'unit', hidden: false, token: false, general: false,
+    }], costOf(r.ctx, unit) + 1, m.card!);
     if (options.length === 0) continue;
     const summon = options[r.randomInt(options.length)]!;
     if (unitDefinition(r.ctx, summon).cost <= costOf(r.ctx, unit)) continue;
@@ -222,7 +224,8 @@ export const TRIALS = {
     status: 'ModifierQuestStatusLyonar',
     asksAll: true,
     eager: true,
-    past: (r, card) => r.state.putOnBoard.filter((put) => put.player === card.owner && isSummon(put.type) && isSmall(r, cardAt(r.state, put.card))).map((put) => put.card),
+    past: (r, card) => r.state.putOnBoard
+      .filter((put) => put.player === card.owner && isSummon(put.type) && isSmall(r, cardAt(r.state, put.card))).map((put) => put.card),
     counts: (r, card, a) => (a.player === card.owner && isSummon(a.type) && isSmall(r, targetOf(r, a)!) ? a.target! : undefined),
   }),
   // Play minions of different costs from your hand.
@@ -237,7 +240,10 @@ export const TRIALS = {
   }),
   // Cast spells that destroy your own minions, or your general.
   ModifierFateAbyssianDyingQuest: tallying({
-    status: 'ModifierQuestStatusAbyssian', asksAll: true, eager: true, ...countingSpells((r, card, done) => done.type === 'DieAction' && cardAt(r.state, done.card).owner === card.owner),
+    status: 'ModifierQuestStatusAbyssian',
+    asksAll: true,
+    eager: true,
+    ...countingSpells((r, card, done) => done.type === 'DieAction' && cardAt(r.state, done.card).owner === card.owner),
   }),
   // Cast spells that give a minion Attack, other than one the spell itself summoned.
   ModifierFateMagmarBuffQuest: tallying({
@@ -300,7 +306,8 @@ export const TRIALS = {
   // Those it gives go with it, unlike what the other emblems give.
   PlayerModifierEmblemSummonWatchFromHandMagmarBuffQuest: {
     ...emblem,
-    ...after('action', (r, card, _m, a) => a.type === 'PlayCardFromHandAction' && a.player === card.owner && targetOf(r, a)?.kind === 'unit')((r, _card, m, a) => {
+    ...after('action', (r, card, _m, a) => (
+      a.type === 'PlayCardFromHandAction' && a.player === card.owner && targetOf(r, a)?.kind === 'unit'))((r, _card, m, a) => {
       for (const gift of m.gives ?? []) applyModifier(r, targetOf(r, a)!, gift, m);
     }),
   },

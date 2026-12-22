@@ -165,7 +165,10 @@ export type Targets =
   | (UnitFilter & { intoFrontOfGeneral: true })
   /** A unit, optionally next to the card making the choice or next to your general. */
   | (UnitFilter & {
-    near?: 'source' | 'general'; /** Only if there are two such units. */ pair?: true; /** Only those with the least Attack. */ weakest?: true; notSpentEggs?: true;
+    near?: 'source' | 'general';
+    /** Only if there are two such units. */ pair?: true;
+    /** Only those with the least Attack. */ weakest?: true;
+    notSpentEggs?: true;
     /** Not next to either general. */ awayFromGenerals?: true;
     /** Only those standing on your tile of this kind. */ on?: number;
     /** Only while nobody stands on one of your tiles of this kind. */ ifTileFree?: number;
@@ -707,7 +710,8 @@ export type ModifierType =
   // Coreshatter: the rest.
   | 'ModifierBandingFlying' | 'ModifierBandedFlying' | 'ModifierFriendsguard' | 'ModifierStartTurnWatchImmolateDamagedMinions'
   | 'ModifierMyGeneralAttackWatchSpawnRandomEntityFromDeck' | 'ModifierMyMoveWatchAnyReasonDrawCard' | 'ModifierBackstabWatchSummonBackstabMinion'
-  | 'ModifierBackstabWatchApplyPlayerModifiers' | 'PlayerModifierTeamAlwaysBackstabbed' | 'ModifierAlwaysBackstabbed' | 'ModifierSummonWatchApplyModifiersToRanged'
+  | 'ModifierBackstabWatchApplyPlayerModifiers' | 'PlayerModifierTeamAlwaysBackstabbed' | 'ModifierAlwaysBackstabbed'
+  | 'ModifierSummonWatchApplyModifiersToRanged'
   | 'ModifierMyAttackWatchApplyModifiers' | 'ModifierStartTurnWatchRemoveEntity' | 'ModifierEnemyCannotCastBBS' | 'ModifierDyingWishGoldenGuide'
   | 'ModifierMyAttackWatchScarabBlast' | 'ModifierEquipFriendlyArtifactWatchGainAttackEqualToCost' | 'ModifierStartTurnWatchRestoreChargeToArtifacts'
   | 'ModifierDyingWishApplyModifiersToGenerals' | 'ModifierDyingWishReduceManaCostOfDyingWish' | 'ModifierOpeningGambitMoveEnemyGeneralForward'
@@ -728,7 +732,8 @@ export type ModifierType =
   | 'ModifierOpeningGambitSpawnTribal' | 'ModifierDyingWishSpawnTribal' | 'PlayerModifierSpellWatchHollowVortex'
   | 'ModifierSpellWatchAnywhereApplyModifiers' | 'ModifierMyAttackWatchGamble' | 'ModifierEndTurnWatchAnyPlayerPullRandomUnits'
   | 'ModifierFateVanarTokenQuest' | 'ModifierFateSingleton' | 'ModifierQuestStatusLyonar' | 'ModifierQuestStatusSonghai' | 'ModifierQuestStatusVetruvian'
-  | 'ModifierQuestStatusAbyssian' | 'ModifierQuestStatusMagmar' | 'ModifierQuestStatusVanar' | 'ModifierQuestStatusNeutral' | 'PlayerModifierEmblemEndTurnWatchLyonarSmallMinionQuest'
+  | 'ModifierQuestStatusAbyssian' | 'ModifierQuestStatusMagmar' | 'ModifierQuestStatusVanar' | 'ModifierQuestStatusNeutral'
+  | 'PlayerModifierEmblemEndTurnWatchLyonarSmallMinionQuest'
   | 'PlayerModifierEmblemSummonWatchSonghaiMeltdownQuest' | 'PlayerModifierEmblemSituationalVetQuestFrenzy' | 'PlayerModifierEmblemSituationalVetQuestFlying'
   | 'PlayerModifierEmblemSituationalVetQuestCelerity' | 'PlayerModifierEmblemSummonWatchAbyssUndyingQuest' | 'PlayerModifierEmblemSummonWatchVanarTokenQuest'
   | 'PlayerModifierEmblemSummonWatchSingletonQuest' | 'PlayerModifierEmblemSummonWatchFromHandMagmarBuffQuest' | 'ModifierQuestBuffVanar'
@@ -1025,7 +1030,10 @@ export interface Action {
   behind?: number;
   /** A new Bloodbound Spell, as the player's general had it when this was decided on. */
   spell?: number;
-  /** Random teleports: corners only, or one side of the board. Random damage: generals too. Leaving a deck: about to go to a hand. Replacing: a card did it, so it isn't one of the turn's. */
+  /**
+   * Random teleports: corners only, or one side of the board. Random damage: generals too. Leaving a deck: about to go
+   * to a hand. Replacing: a card did it, so it isn't one of the turn's.
+   */
   option?: 'corners' | 'oneStep' | 'generals' | 'left' | 'right' | 'changingHands' | 'forced' | 'fromDeck';
   exhaustion?: Exhaustion;
   modifier?: Modifier;

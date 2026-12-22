@@ -110,7 +110,8 @@ export const REACTIONS = {
     ...summoning(ofRace)(buffSelf),
   },
   // Echo Deliverant: beside the one summoned. A copy isn't copied again.
-  ModifierSummonWatchByRaceSummonCopy: summoning((r, card, m, a) => ofRace(r, card, m, a) && a.trigger !== 'ModifierSummonWatchByRaceSummonCopy')((r, card, _m, a) => {
+  ModifierSummonWatchByRaceSummonCopy: summoning((r, card, m, a) => (
+    ofRace(r, card, m, a) && a.trigger !== 'ModifierSummonWatchByRaceSummonCopy'))((r, card, _m, a) => {
     const unit = targetOf(r, a)!;
     for (const to of pickSome(r, freeTilesAround(r, unit), 1)) {
       r.submit({ type: 'CloneEntityAction', player: card.owner!, source: unit, to, target: cloneUnit(r, unit, card.owner!) });
@@ -219,7 +220,9 @@ export const REACTIONS = {
   ModifierReplaceWatchBuffSelf: replacing(buffSelf),
   ModifierInquisitorKron: replacing((r, card, m) => {
     const prisoner = m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!;
-    for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: prisoner });
+    for (const to of pickSome(r, freeTilesAround(r, card), 1)) {
+      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: prisoner });
+    }
   }),
   ModifierReplaceWatchDamageEnemy: replacing((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals')),
   ModifierDrawCardWatchCopySpell: after('action', (r, card, _m, a) => (

@@ -3,15 +3,17 @@
 import type { Action, Card, Casting, Effect, EffectOf, ModifierSpec, ModifierType, PlayerIndex, PoolFilter, Position, When } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, baseAtkOf, baseMaxHpOf, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, costOf, definitionOf, factionOf, generalOf, has, isHidden, isLocked, isStunned, matches, must, onBoard, poolOf,
-  samePlace, squareFrom, statsOf, unitDefinition, wornArtifacts,
+  allTiles, baseAtkOf, baseMaxHpOf, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, costOf, definitionOf,
+  factionOf, generalOf, has, isHidden, isLocked, isStunned, matches, must, onBoard, poolOf, samePlace, squareFrom, statsOf, unitDefinition, wornArtifacts,
 } from './queries.ts';
 import { BEHAVIOURS, hatch } from './modifiers.ts';
 
 const BATTLE_PET = 7; // the race
 import { callPet } from './pets.ts';
 import { freeTilesAround, isOurTile, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
-import { allUnits, anyUnitStillAt, arrivedThisTurn, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
+import {
+  allUnits, anyUnitStillAt, arrivedThisTurn, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, tileAt, unitStillAt, unitsOnBoard,
+} from './board.ts';
 import { applyModifier, gained, identityOf, removeModifier } from './lifecycle.ts';
 import { keywordsOf } from './sharing.ts';
 import { timesCast } from './intensify.ts';
@@ -104,8 +106,12 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'swapDeckCards', 'randomFromPool', 'newHand', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent', 'growAll', 'stealArtifact', 'intensifyHealth', 'intensifySummon', 'intensifyCreep', 'intensifyLure',
-  'copyLastSpell', 'summonEach', 'drawIfTiles', 'stealDeck', 'stealMinion', 'reviveWith']);
+const ONCE: ReadonlySet<Effect['type']> = new Set([
+  'draw', 'damageGenerals', 'swapDeckCards', 'randomFromPool', 'newHand', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets',
+  'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf',
+  'reviveRecent', 'growAll', 'stealArtifact', 'intensifyHealth', 'intensifySummon', 'intensifyCreep', 'intensifyLure', 'copyLastSpell',
+  'summonEach', 'drawIfTiles', 'stealDeck', 'stealMinion', 'reviveWith',
+]);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
 function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): boolean {
@@ -153,10 +159,13 @@ function findCards(r: Resolver, player: PlayerIndex, from: PoolFilter[], count: 
     r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, from), ...(summonWith ? { summonWith: summonWith.map(gained) } : {}) });
   }
 }
-const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } });
+const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({
+  type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade },
+});
 const spellOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.target));
 const deckOf = (r: Resolver, player: PlayerIndex): Card[] => r.state.players[player].deck.map((i) => cardAt(r.state, i));
-const tilesOf = (r: Resolver, player: PlayerIndex, id: number): number => boardCards(r.state).filter((c) => c.kind === 'tile' && c.id === id && c.owner === player).length;
+const tilesOf = (r: Resolver, player: PlayerIndex, id: number): number => boardCards(r.state)
+  .filter((c) => c.kind === 'tile' && c.id === id && c.owner === player).length;
 /** Units next to one, in the order of the tiles. Some of the original's spells count those that can't be targeted. */
 const neighbours = (r: Resolver, unit: Card, find = unitStillAt) => allTiles(r.ctx).filter((t) => isAdjacent(t, unit)).flatMap((t) => find(r, t) ?? []);
 /** The original leaves out a stat that is 0. */
@@ -218,7 +227,9 @@ const EFFECTS: Effects = {
     if (unit && statsOf(r.ctx, unit).atk > 0) r.submit({ type: 'ForcedAttackAction', player, source: unit, target: unit });
   },
   drawPerMinionNearGeneral({ r, player }) {
-    for (const unit of neighbours(r, generalOf(r.state, player), anyUnitStillAt)) if (unit.owner === player && !unit.general) r.submit({ type: 'DrawCardAction', player });
+    for (const unit of neighbours(r, generalOf(r.state, player), anyUnitStillAt)) {
+      if (unit.owner === player && !unit.general) r.submit({ type: 'DrawCardAction', player });
+    }
   },
   forge({ r, action, player, at, unit }, { relics, plain }) {
     if (!unit) return;
@@ -227,7 +238,9 @@ const EFFECTS: Effects = {
     const relic = relics[faction];
     r.submit({ type: 'KillAction', player, target: unit });
     const target = createCard(r, relic?.card ?? plain, player, [FORGED]);
-    const strength = !relic ? {} : relic.strength === 'buff' ? { gives: [{ type: 'Modifier' as const, buffs: statBuffs(atk, atk) }] } : { [relic.strength]: atk };
+    const strength = !relic ? {}
+      : relic.strength === 'buff' ? { gives: [{ type: 'Modifier' as const, buffs: statBuffs(atk, atk) }] }
+        : { [relic.strength]: atk };
     target.gives = [...relic ? [{ ...relic.ability, ...strength }] : [], { type: 'Modifier', buffs: statBuffs(atk, 0) }];
     r.submit({ type: 'PlayCardSilentlyAction', player, source: spellOf(r, action), to: at, target });
   },
@@ -379,7 +392,8 @@ const EFFECTS: Effects = {
     const hands = ([player, player === 0 ? 1 : 0] as const).map((owner) => ({
       owner,
       general: generalOf(r.state, owner),
-      minions: r.state.players[owner].hand.flatMap((i) => (i !== null && cardAt(r.state, i).kind === 'unit' && !isLocked(r.state, cardAt(r.state, i)) ? [cardAt(r.state, i)] : [])),
+      minions: r.state.players[owner].hand.flatMap((i) => (
+        i !== null && cardAt(r.state, i).kind === 'unit' && !isLocked(r.state, cardAt(r.state, i)) ? [cardAt(r.state, i)] : [])),
       done: false,
     }));
     while (hands.some((hand) => !hand.done)) {
@@ -604,7 +618,8 @@ const EFFECTS: Effects = {
   },
   applyToHand({ r, player }, effect) {
     const { hand, deck } = r.state.players[player];
-    const carries = (m: Card['modifiers'][number]) => (effect.carrying === 'dyingWish' ? BEHAVIOURS[m.type].keyword === 'dyingWish' : m.type === effect.carrying);
+    const carries = (m: Card['modifiers'][number]) => (
+      effect.carrying === 'dyingWish' ? BEHAVIOURS[m.type].keyword === 'dyingWish' : m.type === effect.carrying);
     for (const i of [...hand, ...effect.alsoDeck ? deck : []]) {
       const held = i === null ? undefined : cardAt(r.state, i);
       if (held?.kind !== 'unit' || !held.modifiers.some(carries)) continue;

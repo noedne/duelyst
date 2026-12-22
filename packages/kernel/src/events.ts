@@ -34,7 +34,9 @@ function react(r: Resolver, { phase, action }: PhaseEvent, card: Card, modifier:
     case 'before':
     case 'action':
     case 'afterCleanup':
-      if (modifier.active && (!action.causes.includes(modifier.index) || behaviour.reactsToItself?.(action))) r.trigger(card, modifier, () => behaviour[phase]?.(r, card, modifier, action));
+      if (modifier.active && (!action.causes.includes(modifier.index) || behaviour.reactsToItself?.(action))) {
+        r.trigger(card, modifier, () => behaviour[phase]?.(r, card, modifier, action));
+      }
       break;
     case 'active': refreshActive(r, card, modifier); break;
     case 'removeAura': shrinkAura(r, card, modifier); break;

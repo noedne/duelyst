@@ -3,8 +3,8 @@
 import type { Card, Command, GameState, Position } from './types.ts';
 import {
   allTiles, availableMana, bloodboundSpell, boardCards, canMove, canSummonAt, canTarget, cardAt, costOf, definitionOf, has,
-  inReach, isHidden, isLocked, isReady, isStunned, isUncontrollable, mustAttackElsewhere, onBoard, pendingChoice, reachableTiles, replacesAllowed, samePlace, shrugsOff, statsOf,
-  unitAt, type Context,
+  inReach, isHidden, isLocked, isReady, isStunned, isUncontrollable, mustAttackElsewhere, onBoard, pendingChoice, reachableTiles, replacesAllowed,
+  samePlace, shrugsOff, statsOf, unitAt, type Context,
 } from './queries.ts';
 
 /** Why a unit can't move to a tile, whoever is asking. */

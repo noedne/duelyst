@@ -40,7 +40,7 @@
   {"name": "Cloudcaller's spell stays", "file": "packages/kernel/src/coreshatter.ts", "from": "      general.spell = m.card;\n      r.submit", "to": "      r.submit"},
   {"name": "Cloudcaller's spell is not ready at once", "file": "packages/kernel/src/coreshatter.ts", "from": "    general.spell = m.card!;\n    r.submit({ type: 'GenerateSignatureCardAction', player: card.owner! });", "to": "    general.spell = m.card!;"},
   {"name": "Malicious Wisp takes from its owner", "file": "packages/cards/src/coreshatter.ts", "from": "'ModifierOpeningGambitDestroyManaCrystal', affects: ['opponent']", "to": "'ModifierOpeningGambitDestroyManaCrystal', affects: ['me']"},
-  {"name": "Disciple of Yggdra notices friends being stunned", "file": "packages/kernel/src/coreshatter.ts", "from": "'ModifierStunnedVanar') && targetOf(r, a)!.owner !== card.owner)", "to": "'ModifierStunnedVanar'))"},
+  {"name": "Disciple of Yggdra notices friends being stunned", "file": "packages/kernel/src/coreshatter.ts", "from": "'ModifierStunnedVanar')\n  && targetOf(r, a)!.owner !== card.owner)", "to": "'ModifierStunnedVanar'))"},
   {"name": "Disciple of Yggdra misses Vanar's kind of stun", "file": "packages/kernel/src/coreshatter.ts", "from": "(a.modifier?.type === 'ModifierStunned' || a.modifier?.type === 'ModifierStunnedVanar')", "to": "a.modifier?.type === 'ModifierStunned'"},
   {"name": "Resonance Scythe needs no stun", "file": "packages/kernel/src/coreshatter.ts", "from": "if (hasKind(targetOf(r, a)!, 'ModifierStunned')) r.submit", "to": "r.submit"},
   {"name": "Alcuin Fugitive finds spells cards cast", "file": "packages/kernel/src/resolver.ts", "from": "(put.type === 'PlayCardFromHandAction' || put.type === 'PlaySignatureCardAction')", "to": "true"},

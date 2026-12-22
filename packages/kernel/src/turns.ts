@@ -64,7 +64,10 @@ export const TURNS = {
     const labels = r.state.lists[m.index] ??= savedListOf(m);
     const painted: Card[] = [];
     for (const unit of enemiesAround(r, card).filter((u) => !u.general)) {
-      const label: ModifierSpec = { type: 'ModifierTransformed', exhaustion: { exhausted: unit.exhausted, movesMade: unit.movesMade, attacksMade: unit.attacksMade } };
+      const label: ModifierSpec = {
+        type: 'ModifierTransformed',
+        exhaustion: { exhausted: unit.exhausted, movesMade: unit.movesMade, attacksMade: unit.attacksMade },
+      };
       r.submit({ type: 'RemoveAction', player: card.owner!, target: unit });
       labels.push(label);
       for (const earlier of painted) earlier.unattached.push(label);
@@ -100,7 +103,10 @@ export const TURNS = {
     endTurn(r, card, m) {
       const free = allTiles(r.ctx).filter((at) => !isBlocked(r, at));
       if (free.length === 0) return;
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: free[r.randomInt(free.length)]!, summon: m.summon!, summonWith: m.summonWith ?? [] });
+      r.submit({
+        type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: free[r.randomInt(free.length)]!,
+        summon: m.summon!, summonWith: m.summonWith ?? [],
+      });
     },
   },
 

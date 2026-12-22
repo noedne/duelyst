@@ -65,7 +65,9 @@ export const eggFrom = (r: Resolver, m: Modifier): ModifierSpec => {
   return { type: 'ModifierEgg', summon: m.summon!, copyOf: { ends: 0, starts: 0, sourceCard: null, list: m.listFrom ?? m.index } };
 };
 /** How tired a unit is, for one that takes its place. */
-export const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } });
+export const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({
+  type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade },
+});
 /**
  * The card an ability names takes a unit's place. Like Eternity Painter, the ability adds how tired each unit was
  * to that one card, so later ones get the whole list, and are as tired as the first was.

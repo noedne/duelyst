@@ -151,8 +151,8 @@
   {
    "name": "Fealty misses the Gate",
    "file": "packages/kernel/src/spells.ts",
-   "from": "generalOf(r.state, player), anyUnitStillAt)) if (unit.owner",
-   "to": "generalOf(r.state, player))) if (unit.owner"
+   "from": "generalOf(r.state, player), anyUnitStillAt)) {\n      if (unit.owner",
+   "to": "generalOf(r.state, player))) {\n      if (unit.owner"
   },
   {
    "name": "Abyssal Tormentor counts one tile too many",
