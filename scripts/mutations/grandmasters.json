@@ -321,13 +321,13 @@
   },
   {
    "name": "heal owner",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "a.type === 'HealAction' && a.player === card.owner && (a.healed",
    "to": "a.type === 'HealAction' && (a.healed"
   },
   {
    "name": "heal catch up",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "i < r.state.heals[card.owner!]",
    "to": "i < 0"
   },
@@ -381,13 +381,13 @@
   },
   {
    "name": "draw once",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "      if (done.includes(root)) return;\n",
    "to": ""
   },
   {
    "name": "draw root",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "const root = action.root ?? action.index;",
    "to": "const root = action.index;"
   },

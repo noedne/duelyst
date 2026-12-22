@@ -163,13 +163,13 @@
   },
   {
    "name": "dreams owner",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "dead?.kind === 'unit' && dead.owner === card.owner && dead !== card;",
    "to": "dead?.kind === 'unit' && dead !== card;"
   },
   {
    "name": "dreams self",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "dead.owner === card.owner && dead !== card;",
    "to": "dead.owner === card.owner;",
    "known": true

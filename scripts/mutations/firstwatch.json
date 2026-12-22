@@ -152,19 +152,19 @@
   },
   {
    "name": "Exhuming Sands wake for the minion whose play brought them",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "fromHand(r, card, m, a) && a.target !== m.broughtBy)",
    "to": "fromHand(r, card, m, a))"
   },
   {
    "name": "Exhuming Sands wake for any summon",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "summoning((r, card, m, a) => fromHand(r, card, m, a) && a.target !== m.broughtBy)",
    "to": "summoning((_r, _c, m, a) => a.target !== m.broughtBy)"
   },
   {
    "name": "Exhuming Sands raise a Dervish under a unit",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "      if (!isBlocked(r, card)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card,",
    "to": "      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card,",
    "known": true
@@ -288,7 +288,7 @@
   },
   {
    "name": "Catalyst Quillbeast spares itself",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "for (const unit of allUnits(r).filter((u) => !u.general)) damage(r, card, unit, m.amount!);",
    "to": "for (const unit of allUnits(r).filter((u) => !u.general && u !== card)) damage(r, card, unit, m.amount!);"
   },
@@ -390,7 +390,7 @@
   },
   {
    "name": "Phantasm can buff a spell",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": ".map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'unit');\n    for (const minion of pickSome(r, minions, 1)) give(r, minion, m.gives);",
    "to": ".map((i) => cardAt(r.state, i));\n    for (const minion of pickSome(r, minions, 1)) give(r, minion, m.gives);"
   },
@@ -408,7 +408,7 @@
   },
   {
    "name": "Auroara goes by Attack with buffs",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "baseAtkOf(r.ctx, targetOf(r, a)!) <= m.amount!",
    "to": "statsOf(r.ctx, targetOf(r, a)!).atk <= m.amount!"
   },
@@ -470,7 +470,7 @@
   },
   {
    "name": "Fate Watcher watches its own player",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "{ sharesList: true, ...opponentDrawing(gainAbility) }",
    "to": "{ sharesList: true, ...endOfTurn(gainAbility) }"
   },
@@ -524,7 +524,7 @@
   },
   {
    "name": "Glub grows for anyone's death",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "if (targetOf(r, a)!.id === m.card) buffSelf(r, card, m); }), // Glub",
    "to": "buffSelf(r, card, m); }), // Glub"
   },
@@ -830,19 +830,19 @@
   },
   {
    "name": "Azure Summoning draws for any minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "unit.index === m.sourceCard || !flies(unit)) return;",
    "to": "unit.index === m.sourceCard) return;"
   },
   {
    "name": "Azure Summoning draws any minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "c.kind === 'unit' && flies(c));",
    "to": "c.kind === 'unit');"
   },
   {
    "name": "Azure Summoning minds summons",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "      if (a.type !== 'PlayCardFromHandAction' || a.player",
    "to": "      if (!isPlay(a) || a.player"
   },

@@ -204,13 +204,13 @@
   },
   {
    "name": "Armada hits the first enemy, near or far",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "enemies.filter((u) => distance(u) === nearest)",
    "to": "enemies"
   },
   {
    "name": "Hydrogarm hits generals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "filter((u) => u.y === card.y && !u.general)) {\n      damage",
    "to": "filter((u) => u.y === card.y)) {\n      damage"
   },
@@ -240,7 +240,7 @@
   },
   {
    "name": "Surgeforger buffs only the newcomer",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "    give(r, card, m.gives);\n    give(r, targetOf(r, a)!, m.gives);",
    "to": "    give(r, targetOf(r, a)!, m.gives);"
   },
@@ -258,7 +258,7 @@
   },
   {
    "name": "Capricious Marauder minds enemies dying",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "if (targetOf(r, a)!.owner === card.owner) r.submit({ type: 'SwapUnitAllegianceAction', target: card });",
    "to": "r.submit({ type: 'SwapUnitAllegianceAction', target: card });"
   },

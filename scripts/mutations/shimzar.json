@@ -63,7 +63,7 @@
   },
   {
    "name": "quiet second choice counts",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "definition.followUp !== undefined && !('notOpeningGambit' in definition)",
    "to": "definition.followUp !== undefined"
   },
@@ -167,26 +167,26 @@
   },
   {
    "name": "Hydrax counts any minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "if (belongsTo(r.ctx, dead, m.race!) || m.cards?.includes(dead.id)) drawForMe(r, card, m);",
    "to": "drawForMe(r, card, m);"
   },
   {
    "name": "Kron prisoner picked after tile",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "const prisoner = m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!;\n    for (const to of pickSome(r, freeTilesAround(r, card), 1))",
    "to": "for (const to of pickSome(r, freeTilesAround(r, card), 1))"
   },
   {
    "name": "Dreadnought buffs its own egg",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "ofCard(r, card, m, a) && a.source !== card.index",
    "to": "ofCard(r, card, m, a)",
    "known": true
   },
   {
    "name": "Mandrake forgets history",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "for (const played of r.state.minionsPlayed) if (played.card !== card.index) give(r, card, m.gives);",
    "to": ""
   },
