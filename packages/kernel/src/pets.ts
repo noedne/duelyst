@@ -50,7 +50,8 @@ const NOWHERE: Position = { x: -1, y: -1 };
 
 /** The nearest tile beside an enemy, or failing that, the tile nearest to one. */
 function whereToGo(r: Resolver, pet: Card): Position | undefined {
-  const tiles = reachableTiles(r.ctx, r.state, pet);
+  // It takes the tile of a unit that can't be targeted for a free one, if it could walk on past it. Then its move fails.
+  const tiles = reachableTiles(r.ctx, r.state, pet, isHidden);
   const beside = tiles.flatMap((at) => unitsAround(r, at).filter((unit) => isTarget(r, pet, unit)).map(() => at));
   if (beside.length > 0) {
     const options = closest(beside, (at) => stepsBetween(pet, at));

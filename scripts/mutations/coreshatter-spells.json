@@ -20,7 +20,7 @@
   {"name": "Munch heals beyond what it can take", "file": "packages/kernel/src/spells.ts", "from": "Math.min(tilesOf(r, player, tile), statsOf(r.ctx, unit).hp)", "to": "tilesOf(r, player, tile)"},
   {"name": "the old owner no longer hears of stolen cards", "file": "packages/kernel/src/spells.ts", "from": "    if (room > 0 && deck.length > 0) r.state.players[opponent].deckBefore = { cards: [...deck], since: r.nextIndex() };\n", "to": ""},
   {"name": "a deck goes on being out of date", "file": "packages/kernel/src/board.ts", "from": "      deck.splice(position, 1);\n      delete player.deckBefore;", "to": "      deck.splice(position, 1);"},
-  {"name": "a new card doesn't bring its owner's deck up to date", "file": "packages/kernel/src/board.ts", "from": "(card.location === 'deck' || card.index >= player.deckBefore.since)", "to": "card.location === 'deck'"},
+  {"name": "a new card doesn't bring its owner's deck up to date", "file": "packages/kernel/src/board.ts", "from": "if (player.deckBefore && card.index >= player.deckBefore.since) delete player.deckBefore;", "to": "if (player.deckBefore === null) return;"},
   {"name": "Demonic Conversion's buff is lost in building", "file": "packages/kernel/src/spells.ts", "from": "copy.unattached.push(gained(buff));", "to": "copy.unattached.push(buff);"},
   {"name": "Demonic Conversion leaves the original", "file": "packages/kernel/src/spells.ts", "from": "      r.submit({ type: 'RemoveCardFromDeckAction', target: minion });\n", "to": ""},
   {"name": "Unleash the Evil copies yours", "file": "packages/kernel/src/spells.ts", "from": "(one.player === player) === (effect.whose === 'mine')", "to": "one.player === player"},

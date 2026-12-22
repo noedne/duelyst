@@ -26,6 +26,8 @@
   {"name": "a general that takes over forgets which card gave the emblem", "file": "packages/kernel/src/lifecycle.ts", "from": "Object.assign(copy, { endTurnsElapsed, startTurnsElapsed, sourceCard });", "to": "Object.assign(copy, { endTurnsElapsed, startTurnsElapsed });"},
   {"name": "a minion that changes sides keeps an emblem's gift", "file": "packages/kernel/src/trials.ts", "from": "else if (swapped) for (const given of", "to": "else if (swapped) for (const given of [] ?? "},
   {"name": "Strategos rolls only for something dearer", "file": "packages/kernel/src/trials.ts", "from": "    const summon = options[r.randomInt(options.length)]!;\n    if (unitDefinition(r.ctx, summon).cost <= costOf(r.ctx, unit)) continue;", "to": "    if (unitDefinition(r.ctx, options[0]!).cost <= costOf(r.ctx, unit)) continue;\n    const summon = options[r.randomInt(options.length)]!;"},
+  {"name": "no cheaper minion will do", "file": "packages/kernel/src/spawning.ts", "from": "for (let cost = most; cost >= 0; cost -= 1)", "to": "for (let cost = most; cost >= most; cost -= 1)"},
+  {"name": "a replaced card goes to the deck of whoever it belongs to", "file": "packages/kernel/src/actions.ts", "from": "putInDeck(r, old, action.player);", "to": "putInDeck(r, old, ownerOf(old));"},
   {"name": "Strategos improves itself", "file": "packages/kernel/src/trials.ts", "from": " && u.id !== m.card)", "to": ")"},
   {"name": "Strategos's improvements are rested", "file": "packages/kernel/src/trials.ts", "from": "summonWith: [asTiredAs(unit)] });\n  }\n};", "to": "});\n  }\n};"},
   {"name": "Hideatsu's emblem hits minions", "file": "packages/kernel/src/trials.ts", "from": "amount, option: 'generals' });", "to": "amount });"},
@@ -35,6 +37,7 @@
   {"name": "the undying can come back where they died", "file": "packages/kernel/src/trials.ts", "from": "everywhereElse(r, card).filter((at) => !isBlocked(r, at))", "to": "allTiles(r.ctx).filter((at) => !isBlocked(r, at) || (at.x === card.x && at.y === card.y))"},
   {"name": "a Mythron protects only itself", "file": "packages/kernel/src/trials.ts", "from": "r.state.players.some(({ hand }) => hand[slot] != null && has(cardAt(r.state, hand[slot]), 'ModifierCannotBeRemovedFromHand'))", "to": "has(card, 'ModifierCannotBeRemovedFromHand')"},
   {"name": "a Mythron can be thrown out of a hand", "file": "packages/kernel/src/resolver.ts", "from": "    if (target && request.type === 'RemoveCardFromHandAction' && isStuckInHand(this, target)) return true;\n", "to": ""},
+  {"name": "a minion about to be replaced still picks itself", "file": "packages/kernel/src/watchers.ts", "from": "unit === card ? unitStillAt(r, card) === card : withSelf", "to": "unit === card || withSelf"},
   {"name": "a card new to the game hears of its own arrival", "file": "packages/kernel/src/resolver.ts", "from": "(card.location !== 'void' || card.awaitingCleanup !== null) && !this.#unheard.includes(card)", "to": "card.location !== 'void' || card.awaitingCleanup !== null"}
  ]
 }

@@ -65,8 +65,8 @@
   {
    "name": "a Dying Wish reaches its own tile",
    "file": "packages/kernel/src/watchers.ts",
-   "from": ".filter((unit) => withSelf || !samePlace(unit, card))",
-   "to": ".filter(() => true)"
+   "from": "withSelf || !samePlace(unit, card))));",
+   "to": "true)));"
   },
   {
    "name": "Enfeeble leaves the damage",

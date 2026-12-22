@@ -207,11 +207,11 @@ export const unitsAround = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).
   .map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined);
 export const friendsAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner === card.owner);
 export const enemiesAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner !== card.owner);
-/** Your other minions within reach. */
+/** Your minions within reach, itself only if asked for and not about to leave. */
 // The original leaves out the card's own tile, so once it has died the unit that took its place is left out too.
 const myMinionsNear = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => (
   coveredBy(r, card, { to: 'allies', radius, generals: false, self: withSelf === true }).map((i) => cardAt(r.state, i))
-    .filter((unit) => withSelf || !samePlace(unit, card)));
+    .filter((unit) => (unit === card ? unitStillAt(r, card) === card : withSelf || !samePlace(unit, card))));
 /** As `myMinionsNear`, tile by tile, but a free tile counts the first unit queued to arrive there. */
 const myMinionsNearOrComing = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => allTiles(r.ctx)
   .filter((at) => Math.abs(at.x - card.x) <= radius && Math.abs(at.y - card.y) <= radius && (withSelf || !samePlace(at, card)))

@@ -256,12 +256,17 @@ export const isReady = (ctx: Context, card: Card): boolean => isUncontrollable(c
 export const canMove = (ctx: Context, card: Card): boolean => isUncontrollable(card)
   || (isReady(ctx, card) && card.movesMade < statsOf(ctx, card).moves);
 
-/** Tiles a unit can go to. Only flyers can pass over enemies, and nothing can stop on a unit. */
-export function reachableTiles(ctx: Context, state: GameState, unit: Card): Position[] {
+/**
+ * Tiles a unit can go to. Only flyers can pass over enemies, and nothing can stop on a unit.
+ * With `through`, also units on the way to one of those tiles that it is true for.
+ */
+export function reachableTiles(ctx: Context, state: GameState, unit: Card, through?: (blocker: Card) => boolean): Position[] {
   const { speed } = statsOf(ctx, unit);
   const flying = hasKind(unit, 'ModifierFlying');
   const seen = new Set<string>();
   const result: Position[] = [];
+  /** Units on the way to each tile. */
+  const passed = new Map<Position, Position[]>([[unit, []]]);
   let frontier: Position[] = [unit];
   for (let distance = 1; distance <= speed; distance += 1) {
     const next: Position[] = [];
@@ -272,7 +277,9 @@ export function reachableTiles(ctx: Context, state: GameState, unit: Card): Posi
         if (seen.has(key) || !onBoard(ctx, at)) continue;
         seen.add(key);
         const blocker = unitAt(state, at);
-        if (!blocker) result.push(at);
+        const onTheWay = must(passed.get(node));
+        passed.set(at, blocker && through?.(blocker) ? [...onTheWay, at] : onTheWay);
+        if (!blocker) result.push(...onTheWay.filter((tile) => !result.includes(tile)), at);
         if (!blocker || blocker.owner === unit.owner || flying) next.push(at);
       }
     }

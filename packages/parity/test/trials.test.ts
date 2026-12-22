@@ -113,6 +113,12 @@ test('Starless Eternity asks for a general on the far side with an artifact, the
     s.play(CARD.SunstoneBracers, at(8, 1));
     assert.ok(s.unit(at(8, 1))!.modifiers.some((m) => m.type === 'ModifierTranscendance' && m.active));
   });
+  // The far side alone won't do.
+  scenario([CARD.NotionOfStarlessEternity, SQUIRE], [SQUIRE], (s) => {
+    let from = at(0, 2);
+    for (const to of [at(1, 1), at(3, 1), at(5, 1), at(7, 1), at(8, 1)]) { s.move(from, to).end(2); from = to; }
+    assert.ok(!s.isLegal(CARD.NotionOfStarlessEternity, at(7, 1)));
+  });
 });
 
 test('Xor\'Xuul asks for spells that destroy your own minions, then brings yours back', () => {
@@ -131,7 +137,7 @@ test('Xor\'Xuul asks for spells that destroy your own minions, then brings yours
 });
 
 test('Hatefurnace asks for seven spells that give a minion Attack, then minions from your hand get Rush and Frenzy', () => {
-  scenario(deckWith(CARD.Hatefurnace, FORTITUDE, FORTITUDE, SQUIRE), [SQUIRE], (s) => {
+  scenario(deckWith(CARD.Hatefurnace, FORTITUDE, FORTITUDE, SQUIRE, SWARM), [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).play(FORTITUDE, at(1, 2));
     assert.equal(progress(s, 'Magmar'), 1);
     unlock(s, CARD.Hatefurnace, [FORTITUDE]);
@@ -140,6 +146,16 @@ test('Hatefurnace asks for seven spells that give a minion Attack, then minions 
     s.play(SQUIRE, at(1, 3));
     assert.ok(has(s, at(1, 3), 'ModifierFirstBlood') && has(s, at(1, 3), 'ModifierFrenzy'));
     assert.ok(!has(s, at(1, 2), 'ModifierFrenzy'));
+    if (!playAnywhere(s, SWARM)) s.skip();
+    assert.ok(s.units(CARD.Wraithling, 0).every((unit) => !has(s, unit, 'ModifierFrenzy'))); // not from hand
+  });
+});
+
+test('Hatefurnace does not count Attack for a minion that the same spell summoned', () => {
+  scenario(deckWith(CARD.Hatefurnace, CARD.KineticSurge, CARD.IcebreakAmbush), [SQUIRE], (s) => {
+    s.play(CARD.KineticSurge, ME); // what you summon this turn gets +1/+1
+    s.play(CARD.IcebreakAmbush, at(4, 2));
+    assert.equal(progress(s, 'Magmar'), 0);
   });
 });
 
@@ -156,7 +172,7 @@ test('Oak in the Nemeton asks for five kinds of token at once, all buildings bei
 /** Minions without abilities, all different. */
 const PLAIN = PLAIN_UNITS.filter((c) => !c.general).map((c) => c.id);
 
-test('Mythron Wanderer asks for a deck without two cards alike, then your other minions get +1/+1', () => {
+test('Mythron Wanderer asks for a deck without two cards alike, then your minions get +1/+1', () => {
   scenario([CARD.MythronWanderer, ...PLAIN.slice(0, 38)], [SQUIRE], (s) => {
     s.play(CARD.MythronWanderer, at(1, 2)).end(2);
     s.play((playable(s, PLAIN) ?? s.skip()).id, at(1, 3));
@@ -175,4 +191,140 @@ test('a Mythron also keeps the card in the same slot of the other hand from bein
     s.play(CARD.MonolithicVision, at(4, 2));
     assert.equal(s.state.players[1].hand[slot], kept);
   });
+});
+
+/**
+ * Each Legion puts another in its owner's deck. The other player takes one of those, and then the first player's trial
+ * gives it back while it is held.
+ */
+function takeAndGiveBack(s: Scenario): number {
+  for (let turn = 0; turn < 3; turn += 1) {
+    while (playAnywhere(s, CARD.Legion));
+    s.end();
+    for (const x of [6, 7]) for (const y of [0, 1]) if (s.isLegal(SQUIRE, at(x, y))) s.play(SQUIRE, at(x, y));
+    if (turn < 2) s.end();
+  }
+  s.play(CARD.UnfathomableRite, at(4, 2));
+  const { cards, handedTo, players } = s.state;
+  const taken = players[1].hand.find((i) => i !== null && cards[i]!.id === CARD.Legion && handedTo.some((one) => one.card === i && one.player === 0));
+  if (taken == null) s.skip();
+  s.end().play(DISPEL, playable(s, [DISPEL])?.to ?? s.skip()).do({ type: 'cancelFollowup' }).end();
+  assert.equal(s.state.cards[taken!]!.owner, 0);
+  return taken!;
+}
+const TAKES_LEGIONS = [CARD.UnfathomableRite, SQUIRE, SQUIRE, CARD.EvolutionaryApex];
+
+test('a held card that a trial gave back to the other player is still played for its holder', () => {
+  scenario(deckWith(CARD.GrandStrategos, CARD.Legion, CARD.Legion, DISPEL), TAKES_LEGIONS, (s) => {
+    const taken = takeAndGiveBack(s);
+    s.play(CARD.EvolutionaryApex, at(4, 2));
+    if (s.state.cards[taken]!.location !== 'board') s.skip();
+    assert.equal(s.state.cards[taken]!.owner, 1);
+  }, [CARD.ArgeonHighmayne, CARD.KaleosXaan], 8);
+});
+
+test('a trial gives a card back once, even if a Mythron that returns to hand looks back again', () => {
+  scenario(deckWith(CARD.GrandStrategos, CARD.Legion, SWARM, DISPEL, CARD.HailstonePrison), TAKES_LEGIONS, (s) => {
+    const taken = takeAndGiveBack(s);
+    s.play(CARD.EvolutionaryApex, at(4, 2)).end();
+    if (s.state.cards[taken]!.location !== 'board') s.skip();
+    unlock(s, CARD.GrandStrategos, [SWARM]);
+    const { x, y } = s.units(CARD.GrandStrategos, 0)[0]!;
+    s.play(CARD.HailstonePrison, at(x, y)).end();
+    if (s.state.cards[taken]!.location !== 'board') s.skip();
+    assert.equal(s.state.cards[taken]!.owner, 1);
+  }, [CARD.ArgeonHighmayne, CARD.KaleosXaan], 100);
+});
+
+test('after a cancelled choice a trial that was over counts up again from the start, and is over again', () => {
+  // With several copies counting, and more than enough minions, the label that says so is there beside one that doesn't.
+  scenario(deckWith(CARD.GrandStrategos, SWARM, SWARM, CARD.GrandStrategos, DISPEL), [SQUIRE], (s) => {
+    for (let turn = 0; turn < 8 && s.units(CARD.Wraithling, 0).length < 15; turn += 1) {
+      while (s.units(CARD.Wraithling, 0).length < 15 && playAnywhere(s, SWARM));
+      s.end(2);
+    }
+    if (s.units(CARD.Wraithling, 0).length < 15) s.skip();
+    assert.equal(progress(s, 'Lyonar'), 'over');
+    s.play(DISPEL, playable(s, [DISPEL])?.to ?? s.skip()).do({ type: 'cancelFollowup' }).end(2);
+    assert.equal(progress(s, 'Lyonar'), 'over');
+  });
+});
+
+test('a minion loses what an emblem gave it when it changes sides', () => {
+  scenario([CARD.MythronWanderer, ...PLAIN.slice(0, 38)], [CARD.PsychicConduit], (s) => {
+    s.play(CARD.MythronWanderer, at(1, 2)).end(2);
+    s.play((playable(s, PLAIN) ?? s.skip()).id, at(1, 3)).end();
+    assert.ok(has(s, at(1, 3), 'ModifierQuestBuffNeutral'));
+    if (!s.isLegal(CARD.PsychicConduit, at(1, 3))) s.skip();
+    s.play(CARD.PsychicConduit, at(1, 3));
+    assert.equal(s.unit(at(1, 3))!.owner, 1);
+    assert.ok(!has(s, at(1, 3), 'ModifierQuestBuffNeutral'));
+  });
+});
+
+test('when another unit takes over as general, its emblem starts again and passes over only Mythron Wanderer', () => {
+  scenario([CARD.MythronWanderer, CARD.GrandmasterZir, ...PLAIN.slice(0, 37)], [CARD.SpiralTechnique], (s) => {
+    s.play(CARD.MythronWanderer, at(1, 2)).end(2).play(CARD.GrandmasterZir, at(1, 3)).end();
+    for (let i = 0; i < 4; i += 1) s.play(CARD.SpiralTechnique, ME).end(i < 3 ? 2 : 1);
+    assert.ok(s.unit(at(1, 3))!.general);
+    // It has the one from when it was played.
+    assert.equal(s.unit(at(1, 2))!.modifiers.filter((m) => m.type === 'ModifierQuestBuffNeutral').length, 1);
+  });
+});
+
+test('Grand Strategos leaves a minion alone if nothing costs more, but rolls for it', () => {
+  scenario(deckWith(CARD.GrandStrategos, SWARM, SWARM, CARD.Excelsious), [SQUIRE], (s) => {
+    s.skipUnlessHolding(CARD.Excelsious);
+    unlock(s, CARD.GrandStrategos, [SWARM]);
+    s.end(2).skipUnlessHolding(CARD.Excelsious);
+    playAnywhere(s, CARD.Excelsious);
+    if (s.units(CARD.Excelsious, 0).length === 0) s.skip();
+    s.end();
+    assert.equal(s.units(CARD.Excelsious, 0).length, 1);
+  });
+});
+
+test('Xor\'Xuul brings back eggs that still hold what they held', () => {
+  scenario(deckWith(CARD.UnderlordXorXuul, SWARM, CARD.Tempest, CARD.ChrysalisBurst), [SQUIRE], (s) => {
+    for (let turn = 0; turn < 9 && progress(s, 'Abyssian') !== 'over'; turn += 1) {
+      if (s.units(CARD.Wraithling, 0).length === 0) playAnywhere(s, SWARM);
+      if (s.units(CARD.Wraithling, 0).length > 0) playAnywhere(s, CARD.Tempest);
+      s.end(2);
+    }
+    if (s.state.status === 'over' || !playAnywhere(s, CARD.UnderlordXorXuul)) s.skip();
+    s.end(2);
+    if (s.state.status === 'over') s.skip();
+    s.skipUnlessHolding(CARD.ChrysalisBurst, CARD.Tempest);
+    if (!playAnywhere(s, CARD.ChrysalisBurst) || !playAnywhere(s, CARD.Tempest)) s.skip();
+    const eggs = s.units(CARD.ChrysalisEgg, 0);
+    assert.equal(eggs.length, 4);
+    assert.ok(eggs.every((egg) => egg.modifiers.some((m) => m.type === 'ModifierEgg' && m.summon !== undefined)));
+  }, [CARD.ArgeonHighmayne, CARD.KaleosXaan], 37);
+});
+
+test('a card new to the game does not count the buff it comes with towards its own trial', () => {
+  scenario([CARD.DemonicConversion], [CARD.Hatefurnace], (s) => { // takes a minion out of their deck and gives it +1/+1
+    s.play(CARD.DemonicConversion, at(4, 2));
+    assert.ok(s.state.players[0].hand.some((i) => i !== null && s.state.cards[i]!.id === CARD.Hatefurnace));
+    assert.equal(progress(s, 'Magmar'), 0);
+  });
+});
+
+test('at the end of a turn Radiant Dragoon passes over minions that Strategos is about to replace, itself too', () => {
+  scenario(deckWith(CARD.GrandStrategos, SWARM, SWARM, CARD.RadiantDragoon), [SQUIRE], (s) => {
+    unlock(s, CARD.GrandStrategos, [SWARM]);
+    s.end(2).skipUnlessHolding(CARD.RadiantDragoon);
+    while (playAnywhere(s, CARD.RadiantDragoon));
+    s.end();
+    const strategos = s.units(CARD.GrandStrategos, 0)[0]!;
+    assert.ok(strategos.modifiers.some((m) => m.buffs?.maxHP === 1));
+  });
+});
+
+test('a card that a trial gave back still goes into the deck of whoever replaces it', () => {
+  scenario(deckWith(CARD.GrandStrategos, CARD.Legion, CARD.Legion, DISPEL), TAKES_LEGIONS, (s) => {
+    const taken = takeAndGiveBack(s);
+    s.do({ type: 'replace', hand: s.state.players[1].hand.indexOf(taken) });
+    assert.ok(s.state.players[1].deck.includes(taken));
+  }, [CARD.ArgeonHighmayne, CARD.KaleosXaan], 8);
 });

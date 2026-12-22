@@ -73,6 +73,8 @@ const PLAYED: ReadonlySet<ActionType> = new Set(['PlayCardFromHandAction', 'Play
 /** What plays a card or puts it in a hand makes it that player's. */
 const CLAIMS: ReadonlySet<ActionType> = new Set([...PLAYS, 'PutCardInHandAction']);
 
+const ARRIVES: ReadonlySet<ActionType> = new Set([...CLAIMS, 'PutCardInDeckAction']);
+
 export class Resolver {
   readonly state: GameState;
   readonly ctx: Context;
@@ -358,6 +360,9 @@ export class Resolver {
     }
     // A card changes hands as soon as this is queued. So one that Joseki takes already counts as the other player's.
     if (request.target && request.target.owner !== null && CLAIMS.has(action.type)) request.target.owner = action.player;
+    // A new card is noticed that soon too.
+    if (action.type === 'GenerateSignatureCardAction') delete this.state.players[action.player].deckBefore;
+    else if (action.target !== null && ARRIVES.has(action.type)) board.noticeDeck(this, cardAt(this.state, action.target));
     if (request.target && action.type === 'PutCardInHandAction') {
       action.newestThen = Math.max(-1, ...request.target.modifiers.map((m) => m.index));
     }

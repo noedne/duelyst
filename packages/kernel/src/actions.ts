@@ -1,7 +1,7 @@
 // What each action does when it executes. These only change state or queue more actions;
 // timing belongs to the resolver.
 
-import type { Action, ActionType, Card, Position } from './types.ts';
+import type { Action, ActionType, Card, Position, PlayerIndex } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
   allTiles, availableMana, baseSpellOf, boardCards, cardAt, definitionOf, generalOf, has, isActive, must, onBoard, statsOf, wornArtifacts,
@@ -43,22 +43,23 @@ function dealDamage(r: Resolver, action: Action): void {
 }
 
 /** Puts a card in a hand slot (the first free one by default). Burns it if there is none. */
-function putInHand(r: Resolver, card: Card, slot?: number): void {
-  const { hand } = r.state.players[ownerOf(card)];
+function putInHand(r: Resolver, action: Action, card: Card, slot?: number): void {
+  const { hand } = r.state.players[action.player];
   detach(r, card); // first, so a card drawn twice, as by two Nekomatas, can go back in the slot it was in
   const at = slot ?? hand.indexOf(null);
   if (at === -1) {
+    vanish(r, action, card);
     noticeDeck(r, card);
-    card.removed = true;
     return;
   }
   hand[at] = card.index;
   arriveIn(r, card, 'hand');
 }
 
-function putInDeck(r: Resolver, card: Card): void {
+function putInDeck(r: Resolver, card: Card, player: PlayerIndex): void {
   detach(r, card);
-  r.state.players[ownerOf(card)].deck.push(card.index);
+  r.state.players[player].deck.push(card.index);
+  delete r.state.players[player].deckBefore;
   arriveIn(r, card, 'deck');
 }
 
@@ -155,9 +156,9 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const pool = [...player.deck];
     if (returned.length > pool.length) return;
     const drawn = slots.map((slot) => ({ slot, index: must(pool.splice(r.randomInt(pool.length), 1)[0]) }));
-    for (const card of returned) putInDeck(r, card);
+    for (const card of returned) putInDeck(r, card, action.player);
     drawn.sort((a, b) => a.slot - b.slot);
-    for (const { slot, index } of drawn) putInHand(r, cardAt(r.state, index), slot);
+    for (const { slot, index } of drawn) putInHand(r, action, cardAt(r.state, index), slot);
   },
 
   PlayCardFromHandAction(r, action) {
@@ -196,8 +197,8 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
       if (cardAt(r.state, must(player.deck[position])).id !== old.id) { chosen = position; break; }
     }
     const card = cardAt(r.state, must(player.deck[chosen]));
-    putInDeck(r, old);
-    putInHand(r, card, slot);
+    putInDeck(r, old, action.player); // even if it is still the other player's, as a card a trial gave back is
+    putInHand(r, action, card, slot);
     action.target = card.index;
     action.replaced = old.index;
   },
@@ -213,7 +214,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     action.target = index;
     const card = cardAt(r.state, index);
     card.owner = action.player;
-    putInHand(r, card);
+    putInHand(r, action, card);
   },
 
   /** As a draw, but the card is lost, and an empty deck does no harm. */
@@ -224,7 +225,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     action.target = index;
     const card = cardAt(r.state, index);
     detach(r, card);
-    card.removed = true;
+    vanish(r, action, card);
   },
 
   MoveAction(r, action) {
@@ -278,9 +279,12 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     // The original wrote down a stolen card's abilities when it queued this. One gained since is still there, but
     // only until the card next gains or loses another.
     for (const modifier of card.modifiers) if (action.newestThen !== undefined && modifier.index > action.newestThen) modifier.fleeting = true;
-    putInHand(r, card);
+    putInHand(r, action, card);
   },
-  PutCardInDeckAction(r, action) { putInDeck(r, targetOf(r, action)); },
+  PutCardInDeckAction(r, action) {
+    const card = targetOf(r, action);
+    putInDeck(r, card, ownerOf(card));
+  },
   RemoveCardFromHandAction: discard,
   RemoveCardFromDeckAction(r, action) {
     // The original only marks a card leaving a deck as removed. One that goes on to a hand keeps its
