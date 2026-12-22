@@ -197,7 +197,7 @@
   },
   {
    "name": "Twilight Fox leaves generals alone",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": ".filter((unit) => unit !== undefined && unit.owner !== card.owner);\n    if (enemies.length === 0) return;",
    "to": ".filter((unit) => unit !== undefined && unit.owner !== card.owner && !unit.general);\n    if (enemies.length === 0) return;"
   },
@@ -209,7 +209,7 @@
   },
   {
    "name": "Thraex misses a unit queued to arrive",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": ".map((at) => unitStillAt(r, at) ?? queuedUnitAt(r, at))",
    "to": ".map((at) => unitStillAt(r, at))"
   },
@@ -221,7 +221,7 @@
   },
   {
    "name": "Furiosa buffs every minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "myMinionsNearOrComing(r, card, m).filter((u) => m.cards!.includes(u.id))",
    "to": "myMinionsNearOrComing(r, card, m)"
   },
@@ -239,13 +239,13 @@
   },
   {
    "name": "Myriad summons two",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });",
    "to": "pickSome(r, freeTilesAround(r, card), 2)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });"
   },
   {
    "name": "Meltdown spares generals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "damageRandomEnemy(r, card, m.amount!, 'generals')),\n  ModifierSynergizeApplyModifiersToGeneral",
    "to": "damageRandomEnemy(r, card, m.amount!)),\n  ModifierSynergizeApplyModifiersToGeneral"
   },
@@ -392,7 +392,7 @@
   },
   {
    "name": "Owlbeast Sage ignores Ghoulie",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "if (unit !== card && unit.owner === card.owner && belongsTo(r.ctx, unit, m.race!)) give(r, unit, m.gives);",
    "to": "if (unit !== card && unit.owner === card.owner && raceOf(r.ctx, unit) === m.race) give(r, unit, m.gives);"
   },
@@ -502,13 +502,13 @@
   },
   {
    "name": "Kindling buffs only others",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "  ModifierSpellWatchBuffAlliesByRace: castingSpell((r, card, m) => {\n    give(r, card, m.gives);",
    "to": "  ModifierSpellWatchBuffAlliesByRace: castingSpell((r, card, m) => {"
   },
   {
    "name": "Circulus makes nothing",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "  ModifierSpellWatchPutCardInHand: castingSpell((r, card, m) => putInHand(r, card, m.summon!)),",
    "to": "  ModifierSpellWatchPutCardInHand: {},"
   },
@@ -540,19 +540,19 @@
   },
   {
    "name": "Nocturne makes only Wraithlings",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "const other = made === m.cards![0] ? m.cards![1] : made === m.cards![1] ? m.cards![0] : undefined;",
    "to": "const other = made === m.cards![1] ? m.cards![0] : undefined;"
   },
   {
    "name": "Nocturne watches the enemy too",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "PLAYS.has(a.type) && a.player === card.owner)",
    "to": "PLAYS.has(a.type))"
   },
   {
    "name": "Nocturne ignores silent summons",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "PLAYS.has(a.type) && a.player === card.owner)",
    "to": "a.type === 'PlayCardFromHandAction' && a.player === card.owner)"
   },
@@ -666,19 +666,19 @@
   },
   {
    "name": "Loreweaver copies the opponent's spells",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'))",
    "to": "a.type === 'DrawCardAction' && targetOf(r, a)?.kind === 'spell'))"
   },
   {
    "name": "Loreweaver copies minions",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a)?.kind === 'spell'))",
    "to": "a.type === 'DrawCardAction' && a.player === card.owner && targetOf(r, a) !== undefined))"
   },
   {
    "name": "Loreweaver's copy is a fresh card",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "target: cloneCard(r, targetOf(r, a)!, card.owner!) });",
    "to": "summon: targetOf(r, a)!.id });",
    "known": true
@@ -691,7 +691,7 @@
   },
   {
    "name": "Gold Vitriol spares generals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "healing((r, card, m) => damageRandomEnemy(r, card, m.amount!, 'generals'))",
    "to": "healing((r, card, m) => damageRandomEnemy(r, card, m.amount!))"
   },

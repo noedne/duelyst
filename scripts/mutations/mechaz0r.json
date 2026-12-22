@@ -105,19 +105,19 @@
   },
   {
    "name": "rexx any player",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "a.player === card.owner && a.type.startsWith('PlayCard')",
    "to": "a.type.startsWith('PlayCard')"
   },
   {
    "name": "rexx not from hand",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": " || (played === m.summon && a.type === 'PlayCardFromHandAction')",
    "to": ""
   },
   {
    "name": "rexx any summon",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "(played === m.summon && a.type === 'PlayCardFromHandAction')",
    "to": "(played === m.summon)"
   },

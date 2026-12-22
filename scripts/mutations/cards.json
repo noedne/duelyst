@@ -40,38 +40,38 @@
   },
   {
    "name": "general aimed",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "unit.owner === card.owner && !unit.general;",
    "to": "unit.owner === card.owner;"
   },
   {
    "name": "scientist root",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "return root.kind === 'spell' && unit.owner",
    "to": "return unit.owner"
   },
   {
    "name": "scientist implicit",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "if (a.parent || a.player !== card.owner || a.aimedAt",
    "to": "if (a.player !== card.owner || a.aimedAt",
    "known": true
   },
   {
    "name": "scientist enemy caster",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "if (a.parent || a.player !== card.owner || a.aimedAt",
    "to": "if (a.parent || a.aimedAt"
   },
   {
    "name": "kage any player",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "|| a.type === 'PlaySignatureCardAction') && a.player === card.owner\n    && targetOf(r, a)?.kind === 'spell' && a.damaging",
    "to": "|| a.type === 'PlaySignatureCardAction')\n    && targetOf(r, a)?.kind === 'spell' && a.damaging"
   },
   {
    "name": "kage signature",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "(a.type === 'PlayCardFromHandAction' || a.type === 'PlaySignatureCardAction') && a.player === card.owner\n    && targetOf(r, a)?.kind === 'spell' && a.damaging",
    "to": "a.type === 'PlayCardFromHandAction' && a.player === card.owner\n    && targetOf(r, a)?.kind === 'spell' && a.damaging"
   },
@@ -137,20 +137,20 @@
   },
   {
    "name": "gambit followup",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "    || ('followUp' in definition && definition.followUp !== undefined && !('notOpeningGambit' in definition)\n      && !card.modifiers.some((m) => m.type === 'ModifierSilence'));",
    "to": "    || false;"
   },
   {
    "name": "gambit silence",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": " && !card.modifiers.some((m) => m.type === 'ModifierSilence'));",
    "to": ");",
    "known": true
   },
   {
    "name": "gambit ability",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "card.modifiers.some((m) => keywordOf(m) === 'openingGambit')\n    ||",
    "to": "false ||"
   },
@@ -162,13 +162,13 @@
   },
   {
    "name": "dreamgazer any",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "      if (action.replaced !== card.index) return;\n      const general",
    "to": "      const general"
   },
   {
    "name": "dreamgazer full",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/reactions.ts",
    "from": "for (const to of pickSome(r, freeTilesAround(r, general), 1)) {",
    "to": "for (const to of [freeTilesAround(r, general)[0]!]) {"
   },
