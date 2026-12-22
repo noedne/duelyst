@@ -102,6 +102,7 @@ const drop = (plan: Plan, tile: Position) => { plan.tiles = plan.tiles.filter((t
  * If other copies of the ability are about to do the same, the original plans for all of
  * them together so that they don't fight over tiles, then keeps only the first one's. The
  * rest plan again in their turn. Each plan uses up random values for everyone in it.
+ * It never plans for fewer than one, even for a relic forged from a minion with no Attack.
  */
 export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent = true): void {
   const later = boardCards(r.state).filter((c) => c.owner === card.owner)
@@ -110,7 +111,7 @@ export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent
     .filter(({ m }) => kindOf(m) === kindOf(modifier) && m.active && m !== modifier && comesFirst(modifier, m));
   const all = [{ card, m: modifier }, ...later].map((one) => ({ ...one, summon: cardFor(r, one.m) }));
   const plans: Plan[] = all.map(({ card: c, m, summon }) => ({
-    source: m, count: m.count ?? 1, tiles: candidates(r, c, m, summon), contested: [], free: 0,
+    source: m, count: Math.max(1, m.count ?? 1), tiles: candidates(r, c, m, summon), contested: [], free: 0,
   }));
   plans.sort((a, b) => (comesFirst(a.source, b.source) ? -1 : 1));
   if (plans.length > 1) settle(plans);

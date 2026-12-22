@@ -394,6 +394,12 @@
    "file": "packages/cards/src/spells.ts",
    "from": "card: URSAPLOMB, justAsTired: true",
    "to": "card: URSAPLOMB"
+  },
+  {
+   "name": "a summon count of 0 summons nothing",
+   "file": "packages/kernel/src/spawning.ts",
+   "from": "count: Math.max(1, m.count ?? 1), tiles:",
+   "to": "count: m.count ?? 1, tiles:"
   }
  ]
 }

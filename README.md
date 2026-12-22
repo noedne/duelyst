@@ -502,6 +502,8 @@ comparison runs without, so a label that says one count is taken for one that sa
   of them are as tired as the first.
 - Rage Reactor's eggs share one list of labels for what hatches, as Rizen's do, also after Droplift takes it.
 - Droplift takes one of Reliquarian's relics with the strength it was forged with.
+- A Vanar relic forged from a minion with no Attack still summons one Night Howler. The original takes a
+  count of 0 for a missing one.
 - The Vetruvian relic uses up a dead minion even when there is no tile left for it.
 - Progenitor's eggs go behind each minion, and nowhere if that is off the board.
 - Homeostatic Rebuke and Betrayal don't use up an attack. A minion with Frenzy that hits itself hits its enemies around it as well.
