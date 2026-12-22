@@ -8,8 +8,8 @@ import {
   coveredBy, damageOf, dealtBy, isAttack, isChosenAttack, isDamage, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour,
 } from './behaviour.ts';
 import {
-  allTiles, baseAtkOf, boardCards, cardAt, costOf, EGG, definitionOf, factionOf, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, raceOf,
-  samePlace, spellOf, statsOf, wornArtifacts, hasKind,
+  allTiles, baseAtkOf, boardCards, cardAt, EGG, definitionOf, factionOf, has, isActive, belongsTo, raceOf, samePlace, spellOf, statsOf, wornArtifacts,
+  hasKind,
 } from './queries.ts';
 import {
   aroundGeneral, corners, everywhereElse, freeTilesAround, freeTilesAroundWithout, isOurTile, pickFromDeck, pickFromPool, pickSome, summonAmong,
@@ -17,12 +17,9 @@ import {
 } from './spawning.ts';
 import { PLAYS } from './plays.ts';
 import { hatch } from './modifiers.ts';
-import { progressBuildings } from './building.ts';
 import { shareKeywords } from './sharing.ts';
 import { applyModifier, createFromList, identityOf, listed, listOf, removeModifier, savedListOf } from './lifecycle.ts';
-import {
-  allUnits, anyUnitStillAt, cloneCard, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, queuedUnitAt, tileAt, unitStillAt, unitsOnBoard,
-} from './board.ts';
+import { allUnits, cloneCard, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, queuedUnitAt, unitStillAt, unitsOnBoard } from './board.ts';
 import {
   type Test, after, openingGambit, dying, dyingWish, endOfTurn, endOfEveryTurn, startOfTurn, growing, dealingDamage, killing, damaged, enemyDamaged,
   survivingDamage, myGeneralDamaged, attacking, attackingOrStrikingBack, myMinionAttacking, myGeneralAttacking, enemyAttacking, attackingOrAttacked,
@@ -34,6 +31,7 @@ import {
   friendsAround, enemiesAround, myMinionsNear, enemyUnits, SHADOW_CREEP, ofItsTribe, eggFrom, asTiredAs, takePlaceOf, friendsOf, buffSelf,
   buffMyMinionsNear, damageMyGeneral, damageEnemyGeneral, healMyGeneral, drawForMe, summonNext, playNext, affected, gainAbility, keywordOf, MECH,
 } from './what.ts';
+import { GAMBITS } from './gambits.ts';
 
 /**
  * Crystal Arbiter: at the end of your turn, a buff for the opponent's. Arriving on the opponent's turn,
@@ -84,17 +82,12 @@ const summonAround = (r: Resolver, card: Card, centre: Card, { summon, count = 1
     r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: summon! });
   }
 };
-const isMyCreep = (tile: Card | undefined, card: Card) => tile?.id === SHADOW_CREEP && tile.owner === card.owner;
 const healAndHurtGenerals = (r: Resolver, card: Card, amount: number) => {
   heal(r, card, myGeneral(r, card), amount);
   damage(r, card, enemyGeneral(r, card), amount);
 };
 const ARCANYST = 2;
 const playedFromHandBeside: Test = (r, card, m, a) => fromHand(r, card, m, a) && !samePlace(card, targetOf(r, a)!);
-
-const cloneOnto = (r: Resolver, card: Card, tiles: Position[]) => {
-  for (const to of tiles) r.submit({ type: 'CloneEntityAction', player: card.owner!, source: card, to, target: cloneUnit(r, card, card.owner!) });
-};
 /** A second choice counts as well, unless the minion has been dispelled or the card says otherwise. */
 const hasOpeningGambit = (r: Resolver, card: Card): boolean => {
   const definition = definitionOf(r.ctx, card.id);
@@ -122,6 +115,8 @@ function unitBehind(r: Resolver, source: Card | null): Card | null {
 }
 
 export const WATCHERS = {
+  ...GAMBITS,
+
   // ---- Acting on players: what cards cost, how many you draw or replace ----
   // Gives the generals something for as long as it is in play.
   ModifierCardControlledPlayerModifiers: {
@@ -140,33 +135,10 @@ export const WATCHERS = {
     activated(r, card, m) { for (const spec of m.gives ?? []) applyModifier(r, myGeneral(r, card), spec, m); },
     ...summoning(playedFromHandBeside)((r, card, m, action) => damage(r, card, targetOf(r, action)!, m.amount!)),
   },
-  ModifierOpeningGambitApplyPlayerModifiers: openingGambit((r, card, m) => {
-    for (const general of affected(r, card, m)) give(r, general, m.gives);
-  }),
-  // Desolator: the heal first, and the damage has no source.
-  ModifierOpeningGambitStealEnemyGeneralHealth: openingGambit((r, card, m) => {
-    healMyGeneral(r, card, m);
-    r.submit({ type: 'DamageAction', player: card.owner!, target: enemyGeneral(r, card), amount: m.amount! });
-  }),
-  // Komodo Hunter: the original picks up to eight free tiles around the enemy general at random, then
-  // picks among those.
-  ModifierOpeningGambitSpawnEnemyMinionNearOpponent: openingGambit((r, card, m) => {
-    const enemy = enemyGeneral(r, card);
-    for (const to of pickSome(r, pickSome(r, freeTilesAround(r, enemy), 8), m.count ?? 1)) {
-      r.submit({ type: 'PlayCardSilentlyAction', player: enemy.owner!, source: card, to, summon: m.summon! });
-    }
-  }),
-  ModifierOpeningGambitApplyMechazorPlayerModifiers: openingGambit((r, card, m) => give(r, myGeneral(r, card), m.gives)),
   ModifierMechazorWatchPutMechazorInHand: after('action', (r, card, m, a) => {
     const played = a.player === card.owner && a.type.startsWith('PlayCard') ? targetOf(r, a)?.id : undefined;
     return played === m.card || (played === m.summon && a.type === 'PlayCardFromHandAction');
   })((r, card, m) => putInHand(r, card, m.summon!)),
-  ModifierOpeningGambitApplyModifiersToHand: openingGambit((r, card, m) => { // your own hand, so far
-    for (const i of r.state.players[card.owner!].hand) {
-      const held = i === null ? undefined : cardAt(r.state, i);
-      if (held && (!m.kind || held.kind === m.kind) && (!m.race || belongsTo(r.ctx, held, m.race))) give(r, held, m.gives);
-    }
-  }),
   ModifierBuffSelfOnReplace: { // by now it is back in the deck
     activeIn: ['hand', 'deck'],
     ...replacing((r, card, m, action) => { if (action.replaced === card.index) buffSelf(r, card, m); }),
@@ -177,91 +149,6 @@ export const WATCHERS = {
       if (r.state.current !== card.owner && !card.modifiers.some((given) => given.parent === m.index)) buffSelf(r, card, m);
     }),
   },
-
-  // ---- Opening Gambit ----
-  ModifierOpeningGambitApplyModifiers: openingGambit(buffMyMinionsNear),
-  ModifierOpeningGambitApplyModifiersRandomly: openingGambit((r, card, m) => {
-    for (const unit of pickSome(r, myMinionsNear(r, card, m), m.count!)) give(r, unit, m.gives);
-  }),
-  ModifierOpeningGambitBuffSelfByOpponentHandCount: openingGambit((r, card, m) => {
-    const cards = r.state.players[card.owner === 0 ? 1 : 0].hand.filter((i) => i !== null).length;
-    for (let i = 0; i < cards; i += 1) buffSelf(r, card, m);
-  }),
-  ModifierOpeningGambitDamageBothGenerals: openingGambit((r, card, m) => {
-    damageMyGeneral(r, card, m);
-    damageEnemyGeneral(r, card, m);
-  }),
-  ModifierOpeningGambitDamageEverything: openingGambit((r, card, m) => {
-    for (const unit of unitsOnBoard(r)) damage(r, card, unit, m.amount!);
-  }),
-  ModifierOpeningGambitDamageInFront: openingGambit((r, card, m) => { // whoever's side it is on
-    const unit = unitStillAt(r, inFrontOf(card, card));
-    if (unit && !unit.general) damage(r, card, unit, m.amount!);
-  }),
-  ModifierOpeningGambitDamageInFrontRow: openingGambit((r, card, m) => {
-    for (let at = inFrontOf(card, card); onBoard(r.ctx, at); at = inFrontOf(card, at)) {
-      const unit = unitStillAt(r, at);
-      if (unit && unit.owner !== card.owner) damage(r, card, unit, m.amount!);
-    }
-  }),
-  ModifierOpeningGambitDamageMyGeneral: openingGambit(damageMyGeneral),
-  ModifierOpeningGambitDamageNearby: openingGambit((r, card, m) => {
-    for (const unit of unitsAround(r, card)) damage(r, card, unit, m.amount!);
-  }),
-  ModifierOpeningGambitDamageNearbyForAttack: openingGambit((r, card) => { // each hits itself
-    for (const unit of unitsAround(r, card)) if (!unit.general) damage(r, card, unit, statsOf(r.ctx, unit).atk, unit);
-  }),
-  ModifierOpeningGambitDamageNearbyMinions: openingGambit((r, card, m) => {
-    for (const unit of enemiesAround(r, card)) if (!unit.general) damage(r, card, unit, m.amount!);
-  }),
-  ModifierOpeningGambitDispel: openingGambit((r, card) => { // friends, generals and tiles included
-    for (const at of allTiles(r.ctx).filter((tile) => isAdjacent(card, tile))) {
-      for (const found of [anyUnitStillAt(r, at), tileAt(r, at)]) if (found) give(r, found, [{ type: 'ModifierSilence' }]);
-    }
-  }),
-  ModifierOpeningGambitDrawRandomBattlePet: openingGambit((r, card, m) => putInHand(r, card, pickFromPool(r, m.summonFrom!))),
-  ModifierOpeningGambitDrawCardBothPlayers: openingGambit((r, card) => {
-    draw(r, card.owner);
-    draw(r, card.owner === 0 ? 1 : 0);
-  }),
-  ModifierOpeningGambitHealBothGenerals: openingGambit((r, card, m) => {
-    healMyGeneral(r, card, m);
-    heal(r, card, enemyGeneral(r, card), m.amount!);
-  }),
-  ModifierOpeningGambitHealMyGeneral: openingGambit(healMyGeneral),
-  ModifierOpeningGambitSacrificeNearbyBuffSelf: openingGambit((r, card, m) => {
-    const victims = unitsAround(r, card).filter((unit) => unit.owner === card.owner && !unit.general);
-    for (const unit of victims) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: unit });
-    for (const _ of victims) buffSelf(r, card, m);
-  }),
-  ModifierOpeningGambitSpawnEntity: openingGambit(summonNext),
-  ModifierOpeningGambitDrawCard: openingGambit(drawForMe),
-  ModifierOpeningGambitPutCardInHand: openingGambit((r, card, m) => putInHand(r, card, m.summon!)), // Rokadoptera
-  // Alabaster Titan: a full set of armor, if there are no spells in your deck.
-  ModifierOpeningGambitAlabasterTitan: openingGambit((r, card, m) => {
-    if (r.state.players[card.owner!].deck.some((i) => cardAt(r.state, i).kind === 'spell')) return;
-    for (const summon of m.cards!) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, summon });
-  }),
-  // Theobule: every card in your hand that can be replaced. These don't count as your replaces for the turn.
-  ModifierOpeningGambitReplaceHand: openingGambit((r, card) => {
-    const { deck, hand } = r.state.players[card.owner!];
-    if (deck.length === 0 || has(myGeneral(r, card), 'PlayerModifierCannotReplace')) return;
-    hand.forEach((held, slot) => {
-      if (held === null || has(cardAt(r.state, held), 'ModifierCannotBeReplaced')) return;
-      r.submit({ type: 'ReplaceCardFromHandAction', player: card.owner!, slots: [slot], option: 'forced' });
-    });
-  }),
-  // Spriggin: three of one kind of animal beside your general, and three of another beside the enemy's.
-  // The original puts all the free tiles in a random order first, then picks among those.
-  ModifierOpeningGambitSpawnPartyAnimals: openingGambit((r, card, m) => {
-    const animals = [...m.summonOneOf!];
-    for (const general of [myGeneral(r, card), enemyGeneral(r, card)]) {
-      const summon = animals.splice(r.randomInt(animals.length), 1)[0]!;
-      for (const to of pickSome(r, pickSome(r, freeTilesAround(r, general), 8), m.count!)) {
-        r.submit({ type: 'PlayCardSilentlyAction', player: general.owner!, source: card, to, summon });
-      }
-    }
-  }),
 
   // ---- Blood Surge ----
   ModifierSynergizeHealMyGeneral: bloodSurge((r, card, m) => heal(r, card, myGeneral(r, card), m.amount!)),
@@ -286,37 +173,9 @@ export const WATCHERS = {
     const summon = m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!; // picked before the tile
     for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon });
   }),
-  ModifierOpeningGambitApplyModifiersToGeneral: openingGambit((r, card, m) => {
-    for (const general of affected(r, card, m)) give(r, general, m.gives);
-  }),
-  ModifierOpeningGambitDamageEnemiesNearShadowCreep: openingGambit((r, card, m) => {
-    const near = (unit: Card) => isMyCreep(tileAt(r, unit), card)
-      || allTiles(r.ctx).some((at) => isAdjacent(unit, at) && isMyCreep(tileAt(r, at), card));
-    for (const unit of enemyUnits(r, card).filter(near)) damage(r, card, unit, m.amount!);
-  }),
-  ModifierOpeningGambitBuffSelfByBattlePetsHandStats: openingGambit((r, card, m) => {
-    const pets = r.state.players[card.owner!].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i))
-      .filter((held) => belongsTo(r.ctx, held, m.race!));
-    const atk = pets.reduce((sum, pet) => sum + statsOf(r.ctx, pet).atk, 0);
-    const maxHP = pets.reduce((sum, pet) => sum + statsOf(r.ctx, pet).maxHp, 0);
-    applyModifier(r, card, { type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } }); // as the original, without the zeros
-  }),
-  ModifierOpeningGambitSpawnEntityInEachCorner: openingGambit((r, card, m) => summonAmong(r, card, m.summon!, 4, corners(r.ctx))),
-  OpeningGambitTeleportAllNearby: openingGambit((r, card) => {
-    for (const unit of unitsAround(r, card)) r.submit({ type: 'RandomTeleportAction', player: card.owner!, source: unit });
-  }),
 
   // ---- Dying Wish ----
   ModifierDyingWishSpawnEntity: dyingWish(summonNext),
-  // Dagona takes the place of a minion, and gives back a fresh one like it when it dies.
-  ModifierCustomSpawnOnOtherUnit: { activeIn: 'everywhere' }, // read by canSummonAt
-  ModifierOpeningGambitDagona: openingGambit((r, card) => {
-    const eaten = unitStillAt(r, card);
-    if (!eaten || eaten === card) return;
-    const wish = card.modifiers.find((m) => m.type === 'ModifierDyingWishDagona');
-    if (wish) Object.assign(wish, { summon: eaten.id, summonWith: identityOf(r, eaten), summonFor: eaten.owner });
-    r.submit({ type: 'RemoveAction', player: card.owner!, target: eaten });
-  }),
   ModifierDyingWishDagona: dyingWish((r, card, m) => { if (m.summon !== undefined) summonBeside(r, card, m); }),
   ModifierDyingWishDrawWishCard: dyingWish((r, card, m) => putInHand(r, card, m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!)), // Duskweaver
   // Nekomata: minions in your deck with a Dying Wish of their own.
@@ -703,35 +562,6 @@ export const WATCHERS = {
   },
 
   // ---- Artifacts, decks and hands ----
-  ModifierOpeningGambitDrawArtifactFromDeck: openingGambit((r, card, m) => {
-    for (const artifact of pickFromDeck(r, card.owner!, 'artifact', m.count ?? 1)) r.submit({ type: 'DrawCardAction', player: card.owner!, target: artifact });
-  }),
-  ModifierOpeningGambitRefreshArtifacts: openingGambit((r, card) => {
-    r.submit({ type: 'RefreshArtifactChargesAction', player: card.owner!, source: card, target: myGeneral(r, card) });
-  }),
-  ModifierOpeningGambitRemoveRandomArtifact: openingGambit((r, card) => {
-    const general = enemyGeneral(r, card);
-    if (wornArtifacts(r.state, general).length > 0) r.submit({ type: 'RemoveRandomArtifactAction', target: general });
-  }),
-  ModifierOpeningGambitRetrieveMostRecentSpell: openingGambit((r, card) => { // anyone's, Bloodbound Spells included
-    const last = r.state.spellsCast.at(-1);
-    if (last !== undefined) putInHand(r, card, cardAt(r.state, last).id);
-  }),
-  ModifierOpeningGambitRetrieveRandomSpell: openingGambit((r, card) => {
-    const mine = r.state.spellsCast.map((i) => cardAt(r.state, i)).filter((spell) => spell.owner === card.owner);
-    for (const spell of pickSome(r, mine, 1)) putInHand(r, card, spell.id);
-  }),
-  ModifierOpeningGambitMindwarp: openingGambit((r, card) => {
-    const theirs = r.state.players[card.owner === 0 ? 1 : 0].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i));
-    for (const spell of pickSome(r, theirs.filter((c) => c.kind === 'spell'), 1)) putInHand(r, card, spell.id);
-  }),
-  ModifierOpeningGambitPutCardInOpponentHand: openingGambit((r, card, m) => {
-    r.submit({ type: 'PutCardInHandAction', player: card.owner === 0 ? 1 : 0, summon: m.summon! });
-  }),
-  ModifierOpeningGambitSpawnCopiesOfEntityAnywhere: openingGambit((r, card, m) => (
-    cloneOnto(r, card, pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), m.count!)))),
-  ModifierOpeningGambitSpawnCopiesOfEntityNearby: openingGambit((r, card, m) => (
-    cloneOnto(r, card, pickSome(r, freeTilesAround(r, card), m.count!)))),
   ModifierSummonSelfOnReplace: { // by now it is back in the deck
     activeIn: ['hand', 'deck'],
     ...replacing((r, card, m, action) => {
@@ -907,32 +737,6 @@ export const WATCHERS = {
   ModifierPrimalProtection: {}, // marks the minion on it
 
   // ---- Opening Gambits and a Dying Wish from Bloodborn and Ancient Bonds ----
-  ModifierOpeningGambitEquipArtifact: openingGambit((r, card, m) => {
-    r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, summon: m.summon! });
-  }),
-  // One for each minion of the tribe its owner has played from a hand, on free tiles anywhere.
-  ModifierOpeningGambitSirocco: openingGambit((r, card, m) => {
-    const played = ofItsTribe(r, card, m, r.state.minionsPlayed);
-    for (const to of pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), played.length)) {
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
-    }
-  }),
-  // Dispels every other unit and takes the artifacts off both generals. The original asks for every
-  // targetable card in play, and no tile can be targeted.
-  ModifierOpeningGambitGoleminate: openingGambit((r, card) => {
-    for (const unit of unitsOnBoard(r).filter((u) => u !== card && isActive(u))) {
-      give(r, unit, [{ type: 'ModifierSilence' }]);
-      if (unit.general) r.submit({ type: 'RemoveArtifactsAction', target: unit });
-    }
-  }),
-  // Your dead minions of the tribe, latest first, as many as there are free tiles around it.
-  ModifierOpeningGambitDeathKnell: openingGambit((r, card, m) => {
-    const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));
-    dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael
-    pickSome(r, freeTilesAround(r, card), dead.length).forEach((to, i) => {
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead[i]!.id });
-    });
-  }),
   ModifierDyingWishTransformRandomMinion: dyingWish((r, card, m) => {
     const mine = unitsOnBoard(r).filter((u) => u !== card && isActive(u) && !u.general && !isDoomed(r, u) && u.owner === card.owner);
     for (const unit of pickSome(r, mine, 1)) {
@@ -1139,31 +943,6 @@ export const WATCHERS = {
   ModifierBondSpawnEntity: bond((r, card, m) => {
     for (const to of pickSome(r, freeTilesAround(r, card), m.count ?? 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
   }),
-  ModifierOpeningGambitChangeSignatureCard: openingGambit((r, card, m) => {
-    const general = myGeneral(r, card);
-    general.spell = m.card!; // what a card in play makes of it still comes first
-    r.submit({ type: 'GenerateSignatureCardAction', player: card.owner!, spell: spellOf(r.ctx, general) });
-  }),
-  ModifierOpeningGambitRefreshSignatureCard: openingGambit((r, card) => {
-    if (spellOf(r.ctx, myGeneral(r, card)) !== undefined) r.submit({ type: 'ActivateSignatureCardAction', player: card.owner! });
-  }),
-  ModifierOpeningGambitGrandmasterVariax: openingGambit((r, card, m) => {
-    const general = myGeneral(r, card);
-    general.spell = m.spells![general.id] ?? m.spells![0]!;
-    r.submit({ type: 'GenerateSignatureCardAction', player: card.owner! });
-  }),
-  ModifierOpeningGambitLifeGive: openingGambit((r, card) => {
-    const theirs = r.state.turn - (r.state.current === card.owner ? 1 : 0);
-    const dead = (r.state.fallenByCause[theirs] ?? []).map((i) => cardAt(r.state, i)).filter((c) => c.removed && c.owner === card.owner);
-    dead.forEach((_, i) => r.randomInt(i + 1)); // the original shuffles them, then forgets the result
-    pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), dead.length).forEach((to, i) => (
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: dead[i]!.id })));
-  }),
-  ModifierOpeningGambitSpawnVanarTokensAroundGeneral: openingGambit((r, card, m) => {
-    for (const to of pickSome(r, freeTilesAround(r, enemyGeneral(r, card)), 8)) {
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summonOneOf![r.randomInt(m.summonOneOf!.length)]! });
-    }
-  }),
   ModifierStartTurnWatchSwapStats: startOfTurn((r, card) => {
     card.damage = 0;
     const { atk, hp } = statsOf(r.ctx, card, false);
@@ -1225,15 +1004,10 @@ export const WATCHERS = {
       for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target });
     }
   }),
-  ModifierOpeningGambitDrawCopyFromDeck: openingGambit((r, card) => { // Replicant: the first there is, at once
-    const target = r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i)).find((c) => c.id === card.id);
-    if (target) r.submit({ type: 'DrawCardAction', player: card.owner!, target, immediate: true });
-  }),
   ModifierBackstabWatchAddCardToHand: backstabbing((r, card, m) => putInHand(r, card, m.summon!)),
   ModifierDyingWishAddCardToDeck: dyingWish((r, card, m) => r.submit({ type: 'PutCardInDeckAction', target: createCard(r, m.summon!, card.owner!) })),
 
   // ---- Wartech: Build ----
-  ModifierOpeningGambitProgressBuild: openingGambit((r, card) => progressBuildings(r, card)),
   // Penumbraxx: back to being built, this time for a turn.
   ModifierBackstabWatchTransformToBuilding: { sharesList: true, ...backstabbing((r, card, m) => {
     const player = card.owner!;
@@ -1258,11 +1032,6 @@ export const WATCHERS = {
     const faction = factionOf(r.ctx, enemyGeneral(r, card));
     putInHand(r, card, pickFromPool(r, m.summonFrom!.map((filter) => ({ ...filter, faction }))));
   }),
-  ModifierOpeningGambitSniperZen: openingGambit((r, card) => { // Grapnel Paradigm: enemies in its row with 2 Attack or less
-    for (const target of enemyUnits(r, card).filter((u) => u.y === card.y && !u.general && statsOf(r.ctx, u).atk <= 2)) {
-      r.submit({ type: 'SwapUnitAllegianceAction', target });
-    }
-  }),
   ModifierDeathWatchBuffMinionsInHand: unitDying((r, card, m) => { // Stygian Observer
     for (const i of r.state.players[card.owner!].hand) if (i !== null && cardAt(r.state, i).kind === 'unit') give(r, cardAt(r.state, i), m.gives);
   }),
@@ -1271,15 +1040,6 @@ export const WATCHERS = {
   }),
   ModifierDyingWishDestroyRandomEnemyNearby: dyingWish((r, card) => {
     for (const target of pickSome(r, enemiesAround(r, card).filter((u) => !u.general), 1)) r.submit({ type: 'KillAction', player: card.owner!, target });
-  }),
-  // Progenitor: an Egg of each of your other minions behind it, if there is room.
-  ModifierOpeningGambitProgenitor: openingGambit((r, card) => {
-    for (const unit of friendsOf(r, card).filter((u) => u.id !== EGG && !u.general && !samePlace(u, card))) {
-      const to = { x: unit.x + (card.owner === 0 ? -1 : 1), y: unit.y };
-      if (!onBoard(r.ctx, to) || isBlocked(r, to)) continue;
-      const summonWith: ModifierSpec[] = [{ type: 'ModifierEgg', summon: unit.id, summonWith: identityOf(r, unit) }];
-      r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: EGG, summonWith });
-    }
   }),
   ModifierMyAttackOrCounterattackWatchTransformIntoEgg: attackingOrStrikingBack((r, card) => { // Erratic Raptyr
     const player = card.owner!;
@@ -1347,14 +1107,6 @@ export const WATCHERS = {
   ModifierProvidesAlwaysInfiltrated: {},
   ModifierAlwaysInfiltrated: {},
   ModifierAuraAboveAndBelow: {}, // Sunbond Pavise: an aura
-  // Qorrhlmaa: minions that cost this little now, from its owner's deck, then the opponent's.
-  ModifierOpeningGambitRemoveCardsFromDecksByCost: openingGambit((r, card, m) => {
-    for (const player of [card.owner!, card.owner === 0 ? 1 : 0] as const) {
-      for (const target of r.state.players[player].deck.map((i) => cardAt(r.state, i))) {
-        if (target.kind === 'unit' && costOf(r.ctx, target) <= m.amount!) r.submit({ type: 'RemoveCardFromDeckAction', target });
-      }
-    }
-  }),
   ModifierEnemyAttackWatchGainAttack: enemyAttacking((r, card, m, a) => { if (a.target === card.index) give(r, card, m.gives); }), // Impervious Giago
   ModifierSpellWatchDrawCard: castingSpell(drawForMe),
   ModifierKillWatchSpawnEgg: killing((r, card, m, a) => { // Rage Reactor

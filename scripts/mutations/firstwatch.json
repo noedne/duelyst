@@ -312,7 +312,7 @@
   },
   {
    "name": "Desolator damages before it heals",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "    healMyGeneral(r, card, m);\n    r.submit({ type: 'DamageAction', player: card.owner!, target: enemyGeneral(r, card), amount: m.amount! });",
    "to": "    r.submit({ type: 'DamageAction', player: card.owner!, target: enemyGeneral(r, card), amount: m.amount! });\n    healMyGeneral(r, card, m);"
   },
@@ -342,13 +342,13 @@
   },
   {
    "name": "Komodo Hunter picks its tiles once",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "pickSome(r, pickSome(r, freeTilesAround(r, enemy), 8), m.count ?? 1)",
    "to": "pickSome(r, freeTilesAround(r, enemy), m.count ?? 1)"
   },
   {
    "name": "Komodo Hunter's chargers are yours",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "r.submit({ type: 'PlayCardSilentlyAction', player: enemy.owner!, source: card, to, summon: m.summon! });",
    "to": "r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });"
   },
@@ -428,7 +428,7 @@
   },
   {
    "name": "Alabaster Titan ignores spells in the deck",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "if (r.state.players[card.owner!].deck.some((i) => cardAt(r.state, i).kind === 'spell')) return;",
    "to": ""
   },
@@ -506,7 +506,7 @@
   },
   {
    "name": "Theobule replaces cards bound to your hand",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "if (held === null || has(cardAt(r.state, held), 'ModifierCannotBeReplaced')) return;",
    "to": "if (held === null) return;"
   },
@@ -518,7 +518,7 @@
   },
   {
    "name": "Spriggin brings the same animals to both",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "animals.splice(r.randomInt(animals.length), 1)[0]!",
    "to": "animals[r.randomInt(animals.length)]!"
   },
@@ -896,13 +896,13 @@
   },
   {
    "name": "Dagona gives minions to its own player",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "summonFor: eaten.owner }",
    "to": "summonFor: card.owner }"
   },
   {
    "name": "Dagona forgets what hatches from an egg",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "summonWith: identityOf(r, eaten), summonFor",
    "to": "summonFor"
   },

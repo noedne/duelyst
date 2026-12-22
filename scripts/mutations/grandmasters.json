@@ -393,25 +393,25 @@
   },
   {
    "name": "zurael preorder",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "r.state.fallenByCause[theirs]",
    "to": "r.state.fallen[theirs]"
   },
   {
    "name": "zurael shuffle",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "    dead.forEach((_, i) => r.randomInt(i + 1)); // the original shuffles them, then forgets the result\n",
    "to": ""
   },
   {
    "name": "zurael owner",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": ".filter((c) => c.removed && c.owner === card.owner);\n    dead",
    "to": ".filter((c) => c.removed);\n    dead"
   },
   {
    "name": "zurael removed",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "filter((c) => c.removed && c.owner === card.owner);\n    dead",
    "to": "filter((c) => c.owner === card.owner);\n    dead",
    "known": true

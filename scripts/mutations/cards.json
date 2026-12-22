@@ -83,7 +83,7 @@
   },
   {
    "name": "twilight anyone",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": ".filter((spell) => spell.owner === card.owner);",
    "to": ";"
   },
@@ -131,7 +131,7 @@
   },
   {
    "name": "crawler unarmed",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "if (wornArtifacts(r.state, general).length > 0) r.submit",
    "to": "r.submit"
   },
