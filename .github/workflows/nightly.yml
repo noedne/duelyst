@@ -1,4 +1,4 @@
-# A few hundred themed games a night. The seeds come from the date, so no two nights share one.
+# 1,500 themed games a night, in about 35 minutes. The seeds come from the date, so no two nights share one.
 # A difference opens an issue, unless one is already open for that theme. So does a crash.
 name: Nightly themed games
 on:
@@ -11,18 +11,18 @@ permissions:
 jobs:
   themed:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - name: Play themed games
         id: play
-        timeout-minutes: 50 # less than the job's, so that taking too long is reported too
+        timeout-minutes: 80 # less than the job's, so that taking too long is reported too
         shell: bash # stops at a failure anywhere in a pipe, unlike the default
         run: |
           mkdir -p out
-          first=$(( $(date -u +%s) / 86400 * 1000 ))
-          npm run parity -- themes 500 "$first" 2>&1 | tee out/nightly.log
+          first=$(( $(date -u +%s) / 86400 * 10000 )) # room for that many games a night
+          npm run parity -- themes 1500 "$first" 2>&1 | tee out/nightly.log
       - name: Keep the games
         if: failure() && steps.play.outcome == 'failure'
         uses: actions/upload-artifact@v7
