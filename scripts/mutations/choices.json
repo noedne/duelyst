@@ -73,8 +73,7 @@
    "name": "death record by run order",
    "file": "packages/kernel/src/resolver.ts",
    "from": "    let level = causedBy(submitted[0]!);",
-   "to": "    let level = submitted.filter((a) => a.type === 'DieAction').sort((a, b) => a.index - b.index);",
-   "known": true
+   "to": "    let level = submitted.filter((a) => a.type === 'DieAction').sort((a, b) => a.index - b.index);"
   },
   {
    "name": "deaths turn",

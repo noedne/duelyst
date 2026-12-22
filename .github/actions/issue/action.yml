@@ -1,0 +1,41 @@
+name: Open an issue
+description: Opens an issue, unless one with the same title and label is already open.
+inputs:
+  title:
+    description: Its title
+    required: true
+  body-file:
+    description: A file with its text
+    required: true
+  label:
+    description: Its label, made if there is none
+    required: true
+  label-description:
+    description: What the label means
+    required: true
+  update:
+    description: If 'true', an issue that is already open gets the new text
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        TITLE: ${{ inputs.title }}
+        BODY_FILE: ${{ inputs.body-file }}
+        LABEL: ${{ inputs.label }}
+        ABOUT: ${{ inputs.label-description }}
+        UPDATE: ${{ inputs.update }}
+      run: |
+        gh label create "$LABEL" --color d93f0b --description "$ABOUT" 2>/dev/null || true
+        open=$(gh issue list --state open --label "$LABEL" --limit 500 --json number,title \
+          --jq '.[] | "\(.number)\t\(.title)"' | awk -F'\t' '$2 == ENVIRON["TITLE"] { print $1; exit }')
+        if [ -z "$open" ]; then
+          gh issue create --title "$TITLE" --label "$LABEL" --body-file "$BODY_FILE"
+        elif [ "$UPDATE" = true ]; then
+          gh issue edit "$open" --body-file "$BODY_FILE"
+        else
+          echo "Already open: #$open"
+        fi

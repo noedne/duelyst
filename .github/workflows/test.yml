@@ -10,9 +10,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
+    # A pull request from a branch of this repository has had its push tested already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: npm test

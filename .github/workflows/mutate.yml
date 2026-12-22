@@ -1,4 +1,5 @@
-# Plants every bug in scripts/mutations and checks that each is noticed. Takes an hour or more.
+# Plants every bug in scripts/mutations and checks that each is noticed. That takes hours, so eight
+# machines share it. One issue lists the bugs that went unnoticed, and is brought up to date each week.
 name: Weekly mutations
 on:
   schedule:
@@ -9,8 +10,61 @@ permissions:
 jobs:
   mutate:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: npm run mutate
+      - name: Plant bugs
+        id: plant
+        timeout-minutes: 140
+        shell: bash # stops at a failure anywhere in a pipe, unlike the default
+        run: |
+          mkdir -p out
+          npm run mutate -- --part ${{ matrix.part }}/${{ strategy.job-total }} 2>&1 | tee out/part-${{ matrix.part }}.log
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.plant.outcome != 'skipped'
+        with:
+          name: part-${{ matrix.part }}
+          path: out/part-${{ matrix.part }}.log
+  report:
+    needs: mutate
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: parts
+          pattern: part-*
+          merge-multiple: true
+      - name: List what went unnoticed
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p parts
+          missed=$(cat parts/*.log 2>/dev/null | grep '^! ' | sort || true)
+          finished=$(cat parts/*.log 2>/dev/null | grep -c ' caught, .* missed, ' || true)
+          {
+            echo "From [the weekly run]($RUN_URL). A bug that nothing notices means a rule that nothing checks: see \`scripts/mutate.ts\`."
+            echo
+            echo '```'
+            echo "${missed:-No bug is known to have gone unnoticed.}"
+            echo '```'
+            if [ "$finished" -lt 8 ]; then echo; echo "Only $finished of 8 machines finished, so there may be more."; fi
+          } > issue.md
+          cat issue.md
+      - uses: ./.github/actions/issue
+        with:
+          title: Planted bugs went unnoticed
+          body-file: issue.md
+          label: mutations
+          label-description: A planted bug that no test notices
+          update: 'true'

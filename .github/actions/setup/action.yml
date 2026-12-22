@@ -3,7 +3,7 @@ description: Node, the packages, and the original engine at its pinned commit, c
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: 22
         cache: npm
@@ -11,7 +11,7 @@ runs:
           package-lock.json
           packages/oracle/package-lock.json
     # setup.sh names the commit, so a new commit means a new key.
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: packages/oracle/vendor
         key: original-${{ hashFiles('packages/oracle/setup.sh') }}

@@ -384,6 +384,18 @@ test('Kindred Hunter summons a Night Howler beside itself, without planning with
   });
 });
 
+test('nor with one played before it that was dealt after it', () => {
+  // Only cards dealt later would be planned with, so the last one held has to be played first.
+  everySeed(20, [CARD.Ghoulie, CARD.KindredHunter, CARD.KindredHunter], [SQUIRE], (s) => {
+    const hunters = s.state.players[0].hand.flatMap((i, hand) => (i !== null && s.state.cards[i]!.id === CARD.KindredHunter ? [{ i, hand }] : []))
+      .sort((a, b) => a.i - b.i);
+    if (hunters.length < 2) s.skip();
+    s.play(CARD.Ghoulie, at(1, 1)).do({ type: 'play', hand: hunters.at(-1)!.hand, at: at(2, 2) }).end(2);
+    s.do({ type: 'play', hand: hunters[0]!.hand, at: [at(1, 3), at(0, 3), at(0, 1)].find((p) => !s.unit(p))! });
+    assert.equal(s.units(CARD.NightHowler, 0).length, 2);
+  });
+});
+
 test('Boulder Breacher stops every enemy striking back this turn', () => {
   scenario([CARD.Ghoulie, CARD.BoulderBreacher], [SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).end().play(CARD.Ghoulie, at(1, 1)).play(CARD.BoulderBreacher, at(1, 2));
