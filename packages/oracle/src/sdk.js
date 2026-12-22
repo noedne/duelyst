@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..', 'vendor', 'duelyst');
 require('app-module-path').addPath(ROOT);
-require('coffeescript/register');
+require('./compile');
 
 const quiet = console.log;
 console.log = () => {}; // the engine's config module prints on load

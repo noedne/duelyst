@@ -11,7 +11,7 @@ import { availableParallelism } from 'node:os';
 
 /**
  * Left out of the quick run, which keeps the files that cover the most of the engine for their time.
- * These take 13 to 40 seconds each on one core.
+ * These take 5 to 40 seconds each on one core.
  */
 const SLOW = [
   'packages/oracle/test/oracle.test.js',

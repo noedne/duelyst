@@ -12,4 +12,5 @@ if [ ! -d vendor/duelyst/app/sdk ]; then
   git -C vendor/duelyst checkout -q FETCH_HEAD
 fi
 npm install --ignore-scripts --no-audit --no-fund
+node -e "require('./src/sdk')" # compiles it, so that the first tests don't each have to
 echo "Oracle ready at $(git -C vendor/duelyst rev-parse --short HEAD)"
