@@ -89,7 +89,7 @@
   },
   {
    "name": "oserix room",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "Math.min(m.count!, room)",
    "to": "m.count!"
   },
@@ -156,7 +156,7 @@
   },
   {
    "name": "snow chaser keyword",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "ModifierDyingWishPutCardInHandClean: dying(",
    "to": "ModifierDyingWishPutCardInHandClean: dyingWish("
   },

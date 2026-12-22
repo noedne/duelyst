@@ -136,7 +136,7 @@
   },
   {
    "name": "Fog draws nothing",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "ModifierDyingWishDrawRandomBattlePet: dyingWish(",
    "to": "ModifierDyingWishDrawRandomBattlePet: dyingWish(() => {}, "
   },
@@ -228,7 +228,7 @@
   },
   {
    "name": "Rae dispels a general",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "(unit) => !unit.general && isActive(unit)",
    "to": "(unit) => isActive(unit)"
   },
@@ -482,7 +482,7 @@
   },
   {
    "name": "Inkhorn Gaze rewards the minion's owner",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "r.submit({ type: 'PutCardInHandAction', player: m.summonFor!, summon: pickFromPool(r, m.summonFrom!) })",
    "to": "r.submit({ type: 'PutCardInHandAction', player: _card.owner!, summon: pickFromPool(r, m.summonFrom!) })"
   },

@@ -264,7 +264,7 @@
   },
   {
    "name": "Cacophynos can take the general along",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "pickSome(r, enemiesAround(r, card).filter((u) => !u.general), 1)) r.submit({ type: 'KillAction'",
    "to": "pickSome(r, enemiesAround(r, card), 1)) r.submit({ type: 'KillAction'"
   },
@@ -325,13 +325,13 @@
   },
   {
    "name": "Infest doesn't spread",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "for (const unit of friendsAround(r, card)) if (!unit.general) give(r, unit, [{ type: m.type }]);",
    "to": ""
   },
   {
    "name": "Auroraboros comes back again",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "summon: card.id, summonWith: identityOf(r, card),\n  })),",
    "to": "summon: card.id, summonWith: [...identityOf(r, card), { type: 'ModifierDyingWishRespawnEntity' }],\n  })),"
   },

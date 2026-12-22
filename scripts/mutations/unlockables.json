@@ -58,7 +58,7 @@
   },
   {
    "name": "Mana Deathgrip's crystal for the minion's owner",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "player: m.affects?.[0] === 'opponent' ? (card.owner === 0 ? 1 : 0) : card.owner!",
    "to": "player: card.owner!"
   },
@@ -642,13 +642,13 @@
   },
   {
    "name": "Horror Burster picks enemies too",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "!isDoomed(r, u) && u.owner === card.owner);",
    "to": "!isDoomed(r, u));"
   },
   {
    "name": "a Horror is rested",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "summonWith: [{ type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade } }],",
    "to": "summonWith: [],"
   },

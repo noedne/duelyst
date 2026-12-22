@@ -464,7 +464,7 @@
   },
   {
    "name": "Duskweaver always gives the first wish",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!)), // Duskweaver",
    "to": "m.summonOneOf![0]!)), // Duskweaver"
   },
@@ -476,7 +476,7 @@
   },
   {
    "name": "Nekomata draws any minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/wishes.ts",
    "from": "c.kind === 'unit' && c.modifiers.some((held) => keywordOf(held) === 'dyingWish')",
    "to": "c.kind === 'unit'"
   },
