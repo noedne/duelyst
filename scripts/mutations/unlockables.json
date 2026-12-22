@@ -289,7 +289,7 @@
   },
   {
    "name": "Cryptographer readies nothing",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "if (spellOf(r.ctx, myGeneral(r, card)) !== undefined) r.submit({ type: 'ActivateSignatureCardAction'",
    "to": "if (spellOf(r.ctx, myGeneral(r, card)) === undefined) r.submit({ type: 'ActivateSignatureCardAction'"
   },
@@ -386,7 +386,7 @@
   },
   {
    "name": "Calculator ignores Ghoulie",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": ".filter((held) => belongsTo(r.ctx, held, m.race!));",
    "to": ".filter((held) => raceOf(r.ctx, held) === m.race);"
   },
@@ -570,7 +570,7 @@
   },
   {
    "name": "Wind Striker equips nothing",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "  ModifierOpeningGambitEquipArtifact: openingGambit((r, card, m) => {\n    r.submit(",
    "to": "  ModifierOpeningGambitEquipArtifact: openingGambit((r, card, m) => {\n    if (m.summon) return;\n    r.submit("
   },
@@ -594,7 +594,7 @@
   },
   {
    "name": "Sirocco summons beside itself",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "for (const to of pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), played.length)) {",
    "to": "for (const to of pickSome(r, freeTilesAround(r, card), played.length)) {"
   },
@@ -618,19 +618,19 @@
   },
   {
    "name": "EMP dispels tiles",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "for (const unit of unitsOnBoard(r).filter((u) => u !== card && isActive(u))) {",
    "to": "for (const unit of boardCards(r.state).filter((u) => u !== card && isActive(u))) {"
   },
   {
    "name": "EMP leaves artifacts",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "      if (unit.general) r.submit({ type: 'RemoveArtifactsAction', target: unit });\n",
    "to": ""
   },
   {
    "name": "EMP dispels itself",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "for (const unit of unitsOnBoard(r).filter((u) => u !== card && isActive(u))) {",
    "to": "for (const unit of unitsOnBoard(r).filter((u) => isActive(u))) {"
   },
@@ -654,13 +654,13 @@
   },
   {
    "name": "Death Knell skips the shuffle",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "    const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n    dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael\n",
    "to": "    const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));\n"
   },
   {
    "name": "Death Knell brings back any minion",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));",
    "to": "const dead = r.fallenMinions(card.owner!);"
   },

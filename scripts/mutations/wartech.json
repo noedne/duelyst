@@ -222,9 +222,9 @@
   },
   {
    "name": "Replicant draws after what comes next",
-   "file": "packages/kernel/src/watchers.ts",
-   "from": "player: card.owner!, target, immediate: true });\n  }),\n  ModifierBackstabWatchAdd",
-   "to": "player: card.owner! });\n  }),\n  ModifierBackstabWatchAdd"
+   "file": "packages/kernel/src/gambits.ts",
+   "from": "player: card.owner!, target, immediate: true });\n  }),\n  ModifierOpeningGambitProgressBuild",
+   "to": "player: card.owner! });\n  }),\n  ModifierOpeningGambitProgressBuild"
   },
   {
    "name": "SILVER adds Backstab without counting what is there",
@@ -252,7 +252,7 @@
   },
   {
    "name": "Grapnel Paradigm takes 3 Attack",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "statsOf(r.ctx, u).atk <= 2)) {\n      r.submit({ type: 'SwapUnit",
    "to": "statsOf(r.ctx, u).atk <= 3)) {\n      r.submit({ type: 'SwapUnit"
   },
@@ -270,7 +270,7 @@
   },
   {
    "name": "Progenitor lays Eggs off the board",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "if (!onBoard(r.ctx, to) || isBlocked(r, to)) continue;",
    "to": "if (isBlocked(r, to)) continue;"
   },

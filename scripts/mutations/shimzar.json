@@ -69,7 +69,7 @@
   },
   {
    "name": "hand discount for any tribe",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": " && (!m.race || belongsTo(r.ctx, held, m.race))",
    "to": ""
   },
@@ -222,7 +222,7 @@
   },
   {
    "name": "Night Fiend only on creep",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "|| allTiles(r.ctx).some((at) => isAdjacent(unit, at) && isMyCreep(tileAt(r, at), card))",
    "to": ""
   },
@@ -234,7 +234,7 @@
   },
   {
    "name": "Calculator keeps zeros",
-   "file": "packages/kernel/src/watchers.ts",
+   "file": "packages/kernel/src/gambits.ts",
    "from": "buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } }",
    "to": "buffs: { atk, maxHP } }"
   },
