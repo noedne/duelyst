@@ -24,6 +24,7 @@ export interface Modifier {
   numStartTurnsElapsed?: number;
   /** Only on ModifierAbsorbDamage. */
   canAbsorb?: boolean;
+  intensifyLevel?: number;
   /** Only on PlayerModifierManaModifier. */
   bonusMana?: number;
   getIsManagedByAura(): boolean;

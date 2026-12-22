@@ -201,10 +201,10 @@ const healSelf = (r: Resolver, card: Card, amount: number, source?: Card) => (
   r.submit({ type: 'HealAction', target: card, amount, ...(source ? { source } : {}) }));
 
 /** Units on the eight tiles around a card. */
-const around = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).filter((at) => isAdjacent(card, at))
+export const unitsAround = (r: Resolver, card: Card): Card[] => allTiles(r.ctx).filter((at) => isAdjacent(card, at))
   .map((at) => unitStillAt(r, at)).filter((unit) => unit !== undefined);
-export const friendsAround = (r: Resolver, card: Card) => around(r, card).filter((unit) => unit.owner === card.owner);
-const enemiesAround = (r: Resolver, card: Card) => around(r, card).filter((unit) => unit.owner !== card.owner);
+export const friendsAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner === card.owner);
+const enemiesAround = (r: Resolver, card: Card) => unitsAround(r, card).filter((unit) => unit.owner !== card.owner);
 /** Your other minions within reach. */
 // The original leaves out the card's own tile, so once it has died the unit that took its place is left out too.
 const myMinionsNear = (r: Resolver, card: Card, { radius = 1, withSelf }: Modifier): Card[] => (
@@ -392,10 +392,10 @@ export const WATCHERS = {
   }),
   ModifierOpeningGambitDamageMyGeneral: openingGambit(damageMyGeneral),
   ModifierOpeningGambitDamageNearby: openingGambit((r, card, m) => {
-    for (const unit of around(r, card)) damage(r, card, unit, m.amount!);
+    for (const unit of unitsAround(r, card)) damage(r, card, unit, m.amount!);
   }),
   ModifierOpeningGambitDamageNearbyForAttack: openingGambit((r, card) => { // each hits itself
-    for (const unit of around(r, card)) if (!unit.general) damage(r, card, unit, statsOf(r.ctx, unit).atk, unit);
+    for (const unit of unitsAround(r, card)) if (!unit.general) damage(r, card, unit, statsOf(r.ctx, unit).atk, unit);
   }),
   ModifierOpeningGambitDamageNearbyMinions: openingGambit((r, card, m) => {
     for (const unit of enemiesAround(r, card)) if (!unit.general) damage(r, card, unit, m.amount!);
@@ -416,7 +416,7 @@ export const WATCHERS = {
   }),
   ModifierOpeningGambitHealMyGeneral: openingGambit(healMyGeneral),
   ModifierOpeningGambitSacrificeNearbyBuffSelf: openingGambit((r, card, m) => {
-    const victims = around(r, card).filter((unit) => unit.owner === card.owner && !unit.general);
+    const victims = unitsAround(r, card).filter((unit) => unit.owner === card.owner && !unit.general);
     for (const unit of victims) r.submit({ type: 'KillAction', player: card.owner!, source: card, target: unit });
     for (const _ of victims) buffSelf(r, card, m);
   }),
@@ -488,7 +488,7 @@ export const WATCHERS = {
   }),
   ModifierOpeningGambitSpawnEntityInEachCorner: openingGambit((r, card, m) => summonAmong(r, card, m.summon!, 4, corners(r.ctx))),
   OpeningGambitTeleportAllNearby: openingGambit((r, card) => {
-    for (const unit of around(r, card)) r.submit({ type: 'RandomTeleportAction', player: card.owner!, source: unit });
+    for (const unit of unitsAround(r, card)) r.submit({ type: 'RandomTeleportAction', player: card.owner!, source: unit });
   }),
 
   // ---- Dying Wish ----
@@ -587,7 +587,7 @@ export const WATCHERS = {
     if (target.owner === card.owner) return;
     const struck: Position[] = [{ x: target.x, y: target.y }];
     const spread = (from: Card) => {
-      for (const unit of around(r, from).filter((u) => u.owner === from.owner)) {
+      for (const unit of unitsAround(r, from).filter((u) => u.owner === from.owner)) {
         if (struck.some((at) => samePlace(at, unit))) continue;
         damage(r, card, unit, a.damage!);
         struck.push({ x: unit.x, y: unit.y });
@@ -991,7 +991,7 @@ export const WATCHERS = {
     }
   }),
   ModifierEndTurnWatchHealNearby: endOfTurn((r, card, m) => {
-    for (const unit of around(r, card)) if (unit.owner === card.owner && !unit.general) heal(r, card, unit, m.amount!);
+    for (const unit of unitsAround(r, card)) if (unit.owner === card.owner && !unit.general) heal(r, card, unit, m.amount!);
   }),
   ModifierEndTurnWatchSpawnEgg: endOfTurn(summonNext),
   ModifierEndTurnWatchSpawnRandomEntity: endOfTurn(summonNext),
@@ -1196,7 +1196,7 @@ export const WATCHERS = {
   },
   ModifierCannotAttackGeneral: {}, // enforced by legality.ts
   ModifierDyingWishDamageNearbyAllies: dyingWish((r, card, m) => {
-    for (const unit of around(r, card)) if (unit.owner === card.owner) damage(r, card, unit, m.amount!);
+    for (const unit of unitsAround(r, card)) if (unit.owner === card.owner) damage(r, card, unit, m.amount!);
   }),
   ModifierBandingDealDamageWatchDrawCard: whileThere(besideMyGeneral),
   // The original makes what it gives afresh when the unit changes sides.

@@ -16,6 +16,7 @@ const modifierView = (m: Modifier) => ({
     ? { attributeBuffsAbsolute: ['manaCost'], attributeBuffsFixed: ['manaCost'] } : {}),
   ...(m.durability !== undefined ? { durability: m.durability } : {}),
   ...(m.type === 'ModifierAbsorbDamage' ? { canAbsorb: !m.used } : {}),
+  ...(m.type === 'ModifierCounterIntensifyDescription' ? { level: m.amount } : {}),
   ...(m.durationEndTurn ? { endTurnsLeft: m.durationEndTurn - m.endTurnsElapsed } : {}),
   ...(m.durationStartTurn ? { startTurnsLeft: m.durationStartTurn - m.startTurnsElapsed } : {}),
   ...(m.type === 'PlayerModifierManaModifier' ? { bonusMana: m.bonusMana } : {}),

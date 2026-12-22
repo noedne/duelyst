@@ -93,6 +93,7 @@ function modifierView(m) {
   }
   if (m.maxDurability > 0) out.durability = m.durability;
   if (m.type === 'ModifierAbsorbDamage') out.canAbsorb = m.canAbsorb;
+  if (m.intensifyLevel !== undefined) out.level = m.intensifyLevel;
   if (m.durationEndTurn > 0) out.endTurnsLeft = m.durationEndTurn - (m.numEndTurnsElapsed || 0);
   if (m.durationStartTurn > 0) out.startTurnsLeft = m.durationStartTurn - (m.numStartTurnsElapsed || 0);
   if (m.type === 'PlayerModifierManaModifier') out.bonusMana = m.bonusMana;

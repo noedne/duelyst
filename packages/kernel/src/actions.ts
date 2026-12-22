@@ -92,6 +92,7 @@ function teleport(r: Resolver, action: Action): void {
 function play(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
   const at = must(action.to);
+  r.state.putOnBoard.push({ card: card.index, player: action.player, type: action.type });
   if (isActive(card)) return; // two abilities picked the same one
   if (card.kind === 'unit' && !action.type.endsWith('AsTransformAction')) r.state.unitsSummoned.push({ card: card.index, player: action.player });
   const landsOnOthers = action.type === 'PlayCardFromHandAction' && card.modifiers.some((m) => m.type === 'ModifierCustomSpawnOnOtherUnit');

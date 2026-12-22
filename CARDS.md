@@ -115,6 +115,9 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    with quests (`ModifierStartsInHand`, `ModifierCannotBeRemovedFromHand`, `PlayerModifierEmblem*`,
    `ModifierFate*`). Starting in hand changes the opening hand and mulligan, so check `createGame`
    and the mulligan first. This set has the most new names (112). Themes: intensify, each trial.
+
+   Done: the 13 cards with Intensify, in `packages/cards/src/coreshatter.ts`, `packages/kernel/src/intensify.ts` and `spells.ts`,
+   with scripts in `coreshatter.test.ts` (themes "Intensify" and "Intensify spells").
 6. **The pool cards**, as each pool fills, ending with Sworn Sister L'Kian, Grincher and Chrysalis
    Bloom, whose pools span every set.
 

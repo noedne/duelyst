@@ -12,6 +12,7 @@ import {
 import { summonBeside } from './spawning.ts';
 import { WATCHERS } from './watchers.ts';
 import { BUILDING } from './building.ts';
+import { INTENSIFY } from './intensify.ts';
 import { counter } from './counter.ts';
 import {
   allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
@@ -85,6 +86,7 @@ function newSpell(r: Resolver, card: Card): void {
 export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ...WATCHERS,
   ...BUILDING,
+  ...INTENSIFY,
 
   Modifier: { activeIn: 'everywhere' }, // plain buffs and auras
   PlayerModifierBattlePetManager: { activeIn: 'everywhere', removable: false }, // see pets.ts

@@ -10,10 +10,11 @@ import { BEHAVIOURS, hatch } from './modifiers.ts';
 
 const BATTLE_PET = 7; // the race
 import { callPet } from './pets.ts';
-import { freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
+import { freeTilesAround, isOurTile, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
 import { allUnits, anyUnitStillAt, arrivedThisTurn, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, tileAt, unitStillAt, unitsOnBoard } from './board.ts';
 import { applyModifier, identityOf, removeModifier } from './lifecycle.ts';
 import { keywordsOf } from './sharing.ts';
+import { timesCast } from './intensify.ts';
 
 const sourceOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.source));
 const ownerOf = (card: Card) => must(card.owner);
@@ -93,7 +94,7 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
   }
 }
 
-const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'swapDeckCards', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent', 'growAll', 'stealArtifact']);
+const ONCE: ReadonlySet<Effect['type']> = new Set(['draw', 'damageGenerals', 'swapDeckCards', 'randomFromPool', 'summonBesideEach', 'reviveDyingWishes', 'callAllPets', 'applyToHand', 'replaceMinionsHeld', 'drawUntilFull', 'drawPerMinion', 'drawKind', 'giveOpponent', 'randomCard', 'applyToAllOf', 'reviveRecent', 'growAll', 'stealArtifact', 'intensifyHealth', 'intensifySummon', 'intensifyCreep', 'intensifyLure']);
 const happensOnce = (effect: Effect) => ONCE.has(effect.type) || (effect.type === 'applyToOwnGeneral' && effect.once === true);
 
 function isFor(r: Resolver, when: When, at: Position, player: PlayerIndex): boolean {
@@ -638,6 +639,39 @@ const EFFECTS: Effects = {
       type: 'PutCardInHandAction', player, summon: effect.from[r.randomInt(effect.from.length)]!,
       ...(effect.with ? { summonWith: effect.with } : {}),
     });
+  },
+
+  // ---- Intensify ----
+  intensify({ r, action, player, unit }, effect) {
+    if (!unit) return;
+    const amount = effect.amount * timesCast(r, spellOf(r, action));
+    r.submit({ type: effect.as === 'heal' ? 'HealAction' : 'DamageAction', player, target: unit, amount });
+  },
+  intensifyHealth({ r, action, player }, { health }) {
+    const maxHP = health * timesCast(r, spellOf(r, action));
+    for (const unit of unitsOnBoard(r)) if (unit.owner === player && !unit.general) applyModifier(r, unit, { type: 'Modifier', buffs: { maxHP } });
+  },
+  intensifySummon({ r, action, player }, { card, count }) {
+    const source = spellOf(r, action);
+    for (const to of pickSome(r, freeTilesAround(r, generalOf(r.state, player)), count * timesCast(r, source))) {
+      r.submit({ type: 'PlayCardSilentlyAction', player, source, to, summon: card });
+    }
+  },
+  intensifyCreep({ r, action, player }, { card }) {
+    const source = spellOf(r, action);
+    const isMine = (at: Position) => { const tile = tileAt(r, at); return tile?.id === card && tile.owner === player; };
+    const enemies = unitsOnBoard(r).filter((u) => !u.general && u.owner !== player && !isMine(u));
+    const times = timesCast(r, source);
+    const under = pickSome(r, enemies, times);
+    for (const { x, y } of under) r.submit({ type: 'PlayCardSilentlyAction', player, to: { x, y }, summon: card });
+    const free = times > under.length ? allTiles(r.ctx).filter((at) => !isOurTile(r, at, source)) : [];
+    for (const to of pickSome(r, free, times - under.length)) r.submit({ type: 'PlayCardSilentlyAction', player, source, to, summon: card });
+  },
+  intensifyLure({ r, action, player }) {
+    const enemies = unitsOnBoard(r).filter((u) => !u.general && u.owner !== player && !isOnHalf(r.ctx, u, player));
+    for (const source of pickSome(r, enemies, timesCast(r, spellOf(r, action)))) {
+      r.submit({ type: 'RandomTeleportAction', player, source, option: player === 0 ? 'left' : 'right' });
+    }
   },
 };
 
