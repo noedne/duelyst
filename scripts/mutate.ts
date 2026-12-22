@@ -6,7 +6,7 @@
 // Plants one bug at a time in a throwaway copy of the project and checks that something notices:
 // first the test file the list is named after, then 20 games from its themes, then the saved games
 // in packages/parity/corpus. A bug nothing notices means a rule nothing checks. Write a script that shows it, or if no card can, mark it
-// `known` and say so in the README. A full run takes hours on two cores.
+// `known` and say so in docs/unproven.md. A full run takes hours on two cores.
 
 import { execFile } from 'node:child_process';
 import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

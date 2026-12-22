@@ -14,7 +14,7 @@ export interface Mutation {
   /** Replaced once by `to`. Must occur exactly once. */
   from: string;
   to: string;
-  /** Can't be noticed with the cards there are, as the README explains. */
+  /** Can't be noticed with the cards there are, as docs/unproven.md explains. */
   known?: true;
 }
 export interface List { themes: string[]; mutations: Mutation[] }

@@ -28,7 +28,7 @@ const handOf = (s: Scenario, player: 0 | 1) => s.state.players[player].hand.filt
 
 // ---- Opening Gambits ----
 
-test('an Opening Gambit happens once, and never when summoned silently', () => {
+test('an Opening Gambit happens once', () => {
   const GLOOMCHASER = CARD.Gloomchaser; // summons a Wraithling
   scenario([GLOOMCHASER], [SQUIRE], (s) => {
     s.play(GLOOMCHASER, at(1, 2));

@@ -1,7 +1,7 @@
 # Duelyst engine
 
 A TypeScript port of the rules of Duelyst's final version. It must behave exactly like the original,
-oddities included. README.md explains the engine; this file is about working on it.
+oddities included. README.md explains the engine, `docs/oddities.md` lists the oddities; this file is about working on it.
 
 ## The rule that matters
 
@@ -10,7 +10,7 @@ oddities included. README.md explains the engine; this file is about working on 
 
 - Read the original's code for a card before writing anything. Card text leaves things out.
 - If the engines differ, the new one is wrong, even where the original looks like it has a bug. Copy it
-  and add a line to "Faithful oddities" in the README.
+  and add a line to `docs/oddities.md`, under the heading it fits.
 - Don't fix a difference by guessing. Find the line in the original that explains it.
 - Order is part of the rules: of triggers, of random draws, of actions. The kernel draws a random number
   exactly where the original does.
@@ -47,8 +47,8 @@ help and a faster kernel doesn't.
    Name cards with `CARD`, as in `CARD.SilverguardSquire`, not by bare ID.
 7. Plant bugs: add a list to `scripts/mutations`, named after the test file. A bug's `file` is a path from
    the root, so it can be in card data too. One that goes unnoticed needs a script. If no card can show
-   it, mark it `known` and list it under "Ported but not yet provable".
-8. Update the README: counts, oddities, what is not provable.
+   it, mark it `known` and list it in `docs/unproven.md`.
+8. Update the README, `docs/oddities.md` and `docs/unproven.md`.
 
 Themed games find bugs at a rate of about one in several hundred, so run a few hundred more at the end, with
 seeds that haven't been used, on the exact code being committed.

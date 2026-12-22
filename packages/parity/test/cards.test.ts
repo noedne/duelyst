@@ -303,6 +303,14 @@ test('Mind Steal: beside your own units, from the enemy deck', () => {
   });
 });
 
+test('Mind Steal: the minion\'s Opening Gambit stays quiet, as it is summoned silently', () => {
+  scenario([MIND_STEAL], [CARD.Gloomchaser], (s) => {
+    s.play(MIND_STEAL, at(1, 2));
+    assert.equal(s.unit(at(1, 2))!.id, CARD.Gloomchaser);
+    assert.equal(s.units(CARD.Wraithling).length, 0);
+  });
+});
+
 test('Mind Steal finds its tile taken, and the minion stays where it was', () => {
   scenario([SPELL_WATCHER, MIND_STEAL], [SQUIRE, SQUIRE, SQUIRE, PHOENIX_FIRE], (s) => {
     s.play(SPELL_WATCHER, at(1, 2));

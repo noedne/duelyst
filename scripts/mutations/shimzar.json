@@ -703,6 +703,12 @@
    "file": "packages/kernel/src/spells.ts",
    "from": "unit.modifiers.filter((m) => m.parent === wall.index)",
    "to": "unit.modifiers.filter((m) => m === wall)"
+  },
+  {
+   "name": "Corpse Combustion counts a minion once, however many Dying Wishes",
+   "file": "packages/kernel/src/spells.ts",
+   "from": ".filter((spec) => BEHAVIOURS[spec.type].keyword === 'dyingWish').map(() => card));",
+   "to": ".filter((spec) => BEHAVIOURS[spec.type].keyword === 'dyingWish').slice(0, 1).map(() => card));"
   }
  ]
 }
