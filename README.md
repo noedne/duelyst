@@ -18,7 +18,9 @@ rest (`packages/cards/src/firstwatch.ts`) but Matter Shaper and Twilight Reiki, 
 later sets, and Bloodsworn Gambler, which can't be compared. From Wartech, 93 of 94 cards, with the tokens they
 bring: Build, the last of Blood Surge, the Mechs, Gate to the Undervault, Reliquarian and its relics, and all the
 rest (`packages/cards/src/wartech.ts`) but Monolithic Vision, which picks from a pool that reaches later sets.
-From Coreshatter, 18 of 101 cards so far: Intensify and a few others (`packages/cards/src/coreshatter.ts`).
+From Coreshatter, 90 of 101 cards: Intensify, all six artifacts, and nearly all the other minions and spells
+(`packages/cards/src/coreshatter.ts`). The seven Mythron trials are not started. Kensho Vortex, Aspect of Ego and Orbo
+the Ostentatious pick from pools that reach cards not ported, and Lodestar can't be compared.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -112,7 +114,8 @@ dismantles all three when a game ends.
 A few games end early because the original crashes. A Dagona that Evolutionary Apex or the like summons has
 landed on nobody, so it has no minion to give back. If another Dagona, or a unit with a similar Dying Wish, dies
 before it, the original looks up the minion that isn't there and fails. The new engine summons nothing for that Dagona
-and plays on. The comparison stops there and counts the game as cut short.
+and plays on. Aphotic Drain and Aurora's Tears expect to find the caster's general, and the original fails if Indominus
+is protecting it. The comparison stops there and counts the game as cut short.
 
 `packages/parity/corpus` keeps the shrunk games behind bugs that random games found, and
 `npm test` replays them.
@@ -248,6 +251,7 @@ changes nothing the comparison can see, so check them again as cards are added:
   the copy is made, so it has gained nothing yet, unless it gained it in a hand
 - Exhuming Sands checking that their tile is free before the Iron Dervish is queued. A Dervish that finds
   it taken never arrives anyway. The check matters only if the unit there dies in between
+- Chirpuka checking that the tile in front is free, for the same reason
 - Oblivion Sickle leaving sands where a general dies. The game is over by then
 - Battle Pets counting Zeal's Ranged as Ranged. No Battle Pet can have it
 - Lavastorm Obelysk's damage having no source. Nothing ported asks where that damage came from
@@ -255,12 +259,13 @@ changes nothing the comparison can see, so check them again as cards are added:
   here sets Attack, and only a general is given a new printed one
 - the finished Gate to the Undervault refusing to be destroyed outright. Everything here that could destroy it misses it
   or tries to damage it, which it refuses first
+- the copy Gibbet leaves in place of its victim keeping what made it a Gibbet. Nothing here turns a minion into one for a while
 - Animus Plate leaving out your general. No general here is a Vespyr or counts as every tribe
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
 Bloodsworn Gambler isn't ported: the original rolls its chance to attack again with `Math.random()`,
-outside the game's seeded random numbers, so no two runs of it agree.
+outside the game's seeded random numbers, so no two runs of it agree. Lodestar isn't either, for the same reason.
 
 ## Faithful oddities
 
@@ -512,3 +517,16 @@ outside the game's seeded random numbers, so no two runs of it agree.
 - The number an Intensify card shows starts again from 0 when a cancelled choice rebuilds the game. What the card does is
   counted afresh, and stays right.
 - Painful Pluck puts what is left over anywhere, but never on your own Shadow Creep.
+- The original doesn't notice that a deck has changed when Unfathomable Rite takes cards from it. Until something else changes that deck,
+  its owner's events still reach the stolen cards, so they can act twice: a stolen minion strikes back twice.
+- Two Radiant Standards that pick the same minion summon it once, but from then on it is taken to be in the deck, and its
+  abilities don't work. A Battle Pet picked that way does as it is told, and never tires.
+- Windcliffe Alarmist picks its Windcliffe Protector twice, when the choice comes up and when it is made. Only the second counts.
+- A copy that Unleash the Evil makes of a structure is still being built, into the same thing.
+- What Demonic Conversion gives a minion counts as gained, so a structure passes it on to what it becomes.
+- Spells that look for a general on its tile miss it while Indominus protects it. Murasame doesn't look there, and reaches it.
+  Most still send their damage or healing, at nobody. Circle of Life sends its damage a second time in place of the healing.
+  Chromatic Cold and Primal Ballast can be aimed at anything invulnerable, for nothing.
+- Permafrost can stun a general. A stunned minion with nobody to pass it on to still uses up a random number.
+- Meditate and Alcuin Fugitive count Bloodbound Spells as spells you cast.
+- Chittering Tiller moves a general at the edge of the board to where it already is.

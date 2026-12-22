@@ -117,7 +117,11 @@ Each set follows the eight steps in CLAUDE.md. Its pool cards wait for step 0 an
    and the mulligan first. This set has the most new names (112). Themes: intensify, each trial.
 
    Done: the 13 cards with Intensify, in `packages/cards/src/coreshatter.ts`, `packages/kernel/src/intensify.ts` and `spells.ts`,
-   with scripts in `coreshatter.test.ts` (themes "Intensify" and "Intensify spells").
+   with scripts in `coreshatter.test.ts` (themes "Intensify" and "Intensify spells"). So are the other minions, artifacts
+   and spells, in `packages/kernel/src/coreshatter.ts` and `spells.ts`, with scripts in `coreshatter-minions.test.ts` and
+   `coreshatter-spells.test.ts` (eight themes named "... from Coreshatter"). Kensho Vortex, Aspect of Ego and Orbo pick
+   from pools that reach cards not ported, so they go with step 6. Lodestar uses `Math.random()`, so it can't be compared.
+   Next: the seven Mythron trials.
 6. **The pool cards**, as each pool fills, ending with Sworn Sister L'Kian, Grincher and Chrysalis
    Bloom, whose pools span every set.
 

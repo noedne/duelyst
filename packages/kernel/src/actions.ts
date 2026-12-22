@@ -10,7 +10,7 @@ import { damageOf } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { cast } from './spells.ts';
 import { corners } from './spawning.ts';
-import { arrive, detach, isBlocked, placeOnBoard, readySpell, tileAt, unitStillAt } from './board.ts';
+import { arrive, detach, isBlocked, noticeDeck, placeOnBoard, readySpell, tileAt, unitStillAt } from './board.ts';
 import { applyModifier, attach, moveModifier, parentOf, removeModifier, specOf, swapGenerals, unattach } from './lifecycle.ts';
 import { announce, stopBuffering } from './events.ts';
 
@@ -33,7 +33,7 @@ const refresh = (card: Card) => Object.assign(card, { exhausted: false, movesMad
 
 function dealDamage(r: Resolver, action: Action): void {
   action.damage = damageOf(r, action);
-  if (action.target === null) return; // random damage with nobody to hit
+  if (action.target === null) return; // random damage with nobody to hit, or a spell for a general that can't be found
   const target = targetOf(r, action);
   if (!isActive(target)) return;
   if (statsOf(r.ctx, target).hp > 0) target.damage += action.damage;
@@ -48,6 +48,7 @@ function putInHand(r: Resolver, card: Card, slot?: number): void {
   detach(r, card); // first, so a card drawn twice, as by two Nekomatas, can go back in the slot it was in
   const at = slot ?? hand.indexOf(null);
   if (at === -1) {
+    noticeDeck(r, card);
     card.removed = true;
     return;
   }
@@ -72,12 +73,20 @@ function remove(r: Resolver, action: Action): void {
   card.awaitingCleanup = action.index;
 }
 
+/**
+ * Marks a card as gone without ever having been on the board. Nothing reaches it any more, so it keeps its abilities,
+ * unless it was stolen from a deck that is out of date. Then its old owner's events have it cleaned up.
+ */
+function vanish(r: Resolver, action: Action, card: Card): void {
+  Object.assign(card, { removed: true, location: 'void' });
+  if (r.state.players.some(({ deckBefore }) => deckBefore?.cards.includes(card.index))) card.awaitingCleanup = action.index;
+}
+
 /** Takes a card out of a hand or deck, for good. */
 function discard(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
   detach(r, card);
-  card.location = 'void';
-  card.removed = true;
+  vanish(r, action, card);
   arrive(r, card);
 }
 
@@ -93,12 +102,16 @@ function play(r: Resolver, action: Action): void {
   const card = targetOf(r, action);
   const at = must(action.to);
   r.state.putOnBoard.push({ card: card.index, player: action.player, type: action.type });
-  if (isActive(card)) return; // two abilities picked the same one
+  if (isActive(card)) { // two abilities picked the same one
+    // The second copies where the card was from when it was picked, and a card remembers that as where it is.
+    if (action.option === 'fromDeck') card.misfiled = true;
+    return;
+  }
   if (card.kind === 'unit' && !action.type.endsWith('AsTransformAction')) r.state.unitsSummoned.push({ card: card.index, player: action.player });
   const landsOnOthers = action.type === 'PlayCardFromHandAction' && card.modifiers.some((m) => m.type === 'ModifierCustomSpawnOnOtherUnit');
   if (card.kind === 'unit' && isBlocked(r, at) && !landsOnOthers) { // something got there first
     detach(r, card); // lost, even if it came from a deck or a hand
-    Object.assign(card, { removed: true, location: 'void' });
+    vanish(r, action, card);
     return;
   }
   if (card.kind === 'tile') {
@@ -153,7 +166,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     if (action.playedAs !== undefined) {
       const original = cardAt(r.state, action.playedAs);
       detach(r, original);
-      Object.assign(original, { removed: true, location: 'void' });
+      vanish(r, action, original);
     }
     play(r, action);
   },
@@ -204,6 +217,17 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     putInHand(r, card);
   },
 
+  /** As a draw, but the card is lost, and an empty deck does no harm. */
+  BurnCardAction(r, action) {
+    const { deck } = r.state.players[action.player];
+    const index = deck[r.randomInt(deck.length)];
+    if (index === undefined) return;
+    action.target = index;
+    const card = cardAt(r.state, index);
+    detach(r, card);
+    card.removed = true;
+  },
+
   MoveAction(r, action) {
     const unit = sourceOf(r, action);
     Object.assign(unit, must(action.to));
@@ -234,6 +258,10 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   HurtingDamageAction: dealDamage,
 
   HealAction(r, action) {
+    if (action.target === null) {
+      action.healed = 0;
+      return;
+    }
     const unit = targetOf(r, action);
     const before = statsOf(r.ctx, unit).hp; // health stops at 0, so healing a corpse can come to nothing
     if (isActive(unit)) unit.damage = Math.max(0, unit.damage - must(action.amount));
@@ -266,13 +294,19 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const { artifactDurability } = r.ctx.rules;
     for (const m of targetOf(r, action).modifiers) if (m.durability !== undefined) m.durability = artifactDurability;
   },
+  RestoreChargeToAllArtifactsAction(r, action) {
+    const { artifactDurability } = r.ctx.rules;
+    for (const m of targetOf(r, action).modifiers) if (m.durability !== undefined && m.durability < artifactDurability) m.durability += 1;
+  },
   RemoveRandomArtifactAction(r, action) {
+    if (action.target === null) return;
     const general = targetOf(r, action);
     const worn = wornArtifacts(r.state, general);
     if (worn.length === 0) return;
     for (const modifier of [...worn[r.randomInt(worn.length)]!].reverse()) removeModifier(r, general, modifier);
   },
   RemoveArtifactsAction(r, action) {
+    if (action.target === null) return;
     const general = targetOf(r, action);
     for (const modifier of general.modifiers.filter((m) => m.durability !== undefined).reverse()) removeModifier(r, general, modifier);
   },

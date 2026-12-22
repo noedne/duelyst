@@ -27,7 +27,10 @@ export function restoreSnapshot(r: Resolver): void {
 
   // The original rebuilds its lists from the board, so event order can change here.
   state.neutralReceivers = [];
-  for (const player of state.players) player.receivers = [];
+  for (const player of state.players) {
+    player.receivers = [];
+    delete player.deckBefore;
+  }
   for (const index of state.board) receiverList(r, cardAt(state, index)).push(index);
   const cards = Object.values(state.cards);
   const lists: GameState['lists'] = {};

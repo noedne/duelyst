@@ -43,4 +43,7 @@ export const HIDDEN = {
   fight: 20260,
   bounceAndSpawn: 20263,
   forgeArtifact: 20345,
+  copiesToDeck: 20353,
+  summonFromDeck: 20364,
+  healOrDamage: 20387,
 };

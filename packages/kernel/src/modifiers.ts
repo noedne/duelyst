@@ -13,9 +13,10 @@ import { summonBeside } from './spawning.ts';
 import { WATCHERS } from './watchers.ts';
 import { BUILDING } from './building.ts';
 import { INTENSIFY } from './intensify.ts';
+import { CORESHATTER } from './coreshatter.ts';
 import { counter } from './counter.ts';
 import {
-  allTiles, boardCards, cardAt, creepDamage, generalOf, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
+  allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf, unitDefinition,
 } from './queries.ts';
 import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, createFromList, removeModifier } from './lifecycle.ts';
 import { PLAYS } from './actions.ts';
@@ -87,6 +88,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ...WATCHERS,
   ...BUILDING,
   ...INTENSIFY,
+  ...CORESHATTER,
 
   Modifier: { activeIn: 'everywhere' }, // plain buffs and auras
   PlayerModifierBattlePetManager: { activeIn: 'everywhere', removable: false }, // see pets.ts
@@ -232,7 +234,8 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ModifierBackstab: {
     modify(resolver, card, modifier, action) {
       const target = targetOf(resolver, action);
-      if (!isAttack(action) || action.source !== card.index || !target || !isBehind(card, target)) return;
+      if (!isAttack(action) || action.source !== card.index || !target) return;
+      if (!isBehind(card, target) && !has(target, 'ModifierAlwaysBackstabbed')) return;
       action.bonus = (action.bonus ?? 0) + (modifier.backstabBonus ?? 0);
       action.noStrikeback = true;
     },

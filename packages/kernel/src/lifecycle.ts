@@ -27,12 +27,15 @@ export function withNewLists(r: Resolver, specs: ModifierSpec[], into: GameState
   });
 }
 
+/** For a card that is made with this, but should have it as something gained since. */
+export const gained = (spec: ModifierSpec): ModifierSpec => ({ ...spec, copyOf: { ends: 0, starts: 0, sourceCard: null, ...spec.copyOf, gained: true } });
+
 /** `inherent` is for what the card was made with, rather than what it gained since. */
 export function applyModifier(r: Resolver, card: Card, spec: ModifierSpec, parent: Modifier | null = null, inherent = false): void {
   // While running, the original makes the action even for a card that is gone. Nothing is attached then.
   if (card.removed && !r.running) return;
   const modifier = newModifier(r, spec, parent);
-  if (inherent) modifier.inherent = true;
+  if (inherent && !spec.copyOf?.gained) modifier.inherent = true;
   if (r.running) r.submit({ type: 'ApplyModifierAction', target: card, modifier });
   else { // setting up the game, or restoring it
     attach(r, card, modifier);
@@ -85,6 +88,7 @@ export function cloneOf(r: Resolver, m: Modifier): ModifierSpec {
     copyOf: {
       ends: m.endTurnsElapsed, starts: m.startTurnsElapsed, sourceCard: m.sourceCard,
       ...(shared ? { list: m.index } : {}),
+      ...(m.inherent ? {} : { gained: true as const }),
     },
   };
 }
@@ -190,8 +194,10 @@ export function sync(r: Resolver, card: Card, modifier: Modifier): void {
   growAura(r, card, modifier);
 }
 
+const whereabouts = (card: Card): Card['location'] => (card.misfiled && card.location === 'board' ? 'deck' : card.location);
+
 export function shouldBeActive(r: Resolver, card: Card, modifier: Modifier): boolean {
-  if (r.state.status !== 'active' || modifier.removed || modifier.triggered || !worksWhere(modifier, card.location)) return false;
+  if (r.state.status !== 'active' || modifier.removed || modifier.triggered || !worksWhere(modifier, whereabouts(card))) return false;
   const parent = card.modifiers.find((m) => m.index === modifier.parent);
   if (parent && BEHAVIOURS[parent.type].met && !parent.met) return false;
   const { limit } = BEHAVIOURS[modifier.type];
@@ -286,7 +292,7 @@ function takeBack(r: Resolver, modifier: Modifier, from: number[]): void {
 }
 
 export function age(r: Resolver, card: Card, modifier: Modifier, moment: 'start' | 'end'): void {
-  if (!modifier.active && !worksWhere(modifier, card.location)) return;
+  if (!modifier.active && !worksWhere(modifier, whereabouts(card))) return;
   if (moment === 'end') modifier.endTurnsElapsed += 1;
   else modifier.startTurnsElapsed += 1;
   const [elapsed, duration] = moment === 'end'
