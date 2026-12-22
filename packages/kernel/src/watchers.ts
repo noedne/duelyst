@@ -961,7 +961,6 @@ export const WATCHERS = {
     const [stolen] = pickFromDeck(r, card.owner === 0 ? 1 : 0, 'unit', 1);
     if (!stolen) return;
     for (const to of pickSome(r, isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }], 1)) {
-      stolen.owner = card.owner;
       r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target: stolen });
     }
   }),

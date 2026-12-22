@@ -94,12 +94,6 @@
    "to": "m.count!"
   },
   {
-   "name": "reaper owner",
-   "file": "packages/kernel/src/watchers.ts",
-   "from": "      stolen.owner = card.owner;\n",
-   "to": ""
-  },
-  {
    "name": "riddle board",
    "file": "packages/kernel/src/modifiers.ts",
    "from": "  if (worksIn) return worksIn.includes(location);\n",
