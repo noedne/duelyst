@@ -453,8 +453,8 @@
   {
    "name": "Scroll Bandit steals from the front too",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "&& !!target && isBehind(card, target) && card.modifiers",
-   "to": "&& !!target && card.modifiers"
+   "from": "(isAttack(a) && isBehind(card, target) && card.modifiers",
+   "to": "(isAttack(a) && card.modifiers"
   },
   {
    "name": "Scroll Bandit steals any card",
@@ -567,8 +567,8 @@
   {
    "name": "Channeled Breath counts everyone's minions",
    "file": "packages/kernel/src/spells.ts",
-   "from": "filter((u) => u.owner === player && !u.general).length;\n    if (unit) r.submit({ type: 'HealAction'",
-   "to": "filter((u) => !u.general).length;\n    if (unit) r.submit({ type: 'HealAction'"
+   "from": "filter((u) => u.owner === player && !u.general).length;\n    if (unit || missed) r.submit({ type: 'HealAction'",
+   "to": "filter((u) => !u.general).length;\n    if (unit || missed) r.submit({ type: 'HealAction'"
   },
   {
    "name": "Aperion's Claim hallows ground under generals",

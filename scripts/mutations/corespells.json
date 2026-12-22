@@ -37,7 +37,7 @@
   {
    "name": "occupied",
    "file": "packages/kernel/src/queries.ts",
-   "from": "return boardCards(state).some((c) => samePlace(c, at) && !isHidden(c));",
+   "from": "return boardCards(state).some((c) => samePlace(c, at));",
    "to": "return unit !== undefined;"
   },
   {
@@ -190,8 +190,8 @@
   {
    "name": "curse allies",
    "file": "packages/kernel/src/watchers.ts",
-   "from": "for (const unit of around(r, card)) if (unit.owner === card.owner) damage",
-   "to": "for (const unit of around(r, card)) damage"
+   "from": "for (const unit of unitsAround(r, card)) if (unit.owner === card.owner) damage",
+   "to": "for (const unit of unitsAround(r, card)) damage"
   },
   {
    "name": "aerial swap",

@@ -203,6 +203,7 @@ export const isHidden = (card: Card): boolean => has(card, 'ModifierInvulnerable
 /** Abilities that are subclasses of another in the original. Only some of its checks count them. */
 const BUILT_ON: Partial<Record<ModifierType, ModifierType[]>> = {
   ModifierRanged: ['ModifierBandedRanged'],
+  ModifierFlying: ['ModifierBandedFlying'],
   ModifierProvoke: ['ModifierBandedProvoke'],
   ModifierImmuneToAttacks: ['ModifierImmuneToAttacksByMinions'],
   ModifierStunned: ['ModifierStunnedVanar'],
@@ -240,8 +241,9 @@ export function availableMana(state: GameState, player: PlayerIndex): number {
 export const isUncontrollable = (card: Card): boolean => card.modifiers.some((m) => m.type === 'ModifierBattlePet')
   && (card.general || !card.modifiers.some((m) => m.type === 'ModifierTamedBattlePet'));
 
-export const isReady = (ctx: Context, card: Card): boolean => !card.exhausted
-  && card.attacksMade < statsOf(ctx, card).attacks;
+/** A Battle Pet never tires. */
+export const isReady = (ctx: Context, card: Card): boolean => isUncontrollable(card)
+  || (!card.exhausted && card.attacksMade < statsOf(ctx, card).attacks);
 
 export const canMove = (ctx: Context, card: Card): boolean => isUncontrollable(card)
   || (isReady(ctx, card) && card.movesMade < statsOf(ctx, card).moves);
@@ -249,7 +251,7 @@ export const canMove = (ctx: Context, card: Card): boolean => isUncontrollable(c
 /** Tiles a unit can go to. Only flyers can pass over enemies, and nothing can stop on a unit. */
 export function reachableTiles(ctx: Context, state: GameState, unit: Card): Position[] {
   const { speed } = statsOf(ctx, unit);
-  const flying = has(unit, 'ModifierFlying');
+  const flying = hasKind(unit, 'ModifierFlying');
   const seen = new Set<string>();
   const result: Position[] = [];
   let frontier: Position[] = [unit];
@@ -368,7 +370,7 @@ export function canTarget(
   if (targets === 'notTopOrBottom') return at.y > 0 && at.y < ctx.rules.board.rows - 1;
   const those = (filter: UnitFilter) => boardCards(state).filter((c) => matches(ctx, c, filter, player));
   if ('ifTwo' in targets) return those(targets.ifTwo).length >= 2;
-  if ('occupied' in targets) return boardCards(state).some((c) => samePlace(c, at) && !isHidden(c));
+  if ('occupied' in targets) return boardCards(state).some((c) => samePlace(c, at));
   if ('intoFrontOfGeneral' in targets) {
     const front = inFrontOf(generalOf(state, player));
     return onBoard(ctx, front) && !isSeen(state, front) && unit !== undefined && matches(ctx, unit, targets, player);
@@ -393,6 +395,8 @@ export function canTarget(
   }
   if (targets.pair && those(targets).length < 2) return false;
   if (targets.notSpentEggs && unit?.id === EGG && !unit.modifiers.some((m) => m.type === 'ModifierEgg')) return false;
+  if (targets.behindGeneral && !isBehind(at, generalOf(state, player))) return false;
+  if (targets.spent && unit && isReady(ctx, unit)) return false;
   if (targets.awayFromGenerals && ([0, 1] as const).some((p) => isAdjacent(generalOf(state, p), at))) return false;
   if (targets.on !== undefined && !isOwnTile(state, player, targets.on, at)) return false;
   if (targets.attackedLastTurn && !(unit && state.turn > 1 && state.attackers[state.turn - 1]?.includes(unit.index))) return false;

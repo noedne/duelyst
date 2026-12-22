@@ -15,6 +15,9 @@ export function whyCantMove(ctx: Context, state: GameState, unit: Card, to: Posi
   return reachableTiles(ctx, state, unit).some((p) => samePlace(p, to)) ? null : 'That tile is out of range';
 }
 
+/** A Battle Pet whose ability doesn't work, as when two Radiant Standards pick it, can be told what to do. */
+const actsByItself = (unit: Card) => isUncontrollable(unit) && has(unit, 'ModifierBattlePet');
+
 /** Why a unit can't attack another, apart from being too weak or too tired to. */
 export function whyCantAttack(ctx: Context, state: GameState, unit: Card, target: Card, at: Position = target): string | null {
   if (isStunned(unit)) return 'That unit is stunned';
@@ -45,6 +48,7 @@ const CHECKS: Checks = {
     if (!player.spellActive) return 'Your Bloodbound Spell is not ready';
     if (costOf(ctx, spell.card) > availableMana(state, state.current)) return 'Not enough mana';
     if (tooCheapToCast(ctx, state, spell.card)) return 'That spell costs too little';
+    if (boardCards(state).some((c) => c.owner !== state.current && has(c, 'ModifierEnemyCannotCastBBS'))) return 'An enemy prevents Bloodbound Spells';
     if (shrugsOff(ctx, state, spell.card.id, state.current, command.at)) return 'Immune to your spells';
     return canTarget(ctx, state, state.current, spell.definition.targets, command.at) ? null : 'Not a valid target';
   },
@@ -55,7 +59,7 @@ const CHECKS: Checks = {
   move(ctx, state, command) {
     const unit = unitAt(state, command.from);
     if (!unit || unit.owner !== state.current) return 'Not your unit';
-    if (isUncontrollable(unit)) return 'That unit acts by itself';
+    if (actsByItself(unit)) return 'That unit acts by itself';
     if (isHidden(unit)) return 'That unit cannot move';
     return whyCantMove(ctx, state, unit, command.to);
   },
@@ -68,7 +72,7 @@ const CHECKS: Checks = {
     // original then lets either attack that tile, which finds the same unit both times.
     if (!target || isHidden(target) || (target === unit && !isShared(state, unit))) return 'Nothing to attack there';
     if (!ctx.rules.friendlyFire && target.owner === unit.owner) return 'That is your own unit';
-    if (isUncontrollable(unit)) return 'That unit acts by itself';
+    if (actsByItself(unit)) return 'That unit acts by itself';
     const { atk, reach } = statsOf(ctx, unit);
     if (isHidden(unit) || !isReady(ctx, unit) || atk <= 0 || reach <= 0) return 'That unit cannot attack';
     return whyCantAttack(ctx, state, unit, target);

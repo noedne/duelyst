@@ -104,7 +104,7 @@ export const BLOODBOUND_SPELLS: SpellDefinition[] = [
 /** The cards Five Arts can give you. */
 const SWORD_SPELLS: SpellDefinition[] = [
   spell(20307, { // draw an extra card this turn
-    targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'PlayerModifierCardDrawModifier', extraDraws: 1, durationStartTurn: 1 })],
+    targets: 'anywhere', area: 'ownGeneral', effects: [DRAW_LATER],
   }),
   spell(20308, { targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'Modifier', buffs: { speed: 1 }, ...THIS_TURN })] }),
   spell(20309, { targets: ENEMY, area: 'nowhere', effects: [], followUp: thenTeleport(1) }),
@@ -266,7 +266,8 @@ export const CORE_SPELLS: SpellDefinition[] = [
     effects: [apply({ type: 'ModifierStunnedVanar' }), damage(4)],
   }),
   spell(20151, { // Bone Swarm
-    targets: 'anywhere', area: 'enemyGeneral', effects: [damage(2), { type: 'around', side: 'enemy', effects: [damage(2)] }],
+    targets: 'anywhere', area: 'enemyGeneral',
+    effects: [{ type: 'damage', amount: 2, when: { general: true } }, { type: 'around', when: { general: true }, side: 'enemy', effects: [damage(2)] }],
   }),
   spell(20152, { targets: 'anywhere', area: { units: { side: 'ally' } }, effects: [{ type: 'healFully' }] }), // Fountain of Youth
   spell(20162, { // Kinetic Equilibrium: minions only
@@ -659,6 +660,11 @@ export const WARTECH_SPELLS: SpellDefinition[] = [
 /** Every Intensify card shows how much it would do now. */
 const INTENSIFY: ModifierSpec[] = [{ type: 'ModifierCounterIntensify' }];
 const WIND_DERVISH = 217;
+const ONYX_BEAR = 113;
+const MEGABRONTODON = 457;
+const BLAZING_SPINES = 524;
+const NIGHT_HOWLER = 535;
+const PHOENIX_FIRE = 20081;
 
 const CORESHATTER_SPELLS: SpellDefinition[] = [
   // Intensify
@@ -668,6 +674,62 @@ const CORESHATTER_SPELLS: SpellDefinition[] = [
   spell(20357, { targets: 'anywhere', effects: [{ type: 'intensifySummon', card: WIND_DERVISH, count: 2 }], abilities: INTENSIFY }), // Accumulonimbus
   spell(20358, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'intensify', as: 'heal', amount: 3 }], abilities: INTENSIFY }), // Invigoration
   spell(20375, { targets: 'anywhere', effects: [{ type: 'intensifyLure' }], abilities: INTENSIFY }), // Wanderlust
+  // From Cloudcaller and Araras Prophet
+  spell(20352, { targets: ENEMY, effects: [damage(4)] }), // Lesser Waterball
+  spell(20388, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'heal', amount: 1 }, DRAW] }), // Brilliant Plume
+  // Lyonar
+  spell(20360, allMinions('ally', { type: 'addHealthToAttack' })), // Divine Liturgy
+  spell(20361, { targets: ALLY, effects: [{ type: 'healFully' }, { type: 'drawAnother' }] }), // Lifestream
+  spell(20366, { // Marching Orders
+    targets: 'anywhere',
+    area: 'besideGeneral',
+    effects: [
+      { ...apply(buff(2, 2)), when: { side: 'ally', minion: true } },
+      { ...apply({ type: 'ModifierImmuneToSpellsByEnemy' }), when: { side: 'ally', minion: true, zeal: true } },
+    ],
+  }),
+  spell(20384, { targets: { ...ALLY, behindGeneral: true }, effects: [apply(keywords.CELERITY)] }), // Lionize
+  spell(20392, { targets: 'anywhere', effects: [{ type: 'reviveWith', ability: 'ModifierProvoke', count: 8 }] }), // Amaranthine Vow
+  // Songhai
+  spell(20355, { targets: 'anywhere', effects: [{ type: 'copyLastSpell', count: 5 }] }), // Meditate
+  spell(20365, { targets: ALLY, effects: [{ type: 'cloneToHand' }] }), // Second Self
+  spell(20385, { // Pandatentiary
+    targets: { empty: true }, area: { randomNearEnemyGeneral: 8 }, effects: [{ type: 'summon', card: ONYX_BEAR, with: [{ type: 'ModifierStartTurnWatchRemoveEntity' }] }],
+  }),
+  spell(20389, { targets: ANY_UNIT, effects: [{ type: 'putInHand', card: PHOENIX_FIRE }, damage(3)] }), // Phoenix Barrage
+  // Vetruvian
+  spell(20362, { targets: ENEMY, effects: [apply({ type: 'ModifierStartOpponentsTurnWatchRemoveEntity', removable: false })] }), // Wither
+  spell(20363, { targets: 'anywhere', effects: [{ type: 'summonEach', cards: OBELYSKS }] }), // Circle of Fabrication
+  spell(20381, { targets: ALLY, effects: [{ type: 'exchange' }] }), // Synaptic Arbitrage
+  spell(20386, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'remakeArtifact' }] }), // Metalmeld
+  spell(20378, { targets: 'anywhere', effects: [{ type: 'drawKind', kind: 'artifact', count: 1 }] }), // Planar Foundry
+  // Abyssian
+  spell(20367, { targets: 'anywhere', effects: [{ type: 'drawIfTiles', tile: SHADOW_CREEP, atLeast: 3, count: 2 }] }), // Yielding Depths
+  spell(20373, { targets: 'anywhere', effects: [{ type: 'stealDeck' }] }), // Unfathomable Rite
+  spell(20374, { targets: ENEMY, effects: [{ type: 'drain', tile: SHADOW_CREEP }] }), // Munch
+  spell(20376, { targets: 'anywhere', effects: [{ type: 'stealMinion', buff: buff(1, 1) }] }), // Demonic Conversion
+  spell(20380, { // Unleash the Evil
+    targets: { empty: true, near: 'allies' }, effects: [{ type: 'repeatMinion', whose: 'theirs', with: [keywords.RUSH, keywords.FLYING] }],
+  }),
+  // Magmar
+  spell(20369, { targets: ANY_MINION, effects: [{ type: 'damageAllButOne' }] }), // Deep Impact
+  spell(20370, { targets: ANY_MINION, effects: [apply({ type: 'ModifierGrow', gives: [buff(8, 8)] })] }), // Gargantuan Growth
+  spell(20382, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'repeatMinion', whose: 'mine', asEgg: true }] }), // Mitotic Induction
+  spell(20383, { // Extinction Event
+    targets: 'anywhere',
+    area: { units: { side: 'ally', only: [EGGS[0]!] } },
+    effects: [{ type: 'transform', card: MEGABRONTODON, with: [{ type: 'ModifierPseudoRush' }] }],
+  }),
+  spell(20390, { // Bellow
+    targets: ALLY, effects: [apply(buff(3, 0)), { type: 'around', side: 'enemy', effects: [apply({ type: 'ModifierStunned' })] }],
+  }),
+  // Vanar
+  spell(20359, { targets: { empty: true }, area: 'edges', effects: [{ type: 'summon', card: BLAZING_SPINES }] }), // Ice Age
+  spell(20371, { targets: { ...ALLY, spent: true }, effects: [apply(buff(6, 6))] }), // Cryonic Potential
+  spell(20391, { // Endless Hunt
+    targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: NIGHT_HOWLER }, { type: 'putInHand', card: 20391 }],
+  }),
+  spell(20394, { targets: ENEMY, effects: [apply({ type: 'ModifierStunnedVanar' }), { type: 'spreadStun' }] }), // Permafrost
 ];
 
 const HIDDEN_SPELLS: SpellDefinition[] = Object.entries(HIDDEN).map(([name, id]) => ({

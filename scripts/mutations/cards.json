@@ -9,8 +9,8 @@
   {
    "name": "active again",
    "file": "packages/kernel/src/actions.ts",
-   "from": "  if (isActive(card)) return; // two abilities picked the same one\n",
-   "to": ""
+   "from": "  if (isActive(card)) { // two abilities picked the same one\n",
+   "to": "  if (false) {\n"
   },
   {
    "name": "blocked keeps place",

@@ -50,10 +50,20 @@ export function detach(r: Resolver, card: Card): void {
     const slot = hand.indexOf(card.index);
     if (slot !== -1) hand[slot] = null;
     const position = deck.indexOf(card.index);
-    if (position !== -1) deck.splice(position, 1);
+    if (position !== -1) {
+      deck.splice(position, 1);
+      delete player.deckBefore;
+    }
   }
   const at = state.board.indexOf(card.index);
   if (at !== -1) state.board.splice(at, 1);
+}
+
+/** Notices that a deck has changed, as the original does when a card goes into it, or when its owner gets a card that is new. */
+export function noticeDeck(r: Resolver, card: Card): void {
+  if (card.owner === null) return;
+  const player = r.state.players[card.owner];
+  if (player.deckBefore && (card.location === 'deck' || card.index >= player.deckBefore.since)) delete player.deckBefore;
 }
 
 /** Puts a fresh Bloodbound Spell in its place, replacing any that is still there. */
@@ -70,6 +80,7 @@ const BASICS = new Set<string>(['PlayerModifierBattlePetManager', 'ModifierStrik
 
 /** Brings a card's modifiers up to date with a new location, attaching them if needed. */
 export function arrive(r: Resolver, card: Card): void {
+  noticeDeck(r, card);
   r.whileArriving(card, () => {
     const specs = card.unattached;
     card.unattached = [];
@@ -86,6 +97,7 @@ export function arrive(r: Resolver, card: Card): void {
 export function placeOnBoard(r: Resolver, card: Card, { x, y }: Position, onArrival?: () => void): void {
   detach(r, card);
   r.state.board.push(card.index);
+  delete card.misfiled;
   Object.assign(card, { location: 'board', x, y, played: true, removed: false, awaitingCleanup: null });
   card.arrived = r.running ? turnNow(r) : null;
   r.whileArriving(card, () => {
@@ -113,7 +125,7 @@ export function cleanUp(r: Resolver, card: Card, actionIndex: number): void {
 }
 
 /** The turn being played. The count goes up as a turn ends, before the next one starts. */
-function turnNow(r: Resolver): number { return r.state.turn - (r.state.turnEnded ? 1 : 0); }
+export function turnNow(r: Resolver): number { return r.state.turn - (r.state.turnEnded ? 1 : 0); }
 
 /** On the board since this turn, and not about to leave it. */
 export function arrivedThisTurn(r: Resolver, card: Card): boolean {

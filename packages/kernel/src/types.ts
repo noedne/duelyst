@@ -113,9 +113,9 @@ export interface FollowUp extends Casting {
   spell: number;
   /**
    * Offered only if enough MECHAZ0R parts have been played since the last one was built, or
-   * if one of your minions has died.
+   * if one of your minions has died, or if your deck has a copy of a card.
    */
-  needs?: 'mechaz0r' | 'fallenMinion';
+  needs?: 'mechaz0r' | 'fallenMinion' | { inDeck: number };
   /** How many times to ask. Once by default. */
   times?: number;
   /** Yet another choice, starting from the tile this one was aimed at. */
@@ -167,6 +167,8 @@ export type Targets =
     /** Only those standing on your tile of this kind. */ on?: number;
     /** Only while nobody stands on one of your tiles of this kind. */ ifTileFree?: number;
     /** Only those that attacked last turn. */ attackedLastTurn?: true;
+    /** Only the one straight behind your general. */ behindGeneral?: true;
+    /** Only those that can't attack any more this turn. */ spent?: true;
   })
   /** Any tile at all next to the source. */
   | { anyTile: true; near: 'source' }
@@ -224,9 +226,14 @@ export type Area =
   /** The free tile behind each enemy, generals included. */
   | 'behindEnemies'
   | 'enemiesInGeneralsColumn'
+  /** Every tile at the edge of the board. */
+  | 'edges'
+  /** The tiles to the right and left of your general. */
+  | 'besideGeneral'
   /** Every tile of the middle column, top to bottom. */
   | 'middleColumn'
   | { randomNearGeneral: number }
+  | { randomNearEnemyGeneral: number }
   /** Free tiles on the opponent's side, without the middle column. */
   | { randomOnTheirSide: number }
   /** Your tiles of one kind. */
@@ -281,6 +288,7 @@ export type Effect = { when?: When } & (
     justAsTired?: true;
     /** Turns back after this many turn ends. */
     turns?: number;
+    with?: ModifierSpec[];
   }
   /** Something silently takes its place, for the caster. It doesn't die. */
   | { type: 'remove' }
@@ -431,6 +439,40 @@ export type Effect = { when?: When } & (
   | { type: 'intensifyCreep'; card: number }
   /** For each time you have cast this spell, a random enemy minion that isn't on your half goes there. */
   | { type: 'intensifyLure' }
+  // ---- Coreshatter: the rest. What happens once is said so in spells.ts. ----
+  /** Summons a copy of this card out of your deck. */
+  | { type: 'summonFromDeck'; card: number }
+  /** This many fresh copies of it into your deck. */
+  | { type: 'copiesToDeck'; count: number }
+  /** This many copies of your last spell into your deck, other than this one. */
+  | { type: 'copyLastSpell'; count: number }
+  /** The first card in your deck like it. */
+  | { type: 'drawAnother' }
+  /** Out of your deck, one of each of these cards there are, on random tiles. */
+  | { type: 'summonEach'; cards: number[] }
+  /** A copy with all its buffs goes to its owner's hand. */
+  | { type: 'cloneToHand' }
+  /** If you have this many of this tile. */
+  | { type: 'drawIfTiles'; tile: number; atLeast: number; count: number }
+  /** All its health but one. */
+  | { type: 'damageAllButOne' }
+  /** Cards from the opponent's deck, for every free place in your hand. */
+  | { type: 'stealDeck' }
+  /** Damage for each of your tiles of this kind, which heals your general as much. */
+  | { type: 'drain'; tile: number }
+  /** A copy of a random minion from the opponent's deck, which loses it. */
+  | { type: 'stealMinion'; buff: ModifierSpec }
+  /** A fresh copy of the last minion a player summoned from their hand. */
+  | { type: 'repeatMinion'; whose: 'mine' | 'theirs'; with?: ModifierSpec[]; asEgg?: true }
+  /** It goes to the opponent, and enemies next to it with less Attack come to you. */
+  | { type: 'exchange' }
+  /** Equips a copy of a random artifact you have lost. */
+  | { type: 'remakeArtifact' }
+  | { type: 'putInHand'; card: number }
+  /** Your dead minions printed with this ability, beside your general. */
+  | { type: 'reviveWith'; ability: ModifierType; count: number }
+  /** Each stunned enemy minion passes the stun on to a friend next to it. */
+  | { type: 'spreadStun' }
 );
 
 // ---- Modifiers: abilities, buffs and ongoing effects ----
@@ -648,7 +690,22 @@ export type ModifierType =
   | 'ModifierMyAttackWatchSummonDeadMinions' | 'ModifierMyAttackMinionWatchStealGeneralHealth' | 'ModifierDealDamageWatchApplyModifiersToAllies'
   // Coreshatter: Intensify, and the counter that shows its level.
   | 'ModifierCounterIntensify' | 'ModifierCounterIntensifyDescription' | 'ModifierIntensifyBuffSelf' | 'ModifierIntensifyDamageEnemyGeneral'
-  | 'ModifierIntensifyDamageNearby' | 'ModifierIntensifyTempBuffNearbyMinion' | 'ModifierIntensifySpawnEntitiesNearby' | 'ModifierIntensifyOneManArmy';
+  | 'ModifierIntensifyDamageNearby' | 'ModifierIntensifyTempBuffNearbyMinion' | 'ModifierIntensifySpawnEntitiesNearby' | 'ModifierIntensifyOneManArmy'
+  // Coreshatter: the rest.
+  | 'ModifierBandingFlying' | 'ModifierBandedFlying' | 'ModifierFriendsguard' | 'ModifierStartTurnWatchImmolateDamagedMinions'
+  | 'ModifierMyGeneralAttackWatchSpawnRandomEntityFromDeck' | 'ModifierMyMoveWatchAnyReasonDrawCard' | 'ModifierBackstabWatchSummonBackstabMinion'
+  | 'ModifierBackstabWatchApplyPlayerModifiers' | 'PlayerModifierTeamAlwaysBackstabbed' | 'ModifierAlwaysBackstabbed' | 'ModifierSummonWatchApplyModifiersToRanged'
+  | 'ModifierMyAttackWatchApplyModifiers' | 'ModifierStartTurnWatchRemoveEntity' | 'ModifierEnemyCannotCastBBS' | 'ModifierDyingWishGoldenGuide'
+  | 'ModifierMyAttackWatchScarabBlast' | 'ModifierEquipFriendlyArtifactWatchGainAttackEqualToCost' | 'ModifierStartTurnWatchRestoreChargeToArtifacts'
+  | 'ModifierDyingWishApplyModifiersToGenerals' | 'ModifierDyingWishReduceManaCostOfDyingWish' | 'ModifierOpeningGambitMoveEnemyGeneralForward'
+  | 'ModifierMyAttackMinionWatchKillTargetSummonThisOnSpace' | 'ModifierMyAttackWatchAreaAttack' | 'ModifierImmuneToDamageByWeakerEnemies'
+  | 'ModifierMyOtherMinionsDamagedWatchDamagedMinionGrows' | 'ModifierTakeDamageWatchOpponentDrawCard' | 'ModifierPseudoRush'
+  | 'ModifierOpeningGambitChangeSignatureCardForThisTurn' | 'PlayerModifierEndTurnWatchRevertBBS' | 'ModifierOpeningGambitDestroyManaCrystal'
+  | 'ModifierDyingWishDestroyManaCrystal' | 'ModifierOpeningGambitBonusManaCrystal' | 'ModifierEntersBattlefieldWatchApplyModifiers'
+  | 'ModifierEnemyStunWatchTransformThis' | 'ModifierEnemyStunWatchFullyHeal' | 'ModifierStartOpponentsTurnWatchRemoveEntity'
+  | 'ModifierKillWatchRefreshExhaustionIfTargetStunned' | 'ModifierEnemySpellWatchHealMyGeneral' | 'ModifierEndTurnWatchGainLastSpellPlayedThisTurn'
+  | 'ModifierDyingWishDamageGeneral' | 'ModifierReplaceWatchShuffleCardIntoDeck' | 'ModifierOpponentSummonWatchSummonMinionInFront'
+  | 'ModifierSummonWatchBurnOpponentCards' | 'ModifierKillWatchAndSurviveScarzig' | 'ModifierEndTurnWatchAnyPlayerHsuku';
 
 export type Stat = 'atk' | 'maxHP' | 'speed' | 'reach' | 'attacks' | 'moves' | 'manaCost';
 
@@ -695,7 +752,7 @@ export interface ModifierSpec {
   /** Overrides whether a copy of the unit gets this too. */
   cloneable?: boolean;
   /** For a copy: turn ends and starts the copied one had been through, and its source card. */
-  copyOf?: { ends: number; starts: number; sourceCard: number | null; list?: number };
+  copyOf?: { ends: number; starts: number; sourceCard: number | null; list?: number; gained?: true };
   /** Overrides whether a dispel removes this. */
   removable?: boolean;
   /**
@@ -715,6 +772,8 @@ export interface ModifierSpec {
   affects?: ('me' | 'opponent')[];
   /** What this ability hands out. Who gets it depends on the ability. */
   gives?: ModifierSpec[];
+  /** For Hsuku: one of these as well as one of those. */
+  orGives?: ModifierSpec[];
   bonusMana?: number;
   aura?: Aura;
   backstabBonus?: number;
@@ -838,6 +897,8 @@ export interface Card {
   owner: PlayerIndex | null;
   /** 'spell' is where a Bloodbound Spell waits to be cast. */
   location: 'deck' | 'hand' | 'spell' | 'board' | 'void';
+  /** On the board, but its abilities work as if it were still in the deck. */
+  misfiled?: true;
   x: number;
   y: number;
   general: boolean;
@@ -923,7 +984,7 @@ export interface Action {
   /** A new Bloodbound Spell, as the player's general had it when this was decided on. */
   spell?: number;
   /** Random teleports: corners only, or one side of the board. Random damage: generals too. Leaving a deck: about to go to a hand. Replacing: a card did it, so it isn't one of the turn's. */
-  option?: 'corners' | 'oneStep' | 'generals' | 'left' | 'right' | 'changingHands' | 'forced';
+  option?: 'corners' | 'oneStep' | 'generals' | 'left' | 'right' | 'changingHands' | 'forced' | 'fromDeck';
   exhaustion?: Exhaustion;
   modifier?: Modifier;
 }
@@ -957,6 +1018,8 @@ export interface PlayerState {
   replacesMade: number;
   hand: (number | null)[];
   deck: number[];
+  /** What the original takes the deck to be when it passes events on, if that is out of date. Cards made since don't count. */
+  deckBefore?: { cards: number[]; since: number };
   /** Board cards in the order they receive events, which decides trigger order. */
   receivers: number[];
 }
@@ -1037,7 +1100,8 @@ export type ActionType =
   | 'SwapGeneralAction' | 'BonusManaCoreAction' | 'RemoveManaCoreAction' | 'DrawToXCardsAction'
   | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
   | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction'
-  | 'RemoveCardFromHandAction' | 'RemoveCardFromDeckAction' | 'PutCardInDeckAction';
+  | 'RemoveCardFromHandAction' | 'RemoveCardFromDeckAction' | 'PutCardInDeckAction'
+  | 'BurnCardAction' | 'RestoreChargeToAllArtifactsAction';
 
 /** `total` is unknown after a cancelled choice, and worked out again when next asked for. */
 export interface DamageRecord { type: ActionType; source: number | null; amount: number; total: number | null }

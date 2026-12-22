@@ -45,11 +45,18 @@ const keyOf = (command: { type: string }): string => {
 };
 
 /**
+ * What the original fails to read, and where.
  * A Dagona that came down without a minion to land on, as from Evolutionary Apex, has none to give back. The original
  * crashes if another Dagona, or a unit with a similar Dying Wish, dies and plans its summon around that one.
+ * Aphotic Drain and Aurora's Tears expect to find the caster's general, and can't while Indominus protects it.
  */
+const KNOWN_CRASHES = [
+  ["'getType'", 'ModifierDyingWishSpawnEntity.onDyingWish'],
+  ["'isGeneral'", 'SpellLifeDrain.onApplyEffectToBoardTile'],
+  ["'getArtifactModifiersGroupedByArtifactCard'", 'SpellAurorasTears.onApplyEffectToBoardTile'],
+] as const;
 const isKnownCrash = (error: unknown) => error instanceof TypeError
-  && error.message.includes("reading 'getType'") && error.stack?.includes('ModifierDyingWishSpawnEntity.onDyingWish') === true;
+  && KNOWN_CRASHES.some(([read, where]) => error.message.includes(`reading ${read}`) && error.stack?.includes(where));
 
 /** Both engines, side by side, checked after every command. */
 export class Pair {

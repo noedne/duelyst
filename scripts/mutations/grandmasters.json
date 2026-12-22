@@ -174,7 +174,7 @@
   {
    "name": "pet order move",
    "file": "packages/kernel/src/legality.ts",
-   "from": "    if (isUncontrollable(unit)) return 'That unit acts by itself';\n    if (isHidden(unit)) return 'That unit cannot move';\n",
+   "from": "    if (actsByItself(unit)) return 'That unit acts by itself';\n    if (isHidden(unit)) return 'That unit cannot move';\n",
    "to": "    if (isHidden(unit)) return 'That unit cannot move';\n"
   },
   {

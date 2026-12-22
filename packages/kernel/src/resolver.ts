@@ -220,6 +220,12 @@ export class Resolver {
     return card.kind === 'spell' && card.followUpOf === undefined;
   }
 
+  /** Spells a player has cast this turn, oldest first, without second choices or what cards cast. */
+  spellsCastThisTurn(player: PlayerIndex): Card[] {
+    return this.state.putOnBoard.filter((put) => put.player === player && (put.type === 'PlayCardFromHandAction' || put.type === 'PlaySignatureCardAction'))
+      .map(({ card }) => cardAt(this.state, card)).filter((card) => card.kind === 'spell' && card.arrived === board.turnNow(this));
+  }
+
   /** Spells played this turn, with the one being played. */
   spellsPlayed(): number { return this.state.spellsThisTurn + Number(this.isSpellPlayed()); }
 
@@ -297,11 +303,19 @@ export class Resolver {
     }
   }
 
+  /** A random copy of a card in a player's deck. */
+  findInDeck(player: PlayerIndex, id: number): Card | undefined {
+    const copies = this.state.players[player].deck.map((i) => cardAt(this.state, i)).filter((card) => card.id === id);
+    return copies.length > 0 ? copies[this.randomInt(copies.length)] : undefined;
+  }
+
   private hasValidChoice(): boolean {
     const choice = pendingChoice(this.state);
     if (!choice) return false;
     const { needs } = choice.followUp;
     if (needs === 'mechaz0r' && mechaz0rProgress(generalOf(this.state, this.state.current)) < MECHAZ0R_PARTS) return false;
+    // The original picks a copy here already, then forgets it and picks again once the choice is made.
+    if (needs && typeof needs === 'object' && !this.findInDeck(this.state.current, needs.inDeck)) return false;
     if (needs === 'fallenMinion' && this.fallenMinions(this.state.current).length === 0) return false;
     return allTiles(this.ctx).some((at) => (
       canTarget(this.ctx, this.state, this.state.current, choice.followUp.targets, at, choice.card)
@@ -506,7 +520,7 @@ export class Resolver {
     const visitCards = (indices: number[], isNeutral: boolean) => {
       for (const index of indices) {
         const card = cardAt(state, index);
-        if (card.location !== 'void') {
+        if (card.location !== 'void' || card.awaitingCleanup !== null) {
           first?.(card);
           for (const modifier of [...card.modifiers]) {
             if (!modifier.removed) visit(card, modifier);
@@ -517,8 +531,8 @@ export class Resolver {
     };
     const { current } = state;
     for (const p of [current, current === 0 ? 1 : 0] as const) {
-      const { receivers, hand, deck, spell } = state.players[p];
-      visitCards([...receivers, ...[...hand, ...deck, spell].filter((i) => i !== null)], false);
+      const { receivers, hand, deck, deckBefore, spell } = state.players[p];
+      visitCards([...receivers, ...[...hand, ...deckBefore?.cards ?? deck, spell].filter((i) => i !== null)], false);
     }
     visitCards([...state.neutralReceivers], true);
   }
