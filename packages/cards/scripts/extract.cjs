@@ -43,7 +43,7 @@ const WITH_ABILITIES = [
   20111, 20115, 20119, 20121, 20122, 20125, 20128, 20131, 20132, 20134, 20135, 20136, 20140, 20143, 20144, 20145,
   20146, 20150, 20151, 20152, 20157, 20158, 20161, 20162, 20163, 20165, 20166, 20167, 20254,
   // What carries out second choices. See HIDDEN in printed.ts
-  20030, 20053, 20055, 20056, 20058, 20060, 20092, 20101, 20103, 20107, 20108, 20110, 20123, 20126,
+  20270, 20277, 20030, 20053, 20055, 20056, 20058, 20060, 20092, 20101, 20103, 20107, 20108, 20110, 20123, 20126,
   20130, 20142, 20159, 20164, 20169, 20170, 20171, 20172, 20173,
   // Core artifacts
   30001, 30002, 30004, 30005, 30006, 30007, 30008, 30009, 30010, 30011, 30012, 30013, 30014,
@@ -93,6 +93,13 @@ const WITH_ABILITIES = [
   20265, 243, 550, 439,
   341, 138, 11111, 11103,
   244, 545, 435, 339, 543,
+  40, 42, 139, 140, 241, 245, 340, 11105, 11107, 11108, 20278, 11114, 11115, 11116, 11117, 11118, 11120,
+  // First Watch: Hallowed Ground and Primal Flourish
+  38, 440, 20280, 20282, 20285, 20287, 20291,
+  // First Watch: spells
+  20266, 20268, 20269, 20271, 20272, 20273, 20275, 20276, 20281, 20283, 20284, 20288, 20289,
+  // First Watch: Dagona, artifacts and the spells with rules of their own
+  11121, 30034, 30035, 30037, 20264, 20286, 20290, 20292, 20293, 20294, 20295, 20296, 20297, 20298, 20299, 20300,
 ];
 
 const session = SDK.GameSession.create();
@@ -157,7 +164,7 @@ write('keyword-units.json', CardFactory.getAllCards(session)
 write('printed-stats.json', WITH_ABILITIES.map((id) => CardFactory.cardForIdentifier(id, session)));
 
 // Tiles aren't in the files above, but cards make them.
-const TILES = [40004, 40006];
+const TILES = [40004, 40005, 40006, 40007];
 const ENGLISH = JSON.parse(fs.readFileSync(path.join(__dirname, '../../oracle/vendor/duelyst/app/localization/locales/en/cards.json'), 'utf8'));
 const KIND = { [CardType.Unit]: 'Unit', [CardType.Spell]: 'Spell', [CardType.Artifact]: 'Artifact', [CardType.Tile]: 'Tile' };
 

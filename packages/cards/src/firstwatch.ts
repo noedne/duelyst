@@ -1,6 +1,6 @@
 // First Watch cards other than spells. Printed stats are extracted; what the cards do is written here.
 
-import { keywords, type ArtifactDefinition, type ModifierSpec, type ModifierType, type TileDefinition, type UnitDefinition } from '../../kernel/src/index.ts';
+import { keywords, type ArtifactDefinition, type FollowUp, type ModifierSpec, type ModifierType, type TileDefinition, type UnitDefinition } from '../../kernel/src/index.ts';
 import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
 import { HIDDEN } from './printed.ts';
@@ -24,6 +24,18 @@ const SAND_PORTAL = 40006;
 const SABERSPINE_CUB = 11113;
 const KOMODO_CHARGER = 10018;
 const IRON_DERVISH = 225;
+const PANDDO = 113;
+/** Arclyte Regalia, Indomitable Will and Halo Bulwark. */
+const ARMOR = [30018, 30001, 30032];
+const SCIONS_WISHES = [20095, 20096, 20097];
+const BOULDER_HURL = 20278;
+const SPRIGGIN = 11116;
+const PARTY_ANIMALS = [11117, 11118, 11119, 11120];
+const HALLOWED_GROUND = 40005;
+const PRIMAL_FLOURISH = 40007;
+const tileBeside = (tile: number): FollowUp => ({
+  spell: HIDDEN.summon, targets: { anyTile: true, near: 'source' }, effects: [{ type: 'summon', card: tile }],
+});
 const DERVISH: ModifierSpec = { type: 'ModifierStartTurnWatchSummonDervish', summon: WIND_DERVISH };
 
 export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
@@ -71,13 +83,57 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
   minion(435, { type: 'ModifierOpponentSummonWatchSummonEgg', summon: 435 }), // Rizen
   minion(339, { type: 'ModifierOpponentSummonWatchDamageBuffMinionInHand', gives: [buff(1)] }), // Phantasm
   minion(543, { type: 'ModifierCardControlledPlayerModifiers', affects: ['me'], gives: [{ type: 'ModifierImmuneToAttacksByMinions' }] }), // Matron Elveiti
+
+  // ---- One-off minions, and what they need ----
+  minion(40, { type: 'ModifierSummonWatchIfLowAttackSummonedBuffSelf', amount: 2, gives: [buff(2)] }), // Auroara
+  minion(42, { type: 'ModifierOpeningGambitAlabasterTitan', cards: ARMOR }), // Alabaster Titan
+  minion(139, { type: 'ModifierEndTurnWatchTransformNearbyEnemies', summon: PANDDO }), // Eternity Painter
+  minion(140, keywords.backstab(1), { type: 'ModifierBackstabWatchStealSpellFromDeck' }), // Scroll Bandit
+  minion(241, { type: 'ModifierDyingWishDrawWishCard', summonOneOf: SCIONS_WISHES }), // Duskweaver
+  minion(245, { // Fate Watcher
+    type: 'ModifierOpponentDrawCardWatchGainKeyword', gives: [keywords.FRENZY, keywords.FLYING, keywords.CELERITY, keywords.PROVOKE, keywords.BLAST],
+  }),
+  minion(340, { type: 'ModifierDyingWishDrawMinionsWithDyingWish', count: 2 }), // Nekomata
+  minion(11105, keywords.FRENZY, { type: 'ModifierWildTahr', gives: [{ ...buff(3), durationEndTurn: 2 }] }), // Wild Tahr
+  minion(11107, { type: 'ModifierCannotCastSpellsByCost', amount: 2 }), // Magesworn
+  minion(11108, { type: 'ModifierOpeningGambitPutCardInHand', summon: BOULDER_HURL }), // Rokadoptera
+  minion(11114, { type: 'ModifierOpeningGambitReplaceHand' }), // Theobule
+  minion(11115, { type: 'ModifierDealDamageWatchDamageJoinedEnemies' }), // Thunderhorn
+  minion(SPRIGGIN, { type: 'ModifierOpeningGambitSpawnPartyAnimals', summonOneOf: PARTY_ANIMALS, count: 3 }, keywords.PROVOKE),
+  minion(11117, { type: 'ModifierSprigginDiesBuffSelf', card: SPRIGGIN, gives: [buff(3, 3)] }), // Glub
+  minion(11118, keywords.FLYING, { type: 'ModifierDealDamageWatchIfMinionHealMyGeneral', amount: 2 }), // Binky
+  minion(11120, { type: 'ModifierSituationalBuffSelfIfSpriggin', card: SPRIGGIN, gives: [buff(3)] }), // Moro
+
+  // Dagona: only on top of another minion, which comes back when it dies
+  minion(11121, { type: 'ModifierCustomSpawnOnOtherUnit' }, { type: 'ModifierOpeningGambitDagona' }, { type: 'ModifierDyingWishDagona' }),
+
+  // ---- Hallowed Ground and Primal Flourish ----
+  unit(38, { followUp: tileBeside(HALLOWED_GROUND) }), // Sunrise Cleric
+  unit(440, { followUp: tileBeside(PRIMAL_FLOURISH) }), // Omniseer
 ];
 
 export const FIRSTWATCH_TILES: TileDefinition[] = [
   { kind: 'tile', id: SAND_PORTAL, name: 'ExhumingSands', abilities: [{ type: 'ModifierSandPortal', summon: IRON_DERVISH }] },
+  {
+    kind: 'tile', id: HALLOWED_GROUND, name: 'HallowedGround',
+    abilities: [
+      { type: 'ModifierHallowedGround', amount: 1 },
+      { type: 'ModifierHallowedGroundBuff', aura: { to: 'allies', radius: 0, generals: true, grants: [{ type: 'Modifier' }] } },
+    ],
+  },
+  {
+    kind: 'tile', id: PRIMAL_FLOURISH, name: 'PrimalFlourish',
+    abilities: [
+      { type: 'ModifierPrimalTile', aura: { to: 'allies', radius: 0, generals: false, grants: [{ type: 'ModifierGrowPermanent', gives: [buff(2, 2)] }] } },
+      { type: 'ModifierPrimalProtection', aura: { to: 'allies', radius: 0, generals: false, grants: [{ type: 'Modifier' }] } },
+    ],
+  },
 ];
 
 export const FIRSTWATCH_ARTIFACTS: ArtifactDefinition[] = [
+  artifact(30034, { type: 'ModifierDealDamageWatchControlEnemyMinionUntilEOT' }), // Mindlathe
+  artifact(30035, { type: 'ModifierDealDamageWatchTeleportEnemyToYourSide' }), // The Dredger
+  artifact(30037, { type: 'ModifierEternalHeart' }), // Eternal Heart
   artifact(30032, nearbyAllies(keywords.FORCEFIELD)), // Halo Bulwark
   artifact(30033, { type: 'Modifier', buffs: { atk: 1 } }, { type: 'Modifier', buffs: { speed: 1 }, worksIn: ['board'] }), // Unbounded Energy Amulet
   artifact(30036, { type: 'ModifierKillWatchSpawnEntity', summon: SAND_PORTAL, alsoGenerals: true }), // Oblivion Sickle

@@ -375,9 +375,9 @@ test('Zir keeps the spell that Variax gave', () => {
 test('Grandmaster Embla walls in the enemy general, and Frost Bombs go off', () => {
   scenario([EMBLA], [TEMPEST], (s) => {
     s.play(EMBLA, at(1, 2));
-    const walls = s.state.board.map((i) => s.state.cards[i]!).filter((c) => [CARD.GravityWellUnit, CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.LuminousCharge].includes(c.id));
+    const walls = s.state.board.map((i) => s.state.cards[i]!).filter((c) => [CARD.GravityWellUnit, CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.LuminousChargeUnit].includes(c.id));
     assert.equal(walls.length, 5);
-    if (walls.filter((c) => c.id === CARD.LuminousCharge).length < 2) s.skip();
+    if (walls.filter((c) => c.id === CARD.LuminousChargeUnit).length < 2) s.skip();
     s.end().play(TEMPEST, FOE).end(2);
   });
 });
@@ -394,7 +394,7 @@ test('Zurael brings back what died in the opponent\'s last turn', () => {
 test('Zurael lists the dead by cause: what one death leads to comes straight after it', () => {
   scenario([ZURAEL, CARD.Dragonlark, SQUIRE], [TEMPEST, EMBLA, CARD.Dragonlark], (s) => {
     s.play(SQUIRE, at(1, 2)).end().play(EMBLA, at(7, 2)).end();
-    if (s.units(CARD.LuminousCharge).length === 0) s.skip();
+    if (s.units(CARD.LuminousChargeUnit).length === 0) s.skip();
     // Tempest wears the Squire down and sets off a Frost Bomb, which finishes it. The flyer dies at once.
     s.play(CARD.Dragonlark, at(2, 2)).end().play(CARD.Dragonlark, at(7, 1)).play(TEMPEST, FOE).end();
     assert.deepEqual(s.state.fallen[3]!.map((i) => s.state.cards[i]!.id).filter((id) => id !== CARD.Dragonlark).length, 1);

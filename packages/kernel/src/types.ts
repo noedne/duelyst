@@ -162,6 +162,9 @@ export type Targets =
   | (UnitFilter & {
     near?: 'source' | 'general'; /** Only if there are two such units. */ pair?: true; /** Only those with the least Attack. */ weakest?: true; notSpentEggs?: true;
     /** Not next to either general. */ awayFromGenerals?: true;
+    /** Only those standing on your tile of this kind. */ on?: number;
+    /** Only while nobody stands on one of your tiles of this kind. */ ifTileFree?: number;
+    /** Only those that attacked last turn. */ attackedLastTurn?: true;
   })
   /** Any tile at all next to the source. */
   | { anyTile: true; near: 'source' }
@@ -173,6 +176,12 @@ export type Targets =
     /** Steps from the source, or from your general, not counting diagonals as one. */
     within?: number;
     from?: 'general';
+    /** Only your tiles of this kind. */
+    on?: number;
+    /** Only the tiles directly behind enemies, generals included. */
+    behindEnemies?: true;
+    /** Only once one of your minions has died. */
+    ifFallen?: true;
     /** Only while there is still a unit on the source tile. */
     movesSource?: boolean;
   };
@@ -202,10 +211,14 @@ export type Area =
   | 'inFrontOfGeneral'
   /** The free tile before each enemy, generals included. */
   | 'inFrontOfEnemies'
+  /** The free tile behind each enemy, generals included. */
+  | 'behindEnemies'
   | 'enemiesInGeneralsColumn'
   /** Every tile of the middle column, top to bottom. */
   | 'middleColumn'
   | { randomNearGeneral: number }
+  /** Free tiles on the opponent's side, without the middle column. */
+  | { randomOnTheirSide: number }
   /** Your tiles of one kind. */
   | { ownTiles: number }
   | 'nowhere';
@@ -264,6 +277,31 @@ export type Effect = { when?: When } & (
   | { type: 'consume'; buff: ModifierSpec }
   /** Destroys it and heals its general by its health. */
   | { type: 'martyr' }
+  /** Destroys it and hurts the enemy general by its Attack. */
+  | { type: 'sacrificeForAttack' }
+  /** Damage for this tile and each of your tiles of this kind elsewhere. */
+  | { type: 'damagePerTile'; tile: number }
+  /** A bonus for each of your units in this tribe. */
+  | { type: 'buffPerTribe'; race: number; atk: number; maxHP: number }
+  /** This much Attack and health each time anything was damaged this turn. */
+  | { type: 'buffPerDamage'; atk: number; maxHP: number }
+  /** Damage to an enemy, or healing for an ally, for each spell you cast this turn, this one included. */
+  | { type: 'strikePerSpell'; amount: number }
+  /** Each player in turn summons a random minion from their hand near their general, until neither can. */
+  | { type: 'summonHands' }
+  /** The minions around it turn into copies of it. */
+  | { type: 'spreadLikeness' }
+  /** Each tile gets the next of these. */
+  | { type: 'summonNext'; cards: number[] }
+  /** Your minions on your tiles of this kind Grow at once. Then there is one under each of your minions. */
+  | { type: 'growAll'; tile: number }
+  /** Copies of it nearby, for you, that vanish when attacked. */
+  | { type: 'mirages'; count: number }
+  | { type: 'stealArtifact' }
+  /** Heals it by this much for each of your minions. */
+  | { type: 'healPerMinion'; amount: number }
+  /** If you have one of these in play. */
+  | { type: 'drawIfInPlay'; card: number }
   | { type: 'ready' }
   /** Makes a Battle Pet act now, or readies anything else. */
   | { type: 'callPet' }
@@ -402,6 +440,16 @@ export type ModifierType =
   | 'ModifierSpellWatchDamageAllMinions' | 'ModifierOpeningGambitStealEnemyGeneralHealth' | 'ModifierDyingWishPutCardInHand'
   | 'ModifierStartTurnWatchDestroySelfAndEnemies' | 'ModifierMyAttackWatchBonusManaCrystal' | 'ModifierOpponentSummonWatchSummonEgg'
   | 'ModifierOpponentSummonWatchDamageBuffMinionInHand' | 'ModifierImmuneToAttacksByMinions'
+  | 'ModifierSummonWatchIfLowAttackSummonedBuffSelf' | 'ModifierOpeningGambitAlabasterTitan' | 'ModifierEndTurnWatchTransformNearbyEnemies'
+  | 'ModifierBackstabWatchStealSpellFromDeck' | 'ModifierDyingWishDrawWishCard' | 'ModifierOpponentDrawCardWatchGainKeyword'
+  | 'ModifierDyingWishDrawMinionsWithDyingWish' | 'ModifierWildTahr' | 'ModifierCannotCastSpellsByCost'
+  | 'ModifierOpeningGambitPutCardInHand' | 'ModifierOpeningGambitReplaceHand' | 'ModifierDealDamageWatchDamageJoinedEnemies'
+  | 'ModifierOpeningGambitSpawnPartyAnimals' | 'ModifierSprigginDiesBuffSelf' | 'ModifierDealDamageWatchIfMinionHealMyGeneral'
+  | 'ModifierSituationalBuffSelfIfSpriggin'
+  | 'ModifierMirage' | 'PlayerModifierSummonWatchIfFlyingDrawFlyingMinion' | 'ModifierDoomed3' | 'ModifierDoomed2' | 'ModifierDoomed'
+  | 'ModifierDealDamageWatchControlEnemyMinionUntilEOT' | 'ModifierDealDamageWatchTeleportEnemyToYourSide' | 'ModifierEternalHeart'
+  | 'ModifierCustomSpawnOnOtherUnit' | 'ModifierOpeningGambitDagona' | 'ModifierDyingWishDagona'
+  | 'ModifierHallowedGround' | 'ModifierHallowedGroundBuff' | 'ModifierPrimalTile' | 'ModifierPrimalProtection'
   | 'ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions' | 'ModifierKillWatchBounceEnemyToActionBar' | 'ModifierOpeningGambitSpawnEnemyMinionNearOpponent'
   | 'ModifierShadowScar' | 'ModifierInkhornGaze'
   | 'ModifierStackingShadows' | 'ModifierStackingShadowsDebuff' | 'ModifierSandPortal'
@@ -652,6 +700,8 @@ export interface Modifier extends ModifierSpec {
   inherent?: true;
   /** For a forcefield: the action whose damage it absorbed. */
   absorbed?: number;
+  /** For Eternal Heart: the action that would have killed its unit last. */
+  savedFrom?: number;
   /** Already did its once-a-turn job. */
   /** Cards an ability has still to hand out, once it has started. A copy starts again from `cards`. */
   cardsLeft?: number[];
@@ -777,8 +827,8 @@ export interface Action {
   behind?: number;
   /** A new Bloodbound Spell, as the player's general had it when this was decided on. */
   spell?: number;
-  /** Random teleports: corners only. Random damage: generals too. Leaving a deck: about to go to a hand. */
-  option?: 'corners' | 'generals' | 'otherHalf' | 'changingHands';
+  /** Random teleports: corners only, or one side of the board. Random damage: generals too. Leaving a deck: about to go to a hand. Replacing: a card did it, so it isn't one of the turn's. */
+  option?: 'corners' | 'generals' | 'left' | 'right' | 'changingHands' | 'forced';
   exhaustion?: Exhaustion;
   modifier?: Modifier;
 }
@@ -844,6 +894,12 @@ export interface GameState {
   heals: [number, number];
   /** Whether anything has been healed this turn. Forgotten when a choice is cancelled, as in the original. */
   healedThisTurn: boolean;
+  /** What dealt damage this turn, or tried to. See Resolver.timesDamaged. */
+  damageThisTurn: DamageRecord[];
+  /** Spells played by the player whose turn it is, without second choices or what cards cast. */
+  spellsThisTurn: number;
+  /** Units that attacked or struck back, by turn. */
+  attackers: number[][];
   /** Spells cast, oldest first. Second choices don't count. */
   spellsCast: number[];
   /** Minions played from a hand by either player, oldest first. */
@@ -876,13 +932,16 @@ export type ActionType =
   | 'DamageAction' | 'RandomTeleportAction' | 'RemoveAction' | 'RevealHiddenCardAction' | 'FightAction' | 'DamageAsAttackAction'
   | 'SwapUnitAllegianceAction' | 'EndFollowupAction' | 'StopBufferingEventsAction'
   | 'PlaySignatureCardAction' | 'GenerateSignatureCardAction' | 'PutCardInHandAction'
-  | 'HealAction' | 'KillAction' | 'TeleportAction' | 'SetExhaustionAction'
+  | 'HealAction' | 'SetDamageAction' | 'KillAction' | 'TeleportAction' | 'SetExhaustionAction'
   | 'RandomDamageAction' | 'TeleportInFrontOfUnitAction' | 'TeleportBehindUnitAction'
   | 'SwapUnitsAction'
   | 'SwapGeneralAction' | 'BonusManaCoreAction' | 'DrawToXCardsAction'
   | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
   | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction'
   | 'RemoveCardFromHandAction' | 'RemoveCardFromDeckAction' | 'PutCardInDeckAction';
+
+/** `total` is unknown after a cancelled choice, and worked out again when next asked for. */
+export interface DamageRecord { type: ActionType; source: number | null; amount: number; total: number | null }
 
 export interface CardRef { id: number; x?: number; y?: number }
 

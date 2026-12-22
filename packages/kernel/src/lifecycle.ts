@@ -62,7 +62,7 @@ export function newModifier(r: Resolver, spec: ModifierSpec, parent: Modifier | 
 export function specOf(modifier: Modifier): ModifierSpec {
   const {
     index: _i, active: _a, wasActive: _w, removed: _r, depleted: _d, endTurnsElapsed: _e, startTurnsElapsed: _t, met: _m, triggered: _g, used: _u, counted: _n, countedBefore: _h, cost: _k,
-    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, ...spec
+    parent: _p, fromAura: _f, inherent: _in, absorbed: _o, savedFrom: _sf, appliedBy: _b, sourceCard: _s, list: _l, listFrom: _x, savedList: _v, savedWith: _j, pets: _q, coverage: _c, cardsLeft: _cl, ...spec
   } = modifier;
   return spec;
 }
@@ -175,7 +175,7 @@ export function shouldBeActive(r: Resolver, card: Card, modifier: Modifier): boo
 
 export function checkCondition(r: Resolver, card: Card, modifier: Modifier): void {
   const { met } = BEHAVIOURS[modifier.type];
-  if (met) modifier.met = modifier.active && met(r, card);
+  if (met) modifier.met = modifier.active && met(r, card, modifier);
 }
 
 export function refreshActive(r: Resolver, card: Card, modifier: Modifier): void {

@@ -165,8 +165,8 @@
   {
    "name": "fury side",
    "file": "packages/kernel/src/spells.ts",
-   "from": "const step = player === 0 ? -1 : 1;",
-   "to": "const step = player === 0 ? 1 : -1;"
+   "from": "const step = (player === 0 ? -1 : 1) *",
+   "to": "const step = (player === 0 ? 1 : -1) *"
   },
   {
    "name": "race filter",

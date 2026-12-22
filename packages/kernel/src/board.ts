@@ -152,6 +152,9 @@ export function queuedUnitAt(r: Resolver, at: Position): Card | undefined {
   return play && cardAt(r.state, play.target!);
 }
 
+/** The side of the board a unit's owner plays against. It is settled at once, even if the unit then changes sides. */
+export const otherHalf = (unit: Card) => (unit.owner === 0 ? 'right' : 'left');
+
 /** Occupied, or about to be by something queued. */
 export function isBlocked(r: Resolver, at: Position): boolean {
   return unitStillAt(r, at) !== undefined || r.queue.some((a) => a !== r.executing

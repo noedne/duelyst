@@ -18,12 +18,13 @@
 // files can read it, and change it only through whileArriving() and whileResolving().
 
 import type {
-  Action, ActionType, Card, CardRef, Casting, Exhaustion, GameEvent, GameState, Modifier, ModifierSpec,
+  Action, ActionType, Card, CardRef, Casting, DamageRecord, Exhaustion, GameEvent, GameState, Modifier, ModifierSpec,
   Observer, PlayerIndex, Position,
 } from './types.ts';
 import {
   canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, unitDefinition, type Context,
 } from './queries.ts';
+import { damageOf, isDamage } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { DEPTH_FIRST, EXECUTE, PLAYS, prepare } from './actions.ts';
 import * as board from './board.ts';
@@ -173,6 +174,7 @@ export class Resolver {
       this.#queue.shift();
     }
     this.recordDeaths(turn);
+    this.recordStep(turn);
     this.#running = false;
     this.#executing = null;
     if (!wasOver && this.state.status === 'over') throwAway(this); // the original ends the game by throwing it away
@@ -192,6 +194,44 @@ export class Resolver {
       causedBy(action).forEach(follow);
     };
     follow(submitted[0]!);
+  }
+
+  /** What later cards ask about this turn or the last. The step that ends a turn is the last one in it. */
+  private recordStep(turn: number): void {
+    const { state, submitted } = this;
+    const [root] = submitted;
+    while (state.attackers.length <= turn) state.attackers.push([]);
+    state.attackers[turn]!.push(...submitted.flatMap(({ type, source }) => (type === 'AttackAction' && source !== null ? [source] : [])));
+    if (root?.type === 'EndTurnAction') {
+      state.damageThisTurn = [];
+      state.spellsThisTurn = 0;
+      return;
+    }
+    if (this.isSpellPlayed()) state.spellsThisTurn += 1;
+    state.damageThisTurn.push(...submitted.filter(isDamage).map(({ type, source, amount = 0, damage }): DamageRecord => ({
+      type, source, amount, total: damage ?? null,
+    })));
+  }
+
+  private isSpellPlayed(): boolean {
+    const [root] = this.submitted;
+    if (!root || !PLAYS.has(root.type) || root.target === null) return false;
+    const card = cardAt(this.state, root.target);
+    return card.kind === 'spell' && card.followUpOf === undefined;
+  }
+
+  /** Spells played this turn, with the one being played. */
+  spellsPlayed(): number { return this.state.spellsThisTurn + Number(this.isSpellPlayed()); }
+
+  /**
+   * How often damage was dealt this turn, counting what is still queued. After a cancelled choice the original
+   * works out old damage again: what changed it is forgotten, and an attack is worth its attacker's Attack now.
+   */
+  timesDamaged(): number {
+    const { damageThisTurn } = this.state;
+    for (const record of damageThisTurn) record.total ??= damageOf(this, record);
+    const now = this.submitted.filter(isDamage).map((action) => action.damage ?? damageOf(this, action));
+    return [...damageThisTurn.map((record) => record.total!), ...now].filter((total) => total > 0).length;
   }
 
   /** Minions that have died so far in this step, in the order the original lists them. */
@@ -274,7 +314,7 @@ export class Resolver {
   submit(request: ActionRequest): void {
     if (this.state.status === 'over') return;
     if (!this.#running) throw new Error('Actions can only be submitted while resolving');
-    if (this.isPointless(request)) return;
+    if (this.isPointless(request) || this.isRefused(request)) return;
     const executing = this.#executing;
     const action = this.newAction(request, this.state.current, executing && { index: executing.index, type: executing.type });
     const trigger = this.triggering.at(-1);
@@ -336,6 +376,11 @@ export class Resolver {
     if (type === 'RefreshExhaustionAction' && this.isRushPrevented(target!)) return true;
     if (type === 'RemoveModifierAction' || type === 'RevealHiddenCardAction' || !target?.played) return false;
     return target.removed || (!(request.immediate ?? DEPTH_FIRST.has(type)) && board.isDoomed(this, target));
+  }
+
+  private isRefused({ type, target }: ActionRequest): boolean {
+    if (type !== 'DieAction' || !target) return false;
+    return target.modifiers.some((m) => m.active && BEHAVIOURS[m.type].refuses?.(this, target, m) === true);
   }
 
   /** Night Watcher holds back Rush, but not other things that ready a unit. */

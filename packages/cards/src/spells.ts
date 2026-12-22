@@ -499,11 +499,68 @@ const UNLOCKABLE_SPELLS: SpellDefinition[] = [
 
 // ---- First Watch ----
 
+const HALLOWED_GROUND = 40005;
+const PRIMAL_FLOURISH = 40007;
+const VESPYR = 5;
+
 const FIRSTWATCH_SPELLS: SpellDefinition[] = [
   spell(20274, { targets: 'square', area: { units: ALLY, square: true }, effects: [apply(buff(2, 2))] }), // Empyreal Congregation
   spell(20255, { targets: ALLY, effects: [{ type: 'kill' }, { type: 'summon', card: 40006, silent: true }] }), // Arid Unmaking
   spell(20262, { targets: 'anywhere', area: 'middleColumn', effects: [{ type: 'summon', card: 40006 }] }), // Cataclysmic Fault
   spell(20279, { targets: 'anywhere', area: { units: { side: 'ally', havingKind: 'ModifierRanged' } }, effects: [{ type: 'ready' }] }), // Bombard
+  // Lyonar
+  spell(20280, { targets: ALLY, effects: [apply(buff(1, 1)), { type: 'summon', card: HALLOWED_GROUND }] }), // Sanctify
+  spell(20281, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'healPerMinion', amount: 2 }] }), // Channeled Breath
+  spell(20282, { // Aperion's Claim: destroys every minion in a 3x3 area, leaving Hallowed Ground
+    targets: 'middle', area: 'middle', effects: [{ type: 'summon', card: HALLOWED_GROUND, when: { minion: true } }, { type: 'kill', when: { minion: true } }],
+  }),
+  spell(20285, { targets: { empty: true, on: HALLOWED_GROUND, ifFallen: true }, effects: [{ type: 'revive' }] }), // Vale Ascension
+  spell(20287, { // Fortified Assault
+    targets: ENEMY, effects: [{ type: 'damagePerTile', tile: HALLOWED_GROUND }, { type: 'summon', card: HALLOWED_GROUND, silent: true }],
+  }),
+  // Songhai
+  spell(20275, { targets: ANY_MINION, effects: [damage(1), DRAW_LATER] }), // Gotatsu
+  spell(20283, { targets: { empty: true, behindEnemies: true }, effects: [{ type: 'teleportOwnGeneral' }] }), // Flicker
+  // Abyssian
+  spell(20269, { // Nethermeld
+    targets: { ...ANY_MINION, ifTileFree: SHADOW_CREEP }, area: 'nowhere', effects: [],
+    followUp: { spell: HIDDEN.teleportToCreep, targets: { empty: true, on: SHADOW_CREEP, movesSource: true }, effects: [{ type: 'teleportSource' }] },
+  }),
+  spell(20271, { targets: { ...ENEMY, on: SHADOW_CREEP }, effects: [{ type: 'kill' }] }), // Choking Tendrils
+  spell(20272, { // Inkling Surge
+    targets: { empty: true, near: 'allies' }, effects: [{ type: 'drawIfInPlay', card: WRAITHLING }, { type: 'summon', card: WRAITHLING }],
+  }),
+  spell(20273, { targets: { empty: true }, area: 'behindEnemies', effects: [{ type: 'summon', card: WRAITHLING }] }), // Shadowstalk
+  spell(20284, { targets: ALLY, effects: [{ type: 'sacrificeForAttack' }] }), // Corporeal Cadence
+  // Magmar
+  spell(20268, { targets: { occupied: true }, effects: [{ type: 'dispel' }, { ...apply(buff(2, 2)), when: { minion: true } }] }), // Primal Ballast
+  spell(20288, { // Vaath's Brutality
+    targets: ENEMY, effects: [apply({ type: 'ModifierStunned' }), { type: 'applyToOwnGeneral', modifiers: [buff(1, 0)] }],
+  }),
+  spell(20291, { targets: 'square', area: 'square', effects: [{ type: 'summon', card: PRIMAL_FLOURISH }] }), // Endure the Beastlands
+  // Vanar
+  spell(20266, { targets: 'anywhere', area: 'middleColumn', effects: [damage(8)] }), // Glacial Fissure
+  spell(20276, { targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: 544 }], followUp: thenClone(4) }), // Luminous Charge
+  spell(20289, { targets: { ...ANY_MINION, race: VESPYR }, effects: [{ type: 'buffPerTribe', race: VESPYR, atk: 2, maxHP: 2 }] }), // Vespyrian Might
+  // With rules of their own
+  spell(20264, { targets: 'anywhere', area: 'enemyGeneral', effects: [apply({ type: 'ModifierDoomed3' })] }), // Doom
+  spell(20286, { // Azure Summoning
+    targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'PlayerModifierSummonWatchIfFlyingDrawFlyingMinion', durationEndTurn: 1 })],
+  }),
+  spell(20290, { targets: 'anywhere', area: 'bothGenerals', effects: [{ type: 'strikePerSpell', amount: 2 }] }), // Firestorm Mantra
+  spell(20292, { targets: 'anywhere', effects: [{ type: 'summonHands' }] }), // Evolutionary Apex
+  spell(20293, { targets: ANY_MINION, effects: [{ type: 'spreadLikeness' }] }), // Flawless Reflection
+  spell(20294, { targets: { ...ENEMY, attackedLastTurn: true }, effects: [damage(8)] }), // Spiral Counter
+  spell(20295, { targets: { empty: true }, area: { randomOnTheirSide: 4 }, effects: [{ type: 'summonNext', cards: [511, 505, 510, 510] }] }), // Icebreak Ambush
+  spell(20296, { targets: 'anywhere', effects: [{ type: 'growAll', tile: PRIMAL_FLOURISH }] }), // Verdant Fulmination
+  spell(20297, { targets: ALLY, effects: [{ type: 'buffPerDamage', atk: 1, maxHP: 1 }] }), // Blood Rage
+  spell(20298, { // Blinding Snowstorm
+    targets: 'anywhere', area: { units: { side: 'enemy', generals: true } },
+    effects: [damage(1), apply({ type: 'Modifier', buffs: { speed: 1 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'], durationEndTurn: 2 })],
+  }),
+  spell(20299, { targets: ENEMY, effects: [{ type: 'mirages', count: 3 }] }), // Superior Mirage
+  spell(20300, { targets: 'anywhere', effects: [{ type: 'stealArtifact' }] }), // Droplift
+  spell(20278, { targets: { side: 'enemy', generals: true }, effects: [damage(1)] }), // Boulder Hurl, from Rokadoptera
   spell(20265, { // Reassemble: only obelysks and braziers. Costs 0 in hand
     targets: { side: 'ally', only: [214, 215, 216, 230, 242, 243, 253] },
     effects: [apply(COSTS_NOTHING), { type: 'returnToHand', with: [COSTS_NOTHING] }, DRAW],

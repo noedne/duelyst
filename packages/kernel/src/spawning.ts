@@ -45,6 +45,7 @@ const PLANS_WITH: Partial<Record<ModifierType, string>> = {
   ModifierTakeDamageWatchSpawnRandomToken: 'damaged',
   ModifierTakeDamageWatchSpawnRandomBattlePet: 'damaged',
   ModifierTakeDamageWatchSpawnEntity: 'damaged',
+  ModifierDyingWishDagona: 'ModifierDyingWishSpawnEntity',
 };
 const kindOf = ({ type }: Modifier) => PLANS_WITH[type] ?? type;
 
@@ -63,7 +64,7 @@ function cardFor(r: Resolver, { summon, summonOneOf, summonFrom }: Modifier): nu
 
 /** Tiles an ability could summon on. A Dying Wish summons where its unit died, unless it summons nearby. */
 function candidates(r: Resolver, card: Card, modifier: Modifier, summon: number): Position[] {
-  if (modifier.type === 'ModifierDyingWishSpawnEntity' && !modifier.nearby) return isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }];
+  if (kindOf(modifier) === 'ModifierDyingWishSpawnEntity' && !modifier.nearby) return isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }];
   if (definitionOf(r.ctx, summon).kind !== 'tile') return freeTilesAround(r, card);
   return tilesAround(r, card).filter((at) => !isOurTile(r, at, card)); // tiles and units don't get in each other's way
 }
@@ -107,7 +108,7 @@ export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent
   for (const to of mine) {
     r.submit({
       type: silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
-      player: card.owner!,
+      player: modifier.summonFor ?? card.owner!,
       source: card,
       to,
       summon: cardFor(r, modifier),

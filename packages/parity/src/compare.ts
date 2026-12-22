@@ -22,6 +22,8 @@ export interface Coverage {
   finished: boolean; types: Record<string, number>;
   /** Rare cases worth knowing were reached. */
   drawnGame: boolean; burned: number;
+  /** The original crashed in a way we know of, so nothing after that can be compared. */
+  crashed: boolean;
 }
 export interface Result { script: Script; mismatch: Mismatch | null; coverage: Coverage }
 
@@ -42,6 +44,13 @@ const keyOf = (command: { type: string }): string => {
   return JSON.stringify(Object.keys(c).sort().map((k) => [k, c[k]]));
 };
 
+/**
+ * A Dagona that came down without a minion to land on, as from Evolutionary Apex, has none to give back. The original
+ * crashes if another Dagona, or a unit with a similar Dying Wish, dies and plans its summon around that one.
+ */
+const isKnownCrash = (error: unknown) => error instanceof TypeError
+  && error.message.includes("reading 'getType'") && error.stack?.includes('ModifierDyingWishSpawnEntity.onDyingWish') === true;
+
 /** Both engines, side by side, checked after every command. */
 export class Pair {
   readonly oracle: OracleGame;
@@ -50,7 +59,7 @@ export class Pair {
   mismatch: Mismatch | null = null;
   readonly coverage: Coverage = {
     commands: 0, actions: 0, draws: 0, legalMoves: 0, turns: 0, finished: false, types: {},
-    drawnGame: false, burned: 0,
+    drawnGame: false, burned: 0, crashed: false,
   };
   private steps: { event: GameEvent; view: View }[] = [];
   private draws: RandomDraw[] = [];
@@ -96,7 +105,13 @@ export class Pair {
 
   apply(command: Command): void {
     this.coverage.commands += 1;
-    this.oracle.apply(command);
+    try {
+      this.oracle.apply(command);
+    } catch (error) {
+      if (!isKnownCrash(error)) throw error;
+      this.coverage.crashed = true;
+      return;
+    }
     this.steps = [];
     const result = this.engine.step(this.state, command, {
       onAction: (event, state) => this.steps.push({ event, view: viewOf(this.engine.context, state) }),
@@ -183,7 +198,7 @@ function playOut(script: Script, bot: InstanceType<typeof SeededRng>, { weights,
   for (const player of [1, 2] as const) {
     if (!pair.mismatch) apply({ type: 'mulligan', player, indices: [4, 3, 2, 1, 0].filter(() => bot.next() < 0.4).slice(0, 2) });
   }
-  while (!pair.mismatch && !pair.oracle.over && pair.state.turn < maxTurns) {
+  while (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over && pair.state.turn < maxTurns) {
     let commands = pair.legal();
     if (sensible) {
       const { board } = viewOf(pair.engine.context, pair.state);
@@ -203,14 +218,14 @@ export function runScript(script: Script, rules?: Ruleset): Result {
   const pair = new Pair(script, rules);
   const played: Command[] = [];
   for (const command of script.commands) {
-    if (pair.mismatch) break;
+    if (pair.mismatch || pair.coverage.crashed) break;
     const allowed = command.type === 'mulligan'
       ? !played.some((c) => c.type === 'mulligan' && c.player === command.player)
       : pair.legal().some((c) => keyOf(c) === keyOf(command));
     if (allowed && !pair.mismatch) { played.push(command); pair.apply(command); }
   }
   // Listing moves is the only check that can fail without a command following it.
-  if (!pair.mismatch && !pair.oracle.over) pair.legal();
+  if (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over) pair.legal();
   return { script: { ...script, commands: played }, mismatch: pair.mismatch, coverage: pair.coverage };
 }
 

@@ -13,11 +13,9 @@ from the original's card pool (`packages/cards/src/shimzar.ts`). The five cards 
 that reach later sets. From Bloodborn and Ancient Bonds, 67 of 72 cards so far: all but two of its
 spells, all but three of its minions, all six artifacts, and Spirit of Valknu, which Valknus Seal hatches
 (`packages/cards/src/unlockables.ts`). The three minions left pick from pools that reach later sets.
-From First Watch, 41 of 93 cards so far: those whose only abilities are keywords, six that need
-nothing new, the Sentinels with Pureblade Enforcer, the four that leave Exhuming Sands,
-Solpiercer, Letigress and Bombard, Reassemble, Lavastorm Obelysk, Crystal Arbiter and Catalyst
-Quillbeast, Desolator, Flamewreath, Quahog and Komodo Hunter, and Wasteland Wraith, Shivers, Rizen, Phantasm and
-Matron Elveiti (`packages/cards/src/firstwatch.ts`).
+From First Watch, 90 of 93 cards: the Sentinels, Exhuming Sands, Hallowed Ground, Primal Flourish and all the
+rest (`packages/cards/src/firstwatch.ts`) but Matter Shaper and Twilight Reiki, which pick from pools that reach
+later sets, and Bloodsworn Gambler, which can't be compared.
 
 Ten keywords: Provoke, Flying, Ranged, Airdrop, Rush, Celerity, Forcefield, Frenzy, Blast
 and Backstab. Every unit in the game (boss battles aside) that has no abilities, or only
@@ -107,6 +105,11 @@ ordinary games had missed.
 
 Finished games are compared without modifiers, stats or event order, because the original
 dismantles all three when a game ends.
+
+A few games end early because the original crashes. A Dagona that Evolutionary Apex or the like summons has
+landed on nobody, so it has no minion to give back. If another Dagona, or a unit with a similar Dying Wish, dies
+before it, the original looks up the minion that isn't there and fails. The new engine summons nothing for that Dagona
+and plays on. The comparison stops there and counts the game as cut short.
 
 `packages/parity/corpus` keeps the shrunk games behind bugs that random games found, and
 `npm test` replays them.
@@ -245,6 +248,7 @@ changes nothing the comparison can see, so check them again as cards are added:
 - Oblivion Sickle leaving sands where a general dies. The game is over by then
 - Battle Pets counting Zeal's Ranged as Ranged. No Battle Pet can have it
 - Lavastorm Obelysk's damage having no source. Nothing ported asks where that damage came from
+- a minion's base Attack, which Auroara asks for, counting auras that set it. No aura here sets Attack
 
 The original also refuses an eleventh card in a turn when nothing
 has dealt damage, which is not ported either.
@@ -445,6 +449,31 @@ outside the game's seeded random numbers, so no two runs of it agree.
 - Rizen's eggs share one list of labels with the ability that laid them, as copies of one egg do, so each
   hatchling is labelled as spawned from an egg once for every egg of that Rizen hatched so far. The ability
   keeps the list when a cancelled choice rebuilds the game, though the eggs already on the board don't.
+- Auroara looks at a minion's base Attack: what is printed, or what last replaced it. The original leaves out
+  buffs that only add, except when the Attack was replaced and an aura is on the minion too. Then they count.
+- Eternity Painter keeps adding to one list of how tired its models were. So every Panddo it ever
+  makes is as tired as the first was, and all of them carry the whole list.
+- Scroll Bandit takes the very card from the enemy deck, not a copy.
+- Two Nekomatas that die together can draw the same minion. It is drawn twice, and may change its place in the hand.
+- Spriggin picks each animal's tile, then picks again from that one tile, which uses up a random number.
+- Theobule leaves alone cards bound to the hand, such as the Five Arts swords, and doesn't use up your replace.
+- Fortified Assault was meant to buff health too. The original never gives that buff.
+- Primal Ballast can be aimed at any general or tile card. It dispels them, and buffs only minions.
+- Blood Rage counts every blow this turn that did damage, strikebacks included, and blows still queued. The original
+  forgets what a blow came to when a cancelled choice rebuilds it, and works it out again: one that a Forcefield took
+  then counts, and an attack counts by its attacker's Attack now.
+- Firestorm Mantra counts itself, and Bloodbound Spells. It doesn't count a spell's second choice, or a spell cast by a card.
+- Spiral Counter can never answer the game's first turn.
+- Evolutionary Apex takes minions from both hands in turn until each general's surroundings are full. A player
+  with no room left still picks one more minion, which stays in hand, and each summon picks from its one tile twice.
+- Flawless Reflection's copies keep the owner and the tiredness of the minion they replace, but the damage of the one they copy.
+- Doom stays through a dispel, and works its way down at the end of the doomed general's own turns. A second Doom does
+  nothing while the first is at the same step.
+- A mirage from Superior Mirage vanishes before an attack that a player chose. Other attacks, such as a Blast's, hit it.
+- Mindlathe takes any minion its wearer hurts, even one of the wearer's own, which then goes to the opponent for the turn.
+- The Dredger settles which side an enemy lands on as it is hit, so Mindlathe taking it in the same blow doesn't matter.
+- Eternal Heart also saves its wearer from the very blow that breaks it.
+- Dagona gives back the minion it landed on as printed, to whoever owned it then. So does a copy of Dagona.
 - Lavastorm Obelysk's damage has no source. Reassemble makes the obelysk cost nothing while it is still on
   the board, then returns it to your hand with that cost.
 - Ritual of the Wind swaps stats without auras, and its result can't be dispelled. Nor can the 5/5 from
