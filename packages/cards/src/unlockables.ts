@@ -10,7 +10,7 @@ const buff = (atk: number, maxHP = 0): ModifierSpec => ({ type: 'Modifier', buff
 const THIS_TURN = { durationEndTurn: 1 };
 const EVERYWHERE = 9;
 const WRAITHLING = 315;
-/** Blazing Spines, Bonechill Barrier, Gravity Well and Frost Bomb. */
+/** Blazing Spines, Bonechill Barrier, Gravity Well and Luminous Charge. */
 const VANAR_WALLS = [524, 525, 523, 544];
 /** Gives your general something for as long as this is in play. */
 const whileInPlay = (...gives: ModifierSpec[]): ModifierSpec => ({ type: 'ModifierCardControlledPlayerModifiers', affects: ['me'], gives });
@@ -20,7 +20,7 @@ const spellCost = (type: ModifierType, reaches: ('hand' | 'spell')[], change: Mo
 });
 const EGG = 411;
 const [GOLEM, ARCANYST] = [1, 2];
-const ARCANE_ILLUSION = 10309;
+const ILLUSION = 10309;
 const SHADOW_CREEP = 40004;
 const MANA_SPRING = 40001;
 const STAFF_OF_YKIR = 30006;
@@ -35,14 +35,14 @@ const ALL_ENEMIES = { to: 'enemies', radius: EVERYWHERE, generals: true, kind: '
 const FREE: ModifierSpec = { type: 'ModifierManaCostChange', buffs: { manaCost: 0 }, absolute: ['manaCost'], fixed: ['manaCost'] };
 
 export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
-  unit(431, { abilities: [{ type: 'ModifierOnSpawnCopyMyGeneral' }] }), // Spirit of Valknu, what Valknus Seal hatches
+  unit(431, { abilities: [{ type: 'ModifierOnSpawnCopyMyGeneral' }] }), // Spirit of Valknu, what Valknu's Seal hatches
 
   // ---- Blood Surge ----
   minion(32, { type: 'ModifierSynergizeHealMyGeneral', amount: 3 }), // Scintilla
   minion(132, { type: 'ModifierSynergizeTeleportRandomEnemy' }), // Twilight Fox
   minion(134, { type: 'ModifierSynergizeDamageEnemyGeneral', amount: 2 }), // Whiplash
   minion(235, { type: 'ModifierSynergizeApplyModifiersToGeneral', affects: ['me'], gives: [{ ...keywords.FRENZY, ...THIS_TURN }] }), // Zephyr
-  minion(331, { type: 'ModifierSynergizeApplyModifiersToWraithlings', radius: EVERYWHERE, cards: [WRAITHLING], gives: [buff(1, 1)] }), // Furosa
+  minion(331, { type: 'ModifierSynergizeApplyModifiersToWraithlings', radius: EVERYWHERE, cards: [WRAITHLING], gives: [buff(1, 1)] }), // Furiosa
   minion(428, { type: 'ModifierSynergizeApplyModifiersToGeneral', affects: ['me'], gives: [{ type: 'ModifierDoubleAttackStat', ...THIS_TURN }] }), // Drogon
   minion(429, { type: 'ModifierSynergizeApplyModifiers', radius: EVERYWHERE, withSelf: true, gives: [buff(1)] }), // Thraex
   minion(536, { type: 'ModifierSynergizeSpawnVanarToken', summonOneOf: VANAR_WALLS }), // Myriad
@@ -76,7 +76,7 @@ export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
   minion(136, { type: 'ModifierSpellWatchBuffAlliesByRace', race: ARCANYST, gives: [buff(1)] }), // Kindling
   minion(430, { type: 'ModifierMyGeneralDamagedWatchBuffSelfAttackForSame' }), // Rancour
   minion(537, { type: 'ModifierKillWatchRefreshExhaustion', alsoGenerals: true }), // Sleet Dasher
-  minion(540, { type: 'ModifierSpellWatchPutCardInHand', summon: ARCANE_ILLUSION }), // Circulus
+  minion(540, { type: 'ModifierSpellWatchPutCardInHand', summon: ILLUSION }), // Circulus
   minion(11091, { // Feralu
     type: 'ModifierFeralu', aura: { to: 'allies', radius: EVERYWHERE, generals: false, tribal: true, grants: [buff(1, 1)] },
   }),

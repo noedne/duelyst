@@ -128,7 +128,7 @@ test('Lodestar pulls units to it at the end of each turn, and does nothing if al
   assert.deepEqual([...pulled].sort(), [1, 2]);
 });
 
-test('Chrysalis Bloom lays an egg of each rarity', () => {
+test('Chrysalis Burst lays an egg of each rarity', () => {
   scenario([CARD.ChrysalisBurst], [SQUIRE], (s) => {
     s.play(CARD.ChrysalisBurst, at(4, 2));
     const eggs = s.units(CARD.ChrysalisEgg, 0);

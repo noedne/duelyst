@@ -154,7 +154,7 @@ test('Cryogenesis draws a Vespyr, if there is one', () => {
 
 // ---- Destroying ----
 
-test('Dark Sacrifice makes the next minion cheaper, once', () => {
+test('Darkfire Sacrifice makes the next minion cheaper, once', () => {
   scenario([CARD.DarkfireSacrifice, SQUIRE, CARD.LysianBrawler], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).play(CARD.DarkfireSacrifice, at(1, 2));
     const before = s.state.players[0].mana;
@@ -213,7 +213,7 @@ test('a consumed egg comes back as an egg, with the bonus', () => {
   });
 });
 
-test('Curse of Agony hurts the dead minion\'s own side, and survives a dispel', () => {
+test('Grasp of Agony hurts the dead minion\'s own side, and survives a dispel', () => {
   scenario([CARD.GraspOfAgony, SUN_BLOOM, PHOENIX_FIRE, SCOUT], [FLYER, SQUIRE], (s) => {
     s.end().play(FLYER, at(7, 2)).play(SQUIRE, at(7, 3)).end().play(SCOUT, at(6, 2)).play(CARD.GraspOfAgony, at(7, 2)).end(2);
     s.play(PHOENIX_FIRE, at(7, 2));
@@ -253,7 +253,7 @@ test('an Aspect is as tired as the minion it replaces', () => {
   });
 });
 
-test('Aspects of the Drake and of the Mountains affect the neighbours', () => {
+test('Aspects of the Wyrm and of the Mountains affect the neighbours', () => {
   scenario([CARD.AspectOfTheWyrm, CARD.AspectOfTheMountains, SQUIRE], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).play(SQUIRE, at(1, 3)).play(CARD.AspectOfTheWyrm, at(1, 2));
     assert.ok(s.unit(at(1, 3))!.modifiers.some((m) => m.type === 'ModifierFlying'));
@@ -421,7 +421,7 @@ test('Zir, marked and uncontrollable, leaves the enemy general alone', () => {
   });
 });
 
-test('Blindscorch, Drain Morale and Dampening Wave', () => {
+test('Blindscorch, Sand Trap and Dampening Wave', () => {
   scenario([CARD.Blindscorch, CARD.SandTrap, CARD.DampeningWave, SCOUT], [CARD.LysianBrawler, SQUIRE], (s) => {
     s.play(SCOUT, at(6, 2)).end().play(CARD.LysianBrawler, at(7, 2)).end().play(CARD.SandTrap, at(7, 2)).play(CARD.DampeningWave, at(7, 2));
     s.attack(at(6, 2), at(7, 2));
@@ -450,7 +450,7 @@ test('Killing Edge gives an extra card only for Backstab, and Amplification need
   });
 });
 
-test('Permafrost Shield gives health only to Vespyrs, and Aurora\'s Tears counts artifacts', () => {
+test('Frostfire gives health only to Vespyrs, and Aurora\'s Tears counts artifacts', () => {
   scenario([CARD.Frostfire, CARD.CrystalCloaker, SQUIRE], [SQUIRE], (s) => {
     s.play(CARD.CrystalCloaker, at(1, 2)).play(SQUIRE, at(1, 3)).play(CARD.Frostfire, at(1, 2)).play(CARD.Frostfire, at(1, 3));
     assert.deepEqual([s.stats(at(1, 2)), s.stats(at(1, 3))], ['5/6', '4/4']);
@@ -473,7 +473,7 @@ test('Lionheart Blessing draws only beside your general', () => {
 });
 
 test('a copy also loses, as it arrives, a discount another card gave it', () => {
-  scenario([CARD.Skywing], [CARD.Skywing, CARD.MirageMaster], (s) => { // Skywing makes the other flyers cheaper, Mirror Master becomes one
+  scenario([CARD.Skywing], [CARD.Skywing, CARD.MirageMaster], (s) => { // Skywing makes the other flyers cheaper, Mirage Master becomes one
     s.play(CARD.Skywing, at(1, 2)).end().play(CARD.Skywing, at(7, 2)).end(2).play(CARD.MirageMaster, at(6, 2)).choose(at(1, 2));
     assert.equal(s.lastEvents().filter((e) => e.modifier === 'ModifierManaCostChange' && e.type === 'RemoveModifierAction').length, 1);
     s.end(2);

@@ -11,7 +11,7 @@ const FORTITUDE = CARD.GreaterFortitude; // +2/+2 to a friendly minion
 const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
 const TEMPEST = CARD.Tempest; // 2 damage to everything
 const MASK = CARD.CycloneMask; // artifacts
-const STAFF = CARD.SkywindGlaives;
+const GLAIVES = CARD.SkywindGlaives;
 
 const HUNTER = CARD.ArtifactHunter;
 const MECHANYST = CARD.ImperialMechanyst;
@@ -75,7 +75,7 @@ test('an artifact that gives two things loses both, last first', () => {
   });
 });
 
-test('Nightfall Mechanyst repairs every artifact', () => {
+test('Imperial Mechanyst repairs every artifact', () => {
   scenario([MASK, MECHANYST, PHOENIX_FIRE], [SQUIRE], (s) => {
     s.play(MASK, ANY).play(PHOENIX_FIRE, ME);
     const worn = artifacts(s, ME);
@@ -85,10 +85,10 @@ test('Nightfall Mechanyst repairs every artifact', () => {
   });
 });
 
-test('Coiled Crawler and Artifact Defiler: one enemy artifact, or all of them', () => {
+test('Rust Crawler and Artifact Defiler: one enemy artifact, or all of them', () => {
   for (const [card, left] of [[CRAWLER, 1], [DEFILER, 0]] as const) {
-    scenario([MASK, STAFF], [card], (s) => {
-      s.play(MASK, ANY).end(2).play(STAFF, ANY).end();
+    scenario([MASK, GLAIVES], [card], (s) => {
+      s.play(MASK, ANY).end(2).play(GLAIVES, ANY).end();
       const before = new Set(s.unit(ME)!.modifiers.filter((m) => m.durability).map((m) => m.sourceCard)).size;
       assert.equal(before, 2);
       s.play(card, at(7, 2));
@@ -99,7 +99,7 @@ test('Coiled Crawler and Artifact Defiler: one enemy artifact, or all of them', 
 });
 
 test('Oserix equips two artifacts from the deck when it dies, and never a fourth', () => {
-  scenario([OSERIX, MASK, MASK, STAFF, PHOENIX_FIRE], [PHOENIX_FIRE], (s) => {
+  scenario([OSERIX, MASK, MASK, GLAIVES, PHOENIX_FIRE], [PHOENIX_FIRE], (s) => {
     s.play(OSERIX, at(1, 2)).end().play(PHOENIX_FIRE, at(1, 2)).play(PHOENIX_FIRE, at(1, 2));
     assert.equal(s.units(OSERIX).length, 0);
     assert.equal(new Set(s.unit(ME)!.modifiers.filter((m) => m.durability).map((m) => m.sourceCard)).size, 2);

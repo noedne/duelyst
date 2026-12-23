@@ -45,22 +45,22 @@ export const BLOODBOUND_SPELLS: SpellDefinition[] = [
   // Songhai
   spell(20176, { targets: ALLY, area: 'nowhere', effects: [], followUp: thenTeleport(2) }), // Blink
   spell(20177, { targets: { empty: true, near: 'general' }, effects: [{ type: 'summon', card: 108 }] }), // Arcane Heart
-  spell(20302, { // Five Arts
+  spell(20302, { // Petal Flurry
     targets: 'anywhere', area: 'nowhere', effects: [{ type: 'randomCard', from: SWORDS, with: [{ type: 'ModifierCannotBeReplaced' }] }],
   }),
   // Vetruvian
-  spell(20178, { targets: 'anywhere', area: { randomNearGeneral: 1 }, effects: [{ type: 'summon', card: 225, silent: true }] }), // Wind Shroud
+  spell(20178, { targets: 'anywhere', area: { randomNearGeneral: 1 }, effects: [{ type: 'summon', card: 225, silent: true }] }), // Iron Shroud
   spell(20179, { // Psionic Strike
     targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'ModifierDoubleDamageToMinions', removable: false, ...THIS_TURN })],
   }),
-  spell(20304, { targets: ENEMY, effects: [apply(buff(-2, 0, { durationEndTurn: 2 }))] }), // Debuff
+  spell(20304, { targets: ENEMY, effects: [apply(buff(-2, 0, { durationEndTurn: 2 }))] }), // Descension
   // Abyssian
   spell(20180, { targets: 'anywhere', area: { randomNearGeneral: 2 }, effects: [{ type: 'summon', card: 315, silent: true }] }), // Shadowspawn
   spell(20181, { // Abyssal Scar
     targets: ANY_MINION,
     effects: [damage(1), apply({ type: 'ModifierShadowScar', summon: 40004, removable: false, ...THIS_TURN })],
   }),
-  spell(20303, { // Sacrifice
+  spell(20303, { // Malice
     targets: ALLY,
     effects: [{ type: 'kill' }, { type: 'damageOwnGeneral', amount: 2 }],
     followUp: {
@@ -70,7 +70,7 @@ export const BLOODBOUND_SPELLS: SpellDefinition[] = [
   // Magmar
   spell(20182, { targets: 'anywhere', area: 'ownGeneral', effects: [apply(buff(1, 0))] }), // Overload
   spell(20183, { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'draw', who: 'both' }] }), // Seeking Eye
-  spell(20305, { // Egg
+  spell(20305, { // Propagate Rage
     targets: { empty: true, near: 'general' },
     effects: [{ type: 'summon', card: 411, with: [{ type: 'ModifierEgg', summon: 442 }] }],
   }),
@@ -85,14 +85,14 @@ export const BLOODBOUND_SPELLS: SpellDefinition[] = [
     ],
   }),
   // What Grandmaster Variax turns them into
-  spell(20238, { targets: { empty: true }, area: { ownTiles: 40004 }, effects: [{ type: 'summon', card: 332 }] }), // Fiends on all your creep
-  spell(20239, { // Furious Wraithlings
+  spell(20238, { targets: { empty: true }, area: { ownTiles: 40004 }, effects: [{ type: 'summon', card: 332 }] }), // Abyssal Scar: Fiends on all your creep
+  spell(20239, { // Shadowspawn
     targets: 'anywhere',
     area: { randomNearGeneral: 2 },
     effects: [{ type: 'summon', card: 315, silent: true, with: [FURY] }, { type: 'applyToAllOf', card: 315, modifier: FURY }],
   }),
-  spell(20311, { targets: ALLY, effects: [{ type: 'breakInto', card: 346 }] }), // Husks
-  spell(20306, { targets: { side: 'enemy', near: 'general' }, effects: [apply({ type: 'ModifierStunnedVanar' })] }), // Stun
+  spell(20311, { targets: ALLY, effects: [{ type: 'breakInto', card: 346 }] }), // Malice: Husks
+  spell(20306, { targets: { side: 'enemy', near: 'general' }, effects: [apply({ type: 'ModifierStunnedVanar' })] }), // Crystallize
   // What Sunbreaker and Geomancer turn them into
   spell(20247, { targets: 'anywhere', area: { units: { side: 'any', generals: true } }, effects: [damage(2)] }), // Tempest
   spell(20248, { targets: ANY_UNIT, effects: [damage(3)] }), // Phoenix Fire
@@ -102,9 +102,9 @@ export const BLOODBOUND_SPELLS: SpellDefinition[] = [
   spell(20252, { targets: ANY_UNIT, effects: [{ type: 'heal', amount: 3 }] }), // Lesson of Wisdom
 ];
 
-/** The cards Five Arts can give you. */
+/** The cards Petal Flurry can give you. */
 const SWORD_SPELLS: SpellDefinition[] = [
-  spell(20307, { // draw an extra card this turn
+  spell(20307, { // Murasame: draw an extra card this turn
     targets: 'anywhere', area: 'ownGeneral', effects: [DRAW_LATER],
   }),
   spell(20308, { targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'Modifier', buffs: { speed: 1 }, ...THIS_TURN })] }),
@@ -136,7 +136,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
   spell(20074, { targets: ALLY, effects: [apply(keywords.PROVOKE, buff(1, 3))] }), // Cosmic Flesh
   spell(20076, { targets: ALLY, effects: [apply(keywords.FLYING, buff(0, 5))] }), // Astral Phasing
   spell(20080, { targets: ANY_UNIT, effects: [apply(buff(3, 0, THIS_TURN))] }), // Saberspine Seal
-  spell(20089, { // Abyssian Strength: Wraithlings only
+  spell(20089, { // Wraithling Fury: Wraithlings only
     targets: { side: 'ally', only: [315] }, effects: [apply(FURY)],
   }),
   spell(20095, { targets: ALLY, effects: [apply(buff(1, 1)), DRAW] }), // Scion's First Wish
@@ -146,7 +146,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
     targets: 'anywhere', area: 'ownGeneral', effects: [apply(buff(10, 10, { rebased: ['atk', 'maxHP'], removable: false }))],
   }),
   spell(20120, { targets: ALLY, effects: [apply({ type: 'ModifierImmuneToSpellsByEnemy' }), DRAW] }), // Aegis Barrier
-  spell(20137, { targets: ALLY, effects: [apply(buff(2, 0), { type: 'ModifierImmuneToDamage', ...THIS_TURN })] }), // Elemental Fury
+  spell(20137, { targets: ALLY, effects: [apply(buff(2, 0), { type: 'ModifierImmuneToDamage', ...THIS_TURN })] }), // Boundless Courage
   spell(20153, { ...allMinions('ally', apply(buff(0, 3)), DRAW) }), // Inner Oasis
 
   spell(20094, { targets: ALLY, effects: [apply({ type: 'ModifierDealDamageWatchKillTarget' })] }), // Deathstrike Seal
@@ -211,7 +211,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
   }),
 
   // Removal and control
-  spell(20028, { targets: { side: 'enemy', near: 'general' }, effects: [{ type: 'takeControl' }] }), // Enslave
+  spell(20028, { targets: { side: 'enemy', near: 'general' }, effects: [{ type: 'takeControl' }] }), // Dominate Will
   spell(20057, { // Ritual Banishing: destroy a friendly minion to destroy an enemy minion
     targets: ALLY, effects: [{ type: 'kill' }], followUp: { spell: HIDDEN.kill, targets: ENEMY, effects: [{ type: 'kill' }] },
   }),
@@ -232,7 +232,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
     targets: { side: 'any', pair: true }, area: 'nowhere', effects: [], followUp: { spell: HIDDEN.swap, targets: ANY_MINION, effects: [{ type: 'swapWithSource' }] },
   }),
   spell(20049, { targets: ENEMY, effects: [damage(1)], followUp: thenTeleport() }), // Daemonic Lure
-  spell(20138, { targets: { side: 'enemy', generals: true }, area: 'nowhere', effects: [], followUp: thenTeleport(1) }), // Numb
+  spell(20138, { targets: { side: 'enemy', generals: true }, area: 'nowhere', effects: [], followUp: thenTeleport(1) }), // Mesmerize
   spell(20168, { targets: ALLY, effects: [apply(buff(1, 1))], followUp: thenTeleport() }), // Mist Dragon Seal
 
   // ---- The rest, by what they do ----
@@ -277,7 +277,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
   spell(20165, { targets: ENEMY, effects: [damage(4), { type: 'drawKind', kind: 'unit', race: 5, count: 1 }] }), // Cryogenesis: draws a Vespyr
 
   // Destroying
-  spell(20059, { // Dark Sacrifice: your next minion costs 2 less
+  spell(20059, { // Darkfire Sacrifice: your next minion costs 2 less
     targets: ALLY,
     effects: [{ type: 'kill' }, {
       type: 'applyToOwnGeneral',
@@ -298,8 +298,8 @@ export const CORE_SPELLS: SpellDefinition[] = [
   spell(20121, { // Metamorphosis: until the end of your opponent's turn
     targets: 'anywhere', area: { units: { side: 'enemy' } }, effects: [{ type: 'transform', card: 416, justAsTired: true, turns: 2 }],
   }),
-  spell(20144, { targets: ANY_MINION, effects: [{ type: 'transform', card: 520, justAsTired: true }] }), // Aspect of the Wolf
-  spell(20145, { // Aspect of the Drake
+  spell(20144, { targets: ANY_MINION, effects: [{ type: 'transform', card: 520, justAsTired: true }] }), // Aspect of the Ravager
+  spell(20145, { // Aspect of the Wyrm
     targets: ANY_MINION,
     effects: [{ type: 'transform', card: 521, justAsTired: true }, { type: 'around', side: 'ally', effects: [apply(keywords.FLYING)] }],
   }),
@@ -319,23 +319,23 @@ export const CORE_SPELLS: SpellDefinition[] = [
     targets: ALLY, effects: [apply({ type: 'ModifierBandingDealDamageWatchDrawCard', gives: [{ type: 'ModifierDealDamageWatchDrawCard' }] })],
   }),
   spell(20068, { targets: ANY_MINION, effects: [{ type: 'addHealthToAttack' }] }), // Divine Bond
-  spell(20070, { targets: ENEMY, effects: [apply({ type: 'ModifierDyingWishDamageNearbyAllies', amount: 3, removable: false })] }), // Curse of Agony
+  spell(20070, { targets: ENEMY, effects: [apply({ type: 'ModifierDyingWishDamageNearbyAllies', amount: 3, removable: false })] }), // Grasp of Agony
   spell(20075, { targets: ANY_MINION, effects: [apply({ type: 'Modifier', buffs: { atk: 0 }, absolute: ['atk'], durationStartTurn: 2 })] }), // Blindscorch
-  spell(20093, { // Drain Morale: can't move
+  spell(20093, { // Sand Trap: can't move
     targets: ENEMY, effects: [apply({ type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] })],
   }),
   spell(20102, { targets: ALLY, effects: [apply(buff(4, 2)), { ...DRAW_LATER, when: { carrying: 'ModifierBackstab' } }] }), // Killing Edge
   spell(20111, { targets: ENEMY, effects: [apply({ type: 'ModifierCannotStrikeback' })] }), // Dampening Wave
   spell(20119, { targets: { side: 'ally', damaged: true }, effects: [apply(buff(2, 4))] }), // Amplification
   spell(20132, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'buffPerArtifact', atk: 2 }] }), // Aurora's Tears
-  spell(20135, { // Permafrost Shield: Vespyrs gain health as well
+  spell(20135, { // Frostfire: Vespyrs gain health as well
     targets: ALLY, effects: [{ ...apply(buff(3, 3)), when: { race: 5 } }, { ...apply(buff(3, 0)), when: { notRace: 5 } }],
   }),
   spell(20140, { // Mark of Solitude: becomes 5/5 and can't attack generals
     targets: ANY_MINION,
     effects: [apply(buff(5, 5, { absolute: ['atk', 'maxHP'], heals: true, removable: false }), { type: 'ModifierCannotAttackGeneral' })],
   }),
-  spell(20150, { targets: ANY_MINION, effects: [{ type: 'swapStats' }] }), // Ritual of the Wind
+  spell(20150, { targets: ANY_MINION, effects: [{ type: 'swapStats' }] }), // Polarity
 
   // Helping yourself for a turn
   spell(20115, { targets: 'anywhere', area: 'ownGeneral', effects: [apply({ type: 'PlayerModifierMyDeathwatchDrawCard', ...THIS_TURN })] }), // Dance of Dreams
@@ -482,7 +482,7 @@ const UNLOCKABLE_SPELLS: SpellDefinition[] = [
   spell(20243, { targets: { side: 'any', damaged: true }, effects: [{ type: 'kill' }] }), // Punish
   spell(20257, allMinions('ally', { type: 'echo' })), // Blood Echoes: your minions die and come back as the turn ends
   // Magmar
-  spell(20245, { // Valknus Seal: an Egg that hatches into a copy of your general
+  spell(20245, { // Valknu's Seal: an Egg that hatches into a copy of your general
     targets: { empty: true, near: 'allies' }, effects: [{ type: 'summon', card: EGG, with: [{ type: 'ModifierEgg', summon: 431 }] }],
   }),
   spell(20225, { targets: 'anywhere', area: 'enemyGeneral', effects: [damage(2), { type: 'draw', who: 'opponentThenMe' }] }), // Entropic Gaze
@@ -661,8 +661,7 @@ export const WARTECH_SPELLS: SpellDefinition[] = [
 /** Every Intensify card shows how much it would do now. */
 const INTENSIFY: ModifierSpec[] = [{ type: 'ModifierCounterIntensify' }];
 const WIND_DERVISH = 217;
-const ONYX_BEAR = 113;
-const MEGABRONTODON = 457;
+const KATASTROPHOSAURUS = 457;
 const BLAZING_SPINES = 524;
 const NIGHT_HOWLER = 535;
 const PHOENIX_FIRE = 20081;
@@ -695,7 +694,7 @@ const CORESHATTER_SPELLS: SpellDefinition[] = [
   spell(20355, { targets: 'anywhere', effects: [{ type: 'copyLastSpell', count: 5 }] }), // Meditate
   spell(20365, { targets: ALLY, effects: [{ type: 'cloneToHand' }] }), // Second Self
   spell(20385, { // Pandatentiary
-    targets: { empty: true }, area: { randomNearEnemyGeneral: 8 }, effects: [{ type: 'summon', card: ONYX_BEAR, with: [{ type: 'ModifierStartTurnWatchRemoveEntity' }] }],
+    targets: { empty: true }, area: { randomNearEnemyGeneral: 8 }, effects: [{ type: 'summon', card: PANDDO, with: [{ type: 'ModifierStartTurnWatchRemoveEntity' }] }],
   }),
   spell(20389, { targets: ANY_UNIT, effects: [{ type: 'putInHand', card: PHOENIX_FIRE }, damage(3)] }), // Phoenix Barrage
   // Vetruvian
@@ -719,7 +718,7 @@ const CORESHATTER_SPELLS: SpellDefinition[] = [
   spell(20383, { // Extinction Event
     targets: 'anywhere',
     area: { units: { side: 'ally', only: [EGGS[0]!] } },
-    effects: [{ type: 'transform', card: MEGABRONTODON, with: [{ type: 'ModifierPseudoRush' }] }],
+    effects: [{ type: 'transform', card: KATASTROPHOSAURUS, with: [{ type: 'ModifierPseudoRush' }] }],
   }),
   spell(20390, { // Bellow
     targets: ALLY, effects: [apply(buff(3, 0)), { type: 'around', side: 'enemy', effects: [apply({ type: 'ModifierStunned' })] }],
@@ -739,14 +738,14 @@ const units = (faction: number): PoolFilter => ({ ...COLLECTIBLE, faction, kind:
 const RAWR = 11060;
 
 const POOL_SPELLS: SpellDefinition[] = [
-  spell(20124, { // Chrysalis Bloom: a common, a rare, an epic and a legendary
+  spell(20124, { // Chrysalis Burst: a common, a rare, an epic and a legendary
     targets: { empty: true }, area: { randomAnywhere: 4 }, effects: [{ type: 'eggsHolding', summonFrom: [1, 2, 3, 4].map((rarity) => ({ ...units(FACTION.magmar), rarity })) }],
   }),
   spell(20209, { // Vespyric Call
     targets: 'anywhere',
     effects: [{ type: 'randomFromPool', summonFrom: [{ faction: FACTION.vanar, race: 5, general: false, token: false }], with: [costsLess(1), buff(1, 1)] }],
   }),
-  spell(20214, { targets: ANY_MINION, effects: [{ type: 'transformRandomly', summonFrom: [{ race: 7 }], except: RAWR }] }), // Altered Beast
+  spell(20214, { targets: ANY_MINION, effects: [{ type: 'transformRandomly', summonFrom: [{ race: 7 }], except: RAWR }] }), // Aspect of Shim'Zar
   spell(20244, { // Autarch's Gifts
     targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'equipRandom', summonFrom: [{ faction: FACTION.vetruvian, kind: 'artifact', token: false }], count: 2 }],
   }),

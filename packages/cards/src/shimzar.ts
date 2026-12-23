@@ -40,7 +40,7 @@ const SHADOW_CREEP = 40004;
 const SOULBURN_OBELYSK = 230;
 const NIGHT_HOWLER = 535;
 const GHOULIE = 11090;
-const PLAGUE_TOTEM = 234;
+const BLOODFIRE_TOTEM = 234;
 const BLAZING_SPINES = 524;
 const PRISONERS = [11065, 11069, 11070, 11072, 11073];
 const SCIONS_WISHES = [20095, 20096, 20097];
@@ -157,7 +157,7 @@ export const SHIMZAR_MINIONS: UnitDefinition[] = [
     type: 'ModifierAnySummonWatchFromActionBarApplyModifiersToSelf', worksIn: ['hand', 'deck'], gives: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -1 } }],
   }),
   minion(233, { type: 'ModifierPantheran', cards: SCIONS_WISHES }), // Pantheran
-  minion(PLAGUE_TOTEM, { type: 'ModifierPortal' }, { type: 'ModifierEndEveryTurnWatchDamageOwner', amount: 1 }),
+  minion(BLOODFIRE_TOTEM, { type: 'ModifierPortal' }, { type: 'ModifierEndEveryTurnWatchDamageOwner', amount: 1 }),
 ];
 
 export const SHIMZAR_ARTIFACTS: ArtifactDefinition[] = [
@@ -167,8 +167,8 @@ export const SHIMZAR_ARTIFACTS: ArtifactDefinition[] = [
   artifact(30021, { type: 'Modifier', buffs: { atk: 3 } }, { // White Asp: Blazing Spines where your general kills a minion
     type: 'ModifierKillWatchSpawnEntity', summon: BLAZING_SPINES, alsoAllies: true,
   }),
-  artifact(30022, { type: 'Modifier', buffs: { atk: 1 } }, { // Spinecleaver: a Plague Totem for the enemy where your general kills one
-    type: 'ModifierKillWatchSpawnEnemyEntity', summon: PLAGUE_TOTEM,
+  artifact(30022, { type: 'Modifier', buffs: { atk: 1 } }, { // Spinecleaver: a Bloodfire Totem for the enemy where your general kills one
+    type: 'ModifierKillWatchSpawnEnemyEntity', summon: BLOODFIRE_TOTEM,
   }),
   artifact(30024, { type: 'Modifier', buffs: { atk: 4 } }, { type: 'ModifierEndTurnWatchRefreshArtifacts' }), // Dawn's Eye
   artifact(30025, { type: 'Modifier', buffs: { atk: 3 } }, { type: 'ModifierDealDamageWatchHatchEggs' }), // Morin-Khur

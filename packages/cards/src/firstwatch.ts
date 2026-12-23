@@ -18,9 +18,9 @@ const sentinel = (id: number, token: number, wakes: ModifierType): ModifierSpec 
 });
 const [SONGHAI_SENTINEL, ABYSS_SENTINEL, VANAR_SENTINEL] = [141, 342, 546];
 const FIEND = 332;
-const AZURE_DRAKE = 521;
+const WHYTE_DRAKE = 521;
 const WIND_DERVISH = 217;
-const SAND_PORTAL = 40006;
+const EXHUMING_SAND = 40006;
 const SABERSPINE_CUB = 11113;
 const KOMODO_CHARGER = 10018;
 const IRON_DERVISH = 225;
@@ -46,14 +46,14 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
 
   // ---- Sentinels, and what watches for the opponent's spells ----
   minion(143, keywords.backstab(2), keywords.FLYING, sentinel(143, SONGHAI_SENTINEL, 'ModifierSentinelOpponentGeneralAttack')), // Mizuchi
-  minion(144, { type: 'ModifierEnemySpellWatchCopySpell' }, sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Mind Cage Oni
+  minion(144, { type: 'ModifierEnemySpellWatchCopySpell' }, sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Mind-Cage Oni
   minion(343, { // Skullprophet: the enemy general has -1 Attack
     type: 'ModifierCardControlledPlayerModifiers', affects: ['opponent'], gives: [{ ...buff(-1), worksIn: ['board'] }],
   }, sentinel(343, ABYSS_SENTINEL, 'ModifierSentinelOpponentGeneralAttack')),
   minion(344, sentinel(344, ABYSS_SENTINEL, 'ModifierSentinelOpponentSummonCopyIt')), // Bound Tormentor
   minion(345, { type: 'ModifierEnemySpellWatchPutCardInHand', summon: FIEND }, sentinel(345, ABYSS_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Xerroloth
   minion(547, sentinel(547, VANAR_SENTINEL, 'ModifierSentinelOpponentSummonSwapPlaces')), // Freeblade
-  minion(548, keywords.RANGED, { type: 'ModifierMyAttackWatchSpawnMinionNearby', summon: AZURE_DRAKE }, // Drake Dowager
+  minion(548, keywords.RANGED, { type: 'ModifierMyAttackWatchSpawnMinionNearby', summon: WHYTE_DRAKE }, // Drake Dowager
     sentinel(548, VANAR_SENTINEL, 'ModifierSentinelOpponentGeneralAttack')),
   minion(549, { type: 'ModifierEnemySpellWatchBuffSelf', gives: [buff(3, 3)] }, sentinel(549, VANAR_SENTINEL, 'ModifierSentinelOpponentSpellCast')), // Moonlit Basilysk
   minion(37, { type: 'ModifierEnemySpellWatchBuffSelf', gives: [buff(1, 1)] }), // Pureblade Enforcer
@@ -62,7 +62,7 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
   unit(246, { // Sandswirl Reader: the sands go down before the minion leaves
     followUp: {
       spell: HIDDEN.bounceAndSpawn, targets: { side: 'any', near: 'source' },
-      effects: [{ type: 'summon', card: SAND_PORTAL }, { type: 'returnToHand' }],
+      effects: [{ type: 'summon', card: EXHUMING_SAND }, { type: 'returnToHand' }],
     },
   }),
 
@@ -113,7 +113,7 @@ export const FIRSTWATCH_MINIONS: UnitDefinition[] = [
 ];
 
 export const FIRSTWATCH_TILES: TileDefinition[] = [
-  { kind: 'tile', id: SAND_PORTAL, name: 'ExhumingSands', abilities: [{ type: 'ModifierSandPortal', summon: IRON_DERVISH }] },
+  { kind: 'tile', id: EXHUMING_SAND, name: 'ExhumingSands', abilities: [{ type: 'ModifierSandPortal', summon: IRON_DERVISH }] },
   {
     kind: 'tile', id: HALLOWED_GROUND, name: 'HallowedGround',
     abilities: [
@@ -136,5 +136,5 @@ export const FIRSTWATCH_ARTIFACTS: ArtifactDefinition[] = [
   artifact(30037, { type: 'ModifierEternalHeart' }), // Eternal Heart
   artifact(30032, nearbyAllies(keywords.FORCEFIELD)), // Halo Bulwark
   artifact(30033, { type: 'Modifier', buffs: { atk: 1 } }, { type: 'Modifier', buffs: { speed: 1 }, worksIn: ['board'] }), // Unbounded Energy Amulet
-  artifact(30036, { type: 'ModifierKillWatchSpawnEntity', summon: SAND_PORTAL, alsoGenerals: true }), // Oblivion Sickle
+  artifact(30036, { type: 'ModifierKillWatchSpawnEntity', summon: EXHUMING_SAND, alsoGenerals: true }), // Oblivion Sickle
 ];

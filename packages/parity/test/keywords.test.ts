@@ -10,7 +10,7 @@ const KAIDO = CARD.KaidoAssassin; // 2/3 Backstab (1)
 const PYROMANCER = CARD.Pyromancer; // 2/1 Blast
 const TIGER = CARD.SaberspineTiger; // 3/2 Rush
 const DRAGONLARK = CARD.Dragonlark; // 2/1 Flying
-const ENSLAVE = CARD.DominateWill;
+const DOMINATE_WILL = CARD.DominateWill;
 const SEER = CARD.SapphireSeer; // 2/2 Forcefield
 const PULVERIZER = CARD.RockPulverizer; // 1/4 Provoke
 const MANTIS = CARD.PiercingMantis; // 2/2 Frenzy
@@ -62,11 +62,11 @@ test('a provoked unit cannot move, and can only attack what provokes it', () => 
 });
 
 test('stealing a provoker turns it on its old side', () => {
-  scenario([PULVERIZER, SQUIRE], [ENSLAVE], (s) => {
+  scenario([PULVERIZER, SQUIRE], [DOMINATE_WILL], (s) => {
     s.play(PULVERIZER, at(1, 2)).play(SQUIRE, at(1, 1)).end(2);
     s.move(at(1, 2), at(3, 2)).move(at(1, 1), at(3, 1)).end(2);
     s.move(at(3, 2), at(5, 2)).move(at(3, 1), at(5, 1)).end();
-    s.move(at(8, 2), at(6, 2)).play(ENSLAVE, at(5, 2)).end();
+    s.move(at(8, 2), at(6, 2)).play(DOMINATE_WILL, at(5, 2)).end();
     assert.equal(s.canMove(at(5, 1)), false);
     assert.ok(s.targets(at(5, 1)).includes('5,2'));
     assert.ok(!s.targets(at(5, 1)).includes('6,2'));
@@ -119,10 +119,10 @@ test('Frenzy hits every neighbouring enemy, but only the chosen target strikes b
 });
 
 test('a stolen Rush unit can act at once', () => {
-  scenario([TIGER], [ENSLAVE, TIGER], (s) => {
+  scenario([TIGER], [DOMINATE_WILL, TIGER], (s) => {
     s.play(TIGER, at(1, 2)).move(at(1, 2), at(3, 2)).end(2);
     s.move(at(3, 2), at(5, 2)).end(2).move(at(5, 2), at(7, 2)).end();
-    s.play(ENSLAVE, at(7, 2));
+    s.play(DOMINATE_WILL, at(7, 2));
     assert.equal(s.unit(at(7, 2))?.owner, 1);
     assert.ok(s.canMove(at(7, 2)));
   });

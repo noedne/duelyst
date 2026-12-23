@@ -12,9 +12,9 @@ const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
 const FORTITUDE = CARD.GreaterFortitude; // +2/+2
 const SHADOW_REFLECTION = CARD.ShadowReflection; // +5 Attack
 const WRAITHLING = CARD.Wraithling;
-const ONYX_BEAR = CARD.Panddo;
+const PANDDO = CARD.Panddo;
 
-const MIRROR_MASTER = CARD.MirageMaster;
+const MIRAGE_MASTER = CARD.MirageMaster;
 const HEARTH_SISTER = CARD.HearthSister;
 const REPULSOR_BEAST = CARD.RepulsorBeast;
 const EPHEMERAL_SHROUD = CARD.EphemeralShroud;
@@ -43,26 +43,26 @@ const meet = (s: Scenario, theirs: number, spot = at(5, 2)) => s.move(ME, at(2, 
 
 // ---- Copies ----
 
-test('Mirror Master becomes a copy as the minion is now: hurt, buffed and dispelled', () => {
-  scenario([MIRROR_MASTER, TRUE_STRIKE], [SQUIRE, FORTITUDE], (s) => {
+test('Mirage Master becomes a copy as the minion is now: hurt, buffed and dispelled', () => {
+  scenario([MIRAGE_MASTER, TRUE_STRIKE], [SQUIRE, FORTITUDE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).play(FORTITUDE, at(7, 2)).end();
-    s.play(TRUE_STRIKE, at(7, 2)).play(MIRROR_MASTER, at(1, 2));
+    s.play(TRUE_STRIKE, at(7, 2)).play(MIRAGE_MASTER, at(1, 2));
     assert.deepEqual(s.choices('followup'), ['7,2']);
     s.choose(at(7, 2));
     assert.equal(s.stats(at(1, 2)), '3/4');
     assert.equal(s.unit(at(1, 2))!.damage, 2);
-    assert.deepEqual(s.units(MIRROR_MASTER), []);
+    assert.deepEqual(s.units(MIRAGE_MASTER), []);
     assert.equal(s.state.fallen.flat().length, 0); // turning into something isn't dying
   });
-  scenario([MIRROR_MASTER, SUN_BLOOM], [CARD.AncientGrove], (s) => { // Ancient Grove: Provoke
-    s.end().play(CARD.AncientGrove, at(7, 2)).end().play(SUN_BLOOM, at(7, 2)).end(2).play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2));
+  scenario([MIRAGE_MASTER, SUN_BLOOM], [CARD.AncientGrove], (s) => { // Ancient Grove: Provoke
+    s.end().play(CARD.AncientGrove, at(7, 2)).end().play(SUN_BLOOM, at(7, 2)).end(2).play(MIRAGE_MASTER, at(1, 2)).choose(at(7, 2));
     assert.ok(!has(s, at(1, 2), 'ModifierProvoke'));
   });
 });
 
 test('a copy makes no choice of its own, and can’t act yet', () => {
-  scenario([MIRROR_MASTER], [GHOST_LYNX], (s) => {
-    s.end().play(GHOST_LYNX, at(7, 2)).end().play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2));
+  scenario([MIRAGE_MASTER], [GHOST_LYNX], (s) => {
+    s.end().play(GHOST_LYNX, at(7, 2)).end().play(MIRAGE_MASTER, at(1, 2)).choose(at(7, 2));
     assert.ok(!waiting(s));
     assert.ok(!s.canMove(at(1, 2)));
   });
@@ -70,18 +70,18 @@ test('a copy makes no choice of its own, and can’t act yet', () => {
 
 test('aura bonuses are not copied, but stay if the copy is in range too', () => {
   const FIRST_SWORD = CARD.FirstSwordOfAkrane; // your other minions have +1 Attack
-  scenario([MIRROR_MASTER], [FIRST_SWORD, SQUIRE], (s) => {
+  scenario([MIRAGE_MASTER], [FIRST_SWORD, SQUIRE], (s) => {
     s.end().play(FIRST_SWORD, at(7, 2)).play(SQUIRE, at(7, 3));
     assert.equal(s.stats(at(7, 3)), '2/4');
-    s.end().play(MIRROR_MASTER, at(1, 2)).choose(at(7, 3));
+    s.end().play(MIRAGE_MASTER, at(1, 2)).choose(at(7, 3));
     assert.equal(s.stats(at(1, 2)), '1/4');
   });
 });
 
 test('a Forcefield is copied whole, even if the original has just lost its own', () => {
   const SEER = CARD.SapphireSeer;
-  scenario([MIRROR_MASTER, PHOENIX_FIRE, TRUE_STRIKE], [SEER], (s) => {
-    s.end().play(SEER, at(7, 2)).end().play(TRUE_STRIKE, at(7, 2)).play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2));
+  scenario([MIRAGE_MASTER, PHOENIX_FIRE, TRUE_STRIKE], [SEER], (s) => {
+    s.end().play(SEER, at(7, 2)).end().play(TRUE_STRIKE, at(7, 2)).play(MIRAGE_MASTER, at(1, 2)).choose(at(7, 2));
     assert.ok(!has(s, at(7, 2), 'ModifierForcefieldAbsorb'));
     assert.ok(has(s, at(1, 2), 'ModifierForcefieldAbsorb'));
   });
@@ -122,9 +122,9 @@ test('copied eggs hatch too, starting afresh', () => {
 });
 
 test('a copy of an enemy egg hatches for you, a turn after the original', () => {
-  scenario([MIRROR_MASTER], [CARD.YoungSilithar, PHOENIX_FIRE], (s) => {
+  scenario([MIRAGE_MASTER], [CARD.YoungSilithar, PHOENIX_FIRE], (s) => {
     s.end().play(CARD.YoungSilithar, at(7, 2)).end(2).play(PHOENIX_FIRE, at(7, 2)).end();
-    s.play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2)).end();
+    s.play(MIRAGE_MASTER, at(1, 2)).choose(at(7, 2)).end();
     assert.deepEqual([s.unit(at(1, 2))!.id, s.unit(at(7, 2))!.id], [CARD.ChrysalisEgg, CARD.YoungSilithar]);
     s.end();
     assert.equal(s.unit(at(1, 2))!.id, CARD.YoungSilithar);
@@ -161,8 +161,8 @@ const HIDDEN_RAKUSHI = CARD.HundredHandedRakushi; // played as a token; revealed
 
 test('a copied hidden card points at the original when it is revealed', () => {
   for (const cancel of [false, true]) {
-    scenario([MIRROR_MASTER, SQUIRE, GHOST_LYNX], [HIDDEN_RAKUSHI, SQUIRE], (s) => {
-      s.end().play(HIDDEN_RAKUSHI, at(7, 2)).end().play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2));
+    scenario([MIRAGE_MASTER, SQUIRE, GHOST_LYNX], [HIDDEN_RAKUSHI, SQUIRE], (s) => {
+      s.end().play(HIDDEN_RAKUSHI, at(7, 2)).end().play(MIRAGE_MASTER, at(1, 2)).choose(at(7, 2));
       if (cancel) s.play(GHOST_LYNX, at(0, 1)).do({ type: 'cancelFollowup' });
       s.end().play(SQUIRE, at(7, 3));
       assert.equal(s.unit(at(1, 2))!.id, HIDDEN_RAKUSHI);
@@ -170,9 +170,9 @@ test('a copied hidden card points at the original when it is revealed', () => {
   }
 });
 
-test('Kinetic Surge skips what Mirror Master became this turn', () => {
-  scenario([MIRROR_MASTER, SQUIRE], [GOLEM], (s) => {
-    s.end().play(GOLEM, at(7, 2)).end(3).play(SQUIRE, at(1, 1)).play(MIRROR_MASTER, at(1, 2)).choose(at(7, 2)).spell(ME);
+test('Kinetic Surge skips what Mirage Master became this turn', () => {
+  scenario([MIRAGE_MASTER, SQUIRE], [GOLEM], (s) => {
+    s.end().play(GOLEM, at(7, 2)).end(3).play(SQUIRE, at(1, 1)).play(MIRAGE_MASTER, at(1, 2)).choose(at(7, 2)).spell(ME);
     assert.equal(s.stats(at(1, 1)), '2/5');
     assert.equal(s.stats(at(1, 2)), '4/3');
   }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
@@ -291,18 +291,18 @@ test('Hollow Grovekeeper: destroys Provoke or Frenzy next to it, even yours, and
 });
 
 test('Hollow Grovekeeper finds Zeal: Provoke even while it isn’t working', () => {
-  const SILVERGUARD = CARD.Crestfallen;
-  scenario([SILVERGUARD, GROVEKEEPER], [SQUIRE], (s) => {
-    s.play(SILVERGUARD, at(1, 2)).end(2).move(at(1, 2), at(2, 3)).end(2).play(GROVEKEEPER, at(2, 2));
+  const CRESTFALLEN = CARD.Crestfallen;
+  scenario([CRESTFALLEN, GROVEKEEPER], [SQUIRE], (s) => {
+    s.play(CRESTFALLEN, at(1, 2)).end(2).move(at(1, 2), at(2, 3)).end(2).play(GROVEKEEPER, at(2, 2));
     assert.ok(!has(s, at(2, 3), 'ModifierBandedProvoke'));
     assert.deepEqual(s.choices('followup'), ['2,3']);
   });
 });
 
-test('Onyx Bear Seal: the bear belongs to the opponent', () => {
+test('Onyx Bear Seal: the Panddo belongs to the opponent', () => {
   scenario([BEAR_SEAL], [GOLEM], (s) => {
     s.end().play(GOLEM, at(7, 2)).end().play(BEAR_SEAL, at(7, 2));
-    assert.deepEqual(spots(s, ONYX_BEAR, 1), ['7,2']);
+    assert.deepEqual(spots(s, PANDDO, 1), ['7,2']);
     assert.equal(s.state.fallen.flat().length, 0);
   });
 });

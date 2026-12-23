@@ -37,8 +37,8 @@ const dyingWishSummon = (summon: number): ModifierSpec[] => [{ type: 'ModifierDy
 export const ABILITY_CARDS: CardDefinition[] = [
   // Dying Wish: summon something where it died.
   unit(503, { abilities: dyingWishSummon(504) }), // Fenrir Warmaster > Ghost Wolf
-  unit(508, { abilities: dyingWishSummon(509) }), // Prismatic Giant > Ice Drake
-  unit(562, { abilities: dyingWishSummon(503) }), // Super Fenrir > Fenrir Warmaster
+  unit(508, { abilities: dyingWishSummon(509) }), // Draugar Lord > Ice Drake
+  unit(562, { abilities: dyingWishSummon(503) }), // Fenrir Berserker > Fenrir Warmaster
 
   // Aura: your other minions have +1 Attack.
   unit(10984, { abilities: [{ type: 'Modifier', aura: { to: 'allies', radius: 9, generals: false, grants: [{ type: 'Modifier', buffs: { atk: 1 } }] } }] }), // First Sword of Akrane
@@ -75,7 +75,7 @@ export const ABILITY_CARDS: CardDefinition[] = [
   }),
 
   // Summoned by Bloodbound Spells.
-  unit(43, { abilities: [{ type: 'ModifierBandingProvoke' }] }), // Silverguard Knight: Zeal: Provoke
+  unit(43, { abilities: [{ type: 'ModifierBandingProvoke' }] }), // Crestfallen: Zeal: Provoke
   unit(442, { abilities: [{ type: 'ModifierRebirth', summon: 411 }, keywords.CELERITY] }), // Ripper: Rebirth, Celerity
   {
     kind: 'tile',

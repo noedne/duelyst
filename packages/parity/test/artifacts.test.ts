@@ -11,7 +11,7 @@ const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage to anything
 const TRUE_STRIKE = CARD.TrueStrike; // 2 damage to a minion
 const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
 const WAR_SURGE = CARD.WarSurge; // +1/+1 to all your minions
-const NUMB = CARD.Mesmerize; // moves an enemy 1 tile
+const MESMERIZE = CARD.Mesmerize; // moves an enemy 1 tile
 const GLAIVES = CARD.SkywindGlaives; // nearby friendly minions +2 attack
 const GRIMWAR = CARD.SoulGrimwar; // +2 attack whenever another unit dies
 const BRACERS = CARD.SunstoneBracers; // +1 attack
@@ -135,7 +135,7 @@ function approach(s: Scenario, count = 1): void {
 }
 
 test('Hexblade: attack is set to 1 once, and can be raised again', () => {
-  scenario([HEXBLADE, SQUIRE, NUMB], [SQUIRE, WAR_SURGE], (s) => {
+  scenario([HEXBLADE, SQUIRE, MESMERIZE], [SQUIRE, WAR_SURGE], (s) => {
     approach(s);
     s.end().play(WAR_SURGE, at(5, 4)).play(WAR_SURGE, at(5, 4)).end();
     assert.equal(s.stats(at(1, 1)), '3/6');
@@ -233,11 +233,11 @@ test('Skywind Glaives: friendly minions beside the general, and only there', () 
 });
 
 test('artifacts survive a cancelled follow-up with their wear and used absorption', () => {
-  scenario([REGALIA, PHOENIX_FIRE, NUMB], [SQUIRE], (s) => {
+  scenario([REGALIA, PHOENIX_FIRE, MESMERIZE], [SQUIRE], (s) => {
     s.play(REGALIA, at(5, 4)).play(PHOENIX_FIRE, ME).end(2).play(PHOENIX_FIRE, ME);
-    s.play(NUMB, FOE).do({ type: 'cancelFollowup' });
+    s.play(MESMERIZE, FOE).do({ type: 'cancelFollowup' });
     assert.deepEqual(worn(s).map((m) => m.durability), [1, 1]);
     assert.ok(worn(s)[1]!.used);
-    s.play(NUMB, FOE).choose(at(7, 2));
+    s.play(MESMERIZE, FOE).choose(at(7, 2));
   });
 });

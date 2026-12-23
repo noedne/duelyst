@@ -275,7 +275,7 @@
    "to": "for (const unit of unitsOnBoard(r)) {\n      const egg"
   },
   {
-   "name": "Plague Totem only on its owner's turn",
+   "name": "Bloodfire Totem only on its owner's turn",
    "file": "packages/kernel/src/when.ts",
    "from": "({ ...endOfTurn(run), endTurn: run })",
    "to": "({ ...endOfTurn(run) })"

@@ -11,7 +11,7 @@ const GOLEM = CARD.BloodshardGolem; // 3: Bloodshard Golem, 4/3
 const TRUE_STRIKE = CARD.TrueStrike; // 1
 const PHOENIX_FIRE = CARD.PhoenixFire; // 2
 const SUN_BLOOM = CARD.SunBloom; // 2: dispels 2x2
-const ENSLAVE = CARD.DominateWill; // 7
+const DOMINATE_WILL = CARD.DominateWill; // 7
 const DARK_TRANSFORMATION = CARD.DarkTransformation; // 5
 const ALCHEMIST = CARD.BloodtearAlchemist; // Opening Gambit: 1 damage to any enemy
 const SEER = CARD.SapphireSeer; // 2/2 Forcefield
@@ -95,10 +95,10 @@ test('a cost never goes below zero', () => {
 
 test('a stolen Manaforger helps its new owner, even if it has been used this turn', () => {
   for (const used of [false, true]) {
-    scenario([MANAFORGER, PHOENIX_FIRE], [ENSLAVE, PHOENIX_FIRE], (s) => {
+    scenario([MANAFORGER, PHOENIX_FIRE], [DOMINATE_WILL, PHOENIX_FIRE], (s) => {
       meet(s).play(MANAFORGER, BETWEEN).end();
       if (used) s.end().play(PHOENIX_FIRE, at(4, 2)).end();
-      s.play(ENSLAVE, BETWEEN);
+      s.play(DOMINATE_WILL, BETWEEN);
       assert.equal(cost(s, 0, PHOENIX_FIRE), '2');
       assert.equal(cost(s, 1, PHOENIX_FIRE), '1');
       const { mana } = s.state.players[1];
@@ -124,14 +124,14 @@ test('Golem Metallurgist: your first Golem each turn, not your first minion', ()
 });
 
 test('Archon Spellbinder: enemy spells cost 1 more, except the Bloodbound one', () => {
-  scenario([SPELLBINDER], [PHOENIX_FIRE, ENSLAVE, SQUIRE], (s) => {
+  scenario([SPELLBINDER], [PHOENIX_FIRE, DOMINATE_WILL, SQUIRE], (s) => {
     meet(s).play(SPELLBINDER, BETWEEN);
     assert.equal(cost(s, 1, PHOENIX_FIRE), '3');
     assert.equal(cost(s, 1, SQUIRE), '1');
     assert.equal(spellCost(s, 1), 1);
     s.end();
     const { mana } = s.state.players[1];
-    s.play(ENSLAVE, BETWEEN);
+    s.play(DOMINATE_WILL, BETWEEN);
     assert.equal(s.state.players[1].mana, mana - 8);
     assert.equal(cost(s, 1, PHOENIX_FIRE), '2');
   });
@@ -306,11 +306,11 @@ test('Blood Taura costs what your general has left, and nothing changes that', (
 // ---- Helping or hindering players ----
 
 test('Sand Sister and Grove Lion help your general for as long as they are in play', () => {
-  scenario([SAND_SISTER, GROVE_LION, SQUIRE], [ENSLAVE, PHOENIX_FIRE, SUN_BLOOM], (s) => {
+  scenario([SAND_SISTER, GROVE_LION, SQUIRE], [DOMINATE_WILL, PHOENIX_FIRE, SUN_BLOOM], (s) => {
     const mine = at(4, 2);
     meet(s).play(SAND_SISTER, BETWEEN);
     assert.equal(s.stats(mine), '3/25');
-    s.end().play(ENSLAVE, BETWEEN);
+    s.end().play(DOMINATE_WILL, BETWEEN);
     assert.equal(s.stats(mine), '2/25');
     assert.equal(s.stats(at(6, 2)), '3/25');
     s.end().play(GROVE_LION, at(3, 1)).end().play(PHOENIX_FIRE, mine);
@@ -332,22 +332,22 @@ test('Sand Sister and Grove Lion help your general for as long as they are in pl
 
 test('a stolen aura on generals changes sides by itself', () => {
   const ELYX = CARD.ElyxStormblade; // +1 speed for your whole side
-  scenario([ELYX], [ENSLAVE], (s) => {
-    meet(s).play(ELYX, BETWEEN).end().play(ENSLAVE, BETWEEN);
+  scenario([ELYX], [DOMINATE_WILL], (s) => {
+    meet(s).play(ELYX, BETWEEN).end().play(DOMINATE_WILL, BETWEEN);
     const faster = [at(4, 2), at(6, 2)].map((p) => s.unit(p)!.modifiers.filter((m) => m.buffs?.speed).length);
     assert.deepEqual(faster, [0, 1]);
   });
 });
 
 test('Spelljammer: everyone draws one more', () => {
-  scenario([SPELLJAMMER, PHOENIX_FIRE, SQUIRE], [ENSLAVE, TRUE_STRIKE], (s) => {
+  scenario([SPELLJAMMER, PHOENIX_FIRE, SQUIRE], [DOMINATE_WILL, TRUE_STRIKE], (s) => {
     s.play(SQUIRE, at(1, 2)).move(ME, at(2, 2));
     s.end().move(FOE, at(6, 2)).end().move(at(2, 2), at(4, 2)).play(SPELLJAMMER, BETWEEN);
     s.play(PHOENIX_FIRE, at(6, 2)).play(PHOENIX_FIRE, at(6, 2));
     const [mine, theirs] = [s.handSize(0), s.handSize(1)];
     s.end();
     assert.equal(s.handSize(0), Math.min(6, mine + 2));
-    s.play(ENSLAVE, BETWEEN).play(TRUE_STRIKE, at(1, 2)); // stolen, it still serves both
+    s.play(DOMINATE_WILL, BETWEEN).play(TRUE_STRIKE, at(1, 2)); // stolen, it still serves both
     assert.equal(s.handSize(1), theirs - 2);
     s.end();
     assert.equal(s.handSize(1), theirs);

@@ -97,7 +97,7 @@ test('Skullprophet wakes when the enemy general attacks anything, and weakens it
   });
 });
 
-test('Drake Dowager calls an Azure Drake when it attacks, once revealed', () => {
+test('Drake Dowager calls a Whyte Drake when it attacks, once revealed', () => {
   scenario([CARD.DrakeDowager], [AMULET], (s) => {
     faceOff(s, CARD.DrakeDowager);
     s.move(at(5, 2), at(6, 2)).end(); // moving doesn't wake it
@@ -126,7 +126,7 @@ test('A Sentinel waiting for spells sleeps through the second choice of a minion
   });
 });
 
-test('Mind Cage Oni wakes on an enemy spell, and copies it into your hand', () => {
+test('Mind-Cage Oni wakes on an enemy spell, and copies it into your hand', () => {
   scenario([CARD.MindCageOni], [PHOENIX_FIRE], (s) => {
     s.play(CARD.MindCageOni, at(1, 2)).end().play(PHOENIX_FIRE, ME);
     assert.equal(s.unit(at(1, 2))!.id, CARD.MindCageOni);

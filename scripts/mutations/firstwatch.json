@@ -145,7 +145,7 @@
    "to": "affects: ['me'], gives: [{ ...buff(-1)"
   },
   {
-   "name": "Mind Cage Oni waits for summons",
+   "name": "Mind-Cage Oni waits for summons",
    "file": "packages/cards/src/firstwatch.ts",
    "from": "sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSpellCast')",
    "to": "sentinel(144, SONGHAI_SENTINEL, 'ModifierSentinelOpponentSummonDamageIt')"
@@ -184,8 +184,8 @@
   {
    "name": "Sandswirl Reader bounces before the sands go down",
    "file": "packages/cards/src/firstwatch.ts",
-   "from": "effects: [{ type: 'summon', card: SAND_PORTAL }, { type: 'returnToHand' }],",
-   "to": "effects: [{ type: 'returnToHand' }, { type: 'summon', card: SAND_PORTAL }],"
+   "from": "effects: [{ type: 'summon', card: EXHUMING_SAND }, { type: 'returnToHand' }],",
+   "to": "effects: [{ type: 'returnToHand' }, { type: 'summon', card: EXHUMING_SAND }],"
   },
   {
    "name": "Arid Unmaking summons the sands loudly",
@@ -196,8 +196,8 @@
   {
    "name": "Oblivion Sickle ignores generals",
    "file": "packages/cards/src/firstwatch.ts",
-   "from": "summon: SAND_PORTAL, alsoGenerals: true }",
-   "to": "summon: SAND_PORTAL }",
+   "from": "summon: EXHUMING_SAND, alsoGenerals: true }",
+   "to": "summon: EXHUMING_SAND }",
    "known": true
   },
   {
