@@ -5,6 +5,7 @@ import type { Command, GameState, PlacedCard, PositionSetup } from '../../kernel
 import { Pair } from '../../parity/src/compare.ts';
 import { SeededRng } from '../../parity/src/oracle.ts';
 import { positionKey } from '../src/key.ts';
+import { practise } from '../src/practise.ts';
 import { engine, PUZZLES } from '../src/puzzles.ts';
 import { solve } from '../src/solve.ts';
 import { follow } from './follow.ts';
@@ -51,6 +52,34 @@ test('a win must work whatever is drawn', () => {
   assert.equal(result, 'win');
   for (const seed of [1, 2, 3, 4]) assert.ok(follow(position(guards.slice(0, 2)), plan, seed).players[0].winner);
   assert.equal(solve(engine, engine.createPosition(position(guards)), { outcomes: 1 }).result, 'unknown'); // too many to look at isn't none
+});
+
+// solve() takes over ten seconds for the first of these.
+for (const name of ['BeginnerVetruvianChallenge4', 'BeginnerSonghaiChallenge4', 'BeginnerMagmarChallenge4']) {
+  test(`learns to win ${name}`, () => {
+    const { position } = puzzle(name);
+    const { result, plan } = practise(engine, engine.createPosition(position));
+    assert.equal(result, 'win');
+    assert.ok(follow(position, plan).players[0].winner);
+  });
+}
+
+test('practice does not count a lucky win, nor claim there is none', () => {
+  // Twin Strike picks two of the three at random. The first pick would do: it frees your general.
+  const position = (id: number, health: number): PositionSetup => ({
+    players: [
+      { general: CARD.KaleosXaan, at: { x: 3, y: 2 }, mana: 3, hand: [id] },
+      { general: CARD.ArgeonHighmayne, at: { x: 4, y: 2 }, mana: 3, health: 2 },
+    ],
+    board: [
+      { id: CARD.IroncliffeGuardian, player: 2, at: { x: 3, y: 1 }, health },
+      { id: CARD.SilverguardSquire, player: 2, at: { x: 8, y: 0 } },
+      { id: CARD.SilverguardSquire, player: 2, at: { x: 8, y: 4 } },
+    ],
+  });
+  const attempt = (id: number) => practise(engine, engine.createPosition(position(id, 2)), { milliseconds: 1000 });
+  assert.equal(attempt(CARD.TwinStrike).result, 'unknown');
+  assert.equal(attempt(CARD.PhoenixFire).result, 'win');
 });
 
 test('runs out of time rather than guess', () => {
