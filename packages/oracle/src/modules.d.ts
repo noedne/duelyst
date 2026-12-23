@@ -6,8 +6,8 @@ declare module 'coffeescript' {
   export const VERSION: string;
   export function _compileFile(filename: string, sourceMap: boolean): string;
 }
-declare module 'app/common/logger.coffee' { const logger: { enabled: boolean }; export = logger }
-declare module 'app/sdk.coffee' { const SDK: import('./original').SDK; export = SDK }
-declare module 'app/sdk/modifiers/modifierBond.coffee' { const cls: import('./original').ModifierClass; export = cls }
-declare module 'app/sdk/modifiers/modifierIntensify.coffee' { const cls: import('./original').ModifierClass; export = cls }
-declare module 'app/sdk/modifiers/modifierOnSummonFromHand.coffee' { const cls: import('./original').ModifierClass; export = cls }
+declare module 'app/common/logger' { const logger: { enabled: boolean }; export = logger }
+declare module 'app/sdk' { const SDK: import('./original').SDK; export = SDK }
+declare module 'app/sdk/modifiers/modifierBond' { const cls: import('./original').ModifierClass; export = cls }
+declare module 'app/sdk/modifiers/modifierIntensify' { const cls: import('./original').ModifierClass; export = cls }
+declare module 'app/sdk/modifiers/modifierOnSummonFromHand' { const cls: import('./original').ModifierClass; export = cls }

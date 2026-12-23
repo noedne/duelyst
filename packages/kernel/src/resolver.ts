@@ -288,8 +288,8 @@ export class Resolver {
 
   /** A player's dead minions, latest turn first. The original counts those that died earlier in this step too. */
   fallenMinions(player: PlayerIndex): Card[] {
-    if (!this.#running) return fallenMinions(this.state, player);
-    return fallenMinions(this.state, player, { turn: this.#stepTurn, deaths: this.deathsThisStep() });
+    if (!this.#running) return fallenMinions(this.ctx, this.state, player);
+    return fallenMinions(this.ctx, this.state, player, { turn: this.#stepTurn, deaths: this.deathsThisStep() });
   }
 
   private recordDeath(card: Card, list: number[]): void {

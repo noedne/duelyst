@@ -9,12 +9,20 @@ export interface Ruleset {
   handSize: number;
   openingHand: number;
   mulligans: number;
+  /** Whether a mulligan can draw another copy of a card it returns. If not, and too few others are left, the hand stays as it was. */
+  mulliganCopies: boolean;
   drawPerTurn: number;
+  /** Whether a card drawn with a full hand is burned. If not, it stays in the deck, and an empty deck then does no harm. */
+  overdrawBurns: boolean;
   replacesPerTurn: number;
   startingMana: number;
   maxMana: number;
   fatigueDamage: number;
+  /** Whether nothing can change or prevent the damage for drawing from an empty deck. */
+  trueFatigue: boolean;
   maxArtifacts: number;
+  /** Dead minions are listed latest turn first. Whether the latest of a turn comes first, too. */
+  latestDeathFirst: boolean;
   /** Times a general can be damaged before an artifact breaks. */
   artifactDurability: number;
   manaTiles: Position[];

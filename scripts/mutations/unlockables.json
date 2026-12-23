@@ -746,8 +746,8 @@
   {
    "name": "dead minions leave out this step's",
    "file": "packages/kernel/src/resolver.ts",
-   "from": "    if (!this.#running) return fallenMinions(this.state, player);\n",
-   "to": "    return fallenMinions(this.state, player);\n"
+   "from": "    if (!this.#running) return fallenMinions(this.ctx, this.state, player);\n",
+   "to": "    return fallenMinions(this.ctx, this.state, player);\n"
   },
   {
    "name": "nothing is thrown away on a cancelled choice",
