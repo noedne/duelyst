@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FINAL_RULES, type Command } from '../../kernel/src/index.ts';
+import type { Command } from '../../kernel/src/index.ts';
+import { DUELYST } from '../../cards/src/game.ts';
 import { Pair, randomGame, shrink } from '../src/compare.ts';
 import { CARD } from '../../cards/src/index.ts';
 
@@ -62,7 +63,7 @@ test('both engines accept attacks on your own units', () => {
 });
 
 test('a wrong rule is caught and shrunk to a short example', () => {
-  const wrong = { ...FINAL_RULES, drawPerTurn: 2 };
+  const wrong = { ...DUELYST, rules: { ...DUELYST.rules, drawPerTurn: 2 } };
   const game = randomGame(5, wrong);
   assert.ok(game.mismatch);
   const small = shrink(game.script, game.mismatch, wrong);

@@ -1,7 +1,8 @@
 // Plays themed decks at random on the new engine alone: for timing it, and for games nobody has compared.
 
-import { ALL_CARDS, PLAIN_UNITS, POOL } from '../../cards/src/index.ts';
-import { createEngine, FINAL_RULES, type Command, type Engine, type StepResult } from '../../kernel/src/index.ts';
+import { DUELYST } from '../../cards/src/game.ts';
+import { PLAIN_UNITS } from '../../cards/src/index.ts';
+import { createEngine, type Command, type Engine, type StepResult } from '../../kernel/src/index.ts';
 import { nextRandom } from '../../kernel/src/rng.ts';
 import type { Script } from './compare.ts';
 import { THEMES } from './themes.ts';
@@ -14,7 +15,7 @@ const WEIGHTS: Record<Command['type'], number> = {
 const GENERALS = PLAIN_UNITS.filter((u) => u.general).map((u) => u.id);
 const DECKS = Object.values(THEMES);
 
-export const botEngine = (): Engine => createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...FINAL_RULES, startingMana: STARTING_MANA } });
+export const botEngine = (): Engine => createEngine({ ...DUELYST, rules: { ...DUELYST.rules, startingMana: STARTING_MANA } });
 
 /** What a bot asks of an engine. */
 export type Played = Pick<Engine, 'createGame' | 'legalCommands' | 'step'>;
@@ -28,7 +29,7 @@ export function botGame(engine: Played, seed: number): Script {
   };
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
   const cards = DECKS[seed % DECKS.length]!;
-  const deck = () => [pick(GENERALS), ...Array.from({ length: 39 }, () => pick(cards))];
+  const deck = () => [pick(GENERALS), ...Array.from({ length: DUELYST.deckSize - 1 }, () => pick(cards))];
   /** A kind of command first, or moves would crowd out the rest. */
   const choose = (commands: Command[]): Command => {
     const types = [...new Set(commands.map((c) => c.type))];

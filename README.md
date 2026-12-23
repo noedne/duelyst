@@ -73,9 +73,9 @@ that nothing noticed. It also makes up 300 more, different each week, and lists 
 
 ```ts
 import { createEngine } from './packages/kernel/src/index.ts';
-import { ALL_CARDS } from './packages/cards/src/index.ts';
+import { DUELYST } from './packages/cards/src/game.ts';
 
-const engine = createEngine({ cards: ALL_CARDS });
+const engine = createEngine(DUELYST);
 let game = engine.createGame({ decks: [deck1, deck2], seed: 1 }); // general's ID first
 const result = engine.step(game, { type: 'mulligan', player: 1, indices: [] });
 if (result.ok) game = result.state; else console.log(result.reason);

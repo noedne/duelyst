@@ -3,12 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEngine, statsOf, type Command, type GameState, type PlacedCard, type PlayerSetup, type Position, type PositionSetup } from '../../kernel/src/index.ts';
-import { ALL_CARDS, CARD, POOL } from '../../cards/src/index.ts';
+import { DUELYST } from '../../cards/src/game.ts';
+import { CARD } from '../../cards/src/index.ts';
 import { Pair } from '../src/compare.ts';
 import { positionGame } from '../src/positions.ts';
 import { at, finish, writeDown } from './scenario.ts';
 
-const engine = createEngine({ cards: ALL_CARDS, pool: POOL });
+const engine = createEngine(DUELYST);
 
 const position = (mine: Partial<PlayerSetup>, theirs: Partial<PlayerSetup>, board: PlacedCard[] = []): PositionSetup => ({
   players: [

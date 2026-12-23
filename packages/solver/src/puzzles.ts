@@ -1,8 +1,8 @@
 // The original's own puzzles, and the engine they are solved with.
 
 import { readFileSync } from 'node:fs';
-import { createEngine, FINAL_RULES, type Command, type PositionSetup } from '../../kernel/src/index.ts';
-import { ALL_CARDS, POOL } from '../../cards/src/index.ts';
+import { createEngine, type Command, type PositionSetup } from '../../kernel/src/index.ts';
+import { DUELYST } from '../../cards/src/game.ts';
 
 export interface Puzzle { name: string; position: PositionSetup; solution: Command[] }
 
@@ -10,4 +10,4 @@ export interface Puzzle { name: string; position: PositionSetup; solution: Comma
 export const PUZZLES = JSON.parse(readFileSync(new URL('../puzzles.json', import.meta.url), 'utf8')) as Puzzle[];
 
 /** The game itself never offers an attack on your own units, though its server would accept one. */
-export const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...FINAL_RULES, friendlyFire: false } });
+export const engine = createEngine({ ...DUELYST, rules: { ...DUELYST.rules, friendlyFire: false } });
