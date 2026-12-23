@@ -6,16 +6,21 @@ listed here: README.md says what is ported and what is not.
 Remove an item in the pull request that finishes it. Git keeps the record. When an item also
 appears under "Known debt" in CLAUDE.md, remove it there too.
 
-## Ongoing
+## Next
 
-- Mutation lists for the test files that have none: `costs` and `spells` first, then
-  `minions`, `keywords`, `artifacts` and `abilities`. Also bugs planted in card data in
-  `packages/cards/src`, not only the kernel.
-- Bugs planted automatically: flipped comparisons and dropped conditions on the lines a change
-  touches. Start once a few more lists are written by hand, which shows what kinds of bug to plant.
+1. **Recorded games.** Save games in which both engines agreed: themed ones, the corpus and the scripted
+   cases. Replay them on the new engine alone, checking every state and list of legal moves. The time in tests goes on the
+   original, so this is a much faster way to notice that something changed. It doesn't replace the comparison: a
+   recording is only right because the original agreed with it, so one is made again only by comparing again.
+2. **Bugs planted automatically.** Flipped comparisons, dropped conditions, and changed numbers in
+   `packages/cards/src`, which the lists written by hand hardly touch outside spells. Try each on the recorded games first, and
+   only those that go unnoticed on the tests and themed games that use the original. Start with the lines a
+   change touches, then a random share of the rest each week.
+3. **Scripts for what still goes unnoticed.** Add a bug to `scripts/mutations` by hand only where this shows
+   a rule that nothing checks, rather than writing a list for each test file that has none. If no card can show the rule, list
+   it in `docs/unproven.md`.
 
 ## Not now
 
-- Making `ModifierSpec` a union by `type` instead of one shape with many optional fields. The
-  compiler would then catch a field used on the wrong modifier. Do it for a new family of
-  modifiers when one is added, not all at once.
+- What a playable game needs beyond the rules: a view of the state that hides the opponent's cards, the decks
+  and the random numbers to come; resigning; turn timers; and checking that a deck is legal. The goal for now is a faithful port.
