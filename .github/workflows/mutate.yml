@@ -30,6 +30,19 @@ jobs:
         with:
           name: part-${{ matrix.part }}
           path: out/part-${{ matrix.part }}.log
+  # Bugs made up for the week. Some make no difference to the rules, so they are listed and nothing fails.
+  random:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Plant made-up bugs
+        shell: bash # stops at a failure anywhere in a pipe, unlike the default
+        run: |
+          mkdir -p out
+          npm run -s mutate:random -- 300 "$(( $(date -u +%s) / 604800 ))" 2>&1 | tee out/random.log
+          { echo '```'; cat out/random.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
   report:
     needs: mutate
     if: failure()

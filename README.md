@@ -57,6 +57,7 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
     npm run recorded         # replay games both engines agreed on, on the new engine alone
     npm run record -- costs  # record a test file's games again, on both engines
     npm run mutate -- corespells   # plant known bugs and check that each is noticed
+    npm run mutate:random    # make up bugs on the lines changed since main, and list those nothing notices
     npm run bench            # time the kernel by itself, without the original
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
     npm run missing -- pool '{"race":7}'   # list the cards a random pick could give
@@ -66,7 +67,7 @@ Tests and comparisons use every core. `CLAUDE.md` describes how to work on the e
 GitHub Actions runs `npm test` on every push. Each night it plays 1,500 themed games with seeds
 taken from the date, and opens an issue for a difference, one per theme, or for a crash. Each week it
 plants every bug in `scripts/mutations`, shared out among eight machines, and keeps one issue listing those
-that nothing noticed.
+that nothing noticed. It also makes up 300 more, different each week, and lists the ones nothing noticed in the run's summary.
 
 ```ts
 import { createEngine } from './packages/kernel/src/index.ts';

@@ -7,21 +7,21 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { firstDifference, recorded, recordingsIn } from './recording.ts';
+import { firstDifference, recorded, recordingsIn, type Recording } from './recording.ts';
 
 interface Difference { name: string; line: number; command: number }
-interface Share { names: string[]; part: number; parts: number }
+interface Share { names: string[]; part: number; parts: number; brief: boolean }
 
 const SHOWN = 10;
 
-/** Calls `visit` with each game of one share out of several. */
-function eachGame({ names, part, parts }: Share, visit: (name: string, line: number, game: ReturnType<typeof recordingsIn>[number]) => void): void {
+/** Calls `visit` with each game of one share out of several, until it returns false. */
+function eachGame({ names, part, parts }: Share, visit: (name: string, line: number, game: Recording) => boolean): void {
   let i = 0;
   for (const name of names) {
-    recordingsIn(name).forEach((game, line) => {
-      if (i % parts === part) visit(name, line + 1, game);
+    for (const [line, game] of recordingsIn(name).entries()) {
+      if (i % parts === part && !visit(name, line + 1, game)) return;
       i += 1;
-    });
+    }
   }
 }
 
@@ -34,22 +34,23 @@ function work(share: Share): void {
     commands += game.commands.length;
     const command = firstDifference(game);
     if (command !== null) found.push({ name, line, command });
+    return command === null || !share.brief;
   });
   parentPort!.postMessage({ found, games, commands });
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2).filter((arg) => arg !== '--brief');
-  const brief = process.argv.includes('--brief'); // for mutate.ts: one core
+  const brief = process.argv.includes('--brief'); // for planted bugs: one core, and no further than the first difference
   const all = recorded();
-  const unknown = args.filter((name) => !all.includes(name));
+  const unknown = args.filter((name) => !all.includes(name) && !name.endsWith('.jsonl'));
   if (unknown.length || !all.length) throw new Error(`No recordings called ${unknown.join(', ')}. There are: ${all.join(', ')}`);
   const names = args.length ? args : all;
 
   const parts = brief ? 1 : availableParallelism();
   const total = { found: [] as Difference[], games: 0, commands: 0 };
   await Promise.all(Array.from({ length: parts }, (_, part) => new Promise<void>((done, fail) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { names, part, parts } satisfies Share });
+    const worker = new Worker(new URL(import.meta.url), { workerData: { names, part, parts, brief } satisfies Share });
     worker.on('message', ({ found, games, commands }: typeof total) => {
       total.found.push(...found);
       total.games += games;
