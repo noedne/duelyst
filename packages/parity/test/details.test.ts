@@ -154,9 +154,10 @@ test('a part from Dusk Rigger is one part of five', () => {
   });
 });
 
-test('Upper Hand does not even deal 0 damage to an opponent with no cards', () => {
+/** Burns an opponent's whole deck while they play all they hold, so that they have no cards at all, or only these. */
+function emptyHanded(mine: number[], theirs: number[], script: (s: Scenario) => void): void {
   const MNEMOVORE = CARD.Mnemovore; // three cards burned from their deck for each minion you summon
-  scenario([MNEMOVORE, CARD.UpperHand, WRAITHLING, WRAITHLING], [WRAITHLING], (s) => {
+  scenario([MNEMOVORE, ...mine, WRAITHLING, WRAITHLING], [WRAITHLING, ...theirs], (s) => {
     s.play(MNEMOVORE, at(1, 2));
     const free = (rows: number[], columns: number[]) => columns.flatMap((x) => rows.map((y) => at(x, y))).filter((p) => !s.unit(p));
     const summonAll = (player: 0 | 1, rows: number[], columns: number[]) => {
@@ -165,15 +166,41 @@ test('Upper Hand does not even deal 0 damage to an opponent with no cards', () =
         if (s.isLegal(WRAITHLING, to)) s.play(WRAITHLING, to);
       }
     };
-    for (let turn = 0; turn < 12 && (s.handSize(1) > 0 || s.state.players[1].deck.length > 0); turn += 1) {
+    const left = () => s.copiesInHand(1, WRAITHLING) + s.state.players[1].deck.length;
+    for (let turn = 0; turn < 12 && left() > 0; turn += 1) {
       summonAll(0, [0, 1, 2, 3, 4], [1, 0, 2, 3]);
       s.end();
       summonAll(1, [2, 1, 3, 0, 4], [7, 8, 6, 5]);
       s.end();
     }
-    if (s.handSize(1) > 0) s.skip();
-    s.play(CARD.UpperHand, s.units(WRAITHLING, 1)[0]!);
-    assert.ok(!s.lastEvents().some((e) => e.type === 'DamageAction'));
+    if (left() > 0) s.skip();
+    script(s);
+  });
+}
+
+test('Upper Hand does not even deal 0 damage to an opponent with no cards, but Dark Seed does', () => {
+  const hit = (s: Scenario) => s.lastEvents().some((e) => e.type === 'DamageAction');
+  emptyHanded([CARD.UpperHand], [], (s) => assert.ok(!hit(s.play(CARD.UpperHand, s.units(WRAITHLING, 1)[0]!))));
+  emptyHanded([CARD.DarkSeed], [], (s) => assert.ok(hit(s.play(CARD.DarkSeed, ANY))));
+});
+
+test('an empty deck hurts even a general that Indominus protects', () => {
+  emptyHanded([], [CARD.Indominus], (s) => {
+    s.end().skipUnlessHolding(CARD.Indominus);
+    const to = [at(6, 2), at(6, 1), at(6, 3), at(5, 2), at(5, 1), at(8, 0), at(8, 4)].find((p) => s.isLegal(CARD.Indominus, p)) ?? s.skip();
+    s.play(CARD.Indominus, to);
+    const before = s.damageTo(FOE);
+    s.end();
+    assert.ok(s.damageTo(FOE) > before);
+  });
+});
+
+test('Theobule leaves your hand alone when your deck is empty', () => {
+  emptyHanded([], [CARD.Theobule, SQUIRE], (s) => {
+    s.end().skipUnlessHolding(CARD.Theobule, SQUIRE);
+    const to = [at(6, 2), at(6, 1), at(6, 3), at(5, 2), at(5, 1), at(8, 0), at(8, 4)].find((p) => s.isLegal(CARD.Theobule, p)) ?? s.skip();
+    s.play(CARD.Theobule, to);
+    assert.ok(!s.lastEvents().some((e) => e.type === 'ReplaceCardFromHandAction'));
   });
 });
 
@@ -265,4 +292,11 @@ test('killing a general counts for these, as the game goes on if Zir takes over'
     s.attack(at(7, 3), FOE);
     assert.ok(s.canMove(at(7, 3)));
   }, (s) => s.play(CARD.SleetDasher, at(7, 3)));
+});
+
+test('killing a general does not count for White Asp', () => {
+  lastBlow([CARD.WhiteAsp], (s) => {
+    s.play(CARD.WhiteAsp, at(7, 2)).attack(at(7, 2), FOE);
+    assert.equal(s.unit(FOE), undefined);
+  });
 });

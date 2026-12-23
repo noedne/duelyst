@@ -337,3 +337,70 @@ test('a card that a trial gave back still goes into the deck of whoever replaces
     assert.ok(s.state.players[1].deck.includes(taken));
   }, [CARD.ArgeonHighmayne, CARD.KaleosXaan], 8);
 });
+
+test('an emblem reaches only what it is for: Hideatsu\'s your summons, Hatefurnace\'s minions, Wanderer\'s those you take', () => {
+  const minions = [CARD.Wraithling, SQUIRE, DISPEL, CARD.PrimordialGazer, CARD.WindShrike, CARD.BlackSolus, CARD.SilitharElder, CARD.Khymera];
+  scenario(deckWith(CARD.HideatsuTheEbonOx, ...minions), [SQUIRE], (s) => {
+    unlock(s, CARD.HideatsuTheEbonOx, minions);
+    s.end().play(SQUIRE, at(7, 2));
+    assert.ok(!s.lastEvents().some((e) => e.type === 'RandomDamageAction'));
+  });
+  scenario(deckWith(CARD.HideatsuTheEbonOx, ...minions, CARD.SpiralTechnique), [SQUIRE], (s) => {
+    unlock(s, CARD.HideatsuTheEbonOx, minions);
+    s.end(2).play(CARD.SpiralTechnique, at(8, 2));
+    assert.ok(!s.lastEvents().some((e) => e.type === 'RandomDamageAction'));
+  });
+  scenario(deckWith(CARD.Hatefurnace, FORTITUDE, FORTITUDE, SQUIRE, CARD.SunstoneBracers), [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2));
+    unlock(s, CARD.Hatefurnace, [FORTITUDE]);
+    s.end(2).play(CARD.SunstoneBracers, ME);
+    assert.ok(!has(s, ME, 'ModifierFrenzy'));
+  });
+  scenario([CARD.MythronWanderer, CARD.DominateWill, ...PLAIN.slice(0, 37)], [SQUIRE], (s) => {
+    s.play(CARD.MythronWanderer, at(1, 2)).march([SQUIRE, at(7, 1)]).play(CARD.DominateWill, at(7, 1));
+    assert.ok(has(s, at(7, 1), 'ModifierQuestBuffNeutral'));
+  });
+});
+
+test('Starless Eternity is ready as soon as an artifact goes on, if the general is already there', () => {
+  scenario(deckWith(CARD.NotionOfStarlessEternity, CARD.SunstoneBracers), [SQUIRE], (s) => {
+    let from = at(0, 2);
+    for (const to of [at(1, 1), at(3, 1), at(5, 1), at(7, 1), at(8, 1)]) { s.move(from, to).end(2); from = to; }
+    s.play(CARD.SunstoneBracers, from);
+    assert.ok(s.isLegal(CARD.NotionOfStarlessEternity, at(7, 1)));
+  });
+});
+
+test('Hatefurnace counts a Bloodbound Spell that gives Attack, but not a spell that sets it', () => {
+  /** Plays a card on the Squire until this holds. */
+  const repeat = (s: Scenario, id: number, done: () => boolean) => {
+    for (let turn = 0; turn < 12 && !done(); turn += 1) {
+      while (!done() && s.copiesInHand(0, id) > 0 && s.isLegal(id, at(1, 2))) s.play(id, at(1, 2));
+      if (!done()) s.end(2);
+    }
+    if (!done()) s.skip();
+  };
+  scenario(deckWith(CARD.Hatefurnace, FORTITUDE, SQUIRE), [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2));
+    repeat(s, FORTITUDE, () => progress(s, 'Magmar') === 6);
+    s.end(2);
+    for (let turn = 0; turn < 4 && !s.choices('spell').includes('1,2'); turn += 1) s.end(2);
+    assert.ok(!s.isLegal(CARD.Hatefurnace, at(1, 1)));
+    s.spell(at(1, 2)).end(2); // Roar
+    assert.ok(s.isLegal(CARD.Hatefurnace, at(1, 1)));
+  });
+  scenario(deckWith(CARD.Hatefurnace, CARD.BoundedLifeforce, FORTITUDE, SQUIRE), [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2));
+    repeat(s, FORTITUDE, () => progress(s, 'Magmar') === 6);
+    s.end(2).play(CARD.BoundedLifeforce, at(0, 2)).end(2);
+    assert.ok(!s.isLegal(CARD.Hatefurnace, at(1, 1)));
+  });
+  scenario(deckWith(CARD.Hatefurnace, CARD.MarkOfSolitude, SQUIRE), [SQUIRE], (s) => {
+    let played = 0;
+    s.play(SQUIRE, at(1, 2));
+    repeat(s, CARD.MarkOfSolitude, () => (played += Number(s.lastEvents().some((e) => e.type === 'ApplyModifierAction'))) >= 9);
+    s.end(2);
+    assert.equal(progress(s, 'Magmar'), 0);
+    assert.ok(!s.isLegal(CARD.Hatefurnace, at(1, 1)));
+  });
+});

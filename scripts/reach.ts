@@ -6,6 +6,7 @@
 
 import { Session, type Profiler } from 'node:inspector';
 import { availableParallelism } from 'node:os';
+import { setFlagsFromString } from 'node:v8';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import type { Script } from '../packages/parity/src/compare.ts';
 import type { Recording } from '../packages/parity/src/recording.ts';
@@ -26,6 +27,7 @@ interface Share { bugs: Bug[]; part: number; parts: number; seeds: number[] }
 
 /** Plays every recorded game, and a fresh one for each seed, and says what each reaches. */
 export async function reach(bugs: Bug[], seeds: number[]): Promise<Reached[]> {
+  setFlagsFromString('--no-opt'); // optimised code doesn't count its calls, so a third of the games that ran a line seemed not to
   const parts = availableParallelism();
   const shares = await Promise.all(Array.from({ length: parts }, (_, part) => new Promise<Reached[]>((done, fail) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { bugs, part, parts, seeds: seeds.filter((__, i) => i % parts === part) } satisfies Share });
