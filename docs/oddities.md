@@ -1,7 +1,7 @@
 # Faithful oddities
 
 What the original does that a player, or someone reading its code, would not expect. The engine copies
-all of it. Each entry is under one heading, though some would fit two, so search for a card by name.
+all of it but one, which is [left out on purpose](#left-out-on-purpose). Each entry is under one heading, though some would fit two, so search for a card by name.
 
 Rules that no card can show are in [unproven.md](unproven.md).
 
@@ -24,6 +24,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - [When the game ends](#when-the-game-ends)
 - [Single cards: Core](#single-cards-core)
 - [Single cards: Shimzar to Coreshatter](#single-cards-shimzar-to-coreshatter)
+- [Left out on purpose](#left-out-on-purpose)
 
 ## Rules of play
 
@@ -366,3 +367,8 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - Painful Pluck puts what is left over anywhere, but never on your own Shadow Creep.
 - Meditate and Alcuin Fugitive count Bloodbound Spells as spells you cast.
 - Chittering Tiller moves a general at the edge of the board to where it already is.
+
+## Left out on purpose
+
+- The server accepts a unit's attack on itself. The engine refuses it, and the comparison leaves it out of the original's
+  legal moves (`packages/oracle/src/commands.js`). It is allowed only where two units share a tile.
