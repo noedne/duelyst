@@ -103,6 +103,30 @@ board don't count as played or summoned, so their Opening Gambits, Bonds and the
 A position can't yet describe emblems, buffs other than attack and health, or anything the game remembers, such as
 cards played earlier or minions that have died. Most that no game could contain are refused, with the reason.
 
+## In Rust
+
+`crates/kernel` is the same kernel in Rust, for programs that try many moves, such as a puzzle solver. It takes the cards
+from `npm run export-cards`:
+
+```rust
+let engine = Engine::from_json(&std::fs::read_to_string("out/cards.json")?)?;
+let mut game = engine.create_game(&[deck1, deck2], 1, None)?;
+game = engine.step(&game, &Command::EndTurn, None)?.0;
+```
+
+On the 60 games of `npm run bench`, carrying out a command takes it 44 microseconds on average, where the TypeScript kernel takes 760.
+Listing the legal commands takes 24, against 490. A state shares the cards that haven't changed with the one before it, so keeping
+many is cheap. Events are described only to an `Observer` that wants them. An `Observer` can also decide what a random draw gives.
+
+`crates/parity` checks it. It replays the recorded games, with the same hash of everything after every command, and a few more in
+`crates/parity/recorded` for what those don't show: rules that the original doesn't have, and why commands and setups are refused.
+
+    npm run test:rust        # export the cards, and run all of that in seconds. Needs Rust 1.88+
+    npm run record:rust      # write crates/parity/recorded again, from the TypeScript kernel
+    cargo run --release -p duelyst-parity -- minions costs          # replay only these recordings
+    cargo run --release -p duelyst-parity -- --show minions 12 3    # all that is compared, for command 3 of the 12th game
+    cargo run --release -p duelyst-parity -- --bench themes         # time the kernel
+
 ## Packages
 
 | Folder | Purpose |
