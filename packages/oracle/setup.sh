@@ -7,6 +7,7 @@ if [ ! -d vendor/duelyst/app/sdk ]; then
   mkdir -p vendor/duelyst
   git -C vendor/duelyst init -q
   git -C vendor/duelyst remote add origin https://github.com/open-duelyst/duelyst.git
+  git -C vendor/duelyst sparse-checkout init --cone # the default since git 2.37. Without it, the files at the root are left out
   git -C vendor/duelyst sparse-checkout set app/sdk app/common app/data app/localization config server packages test
   git -C vendor/duelyst fetch -q --depth 1 --filter=blob:none origin "$COMMIT"
   git -C vendor/duelyst checkout -q FETCH_HEAD
