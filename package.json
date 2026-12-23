@@ -13,6 +13,7 @@
     "test": "node scripts/test.ts",
     "parity": "node packages/parity/src/cli.ts",
     "extract-cards": "node packages/cards/scripts/extract.cjs",
+    "export-cards": "node scripts/export-cards.ts",
     "test:quick": "node scripts/test.ts --quick",
     "record": "node packages/parity/src/record.ts",
     "recorded": "node packages/parity/src/recorded.ts",
