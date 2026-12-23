@@ -70,6 +70,18 @@ A new card could, such as one from the boss battles.
 - Animus Plate, Golem Vanquisher, the Obelysks, Oakenheart, Zukong and Feralu leaving out your general. No general here has a tribe,
   not even Zir, or counts as every tribe
 - Wind Sister Maia leaving out your general. No general here can have Infiltrate
+- Khanuum-ka, Scarzig and SILVER leaving out your general, for the same reason; and Scarzig passing over another that is dying
+- A structure's Attack or health as Auroara and Crystalline Reinforcement count them, when several abilities set the same stat
+- Moro not counting a Spriggin that is on its way out; nor Lost in the Desert a neighbour that is; nor EMP and Mirage a unit
+  that has already gone
+- Bonechill Barrier sparing an attacker that has moved or died before the stun lands
+- A Freeblade that is dispelled or doomed in the moment between waking and swapping
+- An idle Grow being left out as keywords are added up
+- Two Eggs on one minion, of which one has hatched, for Morin-Khur and Wild Inceptor
+- Rush given back to a minion that has already moved or attacked this turn
+- Project Omega not counting a Mech that something turned into. That is asked only of one made after it happened
+- A unit's abilities and a tile's planning together where to summon, when the tile's came first
+- Which of two rivals wins a tile when they have as many disputes as each other
 
 How far a trial has come can only be seen when it ends. Its label says so in the original's words, which the
 comparison runs without, so a label that says one count is taken for one that says another.
@@ -106,6 +118,29 @@ Something else in the rules or in the card itself always gets there first.
 - Bone Swarm asking whether what it hits is a general. It is aimed at one
 - Nethermeld checking that its minion is still there. Nothing happens between the two choices
 - What Iris Barrier gives for a turn resisting a dispel. It goes only when what gave it does, and that can't be dispelled
+- Checks for a target, a source or a kind of card that nothing else could pass: a spell with a target always finds one,
+  only healing records how much was healed, only damage is multiplied, and only tiles have a tile's ID
+- Most of what an invulnerable unit refuses. It is already left out of the searches for something to hit, heal or move
+- Hatefurnace passing over a spell that rebases Attack. Bounded Lifeforce does, but only to your general, which doesn't count
+- Units sharing a tile with a general counting as beside it. Nothing here puts one there for long enough to be asked
+- Dagona checking that what it lands on isn't itself. It is played only onto a unit, which is found first
+- Progenitor checking that the tile behind is free, for the same reason as Chirpuka
+- Rust Crawler asking whether there is an artifact to take. Taking one of none does nothing
+- What Prophet of the White Palm protects. It protects everyone
+- What Extinction Event's Brontodons have done this turn. They were eggs, which can't move or attack
+- Thraex and Furiosa keeping to a radius and counting themselves. They reach the whole board, and Furiosa looks for Wraithlings
+- Whose spells Alcuin Fugitive remembers. It looks at the end of its owner's turn, when only they can have cast
+- Pantheran looking only after its owner casts. It counts only their Wishes, so it could learn nothing earlier
+- Alter Rexx asking whether the part was played. What it waits for is the choice to build, which can only be made
+- Azure Summoning asking whose minion it is. It ends with the turn
+- Doom checking that a step wasn't reached this same turn. Each is reached at the end of its owner's turn, so the next is always two turn ends away
+- Unfathomable Rite remembering the deck as it was only if there is something to take
+- Soboro sparing a neutral general. There is none
+- Stygian Observer passing over spells and artifacts. Attack and health on those can't be seen, and a Hatefurnace's gifts to them do nothing
+- Abhorrent Unbirth asking whether there is any Attack as well as any health. A living minion always has health
+
+`npm run mutate:random` also lists a few hundred conditions that repeat what others make sure of, such as asking
+whether there is a unit before asking whose it is. They are not listed one by one. They were read rather than proven.
 
 ## Not ported
 

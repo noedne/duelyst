@@ -59,9 +59,22 @@ test('illegal commands are refused with a reason', () => {
   };
   refuse({ type: 'move', from: { x: 8, y: 2 }, to: { x: 7, y: 2 } }, /Not your unit/);
   refuse({ type: 'move', from: { x: 0, y: 2 }, to: { x: 3, y: 2 } }, /out of range/);
+  refuse({ type: 'move', from: { x: 4, y: 2 }, to: { x: 4, y: 3 } }, /Not your unit/);
+  refuse({ type: 'attack', from: { x: 8, y: 2 }, to: { x: 0, y: 2 } }, /Not your unit/);
+  refuse({ type: 'attack', from: { x: 4, y: 2 }, to: { x: 0, y: 2 } }, /Not your unit/);
+  refuse({ type: 'attack', from: { x: 0, y: 2 }, to: { x: 1, y: 2 } }, /Nothing to attack/);
   refuse({ type: 'play', hand: 0, at: { x: 5, y: 2 } }, /Cannot summon/);
   refuse({ type: 'play', hand: 5, at: { x: 1, y: 2 } }, /No card/);
   refuse({ type: 'mulligan', player: 1, indices: [] }, /already started/);
+});
+
+test('attacks on your own side are allowed, as on the original server, unless the rules say otherwise', () => {
+  const peaceful = createEngine({ cards: CARDS, rules: { ...FINAL_RULES, friendlyFire: false } });
+  const attackable = (on: Engine) => {
+    const state = run(started(1, on), [{ type: 'play', hand: 0, at: { x: 1, y: 2 } }], on);
+    return on.legalCommands(state).filter((c) => c.type === 'attack').length;
+  };
+  assert.deepEqual([engine, peaceful].map(attackable), [1, 0]);
 });
 
 test('a simultaneous trade kills both units, and the counterattack comes first', () => {

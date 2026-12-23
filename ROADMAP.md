@@ -8,9 +8,8 @@ appears under "Known debt" in CLAUDE.md, remove it there too.
 
 ## Next
 
-1. **Scripts for what goes unnoticed.** `npm run mutate:random -- 50` lists small bugs that no recorded game notices. The cards are
-   done: what is left in `packages/cards/src` can't matter or can't be shown, and `docs/unproven.md` says why. The kernel is next, a file at a time. Script and
-   record each one that matters, and list a rule that no card can show in `docs/unproven.md`. Add a bug to `scripts/mutations` by hand only where a made-up one can't say what is meant.
+Nothing. The last item was scripting what `npm run mutate:random` found unnoticed. Every bug it can make in the cards and the
+kernel has been tried. Those still unnoticed seem to change nothing that matters, or nothing here can show them: see `docs/unproven.md`.
 
 ## Not now
 
