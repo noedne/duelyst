@@ -1232,4 +1232,6 @@ export interface RandomDraw { value: number; max: number; result: number }
 export interface Observer {
   onAction?(event: GameEvent, state: GameState): void;
   onDraw?(draw: RandomDraw): void;
+  /** Decides what a draw gives, from 0 up to but not including `max`, for a tool that tries every outcome. */
+  choose?(max: number): number;
 }

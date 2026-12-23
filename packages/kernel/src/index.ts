@@ -5,9 +5,9 @@
 //   const result = engine.step(game, { type: 'endTurn' });
 //   if (result.ok) game = result.state; else console.log(result.reason);
 
-import type { CardDefinition, Command, GameEvent, GameState, Observer, PlayerIndex, PoolEntry, PositionSetup, Ruleset } from './types.ts';
+import type { CardDefinition, Command, GameEvent, GameState, Observer, PlayerIndex, PoolEntry, Position, PositionSetup, Ruleset } from './types.ts';
 import { bloodboundSpell, cardAt, costOf, definitionOf, pendingChoice, unitAt, type Context } from './queries.ts';
-import { legalCommands, whyIllegal } from './legality.ts';
+import { legalCommands, movesFrom, whyIllegal } from './legality.ts';
 import { Resolver, type ActionRequest } from './resolver.ts';
 import { FINAL_RULES } from './rules.ts';
 import { copyData } from './copy.ts';
@@ -32,6 +32,8 @@ export interface Engine {
   /** Applies a command. The state passed in is never changed. */
   step(state: GameState, command: Command, observer?: Observer): StepResult;
   legalCommands(state: GameState): Command[];
+  /** Where the current player can move the unit on a tile. Much faster than looking through every legal command. */
+  movesFrom(state: GameState, from: Position): Position[];
 }
 
 export function createEngine({ cards, rules = FINAL_RULES, pool = [] }: {
@@ -46,6 +48,7 @@ export function createEngine({ cards, rules = FINAL_RULES, pool = [] }: {
     createGame: (setup, observer) => createGame(ctx, setup, observer),
     createPosition: (setup, observer) => createPosition(ctx, setup, observer),
     legalCommands: (state) => legalCommands(ctx, state),
+    movesFrom: (state, from) => movesFrom(ctx, state, from),
     step(state, command, observer) {
       const reason = whyIllegal(ctx, state, command);
       if (reason) return { ok: false, reason };

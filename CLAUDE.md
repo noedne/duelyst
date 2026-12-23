@@ -31,6 +31,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run mutate:random` | make up small bugs on the lines changed since main, plant them, and list those that nothing notices. `-- 50` for 50 from anywhere, `-- spells.ts:120` for one line |
 | `npm run bench` | time the kernel by itself. Its fingerprint must not change when only speed should |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
+| `npm run solve -- Magmar 20` | solve the original's puzzles with this in their name, for at most 20 seconds each |
 | `npm run export-cards` | write the cards, the random-pick pool and the rules to `out/cards.json`, for tools that aren't TypeScript |
 | `npm run extract-cards` | refresh printed stats and the card names in `names.ts` after adding IDs to `packages/cards/scripts/extract.cjs` |
 
@@ -80,6 +81,8 @@ seeds that haven't been used, on the exact code being committed.
   the `corpus-*.test.ts` files share out so that they run on several cores. `recorded` holds games both engines
   agreed on, one a line: every script, the corpus and a game for each theme. Never edit them. If one differs, compare it with
   `npm run replay` before recording it again: usually the change is wrong, not the recording.
+- `packages/solver` finds a win this turn. `key.ts` says when two positions are the same: state that a rule can ask about must be in it, so
+  add new fields of `GameState` there. `Modifier` and `ModifierSpec` fields are in it already, unless `NUMBERING` leaves them out.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 
 ## Traps

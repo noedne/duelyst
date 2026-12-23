@@ -621,14 +621,16 @@ export class Resolver {
   random(): number {
     const { state, value } = nextRandom(this.state.rng);
     this.state.rng = state;
-    this.observer.onDraw?.({ value, max: 1, result: value });
-    return value;
+    const chosen = this.observer.choose?.(2); // whatever asks only wants to know if it is over a half
+    const result = chosen === undefined ? value : (chosen + 0.5) / 2;
+    this.observer.onDraw?.({ value, max: 1, result });
+    return result;
   }
 
   randomInt(max: number): number {
     const { state, value } = nextRandom(this.state.rng);
     this.state.rng = state;
-    const result = Math.floor(value * max);
+    const result = this.observer.choose?.(max) ?? Math.floor(value * max);
     this.observer.onDraw?.({ value, max, result });
     return result;
   }
