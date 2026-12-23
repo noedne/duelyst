@@ -109,6 +109,7 @@ function legalCommands(session) {
       const inRange = new Set(ends.map((end) => `${end.x},${end.y}`));
       for (const to of board.getPositions()) if (inRange.has(`${to.x},${to.y}`)) add({ type: 'move', from, to });
     }
+    // The original would also let it attack itself. The engine leaves that out on purpose: see docs/oddities.md.
     if (unit.getCanAttack()) for (const target of units) {
       if (target !== unit) add({ type: 'attack', from, to: xy(target.getPosition()) });
     }
