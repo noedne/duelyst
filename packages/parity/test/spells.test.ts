@@ -338,3 +338,13 @@ test('Backstab adds its bonus before a Bluetip Scorpion doubles the damage', () 
     assert.equal(s.lastEvents().find((e) => e.type === 'AttackAction')?.damage, 10);
   });
 });
+
+test('Seeking Eye hurts an opponent with no cards left to draw', () => {
+  scenario([CARD.SeekingEye], [SQUIRE], (s) => {
+    while (s.state.players[1].deck.length > 0) s.end();
+    if (s.state.current === 1) s.end();
+    const before = s.damageTo(at(8, 2));
+    s.play(CARD.SeekingEye, at(4, 4));
+    assert.equal(s.damageTo(at(8, 2)) - before, 2);
+  });
+});
