@@ -81,7 +81,7 @@ seeds that haven't been used, on the exact code being committed.
   the `corpus-*.test.ts` files share out so that they run on several cores. `recorded` holds games both engines
   agreed on, one a line: every script, the corpus and a game for each theme. Never edit them. If one differs, compare it with
   `npm run replay` before recording it again: usually the change is wrong, not the recording.
-- `packages/solver` finds a win this turn. `key.ts` says when two positions are the same: state that a rule can ask about must be in it, so
+- `packages/solver` finds a win this turn, by search (`solve.ts`, which can also prove there is none) and by practice (`practise.ts`). `key.ts` says when two positions are the same: state that a rule can ask about must be in it, so
   add new fields of `GameState` there. `Modifier` and `ModifierSpec` fields are in it already, unless `NUMBERING` leaves them out.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 

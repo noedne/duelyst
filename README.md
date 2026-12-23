@@ -154,10 +154,13 @@ half a minute, where the comparison takes minutes. A recording can only be made 
 `npm run solve` tries it on 28 of the original's own puzzles, which are in `packages/solver/puzzles.json` with the solutions its tests
 play. Those solutions win in both engines. A puzzle of your own can be given as a JSON file holding a position.
 
-It tries what looks best first and gives other ideas more of a chance each time round, so easy wins come quickly. With
-20 seconds each on four cores it solves 15 of the 28. What it taught:
+It goes about it in two ways at once, and stops at the first answer. One (`solve.ts`) tries what looks best first and gives other ideas
+more of a chance each time round. Only this one can prove that there is no win. The other (`practise.ts`) plays the turn over and over
+and learns from its best try. With 20 seconds each on four cores they solve 17 of the 28, most in about a second. The first way alone,
+in four styles, solved 15. What it taught:
 
 - Two thirds of the time goes on the kernel carrying out commands, about 2,000 to 4,000 a second for each core. A faster kernel helps most.
+- The two ways are good at different puzzles, and practice from another seed solves others again. More cores help.
 - Attacks at the end are found at once. What takes long is where to put a minion several steps before it matters.
 - The same position is reached in many orders, so it is looked up by a key that leaves out all numbering of cards, abilities and actions.
   The order that cards arrived in must stay, because it decides what is triggered first.

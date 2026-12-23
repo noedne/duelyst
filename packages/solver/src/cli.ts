@@ -2,22 +2,28 @@
 // npm run solve -- Magmar 60               those with this in their name, a minute each
 // npm run solve -- my-puzzle.json 60       a position in a file, as createPosition() takes it
 //
-// Tries every style at once, each on its own core, and stops at the first answer.
+// Tries several ways at once, each on its own core, and stops at the first answer. Only solve() can prove that there is no win.
 
 import { existsSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { definitionOf, type Command, type GameState, type Position, type PositionSetup } from '../../kernel/src/index.ts';
 import { engine, PUZZLES, type Puzzle } from './puzzles.ts';
-import { STYLES, type Plan, type Solution } from './solve.ts';
+import type { Plan, Solution } from './solve.ts';
+import type { Task, Way } from './worker.ts';
 
 const [name = '', seconds = '20'] = process.argv.slice(2);
 const milliseconds = Number(seconds) * 1000;
 if (!(milliseconds > 0)) throw new Error('Usage: npm run solve -- [name or file] [seconds]');
 
+/** Practice wins more of the puzzles, and gains from more seeds. The other styles are for computers with cores to spare. */
+const WAYS: Way[] = [{ style: 0 }, { seed: 1 }, { seed: 2 }, { seed: 3 }, { style: 1 }, { seed: 4 }, { style: 2 }, { seed: 5 }];
+
 function attempt(position: PositionSetup): Promise<Solution> {
   return new Promise((done, fail) => {
-    let waiting = STYLES.length;
-    const workers = STYLES.map((_, style) => new Worker(new URL('./worker.ts', import.meta.url), { workerData: { position, style, milliseconds } }));
+    const workers = WAYS.slice(0, Math.max(4, availableParallelism())).map((way) => (
+      new Worker(new URL('./worker.ts', import.meta.url), { workerData: { position, way, milliseconds } satisfies Task })));
+    let waiting = workers.length;
     for (const worker of workers) {
       worker.on('error', fail);
       worker.on('message', (solution: Solution) => {
