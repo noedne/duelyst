@@ -9,6 +9,7 @@ const { SDK } = require('./sdk');
 const { snapshot, observe, ownerOf } = require('./snapshot');
 const { toAction, legalCommands } = require('./commands');
 const { SeededRng } = require('./rng');
+const { setUpPosition } = require('./position');
 
 /**
  * @typedef {import('./original').Session} Session
@@ -33,12 +34,13 @@ const refOf = (card) => (card && 'getBaseCardId' in card
 class Oracle {
   /**
    * @param {object} options
-   * @param {number[][]} options.decks two lists of card IDs, general first
+   * @param {number[][]} [options.decks] two lists of card IDs, general first
+   * @param {import('./views').PositionSetup} [options.position] to start in the middle, in place of decks and mana
    * @param {{next(): number}} options.rng source for every gameplay-relevant draw
    * @param {boolean} [options.record=true] snapshot state after each action
    * @param {number} [options.startingMana] player 1's starting mana; player 2 gets one more
    */
-  constructor({ decks, rng, record = true, startingMana = 2 }) {
+  constructor({ decks = [], position, rng, record = true, startingMana = 2 }) {
     this.rng = rng;
     this.record = record;
     /** @type {TraceEntry[]} */
@@ -60,7 +62,8 @@ class Oracle {
     });
     this.session.setIsRunningAsAuthoritative(true);
     this.session.setGameType(SDK.GameType.Casual);
-    this.play(() => SDK.GameSetup.setupNewSession(this.session, player(0), player(1)));
+    if (position) this.play(() => setUpPosition(this.session, position));
+    else this.play(() => SDK.GameSetup.setupNewSession(this.session, player(0), player(1)));
   }
 
   instrument() {

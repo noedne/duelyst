@@ -85,7 +85,7 @@ export function hatch(resolver: Resolver, card: Card, modifier: Modifier): void 
  */
 function newSpell(r: Resolver, card: Card): void {
   const spell = spellOf(r.ctx, generalOf(r.state, card.owner!));
-  if (spell !== undefined) r.submit({ type: 'GenerateSignatureCardAction', player: card.owner!, spell });
+  if (spell !== undefined && r.running) r.submit({ type: 'GenerateSignatureCardAction', player: card.owner!, spell }); // else see createPosition()
 }
 
 export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {

@@ -4,7 +4,7 @@
 import type { Action, ActionType, Card, Position, PlayerIndex } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, availableMana, baseSpellOf, boardCards, cardAt, definitionOf, generalOf, has, isActive, must, onBoard, statsOf, wornArtifacts,
+  allTiles, availableMana, baseSpellOf, boardCards, cardAt, definitionOf, generalOf, has, isActive, manaCrystals, must, onBoard, statsOf, wornArtifacts,
   opponentOf,
 } from './queries.ts';
 import { damageOf } from './behaviour.ts';
@@ -129,7 +129,7 @@ function play(r: Resolver, action: Action): void {
 // ---- Artifacts ----
 
 /** Gives the general what the artifact grants. The oldest of too many artifacts is lost. */
-function equip(r: Resolver, card: Card): void {
+export function equip(r: Resolver, card: Card): void {
   const definition = definitionOf(r.ctx, card.id);
   if (definition.kind !== 'artifact') return;
   const { maxArtifacts, artifactDurability } = r.ctx.rules;
@@ -410,12 +410,12 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
 
   BonusManaCoreAction(r, action) {
     const player = r.state.players[action.player];
-    if (player.maxMana < r.ctx.rules.maxMana) player.maxMana += 1;
+    if (manaCrystals(r.state, action.player) < r.ctx.rules.maxMana) player.maxMana += 1;
   },
 
   RemoveManaCoreAction(r, action) {
     const player = r.state.players[action.player];
-    player.maxMana = Math.max(0, player.maxMana - must(action.amount));
+    for (let i = 0; i < must(action.amount) && manaCrystals(r.state, action.player) > 0; i += 1) player.maxMana -= 1;
   },
 
   DrawToXCardsAction(r, action) {

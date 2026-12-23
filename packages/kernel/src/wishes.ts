@@ -65,7 +65,9 @@ export const WISHES = {
   ModifierDyingWishPutCardInHandClean: dying((r, card, m) => putInHand(r, card, m.summon!)),
   ModifierUnseven: dyingWish((r, card) => {
     const held = r.state.players[card.owner!].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i));
-    for (const next of pickSome(r, held.filter((c) => c.modifiers.some((m) => keywordOf(m) === 'dyingWish')), 1)) {
+    // Once for each kind of Dying Wish it has, so one with two is twice as likely.
+    const wishes = held.flatMap((c) => [...new Set(c.modifiers.filter((m) => keywordOf(m) === 'dyingWish').map((m) => m.type))].map(() => c));
+    for (const next of pickSome(r, wishes, 1)) {
       r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to: { x: card.x, y: card.y }, target: next });
     }
   }),

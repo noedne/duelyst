@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { appendFileSync } from 'node:fs';
 import { statsOf, type Card, type Command, type Position } from '../../kernel/src/index.ts';
-import { Pair } from '../src/compare.ts';
+import { Pair, type Script } from '../src/compare.ts';
 import { record } from '../src/recording.ts';
 import { CARD } from '../../cards/src/index.ts';
 
@@ -13,12 +13,17 @@ const place = ({ x, y }: Position) => at(x, y); // so that a unit will do for wh
 
 class NotInHand extends Error {}
 
-/** Checks the end of a script. For `npm run record`, which names a file in RECORD_TO, also adds the game to it. */
-function finish({ pair }: Scenario): void {
-  pair.legal();
-  assert.equal(pair.mismatch, null, `seed ${pair.script.seed}`);
+/** For `npm run record`, which names a file in RECORD_TO: adds a game to it that both engines agreed on. */
+export function writeDown(script: Script): void {
   const { RECORD_TO } = process.env;
-  if (RECORD_TO) appendFileSync(RECORD_TO, `${JSON.stringify(record(pair.script))}\n`);
+  if (RECORD_TO) appendFileSync(RECORD_TO, `${JSON.stringify(record(script))}\n`);
+}
+
+/** Checks the end of a script, and writes it down. */
+export function finish(pair: Pair): void {
+  if (!pair.oracle.over) pair.legal();
+  assert.equal(pair.mismatch, null, `seed ${pair.script.seed}`);
+  writeDown(pair.script);
 }
 
 /** Runs a script with the first seed that deals the cards it needs. If few do, say from where to look, to save time. */
@@ -29,7 +34,7 @@ export function scenario(
     try {
       const s = new Scenario(mine, theirs, seed, generals);
       script(s);
-      finish(s);
+      finish(s.pair);
       return;
     } catch (error) {
       if (!(error instanceof NotInHand)) throw error;
@@ -47,7 +52,7 @@ export function everySeed(
     try {
       const s = new Scenario(mine, theirs, seed, generals);
       script(s);
-      finish(s);
+      finish(s.pair);
       ran += 1;
     } catch (error) {
       if (!(error instanceof NotInHand)) throw error;

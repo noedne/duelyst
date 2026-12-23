@@ -32,6 +32,8 @@ Rules that no card can show are in [unproven.md](unproven.md).
   still hits back.
 - The replace count resets when your turn ends, not when it starts.
 - Spent mana tiles stay on the board.
+- The mana from a tile counts as a crystal until the turn ends. A player with 8 crystals who has just picked one up
+  can't gain a ninth, and one with none of their own can lose it, which leaves them at minus one.
 - The server accepts attacks on your own units. Set `friendlyFire: false` to refuse them.
 - A unit already queued to die is treated as gone: it blocks no tile, can't be targeted, and
   isn't struck back at.
@@ -223,6 +225,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - Death Knell shuffles the dead Arcanysts it found and forgets the result, which uses up random
   numbers. It brings them back latest turn first, but those of one turn in the order they died.
 - Two Unsevens that die together can pick the same minion. It arrives once.
+- Unseven counts a minion in hand once for each kind of Dying Wish it has, so it is twice as likely to summon Malicious Wisp.
 - Sirocco counts the Golems its owner played from a hand, by who played them, and asks whether each
   is a Golem as it is now.
 - A Dying Wish that reaches units nearby leaves out the tile the unit died on, even once another

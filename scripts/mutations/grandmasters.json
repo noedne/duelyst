@@ -437,7 +437,7 @@
   {
    "name": "wisp limit",
    "file": "packages/kernel/src/actions.ts",
-   "from": "    if (player.maxMana < r.ctx.rules.maxMana) player.maxMana += 1;",
+   "from": "    if (manaCrystals(r.state, action.player) < r.ctx.rules.maxMana) player.maxMana += 1;",
    "to": "    player.maxMana += 1;"
   },
   {

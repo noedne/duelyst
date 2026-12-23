@@ -30,7 +30,7 @@ const hashOf = (...seen: unknown[]) => createHash('sha256').update(canonical(see
 
 /** Plays a script on the new engine alone, for as long as `keep` accepts each hash. `onCard` hears of each card looked up. */
 function play(
-  { decks, seed, startingMana = FINAL_RULES.startingMana, commands }: Script, keep: (hash: string) => boolean, onCard?: (id: number) => void,
+  { decks, seed, startingMana = FINAL_RULES.startingMana, position, commands }: Script, keep: (hash: string) => boolean, onCard?: (id: number) => void,
 ): void {
   const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...FINAL_RULES, startingMana } });
   if (onCard) {
@@ -46,7 +46,7 @@ function play(
   };
   const moves = (state: GameState) => (state.status === 'active' ? engine.legalCommands(state).map(canonical).sort() : []);
 
-  let state = engine.createGame({ decks, seed }, observer);
+  let state = position ? engine.createPosition({ ...position, seed }, observer) : engine.createGame({ decks, seed }, observer);
   if (!keep(hashOf(draws, viewOf(engine.context, state)))) return;
   for (const command of commands) {
     const before = moves(state);

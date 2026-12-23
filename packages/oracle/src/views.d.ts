@@ -4,6 +4,7 @@
 import type { Position } from './original';
 
 export type { Position };
+export type { PositionSetup } from '../../kernel/src/types.ts';
 
 export type Command =
   | { type: 'mulligan'; player: 1 | 2; indices: number[] }

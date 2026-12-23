@@ -1,0 +1,113 @@
+{
+ "themes": [],
+ "mutations": [
+  {
+   "name": "minions placed with Bond or Intensify act again",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "/^Modifier(Bond|Intensify)/.test(modifier.type)",
+   "to": "false"
+  },
+  {
+   "name": "health is set before buffs and auras count",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "  state.status = 'active';\n  wake(r);\n",
+   "to": "  state.status = 'active';\n"
+  },
+  {
+   "name": "a changed Bloodbound Spell is not made",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "    if (first && first.id !== spell) {",
+   "to": "    if (first && first.id === -1) {"
+  },
+  {
+   "name": "minions are always ready",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (card.kind === 'unit') card.exhausted = exhausted;",
+   "to": "if (card.kind === 'unit') card.exhausted = false;"
+  },
+  {
+   "name": "durability is ignored",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "modifier.durability = durability;",
+   "to": "modifier.durability = 3;"
+  },
+  {
+   "name": "max health is ignored",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (setup.maxHealth !== undefined) general.baseHp = setup.maxHealth;",
+   "to": ""
+  },
+  {
+   "name": "a worn artifact's card stays on the board",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "  state.board.splice(state.board.indexOf(card.index), 1);\n",
+   "to": ""
+  },
+  {
+   "name": "a held card isn't told where it is",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "      arriveIn(r, card, 'hand');\n",
+   "to": ""
+  },
+  {
+   "name": "a card in the deck isn't told where it is",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "      arriveIn(r, card, 'deck');\n",
+   "to": ""
+  },
+  {
+   "name": "a deck is never without duplicates",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "noTwoAlike: new Set(all).size === all.length });\n  });\n  ([0, 1]",
+   "to": "noTwoAlike: false });\n  });\n  ([0, 1]"
+  },
+  {
+   "name": "a unit may stand on mana it never took",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (id === MANA_TILE_ID) mana.push(at);",
+   "to": ""
+  },
+  {
+   "name": "nobody notices who is hurt, or a changed spell",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "  wake(r); // for what depends on who is hurt, and what a changed spell costs\n",
+   "to": ""
+  },
+  {
+   "name": "the spell it replaces keeps its discount",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "      first.modifiers = []; // gone at once, so an aura has nothing to take back from it later\n",
+   "to": ""
+  },
+  {
+   "name": "a worn artifact doesn't count as played",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "  card.playedBy = playedBy;\n",
+   "to": ""
+  },
+  {
+   "name": "gaining a crystal forgets the one from a tile",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "if (manaCrystals(r.state, action.player) < r.ctx.rules.maxMana) player.maxMana += 1;",
+   "to": "if (r.state.players[action.player].maxMana < r.ctx.rules.maxMana) player.maxMana += 1;"
+  },
+  {
+   "name": "losing a crystal forgets the one from a tile",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "manaCrystals(r.state, action.player) > 0",
+   "to": "r.state.players[action.player].maxMana > 0"
+  },
+  {
+   "name": "more crystals are lost than there are",
+   "file": "packages/kernel/src/actions.ts",
+   "from": " && manaCrystals(r.state, action.player) > 0",
+   "to": ""
+  },
+  {
+   "name": "Unseven counts each minion once",
+   "file": "packages/kernel/src/wishes.ts",
+   "from": ".map((m) => m.type))].map(() => c));",
+   "to": ".map((m) => m.type))].slice(0, 1).map(() => c));"
+  }
+ ]
+}
