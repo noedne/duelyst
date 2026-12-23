@@ -207,7 +207,7 @@
   {
    "name": "half",
    "file": "packages/kernel/src/spells.ts",
-   "from": "      && (!half || isOnHalf(ctx, unit, half === 'mine' ? player : player === 0 ? 1 : 0))\n",
+   "from": "      && (!half || isOnHalf(ctx, unit, half === 'mine' ? player : opponentOf(player)))\n",
    "to": ""
   },
   {
@@ -237,8 +237,8 @@
   {
    "name": "both order",
    "file": "packages/kernel/src/spells.ts",
-   "from": "[place(generalOf(state, player === 0 ? 1 : 0)), place(general)]",
-   "to": "[place(general), place(generalOf(state, player === 0 ? 1 : 0))]"
+   "from": "[place(generalOf(state, opponentOf(player))), place(general)]",
+   "to": "[place(general), place(generalOf(state, opponentOf(player)))]"
   },
   {
    "name": "twin general",

@@ -77,6 +77,12 @@ export const isActive = (card: Card): boolean => card.played && !card.removed;
 
 export const boardCards = (state: GameState): Card[] => state.board.map((i) => cardAt(state, i));
 
+/** A player's deck, in order. */
+export const deckOf = (state: GameState, player: PlayerIndex): Card[] => state.players[player].deck.map((i) => cardAt(state, i));
+
+/** The other player. For a card of nobody's, the first. */
+export const opponentOf = (player: PlayerIndex | null): PlayerIndex => (player === 0 ? 1 : 0);
+
 export const unitAt = (state: GameState, at: Position): Card | undefined => boardCards(state)
   .find((c) => c.kind === 'unit' && samePlace(c, at));
 
@@ -394,7 +400,7 @@ export function canTarget(
     return onBoard(ctx, front) && !isSeen(state, front) && unit !== undefined && matches(ctx, unit, targets, player);
   }
   const centre = targets.near === 'general' ? generalOf(state, player)
-    : targets.near === 'enemyGeneral' ? generalOf(state, player === 0 ? 1 : 0) : source;
+    : targets.near === 'enemyGeneral' ? generalOf(state, opponentOf(player)) : source;
   if (targets.near === 'allies') {
     if (!isNextToAlly(state, player, at)) return false;
   } else if (targets.near && !(centre && isAdjacent(centre, at))) return false;

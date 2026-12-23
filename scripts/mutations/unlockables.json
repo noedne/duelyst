@@ -21,8 +21,8 @@
   {
    "name": "Tectonic Spikes hits your general first",
    "file": "packages/kernel/src/spells.ts",
-   "from": "for (const owner of [player === 0 ? 1 : 0, player] as const)",
-   "to": "for (const owner of [player, player === 0 ? 1 : 0] as const)"
+   "from": "for (const owner of [opponentOf(player), player] as const)",
+   "to": "for (const owner of [player, opponentOf(player)] as const)"
   },
   {
    "name": "Tectonic Spikes draws twice",
@@ -59,7 +59,7 @@
   {
    "name": "Mana Deathgrip's crystal for the minion's owner",
    "file": "packages/kernel/src/wishes.ts",
-   "from": "player: m.affects?.[0] === 'opponent' ? (card.owner === 0 ? 1 : 0) : card.owner!",
+   "from": "player: m.affects?.[0] === 'opponent' ? opponentOf(card.owner) : card.owner!",
    "to": "player: card.owner!"
   },
   {
@@ -777,7 +777,7 @@
   {
    "name": "throwing away starts with player 1",
    "file": "packages/kernel/src/rollback.ts",
-   "from": "[...players[current].receivers, ...players[1 - current]!.receivers, ...neutralReceivers]",
+   "from": "[...players[current].receivers, ...players[opponentOf(current)].receivers, ...neutralReceivers]",
    "to": "[...players[0].receivers, ...players[1].receivers, ...neutralReceivers]"
   },
   {

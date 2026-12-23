@@ -4,7 +4,7 @@
 
 import type { GameState, ModifierSpec } from './types.ts';
 import type { Resolver } from './resolver.ts';
-import { cardAt } from './queries.ts';
+import { cardAt, opponentOf } from './queries.ts';
 import { coveredBy } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { copyData } from './copy.ts';
@@ -86,7 +86,7 @@ export function restoreSnapshot(r: Resolver): void {
 export function throwAway(r: Resolver): void {
   const { players, current, neutralReceivers } = r.state;
   const gone: number[] = [];
-  for (const index of [...players[current].receivers, ...players[1 - current]!.receivers, ...neutralReceivers]) {
+  for (const index of [...players[current].receivers, ...players[opponentOf(current)].receivers, ...neutralReceivers]) {
     const card = cardAt(r.state, index);
     gone.push(index);
     for (const modifier of [...card.modifiers].reverse()) BEHAVIOURS[modifier.type].thrownAway?.(r, card, modifier, gone);

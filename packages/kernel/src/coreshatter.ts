@@ -3,7 +3,7 @@
 import type { ActionType, Card, Modifier, ModifierType, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { damageOf, isAttack, isDamage, sourceOf, targetOf, type ModifierBehaviour } from './behaviour.ts';
-import { belongsTo, cardAt, costOf, has, hasKind, inFrontOf, isActive, onBoard, spellOf, statsOf } from './queries.ts';
+import { belongsTo, cardAt, costOf, has, hasKind, inFrontOf, isActive, onBoard, spellOf, statsOf, deckOf, opponentOf } from './queries.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { applyModifier, identityOf } from './lifecycle.ts';
 import { freeTilesAround, pickSome } from './spawning.ts';
@@ -16,9 +16,6 @@ import {
   affected, asTiredAs, damage, draw, drawForMe, enemiesAround, enemyGeneral, give, heal, healMyGeneral, healSelf, myGeneral, putInHand, takePlaceOf,
   unitsAround,
 } from './what.ts';
-
-const opponentOf = (card: Card) => (card.owner === 0 ? 1 : 0);
-const deckOf = (r: Resolver, card: Card): Card[] => r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i));
 
 /** Silently summons a random one of these cards from the deck beside a unit. The card is picked first, even if there is no room. */
 function summonOneOf(r: Resolver, card: Card, cards: Card[]): void {
@@ -69,13 +66,13 @@ export const CORESHATTER = {
     }
   }),
   ModifierMyGeneralAttackWatchSpawnRandomEntityFromDeck: myGeneralAttacking((r, card, m) => { // Radiant Standard
-    summonOneOf(r, card, deckOf(r, card).filter((c) => c.kind === 'unit' && costOf(r.ctx, c) === m.amount));
+    summonOneOf(r, card, deckOf(r.state, card.owner!).filter((c) => c.kind === 'unit' && costOf(r.ctx, c) === m.amount));
   }),
 
   // ---- Songhai ----
   ModifierMyMoveWatchAnyReasonDrawCard: after('action', (r, card, _m, a) => myMinionsMoved(r, card, a).includes(card))(drawForMe),
   ModifierBackstabWatchSummonBackstabMinion: backstabbing((r, card, m) => {
-    summonOneOf(r, card, deckOf(r, card).filter((c) => (
+    summonOneOf(r, card, deckOf(r.state, card.owner!).filter((c) => (
       c.kind === 'unit' && costOf(r.ctx, c) <= m.amount! && c.modifiers.some(({ type }) => type === 'ModifierBackstab'))));
   }),
   ModifierBackstabWatchApplyPlayerModifiers: backstabbing((r, card, m) => { for (const general of affected(r, card, m)) give(r, general, m.gives); }),
@@ -115,7 +112,7 @@ export const CORESHATTER = {
   ModifierDyingWishApplyModifiersToGenerals: dyingWish((r, card, m) => { for (const general of affected(r, card, m)) give(r, general, m.gives); }),
   ModifierDyingWishReduceManaCostOfDyingWish: dyingWish((r, card, m) => {
     const hand = r.state.players[card.owner!].hand.flatMap((i) => (i === null ? [] : [cardAt(r.state, i)]));
-    for (const held of [...hand, ...deckOf(r, card)]) if (held.modifiers.some(({ type }) => BEHAVIOURS[type].keyword === 'dyingWish')) give(r, held, m.gives);
+    for (const held of [...hand, ...deckOf(r.state, card.owner!)]) if (held.modifiers.some(({ type }) => BEHAVIOURS[type].keyword === 'dyingWish')) give(r, held, m.gives);
   }),
   // Chittering Tiller. A general at the edge "moves" to where it is, but not if it is blocked.
   ModifierOpeningGambitMoveEnemyGeneralForward: openingGambit((r, card) => {
@@ -152,7 +149,7 @@ export const CORESHATTER = {
     const minion = targetOf(r, a)!;
     for (const m of minion.modifiers.filter(({ active }) => active)) BEHAVIOURS[m.type].grow?.(r, minion, m);
   }),
-  ModifierTakeDamageWatchOpponentDrawCard: damaged((r, card) => draw(r, opponentOf(card))),
+  ModifierTakeDamageWatchOpponentDrawCard: damaged((r, card) => draw(r, opponentOf(card.owner))),
   /** Ready to act once it is there, unless it has already acted. */
   ModifierPseudoRush: {
     removable: false,
@@ -211,7 +208,7 @@ export const CORESHATTER = {
     if (onBoard(r.ctx, to) && !isBlocked(r, to)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, summon: m.summon! });
   }),
   ModifierSummonWatchBurnOpponentCards: summoning()((r, card, m) => { // Mnemovore
-    for (let i = 0; i < m.count!; i += 1) r.submit({ type: 'BurnCardAction', player: opponentOf(card) });
+    for (let i = 0; i < m.count!; i += 1) r.submit({ type: 'BurnCardAction', player: opponentOf(card.owner) });
   }),
   // Scarzig: once it has killed something and lived, all its owner's Scarzigs grow up, wherever they are.
   ModifierKillWatchAndSurviveScarzig: after('afterCleanup', (r, card, _m, a) => {
@@ -224,7 +221,7 @@ export const CORESHATTER = {
       r.submit({ type: 'RemoveCardFromHandAction', target }); // done by whoever's turn it is, as are both for the deck
       r.submit({ type: 'PutCardInHandAction', player, summon: m.summon! });
     }
-    for (const target of deckOf(r, card).filter(({ id }) => id === card.id)) {
+    for (const target of deckOf(r.state, card.owner!).filter(({ id }) => id === card.id)) {
       r.submit({ type: 'RemoveCardFromDeckAction', target });
       r.submit({ type: 'PutCardInDeckAction', target: createCard(r, m.summon!, player) });
     }

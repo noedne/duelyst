@@ -4,11 +4,10 @@ import type { Action, Card, Casting, Effect, EffectOf, ModifierSpec, ModifierTyp
 import type { Resolver } from './resolver.ts';
 import {
   allTiles, baseAtkOf, baseMaxHpOf, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, costOf, definitionOf,
-  factionOf, generalOf, has, isHidden, isLocked, isStunned, matches, must, onBoard, poolOf, samePlace, squareFrom, statsOf, unitDefinition, wornArtifacts,
+  factionOf, generalOf, has, isHidden, isLocked, isStunned, matches, must, onBoard, poolOf, samePlace, squareFrom, statsOf, unitDefinition,
+  wornArtifacts, deckOf, opponentOf,
 } from './queries.ts';
 import { BEHAVIOURS, hatch } from './modifiers.ts';
-
-const BATTLE_PET = 7; // the race
 import { callPet } from './pets.ts';
 import { freeTilesAround, isOurTile, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
 import {
@@ -16,7 +15,10 @@ import {
 } from './board.ts';
 import { applyModifier, gained, identityOf, removeModifier } from './lifecycle.ts';
 import { keywordsOf } from './sharing.ts';
+import { asTiredAs } from './what.ts';
 import { timesCast } from './intensify.ts';
+
+const BATTLE_PET = 7; // the race
 
 const sourceOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.source));
 const ownerOf = (card: Card) => must(card.owner);
@@ -39,7 +41,7 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
     const generals = ([0, 1] as const).map((p) => generalOf(state, p)); // even those that can't be found
     const { half, awayFromGenerals, byTile, alone } = area;
     const units = unitsOnBoard(r).filter((unit) => matches(ctx, unit, area.units, player) && within.some((t) => samePlace(t, unit))
-      && (!half || isOnHalf(ctx, unit, half === 'mine' ? player : player === 0 ? 1 : 0))
+      && (!half || isOnHalf(ctx, unit, half === 'mine' ? player : opponentOf(player)))
       && (!awayFromGenerals || !generals.some((general) => isAdjacent(general, unit)))
       && (!alone || !unitsOnBoard(r).some((other) => other.owner === unit.owner && isAdjacent(other, unit) && !isDoomed(r, other))));
     return byTile ? allTiles(ctx).filter((t) => units.some((unit) => samePlace(t, unit))) : units.map(place);
@@ -49,9 +51,9 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
     case 'nowhere': return [];
     case 'square': return squareFrom(ctx, at) ?? [];
     case 'middle': return blockAround(ctx, at) ?? [];
-    case 'bothGenerals': return [place(generalOf(state, player === 0 ? 1 : 0)), place(general)];
+    case 'bothGenerals': return [place(generalOf(state, opponentOf(player))), place(general)];
     case 'ownGeneral': return [place(general)];
-    case 'enemyGeneral': return [place(generalOf(state, player === 0 ? 1 : 0))];
+    case 'enemyGeneral': return [place(generalOf(state, opponentOf(player)))];
     case 'inFrontOfGeneral': {
       const front = { x: general.x + (player === 0 ? 1 : -1), y: general.y };
       return onBoard(ctx, front) ? [front] : [];
@@ -81,12 +83,12 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
     case 'row': return allTiles(ctx).filter((t) => t.y === at.y);
     case 'threeInColumn': return allTiles(ctx).filter((t) => t.x === at.x && Math.abs(t.y - at.y) <= 1);
     case 'enemiesInGeneralsColumn': {
-      const enemy = generalOf(state, player === 0 ? 1 : 0);
+      const enemy = generalOf(state, opponentOf(player));
       return allTiles(ctx).filter((t) => t.x === enemy.x && unitStillAt(r, t)?.owner === enemy.owner);
     }
     default: {
       if ('plus' in area) {
-        const other = place(generalOf(state, area.plus === 'ownGeneral' ? player : player === 0 ? 1 : 0));
+        const other = place(generalOf(state, area.plus === 'ownGeneral' ? player : opponentOf(player)));
         return samePlace(other, at) ? [other] : [place(at), other];
       }
       if ('ownTiles' in area) {
@@ -96,11 +98,11 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
         return pickSome(r, unitsOnBoard(r).filter((unit) => unit.owner !== player && !unit.general), area.randomEnemies).map(place);
       }
       if ('randomOnTheirSide' in area) {
-        const theirs = allTiles(ctx).filter((t) => isOnHalf(ctx, t, player === 0 ? 1 : 0) && !isBlocked(r, t));
+        const theirs = allTiles(ctx).filter((t) => isOnHalf(ctx, t, opponentOf(player)) && !isBlocked(r, t));
         return pickSome(r, theirs, area.randomOnTheirSide);
       }
       if ('randomAnywhere' in area) return pickSome(r, allTiles(ctx).filter((t) => !isBlocked(r, t)), area.randomAnywhere);
-      if ('randomNearEnemyGeneral' in area) return pickSome(r, freeTilesAround(r, generalOf(state, player === 0 ? 1 : 0)), area.randomNearEnemyGeneral);
+      if ('randomNearEnemyGeneral' in area) return pickSome(r, freeTilesAround(r, generalOf(state, opponentOf(player))), area.randomNearEnemyGeneral);
       return pickSome(r, freeTilesAround(r, general), area.randomNearGeneral);
     }
   }
@@ -159,11 +161,7 @@ function findCards(r: Resolver, player: PlayerIndex, from: PoolFilter[], count: 
     r.submit({ type: 'PutCardInHandAction', player, summon: pickFromPool(r, from), ...(summonWith ? { summonWith: summonWith.map(gained) } : {}) });
   }
 }
-const asTiredAs = ({ exhausted, movesMade, attacksMade }: Card): ModifierSpec => ({
-  type: 'ModifierTransformed', exhaustion: { exhausted, movesMade, attacksMade },
-});
 const spellOf = (r: Resolver, action: Action) => cardAt(r.state, must(action.target));
-const deckOf = (r: Resolver, player: PlayerIndex): Card[] => r.state.players[player].deck.map((i) => cardAt(r.state, i));
 const tilesOf = (r: Resolver, player: PlayerIndex, id: number): number => boardCards(r.state)
   .filter((c) => c.kind === 'tile' && c.id === id && c.owner === player).length;
 /** Units next to one, in the order of the tiles. Some of the original's spells count those that can't be targeted. */
@@ -183,12 +181,12 @@ interface Spot {
 }
 type Effects = { [T in Effect['type']]: (spot: Spot, effect: EffectOf<T>) => void };
 
-/** Dying Wishes that act for whoever cast the spell that gave them. */
 const artifactGives = (r: Resolver, id: number): readonly ModifierSpec[] => {
   const definition = definitionOf(r.ctx, id);
   return definition.kind === 'artifact' ? definition.gives : [];
 };
 const FORGED: ModifierSpec = { type: 'ModifierForgedArtifactDescription' };
+/** Dying Wishes that act for whoever cast the spell that gave them. */
 const FOR_CASTER: ReadonlySet<ModifierType> = new Set(['ModifierShadowScar', 'ModifierInkhornGaze']);
 
 const EFFECTS: Effects = {
@@ -218,7 +216,7 @@ const EFFECTS: Effects = {
     for (const target of enemies) r.submit({ type: 'DamageAction', player: ownerOf(unit), source: spellOf(r, action), target, amount: effect.amount });
   },
   betray({ r, player }) {
-    const target = generalOf(r.state, player === 0 ? 1 : 0);
+    const target = generalOf(r.state, opponentOf(player));
     for (const source of neighbours(r, target, anyUnitStillAt).filter((u) => u.owner === target.owner)) {
       if (statsOf(r.ctx, source).atk > 0) r.submit({ type: 'ForcedAttackAction', player, source, target });
     }
@@ -365,7 +363,7 @@ const EFFECTS: Effects = {
     if (!unit) return;
     const { atk } = statsOf(r.ctx, unit);
     r.submit({ type: 'KillAction', player, target: unit });
-    r.submit({ type: 'DamageAction', player, target: generalOf(r.state, player === 0 ? 1 : 0), amount: atk });
+    r.submit({ type: 'DamageAction', player, target: generalOf(r.state, opponentOf(player)), amount: atk });
   },
   damagePerTile({ r, player, at, unit }, effect) {
     const elsewhere = boardCards(r.state).filter((c) => c.kind === 'tile' && c.id === effect.tile && c.owner === player && !samePlace(c, at));
@@ -389,7 +387,7 @@ const EFFECTS: Effects = {
   },
   // A player whose general has no room left still rolls for a minion, once.
   summonHands({ r, player }) {
-    const hands = ([player, player === 0 ? 1 : 0] as const).map((owner) => ({
+    const hands = ([player, opponentOf(player)] as const).map((owner) => ({
       owner,
       general: generalOf(r.state, owner),
       minions: r.state.players[owner].hand.flatMap((i) => (
@@ -445,7 +443,7 @@ const EFFECTS: Effects = {
     }
   },
   stealArtifact({ r, action, player }) {
-    const enemy = generalOf(r.state, player === 0 ? 1 : 0);
+    const enemy = generalOf(r.state, opponentOf(player));
     const worn = wornArtifacts(r.state, enemy);
     if (worn.length === 0) return;
     const taken = worn[r.randomInt(worn.length)]!;
@@ -477,7 +475,7 @@ const EFFECTS: Effects = {
   ready({ r, player, unit }) { if (unit) r.submit({ type: 'RefreshExhaustionAction', player, target: unit }); },
   healFully({ r, player, unit }) { if (unit && unit.damage > 0) r.submit({ type: 'HealAction', player, target: unit, amount: unit.damage }); },
   damageByHand({ r, action, player, unit, missed }, effect) {
-    const held = r.state.players[player === 0 ? 1 : 0].hand.filter((i) => i !== null).length;
+    const held = r.state.players[opponentOf(player)].hand.filter((i) => i !== null).length;
     if (effect.unlessNone && held === 0) return;
     if (unit || missed) r.submit({ type: 'DamageAction', player, source: effect.unlessNone ? spellOf(r, action) : null, target: unit, amount: held });
   },
@@ -563,7 +561,7 @@ const EFFECTS: Effects = {
     }
   },
   removeRandomArtifact({ r, player }, effect) {
-    const enemy = generalOf(r.state, player === 0 ? 1 : 0);
+    const enemy = generalOf(r.state, opponentOf(player));
     if (!effect.ifCrowded || freeTilesAround(r, enemy).length === 0) r.submit({ type: 'RemoveRandomArtifactAction', target: isHidden(enemy) ? null : enemy });
   },
   removeArtifacts({ r, unit, missed }) { if (unit || missed) r.submit({ type: 'RemoveArtifactsAction', target: unit }); },
@@ -573,7 +571,7 @@ const EFFECTS: Effects = {
     r.submit({ type: 'PutCardInHandAction', player: ownerOf(unit), summon: unit.id, summonWith: [...identityOf(r, unit), ...(effect.with ?? []).map(gained)] });
   },
   summonFromEnemyDeck({ r, player, at }) {
-    const [stolen] = pickFromDeck(r, player === 0 ? 1 : 0, 'unit', 1);
+    const [stolen] = pickFromDeck(r, opponentOf(player), 'unit', 1);
     if (!stolen) return;
     stolen.owner = player; // for now, even if it has to stay where it is
     if (!isBlocked(r, at)) r.submit({ type: 'PlayCardSilentlyAction', player, to: at, target: stolen });
@@ -585,15 +583,15 @@ const EFFECTS: Effects = {
   drawKind({ r, player }, effect) {
     for (const card of pickFromDeck(r, player, effect.kind, effect.count, effect.race)) r.submit({ type: 'DrawCardAction', player, target: card });
   },
-  giveOpponent({ r, player }, effect) { r.submit({ type: 'PutCardInHandAction', player: player === 0 ? 1 : 0, summon: effect.card }); },
+  giveOpponent({ r, player }, effect) { r.submit({ type: 'PutCardInHandAction', player: opponentOf(player), summon: effect.card }); },
   draw({ r, player }, effect) {
-    const opponent = player === 0 ? 1 : 0;
+    const opponent = opponentOf(player);
     if (effect.who === 'opponentThenMe') r.submit({ type: 'DrawCardAction', player: opponent });
     r.submit({ type: 'DrawCardAction', player });
     if (effect.who === 'both') r.submit({ type: 'DrawCardAction', player: opponent });
   },
   swapDeckCards({ r, player }) {
-    const opponent = player === 0 ? 1 : 0;
+    const opponent = opponentOf(player);
     const theirs = r.state.players[opponent].deck;
     const theirCard = theirs[r.randomInt(theirs.length)];
     const mine = r.state.players[player].deck;
@@ -606,7 +604,7 @@ const EFFECTS: Effects = {
     }
   },
   damageGenerals({ r, player }, effect) {
-    for (const owner of [player === 0 ? 1 : 0, player] as const) {
+    for (const owner of [opponentOf(player), player] as const) {
       r.submit({ type: 'DamageAction', player, target: generalOf(r.state, owner), amount: effect.amount });
     }
   },
@@ -758,12 +756,12 @@ const EFFECTS: Effects = {
     for (let i = 0; last && i < count; i += 1) r.submit({ type: 'PutCardInDeckAction', player, summon: last.id });
   },
   drawAnother({ r, player, unit }) {
-    const target = deckOf(r, player).find(({ id }) => id === unit?.id);
+    const target = deckOf(r.state, player).find(({ id }) => id === unit?.id);
     if (target) r.submit({ type: 'DrawCardAction', player, target });
   },
   // In the order the deck first has them. Which copy, then where it goes.
   summonEach({ r, action, player }, { cards }) {
-    const deck = deckOf(r, player).filter(({ id }) => cards.includes(id));
+    const deck = deckOf(r.state, player).filter(({ id }) => cards.includes(id));
     for (const each of new Set(deck.map(({ id }) => id))) {
       const [target] = pickSome(r, deck.filter(({ id }) => id === each), 1);
       for (const to of pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), 1)) {
@@ -784,7 +782,7 @@ const EFFECTS: Effects = {
   // The same cards change hands, not copies. All are picked before any leaves. The original doesn't notice that the deck
   // has changed, so for a while its owner's events reach these cards as well: a stolen minion can strike back twice.
   stealDeck({ r, player }) {
-    const opponent = player === 0 ? 1 : 0;
+    const opponent = opponentOf(player);
     const { deck } = r.state.players[opponent];
     const room = r.state.players[player].hand.filter((i) => i === null).length;
     const stolen: Card[] = [];
@@ -803,7 +801,7 @@ const EFFECTS: Effects = {
     r.submit({ type: 'DamageAction', player, target: unit, amount });
   },
   stealMinion({ r, player }, { buff }) {
-    const opponent = player === 0 ? 1 : 0;
+    const opponent = opponentOf(player);
     for (const minion of pickFromDeck(r, opponent, 'unit', 1)) {
       const copy = cloneUnit(r, minion, player);
       copy.unattached.push(gained(buff));

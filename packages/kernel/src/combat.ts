@@ -3,7 +3,9 @@
 import type { Action, Card, ModifierSpec, ModifierType, PlayerIndex, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { damageOf, dealtBy, isAttack, isChosenAttack, isDamage, isSpellDamage, sourceOf, targetOf, type ModifierBehaviour } from './behaviour.ts';
-import { allTiles, cardAt, EGG, definitionOf, factionOf, isActive, belongsTo, raceOf, samePlace, statsOf, hasKind } from './queries.ts';
+import {
+  allTiles, cardAt, EGG, definitionOf, factionOf, isActive, belongsTo, raceOf, samePlace, statsOf, hasKind, deckOf, opponentOf,
+} from './queries.ts';
 import { freeTilesAround, isOurTile, pickFromPool, pickSome } from './spawning.ts';
 import { hatch } from './modifiers.ts';
 import { applyModifier, createFromList, identityOf, listed } from './lifecycle.ts';
@@ -46,7 +48,7 @@ export const COMBAT = {
   ModifierWildTahr: enemyAttacking((r, card, m) => give(r, card, m.gives)),
   // Scroll Bandit: any attack from behind, whether or not its Backstab is working. The spell changes hands: it isn't a copy.
   ModifierBackstabWatchStealSpellFromDeck: backstabbing((r, card) => {
-    const theirs = r.state.players[card.owner === 0 ? 1 : 0].deck.map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'spell');
+    const theirs = deckOf(r.state, opponentOf(card.owner)).filter((c) => c.kind === 'spell');
     for (const spell of pickSome(r, theirs, 1)) {
       r.submit({ type: 'RemoveCardFromDeckAction', target: spell, option: 'changingHands' });
       r.submit({ type: 'PutCardInHandAction', player: card.owner!, target: spell });
@@ -286,7 +288,7 @@ export const COMBAT = {
   ModifierKillWatchRefreshExhaustion: killing((r, card) => r.submit({ type: 'RefreshExhaustionAction', source: card, target: card })),
   // Deceptib0t: a Mech from its owner's deck, but never another of itself. Picks the Mech, then the tile.
   ModifierKillWatchDeceptibot: killing((r, card) => {
-    const mechs = r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i))
+    const mechs = deckOf(r.state, card.owner!)
       .filter((c) => c.kind === 'unit' && raceOf(r.ctx, c) === MECH && c.id !== card.id);
     for (const target of pickSome(r, mechs, 1)) {
       for (const to of pickSome(r, freeTilesAround(r, card), 1)) r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target });

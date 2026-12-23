@@ -3,7 +3,7 @@
 import type { Card, Modifier, ModifierType } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { targetOf, type ModifierBehaviour } from './behaviour.ts';
-import { allTiles, baseAtkOf, cardAt, EGG, definitionOf, isActive, belongsTo, samePlace, spellOf } from './queries.ts';
+import { allTiles, baseAtkOf, cardAt, EGG, definitionOf, isActive, belongsTo, samePlace, spellOf, deckOf, opponentOf } from './queries.ts';
 import { freeTilesAround, pickSome } from './spawning.ts';
 import { PLAYS } from './plays.ts';
 import { shareKeywords } from './sharing.ts';
@@ -97,7 +97,7 @@ export const REACTIONS = {
     action(r, card, m, a) {
       const unit = targetOf(r, a);
       if (a.type !== 'PlayCardFromHandAction' || a.player !== card.owner || unit?.kind !== 'unit' || unit.index === m.sourceCard || !flies(unit)) return;
-      const flyers = r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'unit' && flies(c));
+      const flyers = deckOf(r.state, card.owner!).filter((c) => c.kind === 'unit' && flies(c));
       for (const target of pickSome(r, flyers, 1)) r.submit({ type: 'DrawCardAction', player: card.owner!, target, immediate: true });
     },
   },
@@ -119,7 +119,7 @@ export const REACTIONS = {
   }),
   ModifierSummonWatchFromActionBarByRaceBothPlayersDraw: summoning((r, card, m, a) => fromHand(r, card, m, a) && ofRace(r, card, m, a))((r, card) => {
     draw(r, card.owner);
-    draw(r, card.owner === 0 ? 1 : 0);
+    draw(r, opponentOf(card.owner));
   }),
   ModifierSummonWatchMechsShareKeywords: {
     activated(r, card) { shareKeywords(r, card, MECH); },

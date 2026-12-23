@@ -3,7 +3,7 @@
 import type { ActionType, Card, Modifier, ModifierSpec, ModifierType } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import type { ModifierBehaviour } from './behaviour.ts';
-import { cardAt, generalOf } from './queries.ts';
+import { cardAt, generalOf, opponentOf } from './queries.ts';
 import { PLAYS } from './plays.ts';
 import { applyModifier, removeModifier } from './lifecycle.ts';
 import { createCard } from './board.ts';
@@ -59,7 +59,7 @@ export const INTENSIFY = {
     for (const spec of m.gives ?? []) applyModifier(r, card, timesOver(spec, times));
   }),
   ModifierIntensifyDamageEnemyGeneral: intensify((r, card, m, times) => {
-    const target = generalOf(r.state, card.owner === 0 ? 1 : 0);
+    const target = generalOf(r.state, opponentOf(card.owner));
     r.submit({ type: 'DamageAction', player: card.owner!, source: card, target, amount: m.amount! * times });
   }),
   ModifierIntensifyDamageNearby: intensify((r, card, m, times) => { // friends and generals too

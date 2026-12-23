@@ -459,8 +459,8 @@
   {
    "name": "Scroll Bandit steals any card",
    "file": "packages/kernel/src/combat.ts",
-   "from": "map((i) => cardAt(r.state, i)).filter((c) => c.kind === 'spell');\n    for (const spell",
-   "to": "map((i) => cardAt(r.state, i));\n    for (const spell"
+   "from": "deckOf(r.state, opponentOf(card.owner)).filter((c) => c.kind === 'spell');\n    for (const spell",
+   "to": "deckOf(r.state, opponentOf(card.owner));\n    for (const spell"
   },
   {
    "name": "Duskweaver always gives the first wish",
@@ -783,8 +783,8 @@
   {
    "name": "Evolutionary Apex starts with the opponent",
    "file": "packages/kernel/src/spells.ts",
-   "from": "const hands = ([player, player === 0 ? 1 : 0] as const)",
-   "to": "const hands = ([player === 0 ? 1 : 0, player] as const)"
+   "from": "const hands = ([player, opponentOf(player)] as const)",
+   "to": "const hands = ([opponentOf(player), player] as const)"
   },
   {
    "name": "Flawless Reflection takes neighbours over",
@@ -807,7 +807,7 @@
   {
    "name": "Icebreak Ambush lands on your side",
    "file": "packages/kernel/src/spells.ts",
-   "from": "isOnHalf(ctx, t, player === 0 ? 1 : 0) && !isBlocked(r, t)",
+   "from": "isOnHalf(ctx, t, opponentOf(player)) && !isBlocked(r, t)",
    "to": "isOnHalf(ctx, t, player) && !isBlocked(r, t)"
   },
   {
