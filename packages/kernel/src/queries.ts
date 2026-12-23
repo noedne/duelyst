@@ -438,7 +438,7 @@ export function shrugsOff(ctx: Context, state: GameState, spell: number, player:
   const definition = definitionOf(ctx, spell);
   const unit = unitAt(state, at);
   return definition.kind === 'spell' && definition.direct === true
-    && unit !== undefined && unit.owner !== player && has(unit, 'ModifierImmuneToSpellsByEnemy');
+    && unit !== undefined && (has(unit, 'ModifierImmuneToSpells') || (unit.owner !== player && has(unit, 'ModifierImmuneToSpellsByEnemy')));
 }
 
 /** How far a player's MECHAZ0R is, in parts. */

@@ -16,6 +16,7 @@ import { INTENSIFY } from './intensify.ts';
 import { CORESHATTER } from './coreshatter.ts';
 import { TRIALS } from './trials.ts';
 import { POOLS } from './pools.ts';
+import { DUELYST2 } from './duelyst2.ts';
 import { counter } from './counter.ts';
 import {
   allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf,
@@ -68,6 +69,10 @@ const setHatching: NonNullable<ModifierBehaviour['ownerChanged']> = (resolver, c
   modifier.durationEndTurn = modifier.endTurnsElapsed + (resolver.state.current === card.owner ? 2 : 1);
 };
 
+const setHatchingLater: NonNullable<ModifierBehaviour['ownerChanged']> = (resolver, card, modifier) => {
+  modifier.durationEndTurn = modifier.endTurnsElapsed + (resolver.state.current === card.owner ? 3 : 2);
+};
+
 /** Replaces an egg with what is in it. */
 export function hatch(resolver: Resolver, card: Card, modifier: Modifier): void {
   const player = card.owner!;
@@ -95,6 +100,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
   ...CORESHATTER,
   ...TRIALS,
   ...POOLS,
+  ...DUELYST2,
 
   Modifier: { activeIn: 'everywhere' }, // plain buffs and auras
   PlayerModifierBattlePetManager: { activeIn: 'everywhere', removable: false }, // see pets.ts
@@ -282,6 +288,15 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
     attaching: setHatching,
     activated: setHatching,
     ownerChanged: setHatching,
+    expired: hatch,
+  },
+  ModifierD2Egg: { // Duelyst II's take a turn longer
+    limit: 1,
+    identity: true,
+    sharesList: true,
+    attaching: setHatchingLater,
+    activated: setHatchingLater,
+    ownerChanged: setHatchingLater,
     expired: hatch,
   },
   // For units that turn into something else for a while.
