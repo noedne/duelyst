@@ -1,12 +1,13 @@
 // Plays the same game on both engines and reports the first difference.
 
 import {
-  createEngine, fallenMinions, FINAL_RULES, type Command, type Engine, type GameEvent, type GameState, type Position,
-  type PositionSetup, type RandomDraw, type Ruleset,
+  createEngine, fallenMinions, type Command, type Engine, type GameEvent, type GameState, type Position,
+  type PositionSetup, type RandomDraw,
 } from '../../kernel/src/index.ts';
 import {
-  ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS, POOL, SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS,
+  ABILITY_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS, SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS,
 } from '../../cards/src/index.ts';
+import { DUELYST, type Game } from '../../cards/src/game.ts';
 import { Oracle, SeededRng, type ActionEntry, type OracleGame, type View } from './oracle.ts';
 import { NO_TWO_ALIKE, THEMES } from './themes.ts';
 import { comparable, viewOf } from './view.ts';
@@ -77,10 +78,10 @@ export class Pair {
   private draws: RandomDraw[] = [];
   private seen = { trace: 0, draws: 0, started: 0 };
 
-  constructor(setup: Setup, rules: Ruleset = FINAL_RULES) {
+  constructor(setup: Setup, game: Game = DUELYST) {
     this.script = { ...setup, commands: [] };
-    const { decks, seed, startingMana = FINAL_RULES.startingMana, position } = setup;
-    const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...rules, startingMana } });
+    const { decks, seed, startingMana = game.rules.startingMana, position } = setup;
+    const engine = createEngine({ ...game, rules: { ...game.rules, startingMana } });
     this.engine = engine;
     this.oracle = new Oracle({ decks, startingMana, rng: new SeededRng(seed), ...(position ? { position } : {}) });
     const observer = { onDraw: (d: RandomDraw) => { this.draws.push(d); } };
@@ -178,9 +179,9 @@ export const WEIGHTS: Record<string, number> = {
 };
 
 /** A random game. Half the bots avoid attacking their own units, which makes games longer. */
-export function randomGame(seed: number, rules?: Ruleset): Result {
+export function randomGame(seed: number, game = DUELYST): Result {
   const bot = new SeededRng(seed ^ 0x5bd1e995);
-  const size = bot.next() < 0.25 ? 8 + bot.int(8) : 39; // small decks run out, testing fatigue
+  const size = bot.next() < 0.25 ? 8 + bot.int(8) : game.deckSize - 1; // small decks run out, testing fatigue
   // Every other game is a pressure test: full mana, and decks of only a few ability cards.
   const pressure = seed % 2 === 1;
   const focus = [...Array.from({ length: 3 }, () => bot.pick(PLAYABLE)), bot.pick(ARTIFACTS)];
@@ -189,7 +190,7 @@ export function randomGame(seed: number, rules?: Ruleset): Result {
   const deck = () => [bot.pick(GENERALS), ...Array.from({ length: size }, pick)];
   const sensible = bot.next() < 0.5;
   const setup: Setup = { seed, decks: [deck(), deck()], ...(pressure ? { startingMana: 9 } : {}) };
-  return playOut(setup, bot, { weights: WEIGHTS, sensible, maxTurns: 150, rules });
+  return playOut(setup, bot, { weights: WEIGHTS, sensible, maxTurns: 150, game });
 }
 
 /** A game with full mana and both decks drawn mostly from one theme, or from six random minions. */
@@ -201,7 +202,7 @@ export function themedGame(seed: number, theme?: string): Result & { theme: stri
   const pool = THEMES[name] ?? Array.from({ length: 6 }, () => bot.pick(minions));
   const deck = () => {
     const cards = [bot.pick(GENERALS)];
-    while (cards.length < 40) {
+    while (cards.length < DUELYST.deckSize) {
       const card = bot.pick(bot.next() < 0.85 ? pool : PLAYABLE);
       if (!NO_TWO_ALIKE.has(name) || !cards.includes(card)) cards.push(card);
     }
@@ -212,14 +213,14 @@ export function themedGame(seed: number, theme?: string): Result & { theme: stri
 }
 
 /** Plays random legal commands until the game ends or the engines disagree. */
-export function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, rules }: {
-  weights: Record<string, number>; sensible: boolean; maxTurns: number; rules?: Ruleset | undefined;
+export function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, game = DUELYST }: {
+  weights: Record<string, number>; sensible: boolean; maxTurns: number; game?: Game;
 }): Result {
-  const pair = new Pair(setup, rules);
+  const pair = new Pair(setup, game);
 
   for (const player of setup.position ? [] : [1, 2] as const) {
     const held = pair.state.players[player === 1 ? 0 : 1].hand.flatMap((card, i) => (card === null ? [] : [i])).reverse(); // a sixth card if one starts in hand
-    if (!pair.mismatch) pair.apply({ type: 'mulligan', player, indices: held.filter(() => bot.next() < 0.4).slice(0, 2) });
+    if (!pair.mismatch) pair.apply({ type: 'mulligan', player, indices: held.filter(() => bot.next() < 0.4).slice(0, game.rules.mulligans) });
   }
   while (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over && pair.state.turn < maxTurns) {
     let commands = pair.legal();
@@ -238,8 +239,8 @@ export function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { wei
 }
 
 /** Replays a script, skipping commands the original no longer allows. */
-export function runScript({ commands, ...setup }: Script, rules?: Ruleset): Result {
-  const pair = new Pair(setup, rules);
+export function runScript({ commands, ...setup }: Script, game = DUELYST): Result {
+  const pair = new Pair(setup, game);
   for (const command of commands) {
     if (pair.mismatch || pair.coverage.crashed) break;
     const allowed = command.type === 'mulligan'
@@ -263,14 +264,14 @@ const kindOf = ({ what, differences: [first = ''] }: Mismatch) =>
  * Removes commands, in ever smaller blocks, for as long as the engines still disagree in the same way
  * as `mismatch`, so that the example still shows the same bug. Null if replaying it doesn't.
  */
-export function shrink(script: Script, mismatch: Mismatch, rules?: Ruleset): Result | null {
+export function shrink(script: Script, mismatch: Mismatch, game = DUELYST): Result | null {
   const same = (result: Result) => result.mismatch !== null && kindOf(result.mismatch) === kindOf(mismatch);
-  let best = runScript(script, rules);
+  let best = runScript(script, game);
   if (!same(best)) return null;
   for (let size = Math.ceil(best.script.commands.length / 2); size >= 1; size = size === 1 ? 0 : Math.ceil(size / 2)) {
     for (let at = best.script.commands.length - 1; at >= 0; at -= size) {
       const commands = best.script.commands.toSpliced(Math.max(0, at - size + 1), size);
-      const attempt = runScript({ ...script, commands }, rules);
+      const attempt = runScript({ ...script, commands }, game);
       if (same(attempt) && attempt.script.commands.length < best.script.commands.length) best = attempt;
     }
   }

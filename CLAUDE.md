@@ -70,7 +70,8 @@ seeds that haven't been used, on the exact code being committed.
   `modifiers.ts`, with Build in
   `building.ts` and shared keywords in `sharing.ts`, `legality.ts`
   decides what a player may do, `queries.ts` answers questions about a state.
-- `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped. `shared.ts` has what several files are
+- `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped. `game.ts` bundles the cards, the
+  random-pick pool, the rules and the deck size as `DUELYST`: take that rather than its parts, and read hand and deck sizes from it. `shared.ts` has what several files are
   written with, such as `minion()` and `buff()`, and `ids.ts` the tribes, factions and cards that several name.
 - `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`. It is
   JavaScript that `tsc` checks through JSDoc. `views.d.ts` is what it gives the parity package, and

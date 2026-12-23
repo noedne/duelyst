@@ -6,6 +6,7 @@ import { appendFileSync } from 'node:fs';
 import { statsOf, type Card, type Command, type Position } from '../../kernel/src/index.ts';
 import { Pair, type Script } from '../src/compare.ts';
 import { record } from '../src/recording.ts';
+import { DUELYST } from '../../cards/src/game.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 export const at = (x: number, y: number): Position => ({ x, y });
@@ -64,9 +65,9 @@ export function everySeed(
 export class Scenario {
   readonly pair: Pair;
 
-  /** Cards are repeated to fill 39-card decks. */
+  /** Cards are repeated to fill a deck. */
   constructor(mine: number[], theirs: number[], seed: number, generals: [number, number]) {
-    const deck = (general: number, cards: number[]) => [general, ...Array.from({ length: 39 }, (_, i) => cards[i % cards.length]!)];
+    const deck = (general: number, cards: number[]) => [general, ...Array.from({ length: DUELYST.deckSize - 1 }, (_, i) => cards[i % cards.length]!)];
     this.pair = new Pair({ decks: [deck(generals[0], mine), deck(generals[1], theirs)], seed, startingMana: 9 });
     this.do({ type: 'mulligan', player: 1, indices: [] }, { type: 'mulligan', player: 2, indices: [] });
   }

@@ -8,8 +8,8 @@
 import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { createEngine, fallenMinions, FINAL_RULES, type GameEvent, type GameState, type RandomDraw } from '../../kernel/src/index.ts';
-import { ALL_CARDS, POOL } from '../../cards/src/index.ts';
+import { createEngine, fallenMinions, type GameEvent, type GameState, type RandomDraw } from '../../kernel/src/index.ts';
+import { DUELYST } from '../../cards/src/game.ts';
 import type { Script } from './compare.ts';
 import { comparable, viewOf } from './view.ts';
 
@@ -30,9 +30,9 @@ const hashOf = (...seen: unknown[]) => createHash('sha256').update(canonical(see
 
 /** Plays a script on the new engine alone, for as long as `keep` accepts each hash. `onCard` hears of each card looked up. */
 function play(
-  { decks, seed, startingMana = FINAL_RULES.startingMana, position, commands }: Script, keep: (hash: string) => boolean, onCard?: (id: number) => void,
+  { decks, seed, startingMana = DUELYST.rules.startingMana, position, commands }: Script, keep: (hash: string) => boolean, onCard?: (id: number) => void,
 ): void {
-  const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...FINAL_RULES, startingMana } });
+  const engine = createEngine({ ...DUELYST, rules: { ...DUELYST.rules, startingMana } });
   if (onCard) {
     const { cards } = engine.context;
     const get = cards.get.bind(cards);
