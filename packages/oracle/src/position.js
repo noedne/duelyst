@@ -4,9 +4,9 @@
 // the session is told to look at itself again. Here nothing works until everything is in its place.
 
 const { SDK } = require('./sdk');
-const Bond = require('app/sdk/modifiers/modifierBond.coffee');
-const Intensify = require('app/sdk/modifiers/modifierIntensify.coffee');
-const SummonFromHand = require('app/sdk/modifiers/modifierOnSummonFromHand.coffee');
+const Bond = require('app/sdk/modifiers/modifierBond');
+const Intensify = require('app/sdk/modifiers/modifierIntensify');
+const SummonFromHand = require('app/sdk/modifiers/modifierOnSummonFromHand');
 
 /**
  * @typedef {import('./original').Session} Session

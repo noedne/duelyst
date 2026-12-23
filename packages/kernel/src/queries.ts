@@ -415,7 +415,7 @@ export function canTarget(
 
     if (targets.on !== undefined && !isOwnTile(state, player, targets.on, at)) return false;
     if (targets.behindEnemies && !boardCards(state).some((c) => c.kind === 'unit' && c.owner !== player && !isHidden(c) && isBehind(at, c))) return false;
-    if (targets.ifFallen && fallenMinions(state, player).length === 0) return false;
+    if (targets.ifFallen && fallenMinions(ctx, state, player).length === 0) return false;
     const start = targets.from === 'general' ? generalOf(state, player) : source;
     return targets.within === undefined
       || (start !== undefined && Math.abs(start.x - at.x) + Math.abs(start.y - at.y) <= targets.within);
@@ -457,7 +457,7 @@ export function wornArtifacts(state: GameState, general: Card): Modifier[][] {
 }
 
 /** A player's dead minions, latest turn first, with any that have died in a step not yet over. */
-export function fallenMinions(state: GameState, player: PlayerIndex, step?: { turn: number; deaths: number[] }): Card[] {
+export function fallenMinions({ rules }: Context, state: GameState, player: PlayerIndex, step?: { turn: number; deaths: number[] }): Card[] {
   const turns = state.fallen.map((list) => [...list]);
   if (step) {
     while (turns.length <= step.turn) turns.push([]);
@@ -466,6 +466,7 @@ export function fallenMinions(state: GameState, player: PlayerIndex, step?: { tu
   // Once a turn has ended and until the next one starts, the original lists it twice: as the
   // turn being played and as the latest finished one.
   if (state.turnEnded) turns.splice(state.turn, 0, [...turns[state.turn - 1] ?? []]);
+  if (rules.latestDeathFirst) for (const turn of turns) turn.reverse();
   return turns.reverse().flat().map((i) => cardAt(state, i)).filter((card) => card.removed && card.owner === player);
 }
 

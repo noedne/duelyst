@@ -5,7 +5,7 @@
 //   game.apply(command); runs it, recording every resulting action
 //   game.state();        ID-free state
 
-const { SDK } = require('./sdk');
+const { SDK, GAME_TYPE } = require('./sdk');
 const { snapshot, observe, ownerOf } = require('./snapshot');
 const { toAction, legalCommands } = require('./commands');
 const { SeededRng } = require('./rng');
@@ -61,7 +61,7 @@ class Oracle {
       userId: `p${i + 1}`, name: `p${i + 1}`, deck: /** @type {number[]} */ (decks[i]).map((id) => ({ id })), startingMana: startingMana + i,
     });
     this.session.setIsRunningAsAuthoritative(true);
-    this.session.setGameType(SDK.GameType.Casual);
+    this.session.setGameType(GAME_TYPE);
     if (position) this.play(() => setUpPosition(this.session, position));
     else this.play(() => SDK.GameSetup.setupNewSession(this.session, player(0), player(1)));
   }

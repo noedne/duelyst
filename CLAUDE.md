@@ -71,11 +71,13 @@ seeds that haven't been used, on the exact code being committed.
   `building.ts` and shared keywords in `sharing.ts`, `legality.ts`
   decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped. `game.ts` bundles the cards, the
-  random-pick pool, the rules and the deck size as `DUELYST`: take that rather than its parts, and read hand and deck sizes from it. `shared.ts` has what several files are
+  random-pick pool, the rules and the deck size as `DUELYST`: take that rather than its parts, and read hand and deck sizes from it. Rules the original doesn't use are in `Ruleset` too, and tested in `packages/kernel/test/rules.test.ts`. `shared.ts` has what several files are
   written with, such as `minion()` and `buff()`, and `ids.ts` the tribes, factions and cards that several name.
 - `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`. It is
   JavaScript that `tsc` checks through JSDoc. `views.d.ts` is what it gives the parity package, and
   `original.d.ts` types the parts of the original it touches: add a member there after reading it in the original.
+  `DUELYST_REFERENCE=<checkout> DUELYST_GAME_TYPE=Ranked` loads another version of the game in place of the original, for
+  a `Game` with other cards or rules. Recorded games are the original's, so never record with it set.
   `compile.js` keeps the compiled CoffeeScript in `vendor/compiled`, by a hash of its source.
   `position.js` starts it in the middle of a game. Change it together with `createPosition()` in `setup.ts`.
 - `packages/parity` compares the two. Its `corpus` holds shrunk games from fixed bugs, which

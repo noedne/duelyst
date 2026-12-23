@@ -221,7 +221,7 @@ export interface SDK {
   GameSetup: { setupNewSession(session: Session, player1: PlayerSetup, player2: PlayerSetup, withoutManaTiles?: boolean): void };
   ModifierOpeningGambit: ModifierClass;
   Modifier: { createContextObjectWithAttributeBuffs(atk?: number, maxHP?: number): object };
-  GameType: { Casual: string };
+  GameType: Record<string, string>;
   CardType: { Unit: number; Spell: number; Artifact: number; Tile: number };
   Factions: { Neutral: number };
   FactionFactory: { generalIdsForFaction(faction: number): number[] };

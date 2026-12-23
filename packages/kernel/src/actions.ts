@@ -147,8 +147,14 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const slots = action.slots ?? [];
     if (slots.length === 0) return;
     const returned = slots.map((slot) => cardAt(r.state, must(player.hand[slot])));
-    const pool = [...player.deck];
-    if (returned.length > pool.length) return;
+    const { mulliganCopies } = r.ctx.rules;
+    const pool = mulliganCopies ? [...player.deck]
+      : player.deck.filter((index) => !returned.some((card) => card.id === cardAt(r.state, index).id));
+    if (returned.length > pool.length) {
+      // Without copies, it still draws from these and the returned cards, and then keeps the hand.
+      if (!mulliganCopies) slots.forEach((_, i) => r.randomInt(pool.length + returned.length - i));
+      return;
+    }
     const drawn = slots.map((slot) => ({ slot, index: must(pool.splice(r.randomInt(pool.length), 1)[0]) }));
     for (const card of returned) putInDeck(r, card, action.player);
     drawn.sort((a, b) => a.slot - b.slot);
@@ -199,10 +205,17 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
 
   /** A random card, unless it was chosen beforehand. */
   DrawCardAction(r, action) {
-    const { deck } = r.state.players[action.player];
+    const { deck, hand } = r.state.players[action.player];
+    const { overdrawBurns, trueFatigue, fatigueDamage } = r.ctx.rules;
+    if (!overdrawBurns && !hand.includes(null)) {
+      action.target = null; // even if a card was chosen: it stays where it is
+      return;
+    }
     const index = action.target ?? deck[r.randomInt(deck.length)];
     if (index === undefined) {
-      r.submit({ type: 'HurtingDamageAction', player: action.player, target: generalOf(r.state, action.player) });
+      const target = generalOf(r.state, action.player);
+      r.submit(trueFatigue ? { type: 'HurtingDamageAction', player: action.player, target }
+        : { type: 'DamageAction', player: action.player, target, amount: fatigueDamage });
       return;
     }
     action.target = index;

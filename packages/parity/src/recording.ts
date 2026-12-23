@@ -57,7 +57,7 @@ function play(
       return;
     }
     state = result.state;
-    const fallen = state.status === 'active' ? ([0, 1] as const).map((p) => fallenMinions(state, p).map((c) => c.id)) : [];
+    const fallen = state.status === 'active' ? ([0, 1] as const).map((p) => fallenMinions(engine.context, state, p).map((c) => c.id)) : [];
     if (!keep(hashOf(before, steps, draws, comparable(viewOf(engine.context, state)), fallen))) return;
   }
   keep(hashOf(moves(state)));

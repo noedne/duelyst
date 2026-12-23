@@ -157,7 +157,7 @@ export class Pair {
     this.checkDraws();
     this.check('state after command', comparable(this.oracle.state()), comparable(viewOf(this.engine.context, this.state)));
     if (this.state.status === 'active') {
-      this.check('dead minions', this.oracle.fallen(), ([0, 1] as const).map((p) => fallenMinions(this.state, p).map((c) => c.id)));
+      this.check('dead minions', this.oracle.fallen(), ([0, 1] as const).map((p) => fallenMinions(this.engine.context, this.state, p).map((c) => c.id)));
     }
     this.coverage.turns = this.state.turn;
     this.coverage.finished = this.state.status === 'over';

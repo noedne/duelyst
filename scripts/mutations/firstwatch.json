@@ -584,7 +584,7 @@
   {
    "name": "Vale Ascension can be played with nobody dead",
    "file": "packages/kernel/src/queries.ts",
-   "from": "if (targets.ifFallen && fallenMinions(state, player).length === 0) return false;",
+   "from": "if (targets.ifFallen && fallenMinions(ctx, state, player).length === 0) return false;",
    "to": ""
   },
   {
