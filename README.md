@@ -61,6 +61,7 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
     npm run bench            # time the kernel by itself, without the original
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
     npm run missing -- pool '{"race":7}'   # list the cards a random pick could give
+    npm run solve -- Magmar 20     # solve puzzles with this in their name, for at most 20 seconds each
     npm run export-cards     # write the cards, the random-pick pool and the rules to out/cards.json
 
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
@@ -110,6 +111,7 @@ cards played earlier or minions that have died. Most that no game could contain 
 | `cards` | Stats and names extracted from the original (`npm run extract-cards`); abilities written by hand. `CARD.PhoenixFire` is a card's ID |
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
+| `solver` | Finds a way to win this turn, or proves that there is none |
 
 `scripts` holds the test runner, the benchmark, the text of the nightly issues, and the bugs that `npm run mutate` plants. The quick tests check that
 each bug can still be planted: its text occurs once in its file, ignoring indentation.
@@ -145,6 +147,21 @@ sets the position up in the original.
 `packages/parity/recorded` keeps games on which both engines agreed: every scripted one, the corpus, and one for each theme. Each has
 a short hash of everything the comparison checks, for every command. Replaying them takes the new engine
 half a minute, where the comparison takes minutes. A recording can only be made by a comparison, so it says what the original does.
+
+## Solving puzzles
+
+`packages/solver` finds a way to win this turn, or proves that there is none. A win must work whatever is drawn at random.
+`npm run solve` tries it on 28 of the original's own puzzles, which are in `packages/solver/puzzles.json` with the solutions its tests
+play. Those solutions win in both engines. A puzzle of your own can be given as a JSON file holding a position.
+
+It tries what looks best first and gives other ideas more of a chance each time round, so easy wins come quickly. With
+20 seconds each on four cores it solves 15 of the 28. What it taught:
+
+- Two thirds of the time goes on the kernel carrying out commands, about 2,000 to 4,000 a second for each core. A faster kernel helps most.
+- Attacks at the end are found at once. What takes long is where to put a minion several steps before it matters.
+- The same position is reached in many orders, so it is looked up by a key that leaves out all numbering of cards, abilities and actions.
+  The order that cards arrived in must stay, because it decides what is triggered first.
+- Some cards draw so many random numbers that their results can't all be tried. The answer is then "no answer", never "no win".
 
 ## Adding a card
 

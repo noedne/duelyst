@@ -154,7 +154,7 @@ export function whyIllegal(ctx: Context, state: GameState, command: Command): st
 }
 
 /** Where the current player can move the unit on this tile. Asking about each tile in turn is slow: each time looks at all of them. */
-function movesFrom(ctx: Context, state: GameState, from: Position): Position[] {
+export function movesFrom(ctx: Context, state: GameState, from: Position): Position[] {
   const unit = unitAt(state, from);
   return whyMustStay(ctx, state, unit) ? [] : reachableTiles(ctx, state, unit!);
 }
