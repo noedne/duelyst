@@ -4,11 +4,11 @@ import { keywords, type ArtifactDefinition, type FollowUp, type ModifierSpec, ty
 import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
 import { HIDDEN } from './printed.ts';
+import { PANDDO, WIND_DERVISH, IRON_DERVISH, FIEND, SCIONS_WISHES, HALLOWED_GROUND, PRIMAL_FLOURISH } from './ids.ts';
+import { minion, buff } from './shared.ts';
 
-const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
 /** Gives something to your other minions next to this. */
 const nearbyAllies = (...grants: ModifierSpec[]): ModifierSpec => ({ type: 'Modifier', aura: { to: 'allies', radius: 1, generals: false, grants } });
-const buff = (atk: number, maxHP = 0): ModifierSpec => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
 /**
  * Played face down as its faction's token, which turns into this card on the opponent's turn
  * when they do what the ability waits for.
@@ -17,22 +17,15 @@ const sentinel = (id: number, token: number, wakes: ModifierType): ModifierSpec 
   type: 'ModifierSentinelSetup', sentinel: { token, ability: { type: wakes, reveal: { card: id } } },
 });
 const [SONGHAI_SENTINEL, ABYSS_SENTINEL, VANAR_SENTINEL] = [141, 342, 546];
-const FIEND = 332;
 const WHYTE_DRAKE = 521;
-const WIND_DERVISH = 217;
 const EXHUMING_SAND = 40006;
 const SABERSPINE_CUB = 11113;
 const KOMODO_CHARGER = 10018;
-const IRON_DERVISH = 225;
-const PANDDO = 113;
 /** Arclyte Regalia, Indomitable Will and Halo Bulwark. */
 const ARMOR = [30018, 30001, 30032];
-const SCIONS_WISHES = [20095, 20096, 20097];
 const BOULDER_HURL = 20278;
 const SPRIGGIN = 11116;
 const PARTY_ANIMALS = [11117, 11118, 11119, 11120];
-const HALLOWED_GROUND = 40005;
-const PRIMAL_FLOURISH = 40007;
 const tileBeside = (tile: number): FollowUp => ({
   spell: HIDDEN.summon, targets: { anyTile: true, near: 'source' }, effects: [{ type: 'summon', card: tile }],
 });

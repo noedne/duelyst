@@ -4,29 +4,20 @@ import { keywords, type ArtifactDefinition, type ModifierSpec, type ModifierType
 import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
 import { HIDDEN } from './printed.ts';
+import { GOLEM, ARCANYST, WRAITHLING, EGG, NIGHT_HOWLER, SHADOW_CREEP } from './ids.ts';
+import { minion, buff, THIS_TURN, EVERYWHERE, whileInPlay } from './shared.ts';
 
-const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
-const buff = (atk: number, maxHP = 0): ModifierSpec => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
-const THIS_TURN = { durationEndTurn: 1 };
-const EVERYWHERE = 9;
-const WRAITHLING = 315;
 /** Blazing Spines, Bonechill Barrier, Gravity Well and Luminous Charge. */
 const VANAR_WALLS = [524, 525, 523, 544];
-/** Gives your general something for as long as this is in play. */
-const whileInPlay = (...gives: ModifierSpec[]): ModifierSpec => ({ type: 'ModifierCardControlledPlayerModifiers', affects: ['me'], gives });
 /** What your spells cost, in your hand, as your Bloodbound Spell, or both. */
 const spellCost = (type: ModifierType, reaches: ('hand' | 'spell')[], change: ModifierSpec): ModifierSpec => ({
   type, bonusMana: 0, aura: { to: 'allies', radius: 0, generals: false, kind: 'spell', reaches, grants: [change] },
 });
-const EGG = 411;
-const [GOLEM, ARCANYST] = [1, 2];
 const ILLUSION = 10309;
-const SHADOW_CREEP = 40004;
 const MANA_SPRING = 40001;
 const STAFF_OF_YKIR = 30006;
 const SKYROCK_GOLEM = 19048;
 const HORROR = 335;
-const NIGHT_HOWLER = 535;
 const MIST_DRAGON_SEAL = 20168;
 /** Lessons of Power, Wisdom and Courage, in the original's order. */
 const LESSONS = [20250, 20252, 20251];
@@ -49,11 +40,11 @@ export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
   minion(11089, { type: 'ModifierSynergizeDamageEnemy', amount: 6 }), // Meltdown
 
   // ---- The Bloodbound Spell changed, refreshed or made cheaper ----
-  minion(31, keywords.FORCEFIELD, whileInPlay({ type: 'PlayerModifierChangeSignatureCard', card: 20247 })), // Sunbreaker: Tempest
+  minion(31, keywords.FORCEFIELD, whileInPlay(['me'], { type: 'PlayerModifierChangeSignatureCard', card: 20247 })), // Sunbreaker: Tempest
   minion(133, { type: 'ModifierOpeningGambitChangeSignatureCard', card: 20248 }), // Geomancer: Phoenix Fire
   minion(11088, { type: 'ModifierOpeningGambitRefreshSignatureCard' }), // Cryptographer
-  minion(11087, whileInPlay(spellCost('PlayerModifierManaModifier', ['spell'], FREE))), // Sanguinar
-  minion(541, whileInPlay(spellCost('PlayerModifierManaModifierOncePerTurn', ['hand', 'spell'], { // Ghost Seraphim
+  minion(11087, whileInPlay(['me'], spellCost('PlayerModifierManaModifier', ['spell'], FREE))), // Sanguinar
+  minion(541, whileInPlay(['me'], spellCost('PlayerModifierManaModifierOncePerTurn', ['hand', 'spell'], { // Ghost Seraphim
     type: 'ModifierManaCostChange', buffs: { manaCost: -5 },
   }))),
   // ---- Bond: each time it starts working, if another of your cards in play shares its tribe ----
@@ -99,7 +90,7 @@ export const UNLOCKABLE_MINIONS: UnitDefinition[] = [
   minion(338, { type: 'ModifierOpeningGambitDeathKnell', race: ARCANYST }), // Death Knell
   minion(11096, { type: 'ModifierDrawCardWatchCopySpell' }), // Loreweaver
 
-  minion(236, whileInPlay({ type: 'Modifier', buffs: { speed: 2 }, worksIn: ['board'] })), // Incinera: your general moves 2 more
+  minion(236, whileInPlay(['me'], { type: 'Modifier', buffs: { speed: 2 }, worksIn: ['board'] })), // Incinera: your general moves 2 more
 ];
 
 export const UNLOCKABLE_ARTIFACTS: ArtifactDefinition[] = [

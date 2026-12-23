@@ -2,23 +2,17 @@
 // Spells that do are in spells.ts.
 
 import { keywords, type ModifierSpec, type PoolFilter, type UnitDefinition } from '../../kernel/src/index.ts';
-import { unit } from './abilities.ts';
-
-const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
+import { ARCANYST, MECH, FACTION, OBELYSKS } from './ids.ts';
+import { minion, PET } from './shared.ts';
 
 export const costsLess = (by: number): ModifierSpec => ({ type: 'ModifierManaCostChange', buffs: { manaCost: -by } });
-const [SONGHAI, NEUTRAL] = [2, 100];
-const [ARCANYST, MECH] = [2, 4];
 const LEGENDARY = 4;
-const PET: ModifierSpec = { type: 'ModifierBattlePet' };
 /** Every tribe, in the original's order. */
 const TRIBES = [1, 2, 3, 4, 5, 6, 7];
-/** The structures Allomancer can leave. */
-const OBELYSKS = [214, 215, 216, 230, 242, 243, 253];
 
 /** Cards you could put in a deck. The original checks each of these only where it matters, or forgets to. */
 export const COLLECTIBLE = { hidden: false, token: false, general: false } satisfies PoolFilter;
-const SONGHAI_SPELLS: PoolFilter = { faction: SONGHAI, kind: 'spell', hidden: false };
+const SONGHAI_SPELLS: PoolFilter = { faction: FACTION.songhai, kind: 'spell', hidden: false };
 const ANY_TRIBE = TRIBES.map((race): PoolFilter => ({ race, token: false, hidden: false }));
 
 export const POOL_MINIONS: UnitDefinition[] = [
@@ -41,7 +35,7 @@ export const POOL_MINIONS: UnitDefinition[] = [
   // Coreshatter
   minion(11145, { // Orbo
     type: 'ModifierOpeningGambitTransformHandIntoLegendaries',
-    summonFrom: [{ ...COLLECTIBLE, rarity: LEGENDARY }, { ...COLLECTIBLE, rarity: LEGENDARY, faction: NEUTRAL }],
+    summonFrom: [{ ...COLLECTIBLE, rarity: LEGENDARY }, { ...COLLECTIBLE, rarity: LEGENDARY, faction: FACTION.neutral }],
   }),
   minion(11153, keywords.FORCEFIELD, keywords.AIRDROP, { type: 'ModifierEndTurnWatchAnyPlayerPullRandomUnits' }), // Lodestar
 ];

@@ -1,27 +1,12 @@
 // Core set minions whose abilities are more than keywords. Grouped by what sets them off.
 
-import { keywords, type FollowUp, type ModifierSpec, type UnitDefinition } from '../../kernel/src/index.ts';
-import { thenClone, thenTeleport, unit } from './abilities.ts';
+import { keywords, type ModifierSpec, type UnitDefinition } from '../../kernel/src/index.ts';
+import { thenClone, thenTeleport } from './abilities.ts';
 import { HIDDEN } from './printed.ts';
+import { GOLEM, ARCANYST, DERVISH, VESPYR, WIND_DERVISH, WRAITHLING, EGG, TREANT, MECHAZ0R } from './ids.ts';
+import { minion, targeted, buff, THIS_TURN, EVERYWHERE, whileInPlay } from './shared.ts';
 
 const { PROVOKE, FLYING, RANGED, AIRDROP, RUSH, CELERITY, FORCEFIELD, FRENZY, BLAST, backstab } = keywords;
-
-const buff = (atk: number, maxHP = 0, rest: Partial<ModifierSpec> = {}): ModifierSpec => ({
-  type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) }, ...rest,
-});
-const THIS_TURN = { durationEndTurn: 1 };
-const EVERYWHERE = 9;
-
-/** A minion with these abilities. */
-const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
-const targeted = (id: number, followUp: FollowUp, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities, followUp });
-
-/** Minions from somewhere else that these summon. */
-const WRAITHLING = 315;
-const EGG = 411;
-const TREANT = 516;
-
-const [ARCANYST, GOLEM, VESPYR, DERVISH] = [2, 1, 5, 3];
 
 /** Cards of one kind in your hand cost this much more or less. */
 export const costs = (
@@ -36,11 +21,7 @@ export const costs = (
   },
   ...rest,
 });
-export const whileInPlay = (affects: ('me' | 'opponent')[], ...gives: ModifierSpec[]): ModifierSpec => ({
-  type: 'ModifierCardControlledPlayerModifiers', affects, gives,
-});
 
-const MECHAZ0R = 19001;
 /** Every fifth part lets you summon MECHAZ0R, on any free tile. */
 export const mechaz0rPart = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => makesMechaz0r(id, 1, ...abilities);
 export const makesMechaz0r = (id: number, parts: number, ...abilities: ModifierSpec[]): UnitDefinition => targeted(id, {
@@ -52,8 +33,6 @@ export const makesMechaz0r = (id: number, parts: number, ...abilities: ModifierS
   type: 'ModifierOpeningGambitApplyMechazorPlayerModifiers', gives: [{ type: 'PlayerModifierMechazorBuildProgress', amount: parts }],
 });
 
-/** Gone at the end of the turn. */
-const WIND_DERVISH = 217;
 export const obelysk = (id: number, forDervishes?: ModifierSpec, ...more: ModifierSpec[]): UnitDefinition => minion(
   id,
   { type: 'ModifierStartTurnWatchSummonDervish', summon: WIND_DERVISH },

@@ -6,7 +6,7 @@
   {"name": "L'Kian can find a Mythron", "file": "packages/cards/src/pools.ts", "from": "mythron: false", "to": ""},
   {"name": "Matter Shaper always finds an artifact", "file": "packages/kernel/src/pools.ts", "from": "    if (wornArtifacts(r.state, target).length === 0) return;\n", "to": ""},
   {"name": "Orbo throws out Mythrons", "file": "packages/kernel/src/pools.ts", "from": "if (!held || has(held, 'ModifierCannotBeRemovedFromHand')) continue;", "to": "if (!held) continue;"},
-  {"name": "Orbo finds only legendaries of its faction", "file": "packages/cards/src/pools.ts", "from": ", { ...COLLECTIBLE, rarity: LEGENDARY, faction: NEUTRAL }]", "to": "]"},
+  {"name": "Orbo finds only legendaries of its faction", "file": "packages/cards/src/pools.ts", "from": ", { ...COLLECTIBLE, rarity: LEGENDARY, faction: FACTION.neutral }]", "to": "]"},
   {"name": "Allomancer rolls once", "file": "packages/kernel/src/pools.ts", "from": "    r.randomInt(m.summonOneOf!.length);\n", "to": ""},
   {"name": "Grimes finds no minion where there is no room", "file": "packages/kernel/src/pools.ts", "from": "  const summon = pickFromPool(r, m.summonFrom!);\n  for (const to of pickSome(r, freeTilesAround(r, card), 1))", "to": "  if (freeTilesAround(r, card).length === 0) return;\n  const summon = pickFromPool(r, m.summonFrom!);\n  for (const to of pickSome(r, freeTilesAround(r, card), 1))"},
   {"name": "Kensho Vortex can be dispelled off a general", "file": "packages/kernel/src/pools.ts", "from": "PlayerModifierSpellWatchHollowVortex: { removable: false, ", "to": "PlayerModifierSpellWatchHollowVortex: { "},

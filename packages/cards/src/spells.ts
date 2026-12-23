@@ -6,6 +6,11 @@ import {
 import { thenClone, thenTeleport } from './abilities.ts';
 import { COLLECTIBLE, costsLess } from './pools.ts';
 import { HIDDEN, printed } from './printed.ts';
+import {
+  DERVISH, VESPYR, STRUCTURE, BATTLE_PET, FACTION, PANDDO, WIND_DERVISH, WRAITHLING, EGG, BLAZING_SPINES, NIGHT_HOWLER, URSAPLOMB,
+  OBELYSKS, SHADOW_CREEP, HALLOWED_GROUND, PRIMAL_FLOURISH,
+} from './ids.ts';
+import { buff, THIS_TURN } from './shared.ts';
 
 const spell = (id: number, casting: Casting & Pick<SpellDefinition, 'followUp' | 'abilities'>): SpellDefinition => {
   const { name, cost, direct } = printed(id);
@@ -21,11 +26,7 @@ const ANY_UNIT: Targets = { side: 'any', generals: true };
 
 const apply = (...modifiers: ModifierSpec[]): Effect => ({ type: 'apply', modifiers });
 const damage = (amount: number): Effect => ({ type: 'damage', amount });
-const buff = (atk: number, maxHP: number, rest: Partial<ModifierSpec> = {}): ModifierSpec => ({
-  type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) }, ...rest,
-});
 const FURY: ModifierSpec = { type: 'ModifierWraithlingFury', buffs: { atk: 4, maxHP: 4 } };
-const THIS_TURN = { durationEndTurn: 1 };
 /** An extra card at the end of this turn. */
 const DRAW_LATER: Effect = {
   type: 'applyToOwnGeneral', once: true, modifiers: [{ type: 'PlayerModifierCardDrawModifier', extraDraws: 1, durationStartTurn: 1 }],
@@ -151,7 +152,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
 
   spell(20094, { targets: ALLY, effects: [apply({ type: 'ModifierDealDamageWatchKillTarget' })] }), // Deathstrike Seal
   spell(20096, { targets: ALLY, effects: [apply(buff(2, 2), { type: 'ModifierImmuneToDamageByGeneral' })] }), // Scion's Second Wish
-  spell(20097, { targets: { side: 'ally', race: 3 }, effects: [apply(buff(3, 3), keywords.FLYING)] }), // Scion's Third Wish: Dervishes only
+  spell(20097, { targets: { side: 'ally', race: DERVISH }, effects: [apply(buff(3, 3), keywords.FLYING)] }), // Scion's Third Wish: Dervishes only
   spell(20105, { targets: { empty: true }, area: 'inFrontOfEnemies', effects: [{ type: 'summon', card: 217 }] }), // Star's Fury
   spell(20133, { targets: ALLY, effects: [apply({ type: 'ModifierDeathWatchBuffSelf', gives: [buff(2, 2)] })] }), // Deathfire Crescendo
 
@@ -274,7 +275,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
   spell(20162, { // Kinetic Equilibrium: minions only
     targets: 'middle', area: 'middle', effects: [{ ...damage(2), when: { minion: true } }, { ...apply(buff(2, 0)), when: { side: 'ally', minion: true } }],
   }),
-  spell(20165, { targets: ENEMY, effects: [damage(4), { type: 'drawKind', kind: 'unit', race: 5, count: 1 }] }), // Cryogenesis: draws a Vespyr
+  spell(20165, { targets: ENEMY, effects: [damage(4), { type: 'drawKind', kind: 'unit', race: VESPYR, count: 1 }] }), // Cryogenesis: draws a Vespyr
 
   // Destroying
   spell(20059, { // Darkfire Sacrifice: your next minion costs 2 less
@@ -329,7 +330,7 @@ export const CORE_SPELLS: SpellDefinition[] = [
   spell(20119, { targets: { side: 'ally', damaged: true }, effects: [apply(buff(2, 4))] }), // Amplification
   spell(20132, { targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'buffPerArtifact', atk: 2 }] }), // Aurora's Tears
   spell(20135, { // Frostfire: Vespyrs gain health as well
-    targets: ALLY, effects: [{ ...apply(buff(3, 3)), when: { race: 5 } }, { ...apply(buff(3, 0)), when: { notRace: 5 } }],
+    targets: ALLY, effects: [{ ...apply(buff(3, 3)), when: { race: VESPYR } }, { ...apply(buff(3, 0)), when: { notRace: VESPYR } }],
   }),
   spell(20140, { // Mark of Solitude: becomes 5/5 and can't attack generals
     targets: ANY_MINION,
@@ -354,15 +355,9 @@ export const CORE_SPELLS: SpellDefinition[] = [
 /** Never in a deck. Follow-ups say what these do each time. */
 // ---- Shimzar ----
 
-/** Every Obelysk. The original also names a Duplicator Obelysk, which has no card. */
-const OBELYSKS = [214, 215, 216, 230, 242, 243, 253];
-const STRUCTURE = 6; // the race
-const SHADOW_CREEP = 40004;
 const KIN = 427;
-const EGG = 411;
-const MAGMAR_PETS: PoolFilter = { faction: 5, race: 7, token: false };
-const WRAITHLING = 315;
-const PET_TOKENS: PoolFilter = { faction: 100, race: 7, token: true };
+const MAGMAR_PETS: PoolFilter = { faction: FACTION.magmar, race: BATTLE_PET, token: false };
+const PET_TOKENS: PoolFilter = { faction: FACTION.neutral, race: BATTLE_PET, token: true };
 /** Silverguard Knights beside your general, as many as there are clones to make. */
 const cloneNearGeneral = (count: number): FollowUp => ({
   spell: count > 1 ? HIDDEN.cloneNearGeneralTwice : HIDDEN.cloneNearGeneral,
@@ -377,7 +372,7 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   spell(20187, { targets: { side: 'any', awayFromGenerals: true }, effects: [{ type: 'kill' }] }), // Sky Burial
   spell(20188, { targets: ALLY, effects: [apply(buff(2, 4)), { ...DRAW, when: { zeal: true } }] }), // Afterblaze
   spell(20189, allMinions('ally', apply(buff(0, 1)), { // Fighting Spirit, and a Lyonar or token Battle Pet
-    type: 'randomFromPool', summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS],
+    type: 'randomFromPool', summonFrom: [{ faction: FACTION.lyonar, race: BATTLE_PET, token: false }, PET_TOKENS],
   })),
   spell(20190, { targets: { side: 'enemy', generals: true }, effects: [{ type: 'damageMoreIfHealed', amount: 2, healed: 4 }] }), // Lucent Beam
   spell(20220, { // Sky Phalanx: three Silverguard Knights beside your general
@@ -400,7 +395,7 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   // Vetruvian
   spell(20195, { // Astral Flood: three Vetruvian or token Battle Pets in your hand
     targets: 'anywhere', area: 'nowhere',
-    effects: [{ type: 'randomFromPool', summonFrom: [{ faction: 3, race: 7, token: false }, PET_TOKENS], count: 3 }],
+    effects: [{ type: 'randomFromPool', summonFrom: [{ faction: FACTION.vetruvian, race: BATTLE_PET, token: false }, PET_TOKENS], count: 3 }],
   }),
   spell(20196, { // Whisper of the Sands: a Wind Dervish beside each of your Obelysks
     targets: 'anywhere', area: 'nowhere', effects: [{ type: 'summonBesideEach', card: 217, beside: OBELYSKS }],
@@ -420,7 +415,7 @@ const SHIMZAR_SPELLS: SpellDefinition[] = [
   }),
   spell(20200, { // Inkhorn Gaze: and an Abyssian or token Battle Pet in your hand if it dies this turn
     targets: ANY_MINION,
-    effects: [damage(2), apply({ type: 'ModifierInkhornGaze', summonFrom: [{ faction: 4, race: 7, token: false }, PET_TOKENS], removable: false, ...THIS_TURN })],
+    effects: [damage(2), apply({ type: 'ModifierInkhornGaze', summonFrom: [{ faction: FACTION.abyssian, race: BATTLE_PET, token: false }, PET_TOKENS], removable: false, ...THIS_TURN })],
   }),
   spell(20201, { targets: ENEMY, effects: [{ type: 'summon', card: SHADOW_CREEP }, DRAW] }), // Sphere of Darkness
   spell(20204, { // Echoing Shriek: every minion that costs 2 or less becomes a Wraithling. The original ignores the two turns it was given.
@@ -501,10 +496,6 @@ const UNLOCKABLE_SPELLS: SpellDefinition[] = [
 
 // ---- First Watch ----
 
-const HALLOWED_GROUND = 40005;
-const PRIMAL_FLOURISH = 40007;
-const VESPYR = 5;
-
 const FIRSTWATCH_SPELLS: SpellDefinition[] = [
   spell(20274, { targets: 'square', area: { units: ALLY, square: true }, effects: [apply(buff(2, 2))] }), // Empyreal Congregation
   spell(20255, { targets: ALLY, effects: [{ type: 'kill' }, { type: 'summon', card: 40006, silent: true }] }), // Arid Unmaking
@@ -564,13 +555,11 @@ const FIRSTWATCH_SPELLS: SpellDefinition[] = [
   spell(20300, { targets: 'anywhere', effects: [{ type: 'stealArtifact' }] }), // Droplift
   spell(20278, { targets: { side: 'enemy', generals: true }, effects: [damage(1)] }), // Boulder Hurl, from Rokadoptera
   spell(20265, { // Reassemble: only obelysks and braziers. Costs 0 in hand
-    targets: { side: 'ally', only: [214, 215, 216, 230, 242, 243, 253] },
+    targets: { side: 'ally', only: OBELYSKS },
     effects: [apply(COSTS_NOTHING), { type: 'returnToHand', with: [COSTS_NOTHING] }, DRAW],
   }),
 ];
 
-const PANDDO = 113;
-const URSAPLOMB = 553;
 const HEARTSEEKER = 108;
 const ABOMINATION = 354;
 const EGGS = [411];
@@ -660,10 +649,7 @@ export const WARTECH_SPELLS: SpellDefinition[] = [
 
 /** Every Intensify card shows how much it would do now. */
 const INTENSIFY: ModifierSpec[] = [{ type: 'ModifierCounterIntensify' }];
-const WIND_DERVISH = 217;
 const KATASTROPHOSAURUS = 457;
-const BLAZING_SPINES = 524;
-const NIGHT_HOWLER = 535;
 const PHOENIX_FIRE = 20081;
 
 const CORESHATTER_SPELLS: SpellDefinition[] = [
@@ -733,7 +719,6 @@ const CORESHATTER_SPELLS: SpellDefinition[] = [
 ];
 
 // Cards of every set that pick from wide pools.
-const FACTION = { songhai: 2, vetruvian: 3, magmar: 5, vanar: 6, neutral: 100 };
 const units = (faction: number): PoolFilter => ({ ...COLLECTIBLE, faction, kind: 'unit' });
 const RAWR = 11060;
 
@@ -743,9 +728,9 @@ const POOL_SPELLS: SpellDefinition[] = [
   }),
   spell(20209, { // Vespyric Call
     targets: 'anywhere',
-    effects: [{ type: 'randomFromPool', summonFrom: [{ faction: FACTION.vanar, race: 5, general: false, token: false }], with: [costsLess(1), buff(1, 1)] }],
+    effects: [{ type: 'randomFromPool', summonFrom: [{ faction: FACTION.vanar, race: VESPYR, general: false, token: false }], with: [costsLess(1), buff(1, 1)] }],
   }),
-  spell(20214, { targets: ANY_MINION, effects: [{ type: 'transformRandomly', summonFrom: [{ race: 7 }], except: RAWR }] }), // Aspect of Shim'Zar
+  spell(20214, { targets: ANY_MINION, effects: [{ type: 'transformRandomly', summonFrom: [{ race: BATTLE_PET }], except: RAWR }] }), // Aspect of Shim'Zar
   spell(20244, { // Autarch's Gifts
     targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'equipRandom', summonFrom: [{ faction: FACTION.vetruvian, kind: 'artifact', token: false }], count: 2 }],
   }),
