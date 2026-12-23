@@ -48,6 +48,8 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - A Spell Watch summon can take the tile a summoning spell was aimed at. The spell then fails.
 - A minion that finds its tile taken as it arrives is still buffed by what watches for summons,
   such as Lady Locke. The buff is an action like any other, though nothing is attached.
+- Kinetic Surge goes by what was played this turn, not by what is on the board. It also buffs a minion that found its
+  tile taken, which changes nothing, and buffs a minion twice if two Radiant Standards summoned it.
 - Healing counts by health gained. A minion already below zero can be "healed" for nothing.
 - A spell or choice limited to units of low Attack, or to units that aren't Battle Pets, checks that
   only when it is played. Inner Focus still readies a unit that Kindling buffs as the spell is cast.

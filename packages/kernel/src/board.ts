@@ -36,7 +36,7 @@ function newCard(r: Resolver, id: number, owner: PlayerIndex | null, kind: Card[
     index: r.nextIndex(), id, owner, kind, location: 'void', x: -1, y: -1, general: false,
     played: false, removed: false, awaitingCleanup: null, damage: 0, exhausted: true,
     movesMade: 0, attacksMade: 0, modifiers: [], unattached: copyData(abilities),
-    arrived: null, summoned: false,
+    arrived: null,
   };
   r.state.cards[card.index] = card;
   return card;

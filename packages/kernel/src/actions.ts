@@ -112,7 +112,6 @@ function play(r: Resolver, action: Action): void {
     const old = tileAt(r, at);
     if (old) r.submit({ type: 'DieAction', source: card, target: old });
   }
-  card.summoned = action.type !== 'PlayCardAsTransformAction' && action.type !== 'CloneEntityAsTransformAction';
   card.playedBy = action.index;
   card.playedIn = action.root ?? action.index;
   placeOnBoard(r, card, at, () => {

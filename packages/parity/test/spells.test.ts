@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Pair } from '../src/compare.ts';
-import { at, scenario } from './scenario.ts';
+import { at, scenario, type Scenario } from './scenario.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 const SQUIRE = CARD.SilverguardSquire; // 1/4, no abilities
@@ -186,6 +186,25 @@ test('Kinetic Surge buffs what you summoned this turn, before and after', () => 
     assert.deepEqual([at(1, 3), at(1, 1), at(1, 2)].map((p) => s.stats(p)), ['1/4', '2/5', '2/5']);
     s.end(2).play(SQUIRE, at(0, 1));
     assert.equal(s.stats(at(0, 1)), '1/4');
+  }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
+});
+
+/** What this command's buffs went to. */
+const buffed = (s: Scenario) => s.lastEvents().filter((e) => e.type === 'ApplyModifierAction' && e.modifier === 'Modifier').map((e) => e.target!.id);
+
+test('Kinetic Surge does nothing for a minion that has died', () => {
+  scenario([CARD.Dragonlark, SQUIRE, CARD.PhoenixFire], [SQUIRE], (s) => {
+    s.end(4).skipUnlessHolding(CARD.Dragonlark, SQUIRE, CARD.PhoenixFire);
+    s.play(CARD.Dragonlark, at(1, 1)).play(SQUIRE, at(1, 3)).play(CARD.PhoenixFire, at(1, 1)).spell(at(5, 0));
+    assert.deepEqual(buffed(s), [SQUIRE]);
+  }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
+});
+
+test('Kinetic Surge forgets a minion whose choice was cancelled', () => {
+  scenario([SQUIRE, CARD.BloodtearAlchemist], [SQUIRE], (s) => {
+    s.end(4).skipUnlessHolding(SQUIRE, CARD.BloodtearAlchemist);
+    s.play(SQUIRE, at(1, 1)).play(CARD.BloodtearAlchemist, at(1, 3)).do({ type: 'cancelFollowup' }).spell(at(5, 0));
+    assert.deepEqual(buffed(s), [SQUIRE]);
   }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
 });
 

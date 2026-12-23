@@ -119,9 +119,9 @@
   },
   {
    "name": "transform summoned",
-   "file": "packages/kernel/src/actions.ts",
-   "from": " && action.type !== 'CloneEntityAsTransformAction';",
-   "to": ";"
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "PLAYS.has(type) && !type.endsWith('AsTransformAction') && target",
+   "to": "PLAYS.has(type) && target"
   },
   {
    "name": "swap one way",

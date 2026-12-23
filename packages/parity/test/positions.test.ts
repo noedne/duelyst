@@ -195,3 +195,29 @@ test('what no game could contain is refused', () => {
   engine.createPosition(position({ health: 1, mana: 0 }, { maxHealth: 1 })); // the least there can be
   for (const [reason, setup] of refused) assert.throws(() => engine.createPosition(setup), reason);
 });
+
+// ---- Kinetic Surge goes by what was played this turn ----
+
+const KARA = { general: CARD.KaraWinterblade, spellReady: true };
+const buffedIds = (pair: Pair) => pair.lastEvents().filter((e) => e.type === 'ApplyModifierAction' && e.modifier === 'Modifier').map((e) => e.target!.id);
+
+test('Kinetic Surge also buffs a Wind Dervish that found its tile taken', () => {
+  const pair = play(position({ ...KARA, hand: [CARD.WhisperOfTheSands] }, {}, [
+    { id: CARD.WindstormObelysk, player: 1, at: at(0, 2) }, { id: CARD.WindstormObelysk, player: 1, at: at(0, 3) },
+  ]), { type: 'play', hand: 0, at: at(2, 2) }, { type: 'spell', at: at(5, 0) });
+  assert.equal(pair.state.board.filter((i) => pair.state.cards[i]!.id === CARD.WindDervish).length, 1);
+  assert.deepEqual(buffedIds(pair), [CARD.WindDervish, CARD.WindDervish]);
+});
+
+test('Kinetic Surge buffs a minion twice if two Radiant Standards summoned it', () => {
+  const pair = play(position({ ...KARA, artifacts: [{ id: CARD.RadiantStandard }, { id: CARD.RadiantStandard }], deck: [CARD.Prongbok] }, { at: at(3, 2) }),
+    { type: 'attack', from: at(2, 2), to: at(3, 2) }, { type: 'spell', at: at(5, 0) });
+  assert.equal(pair.state.board.filter((i) => pair.state.cards[i]!.id === CARD.Prongbok).length, 1);
+  assert.deepEqual(buffedIds(pair), [CARD.Prongbok, CARD.Prongbok]);
+});
+
+test('Kinetic Surge buffs no tiles', () => {
+  const pair = play(position({ ...KARA, hand: [CARD.ShadowNova] }, {}), { type: 'play', hand: 0, at: at(0, 0) }, { type: 'spell', at: at(5, 0) });
+  assert.equal(pair.state.board.filter((i) => pair.state.cards[i]!.kind === 'tile').length, 4);
+  assert.deepEqual(buffedIds(pair), []);
+});

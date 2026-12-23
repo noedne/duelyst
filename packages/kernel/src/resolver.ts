@@ -222,8 +222,11 @@ export class Resolver {
     if (root?.type === 'EndTurnAction') {
       state.damageThisTurn = [];
       state.spellsThisTurn = 0;
+      state.summonedThisTurn = [];
       return;
     }
+    state.summonedThisTurn.push(...this.levelByLevel().flatMap(({ type, target }) => (
+      PLAYS.has(type) && !type.endsWith('AsTransformAction') && target !== null && cardAt(state, target).kind === 'unit' ? [target] : [])));
     if (this.isSpellPlayed()) state.spellsThisTurn += 1;
     state.damageThisTurn.push(...submitted.filter(isDamage).map(({ type, source, amount = 0, damage }): DamageRecord => ({
       type, source, amount, total: damage ?? null,
@@ -259,19 +262,28 @@ export class Resolver {
 
   /** Minions that have died so far in this step, in the order the original lists them. */
   private deathsThisStep(): number[] {
-    const { state, submitted } = this;
     const deaths: number[] = [];
+    for (const { type, target } of this.levelByLevel()) {
+      if (type === 'DieAction' && target !== null) this.recordDeath(cardAt(this.state, target), deaths);
+    }
+    return deaths;
+  }
+
+  /** This step's actions, level by level through the tree of what caused what, as the original lists them. */
+  private levelByLevel(): Action[] {
+    const { submitted } = this;
     const causedBy = ({ index }: Action) => submitted.filter((a) => a.parent?.index === index);
+    const listed = [submitted[0]!];
     let level = causedBy(submitted[0]!);
     while (level.length > 0) {
       const next: Action[] = [];
       for (const action of level) { // gets longer as it goes
-        if (action.type === 'DieAction' && action.target !== null) this.recordDeath(cardAt(state, action.target), deaths);
+        listed.push(action);
         (action.immediate ? level : next).push(...causedBy(action));
       }
       level = next;
     }
-    return deaths;
+    return listed;
   }
 
   /** A player's dead minions, latest turn first. The original counts those that died earlier in this step too. */
