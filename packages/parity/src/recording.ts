@@ -28,9 +28,16 @@ function canonical(value: unknown): string {
 }
 const hashOf = (...seen: unknown[]) => createHash('sha256').update(canonical(seen)).digest('base64url').slice(0, SIZE);
 
-/** Plays a script on the new engine alone, for as long as `keep` accepts each hash. */
-function play({ decks, seed, startingMana = FINAL_RULES.startingMana, commands }: Script, keep: (hash: string) => boolean): void {
+/** Plays a script on the new engine alone, for as long as `keep` accepts each hash. `onCard` hears of each card looked up. */
+function play(
+  { decks, seed, startingMana = FINAL_RULES.startingMana, commands }: Script, keep: (hash: string) => boolean, onCard?: (id: number) => void,
+): void {
   const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...FINAL_RULES, startingMana } });
+  if (onCard) {
+    const { cards } = engine.context;
+    const get = cards.get.bind(cards);
+    Object.assign(cards, { get: (id: number) => { onCard(id); return get(id); } });
+  }
   let draws: RandomDraw[] = [];
   let steps: { event: GameEvent; view: unknown }[] = [];
   const observer = {
@@ -56,10 +63,10 @@ function play({ decks, seed, startingMana = FINAL_RULES.startingMana, commands }
   keep(hashOf(moves(state)));
 }
 
-/** Records a script. Both engines must have just played it, and agreed all the way. */
-export function record(script: Script): Recording {
+/** Records a script. To be kept, it must be one that both engines have just played, and agreed on all the way. */
+export function record(script: Script, onCard?: (id: number) => void): Recording {
   const hashes: string[] = [];
-  play(script, (hash) => hashes.push(hash) > 0);
+  play(script, (hash) => hashes.push(hash) > 0, onCard);
   if (hashes.length !== script.commands.length + 2) throw new Error(`Seed ${script.seed}: a command was refused`);
   return { ...script, hashes: hashes.join('') };
 }
@@ -89,5 +96,6 @@ export const scripted = (): string[] => globSync('*.test.ts', { cwd: TESTS })
   .filter((file) => readFileSync(join(TESTS, file), 'utf8').includes("from './scenario.ts'")).map((file) => basename(file, '.test.ts')).sort();
 /** Each file of recordings, by name. A line is a game. */
 export const recorded = (): string[] => globSync('*.jsonl', { cwd: FOLDER }).map((file) => basename(file, '.jsonl')).sort();
-export const recordingsIn = (name: string): Recording[] => readFileSync(join(FOLDER, `${name}.jsonl`), 'utf8').split('\n')
+/** The games in one of those, or in any file whose path ends in `.jsonl`. */
+export const recordingsIn = (name: string): Recording[] => readFileSync(name.endsWith('.jsonl') ? name : join(FOLDER, `${name}.jsonl`), 'utf8').split('\n')
   .filter(Boolean).map((line) => JSON.parse(line) as Recording);

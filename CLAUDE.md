@@ -28,6 +28,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
 | `npm run mutate -- corespells` | plant the bugs in `scripts/mutations/corespells.json` and see that each is noticed |
+| `npm run mutate:random` | make up small bugs on the lines changed since main, plant them, and list those that nothing notices. `-- 50` for 50 from anywhere, `-- spells.ts:120` for one line |
 | `npm run bench` | time the kernel by itself. Its fingerprint must not change when only speed should |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
 | `npm run extract-cards` | refresh printed stats and the card names in `names.ts` after adding IDs to `packages/cards/scripts/extract.cjs` |
@@ -50,7 +51,9 @@ help and a faster kernel doesn't.
 7. Plant bugs: add a list to `scripts/mutations`, named after the test file. A bug's `file` is a path from
    the root, so it can be in card data too. One that goes unnoticed needs a script. If no card can show
    it, mark it `known` and list it in `docs/unproven.md`.
-8. Update the README, `docs/oddities.md` and `docs/unproven.md`.
+8. Run `npm run mutate:random` on what you changed, and look at each bug it lists. Some change nothing that matters. For the rest,
+   script the case and record it.
+9. Update the README, `docs/oddities.md` and `docs/unproven.md`.
 
 Themed games find bugs at a rate of about one in several hundred, so run a few hundred more at the end, with
 seeds that haven't been used, on the exact code being committed.

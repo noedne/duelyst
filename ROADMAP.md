@@ -8,13 +8,9 @@ appears under "Known debt" in CLAUDE.md, remove it there too.
 
 ## Next
 
-1. **Bugs planted automatically.** Flipped comparisons, dropped conditions, and changed numbers in
-   `packages/cards/src`, which the lists written by hand hardly touch outside spells. Try each on the recorded games first (`npm run recorded`), and
-   only those that go unnoticed on the tests and themed games that use the original. Start with the lines a
-   change touches, then a random share of the rest each week.
-2. **Scripts for what still goes unnoticed.** Add a bug to `scripts/mutations` by hand only where this shows
-   a rule that nothing checks, rather than writing a list for each test file that has none. If no card can show the rule, list
-   it in `docs/unproven.md`.
+1. **Scripts for what goes unnoticed.** `npm run mutate:random -- 50` lists small bugs that no recorded game notices, some 15 to
+   25 in every 100. Go through them a file at a time, starting with the cards: script and record each one that matters, and list a rule that no card can
+   show in `docs/unproven.md`. Add a bug to `scripts/mutations` by hand only where a made-up one can't say what is meant.
 
 ## Not now
 
