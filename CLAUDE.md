@@ -24,6 +24,8 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run recorded` | replay the recorded games on the new engine alone. `-- costs` for one file |
 | `npm run record -- costs` | record a file's games again, on both engines: after adding scripts to it, or when a fix changes them. Also `-- corpus` and `-- themes`, or all of them with no name, in about five minutes |
 | `npm test` | everything, several minutes. Run before every commit that touches rules or cards. CI runs it on every push |
+| `npm run test:rust` | the recorded games on the Rust kernel, in seconds. Needs `cargo` |
+| `npm run record:rust` | record what only the Rust tests use: other rules, and why things are refused |
 | `npm run lint` | Biome, also run by both of the above. `biome.jsonc` says why some rules are off |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
@@ -88,7 +90,15 @@ seeds that haven't been used, on the exact code being committed.
   add new fields of `GameState` there. `Modifier` and `ModifierSpec` fields are in it already, unless `NUMBERING` leaves them out.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 
+- `crates/kernel` is the kernel again, in Rust. Its files and functions have the names they have in `packages/kernel/src`, and the reasons for the
+  rules are written only there. **A change to the rules goes into both**, TypeScript first, because only that is compared with the original.
+  `crates/parity` replays the recorded games on it. State that a trial or cancelled choice needs is there in the same form.
+
 ## Traps
+
+- In Rust an ability gets `M`, its data as it was when it was called. What changes while it is in play is read afresh, through `r.modifier()`.
+  A modifier removed during a step stays in `limbo`, where it can still be asked, until the step ends.
+- In Rust, write to a card only if something changes. `card_mut` copies a card that is shared with an earlier state.
 
 - The files of abilities import each other in circles, through `lifecycle.ts` and `modifiers.ts`. That works because
   they are loaded by way of `index.ts`: a test that needs one of them imports `index.ts` first. What a file needs as it loads, rather

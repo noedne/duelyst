@@ -8,12 +8,14 @@
 import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { createEngine, fallenMinions, type GameEvent, type GameState, type RandomDraw } from '../../kernel/src/index.ts';
+import { createEngine, fallenMinions, type GameEvent, type GameState, type RandomDraw, type Ruleset } from '../../kernel/src/index.ts';
 import { DUELYST } from '../../cards/src/game.ts';
 import type { Script } from './compare.ts';
 import { comparable, viewOf } from './view.ts';
 
 export interface Recording extends Script { hashes: string }
+/** A game with other rules than the original's. Only the engines of this repository can play it. */
+export interface OtherRules extends Script { rules?: Ruleset }
 
 export const FOLDER = join(import.meta.dirname, '../recorded');
 /** Characters for each hash. One change in 16 million would go unnoticed. */
@@ -30,9 +32,10 @@ const hashOf = (...seen: unknown[]) => createHash('sha256').update(canonical(see
 
 /** Plays a script on the new engine alone, for as long as `keep` accepts each hash. `onCard` hears of each card looked up. */
 function play(
-  { decks, seed, startingMana = DUELYST.rules.startingMana, position, commands }: Script, keep: (hash: string) => boolean, onCard?: (id: number) => void,
+  { decks, seed, rules = DUELYST.rules, startingMana = rules.startingMana, position, commands }: OtherRules,
+  keep: (hash: string) => boolean, onCard?: (id: number) => void,
 ): void {
-  const engine = createEngine({ ...DUELYST, rules: { ...DUELYST.rules, startingMana } });
+  const engine = createEngine({ ...DUELYST, rules: { ...rules, startingMana } });
   if (onCard) {
     const { cards } = engine.context;
     const get = cards.get.bind(cards);
@@ -64,7 +67,7 @@ function play(
 }
 
 /** Records a script. To be kept, it must be one that both engines have just played, and agreed on all the way. */
-export function record(script: Script, onCard?: (id: number) => void): Recording {
+export function record(script: OtherRules, onCard?: (id: number) => void): Recording {
   const hashes: string[] = [];
   play(script, (hash) => hashes.push(hash) > 0, onCard);
   if (hashes.length !== script.commands.length + 2) throw new Error(`Seed ${script.seed}: a command was refused`);

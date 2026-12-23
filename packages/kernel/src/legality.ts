@@ -126,7 +126,7 @@ function whyCantMulligan({ rules }: Context, state: GameState, command: CommandO
   if (!player) return 'No such player';
   if (state.status !== 'new') return 'The game has already started';
   if (player.hasStartingHand) return 'Already chose an opening hand';
-  if (command.indices.length > rules.mulligans) return `Can only replace ${rules.mulligans} cards`;
+  if (command.indices.length > rules.mulligans) return "Can't replace that many cards";
   if (new Set(command.indices).size !== command.indices.length) return 'Same card chosen twice';
   if (command.indices.some((i) => player.hand[i] == null)) return 'No card in that slot';
   return null;
