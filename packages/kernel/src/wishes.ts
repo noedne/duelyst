@@ -2,7 +2,7 @@
 
 import type { Card, ModifierType } from './types.ts';
 import type { ModifierBehaviour } from './behaviour.ts';
-import { cardAt, factionOf, isActive, wornArtifacts } from './queries.ts';
+import { cardAt, factionOf, isActive, wornArtifacts, deckOf, opponentOf } from './queries.ts';
 import {
   aroundGeneral, corners, everywhereElse, pickFromDeck, pickFromPool, pickSome, summonAmong, summonBeside, summonTilesAmong,
 } from './spawning.ts';
@@ -20,7 +20,7 @@ export const WISHES = {
   ModifierDyingWishDrawWishCard: dyingWish((r, card, m) => putInHand(r, card, m.summonOneOf![r.randomInt(m.summonOneOf!.length)]!)), // Duskweaver
   // Nekomata: minions in your deck with a Dying Wish of their own.
   ModifierDyingWishDrawMinionsWithDyingWish: dyingWish((r, card, m) => {
-    const wishful = r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i))
+    const wishful = deckOf(r.state, card.owner!)
       .filter((c) => c.kind === 'unit' && c.modifiers.some((held) => keywordOf(held) === 'dyingWish'));
     for (const minion of pickSome(r, wishful, m.count!)) r.submit({ type: 'DrawCardAction', player: card.owner!, target: minion });
   }),
@@ -55,7 +55,7 @@ export const WISHES = {
     }
   }),
   ModifierDyingWishSpawnUnitFromOpponentsDeck: dyingWish((r, card) => {
-    const [stolen] = pickFromDeck(r, card.owner === 0 ? 1 : 0, 'unit', 1);
+    const [stolen] = pickFromDeck(r, opponentOf(card.owner), 'unit', 1);
     if (!stolen) return;
     for (const to of pickSome(r, isBlocked(r, card) ? [] : [{ x: card.x, y: card.y }], 1)) {
       r.submit({ type: 'PlayCardSilentlyAction', player: card.owner!, source: card, to, target: stolen });
@@ -84,7 +84,7 @@ export const WISHES = {
     for (const unit of unitsAround(r, card)) if (unit.owner === card.owner) damage(r, card, unit, m.amount!);
   }),
   ModifierDyingWishBonusManaCrystal: dyingWish((r, card, m) => r.submit({
-    type: 'BonusManaCoreAction', player: m.affects?.[0] === 'opponent' ? (card.owner === 0 ? 1 : 0) : card.owner!, source: card,
+    type: 'BonusManaCoreAction', player: m.affects?.[0] === 'opponent' ? opponentOf(card.owner) : card.owner!, source: card,
   })),
   ModifierDyingWishDamageNearbyEnemies: dyingWish((r, card, m) => {
     for (const unit of enemiesAround(r, card)) damage(r, card, unit, m.amount!);

@@ -5,6 +5,7 @@ import type { Action, ActionType, Card, Position, PlayerIndex } from './types.ts
 import type { Resolver } from './resolver.ts';
 import {
   allTiles, availableMana, baseSpellOf, boardCards, cardAt, definitionOf, generalOf, has, isActive, must, onBoard, statsOf, wornArtifacts,
+  opponentOf,
 } from './queries.ts';
 import { damageOf } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
@@ -354,7 +355,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
 
   SwapUnitAllegianceAction(r, action) {
     const unit = targetOf(r, action);
-    unit.owner = unit.owner === 0 ? 1 : 0;
+    unit.owner = opponentOf(unit.owner);
     unit.exhausted = true;
     if (has(unit, 'ModifierFirstBlood')) r.submit({ type: 'RefreshExhaustionAction', source: unit, target: unit });
     for (const modifier of [...unit.modifiers]) {
@@ -376,9 +377,9 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   StartTurnAction(r) {
     const { state, ctx } = r;
     state.healedThisTurn = false; // the original's turn starts here, so heals as it starts count
-    state.current = state.current === 0 ? 1 : 0;
+    state.current = opponentOf(state.current);
     for (const card of boardCards(state)) refresh(card);
-    const left = availableMana(state, state.current === 0 ? 1 : 0);
+    const left = availableMana(state, opponentOf(state.current));
     state.players.forEach((player, i) => {
       if (i === state.current) {
         // Player 2 starts with an extra mana, so nobody gains any on the first turn change.

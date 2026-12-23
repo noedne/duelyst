@@ -4,7 +4,7 @@
 import type { Action, Card, Modifier, ModifierSpec, PlayerIndex } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import { coveredBy, type ModifierBehaviour } from './behaviour.ts';
-import { allTiles, cardAt, generalOf, isAdjacent, belongsTo, samePlace, isHidden } from './queries.ts';
+import { allTiles, cardAt, generalOf, isAdjacent, belongsTo, samePlace, isHidden, opponentOf } from './queries.ts';
 import { summonBeside } from './spawning.ts';
 import { BEHAVIOURS } from './modifiers.ts';
 import { applyModifier, listOf, savedListOf } from './lifecycle.ts';
@@ -14,7 +14,7 @@ export type Run = (r: Resolver, card: Card, modifier: Modifier, action: Action) 
 export type TurnRun = (r: Resolver, card: Card, modifier: Modifier) => void;
 
 export const myGeneral = (r: Resolver, card: Card) => generalOf(r.state, card.owner!);
-export const enemyGeneral = (r: Resolver, card: Card) => generalOf(r.state, card.owner === 0 ? 1 : 0);
+export const enemyGeneral = (r: Resolver, card: Card) => generalOf(r.state, opponentOf(card.owner));
 
 export const damage = (r: Resolver, card: Card, target: Card, amount: number, source = card) => {
   r.submit({ type: 'DamageAction', player: card.owner!, source, target, amount });

@@ -4,7 +4,7 @@
 
 import type { Card, GameState, Modifier, ModifierSpec, SharedList } from './types.ts';
 import type { Resolver } from './resolver.ts';
-import { cardAt, generalOf, isActive, statsOf } from './queries.ts';
+import { cardAt, generalOf, isActive, statsOf, opponentOf } from './queries.ts';
 import { copyData } from './copy.ts';
 import { coveredBy } from './behaviour.ts';
 import { BEHAVIOURS, worksWhere } from './modifiers.ts';
@@ -186,7 +186,7 @@ function givenBy(r: Resolver, modifier: Modifier): { on: Card; owned: Modifier }
 /** When a card changes sides, what it does to each general switches over. */
 export function swapGenerals(r: Resolver, modifier: Modifier): void {
   for (const { on, owned } of givenBy(r, modifier).filter(({ on, owned }) => on.general && !owned.fromAura)) {
-    moveModifier(r, owned, on, generalOf(r.state, on.owner === 0 ? 1 : 0), modifier);
+    moveModifier(r, owned, on, generalOf(r.state, opponentOf(on.owner)), modifier);
   }
 }
 

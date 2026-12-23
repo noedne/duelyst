@@ -4,7 +4,8 @@ import type { Card, ModifierSpec, ModifierType, Position } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import type { ModifierBehaviour } from './behaviour.ts';
 import {
-  allTiles, cardAt, costOf, EGG, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, samePlace, spellOf, statsOf, wornArtifacts,
+  allTiles, cardAt, costOf, EGG, has, inFrontOf, isActive, isAdjacent, onBoard, belongsTo, samePlace, spellOf, statsOf, wornArtifacts, deckOf,
+  opponentOf,
 } from './queries.ts';
 import { corners, freeTilesAround, pickFromDeck, pickFromPool, pickSome, summonAmong } from './spawning.ts';
 import { progressBuildings } from './building.ts';
@@ -51,7 +52,7 @@ export const GAMBITS = {
     for (const unit of pickSome(r, myMinionsNear(r, card, m), m.count!)) give(r, unit, m.gives);
   }),
   ModifierOpeningGambitBuffSelfByOpponentHandCount: openingGambit((r, card, m) => {
-    const cards = r.state.players[card.owner === 0 ? 1 : 0].hand.filter((i) => i !== null).length;
+    const cards = r.state.players[opponentOf(card.owner)].hand.filter((i) => i !== null).length;
     for (let i = 0; i < cards; i += 1) buffSelf(r, card, m);
   }),
   ModifierOpeningGambitDamageBothGenerals: openingGambit((r, card, m) => {
@@ -89,7 +90,7 @@ export const GAMBITS = {
   ModifierOpeningGambitDrawRandomBattlePet: openingGambit((r, card, m) => putInHand(r, card, pickFromPool(r, m.summonFrom!))),
   ModifierOpeningGambitDrawCardBothPlayers: openingGambit((r, card) => {
     draw(r, card.owner);
-    draw(r, card.owner === 0 ? 1 : 0);
+    draw(r, opponentOf(card.owner));
   }),
   ModifierOpeningGambitHealBothGenerals: openingGambit((r, card, m) => {
     healMyGeneral(r, card, m);
@@ -176,11 +177,11 @@ export const GAMBITS = {
     for (const spell of pickSome(r, mine, 1)) putInHand(r, card, spell.id);
   }),
   ModifierOpeningGambitMindwarp: openingGambit((r, card) => {
-    const theirs = r.state.players[card.owner === 0 ? 1 : 0].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i));
+    const theirs = r.state.players[opponentOf(card.owner)].hand.filter((i) => i !== null).map((i) => cardAt(r.state, i));
     for (const spell of pickSome(r, theirs.filter((c) => c.kind === 'spell'), 1)) putInHand(r, card, spell.id);
   }),
   ModifierOpeningGambitPutCardInOpponentHand: openingGambit((r, card, m) => {
-    r.submit({ type: 'PutCardInHandAction', player: card.owner === 0 ? 1 : 0, summon: m.summon! });
+    r.submit({ type: 'PutCardInHandAction', player: opponentOf(card.owner), summon: m.summon! });
   }),
   ModifierOpeningGambitSpawnCopiesOfEntityAnywhere: openingGambit((r, card, m) => (
     cloneOnto(r, card, pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), m.count!)))),
@@ -238,7 +239,7 @@ export const GAMBITS = {
     }
   }),
   ModifierOpeningGambitDrawCopyFromDeck: openingGambit((r, card) => { // Replicant: the first there is, at once
-    const target = r.state.players[card.owner!].deck.map((i) => cardAt(r.state, i)).find((c) => c.id === card.id);
+    const target = deckOf(r.state, card.owner!).find((c) => c.id === card.id);
     if (target) r.submit({ type: 'DrawCardAction', player: card.owner!, target, immediate: true });
   }),
   ModifierOpeningGambitProgressBuild: openingGambit((r, card) => progressBuildings(r, card)),
@@ -258,8 +259,8 @@ export const GAMBITS = {
   }),
   // Qorrhlmaa: minions that cost this little now, from its owner's deck, then the opponent's.
   ModifierOpeningGambitRemoveCardsFromDecksByCost: openingGambit((r, card, m) => {
-    for (const player of [card.owner!, card.owner === 0 ? 1 : 0] as const) {
-      for (const target of r.state.players[player].deck.map((i) => cardAt(r.state, i))) {
+    for (const player of [card.owner!, opponentOf(card.owner)] as const) {
+      for (const target of deckOf(r.state, player)) {
         if (target.kind === 'unit' && costOf(r.ctx, target) <= m.amount!) r.submit({ type: 'RemoveCardFromDeckAction', target });
       }
     }

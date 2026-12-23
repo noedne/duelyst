@@ -19,7 +19,7 @@ import { POOLS } from './pools.ts';
 import { counter } from './counter.ts';
 import {
   allTiles, boardCards, cardAt, creepDamage, generalOf, has, isActive, isAdjacent, isHidden, isBehind, mechaz0rProgress, samePlace, spellOf, statsOf,
-  unitDefinition,
+  unitDefinition, opponentOf,
 } from './queries.ts';
 import { copyData } from './copy.ts';
 import { applyModifier, cloneOf, copiesOf, identityOf, isIdentity, createFromList, removeModifier } from './lifecycle.ts';
@@ -417,7 +417,7 @@ export const BEHAVIOURS: Record<ModifierType, ModifierBehaviour> = {
       if (!fromPlayer || action.player !== card.owner || targetOf(resolver, action)?.kind !== 'spell') return;
       resolver.submit({
         type: 'DamageAction', player: card.owner, source: card,
-        target: generalOf(resolver.state, card.owner === 0 ? 1 : 0), amount: modifier.amount!,
+        target: generalOf(resolver.state, opponentOf(card.owner)), amount: modifier.amount!,
       });
     },
   },
@@ -633,7 +633,7 @@ function opponentSummons(resolver: Resolver, card: Card, action: Action): boolea
 }
 /** Any attack the opponent's general makes, a counterattack included. */
 function opponentGeneralAttacks(resolver: Resolver, card: Card, action: Action): boolean {
-  return isAttack(action) && action.source === generalOf(resolver.state, card.owner === 0 ? 1 : 0).index;
+  return isAttack(action) && action.source === generalOf(resolver.state, opponentOf(card.owner)).index;
 }
 /** A spell, its own second choice included, but not the second choice of a minion. */
 function opponentCastsSpell(resolver: Resolver, card: Card, action: Action): boolean {

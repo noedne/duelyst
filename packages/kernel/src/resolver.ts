@@ -23,6 +23,7 @@ import type {
 } from './types.ts';
 import {
   canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, unitDefinition, type Context,
+  deckOf, opponentOf,
 } from './queries.ts';
 import { damageOf, isDamage } from './behaviour.ts';
 import { BEHAVIOURS } from './modifiers.ts';
@@ -156,7 +157,7 @@ export class Resolver {
     });
     if (request.type === 'EndTurnAction' && this.state.status !== 'over') {
       this.state.turnEnded = false;
-      this.steps.push({ request: { type: 'StartTurnAction' }, player: player === 0 ? 1 : 0 });
+      this.steps.push({ request: { type: 'StartTurnAction' }, player: opponentOf(player) });
     }
     for (let next = this.steps.shift(); next; next = this.steps.shift()) {
       const step = { type: next.request.type, player: next.player };
@@ -321,7 +322,7 @@ export class Resolver {
 
   /** A random copy of a card in a player's deck. */
   findInDeck(player: PlayerIndex, id: number): Card | undefined {
-    const copies = this.state.players[player].deck.map((i) => cardAt(this.state, i)).filter((card) => card.id === id);
+    const copies = deckOf(this.state, player).filter((card) => card.id === id);
     return copies.length > 0 ? copies[this.randomInt(copies.length)] : undefined;
   }
 
@@ -558,7 +559,7 @@ export class Resolver {
       }
     };
     const { current } = state;
-    for (const p of [current, current === 0 ? 1 : 0] as const) {
+    for (const p of [current, opponentOf(current)] as const) {
       const { receivers, hand, deck, deckBefore, spell } = state.players[p];
       visitCards([...receivers, ...[...hand, ...deckBefore?.cards ?? deck, spell].filter((i) => i !== null)], false);
     }
