@@ -38,7 +38,8 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - A stun lasts until the end of the victim's next turn. Stunning your own unit on your turn
   costs it the rest of this turn and all of the next.
 - An ability never reacts to anything it set off itself, however long the chain. Two Jade
-  Monks hit each other once and stop.
+  Monks hit each other once and stop. Bloodsworn Gambler's is the one exception: it reacts to the
+  attacks it makes, so it can go on for as long as it is lucky.
 - When several units are about to summon beside themselves, the original plans all their tiles
   together, uses the first unit's plan, and rolls again for the next. `spawning.ts` copies this.
 - A Spell Watch summon can take the tile a summoning spell was aimed at. The spell then fails.
@@ -49,7 +50,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
   only when it is played. Inner Focus still readies a unit that Kindling buffs as the spell is cast.
 - A unit that has just died is still covered by its own aura until it is cleaned up.
 - Dispelling a wall removes it. It doesn't die.
-- Turning into something else isn't dying. Mirror Master and the victim of Onyx Bear Seal can't
+- Turning into something else isn't dying. Mirage Master and the victim of Onyx Bear Seal can't
   be brought back.
 - An ability gained or switched on after a turn has ended still acts at once, if it is one that acts at
   the end of a turn. Rook's Zeal does. Suntide Maiden's doesn't.
@@ -63,7 +64,8 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - A Forcefield still absorbs the attack that dispels it. Damage is settled before anything
   reacts to the attack.
 - Forcefields renew at the start of both players' turns.
-- Of two copies of the same keyword only one works.
+- Of two copies of a keyword that is simply on or off, such as Forcefield, Ranged or Celerity, only one works.
+  Grow and Backstab add up, and every copy of an ability that acts, such as a Dying Wish, does so.
 - Moving twice in a row uses up one of a Celerity unit's attacks.
 - A provoked unit may still attack its own side, if `friendlyFire` is on.
 - A ranged unit held by both Provoke and Wind Stopper can attack either.
@@ -151,10 +153,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
 
 - A cost reduction stays on a card that goes back to the deck.
 - Manaforger's discount returns as soon as your turn ends, not when the next one starts.
-- Flash Reincarnation is used up by the next card you play, even a spell or an artifact.
-  A second Flash Reincarnation wastes the first.
-- Keshrai Fanblade also makes Bloodbound Spells dearer. Archon Spellbinder and Manaforger
-  leave them alone.
+- A second Flash Reincarnation wastes the first.
 - Blood Taura ignores every other change to its cost.
 - Kensho Vortex gains a discount from the very spell that steals it. That discount is gone when the card next gains or loses
   an ability, but the card still takes it back, with an action, when it leaves the hand.
@@ -167,14 +166,14 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - EMP dispels units only: no tile can be targeted. Lavaslasher can't fight a general, so with only
   a general beside it there is nothing to choose.
 - Ephemeral Shroud can be aimed at an empty tile.
-- Hollow Grovekeeper can destroy a Silverguard Knight even when its Provoke isn't working.
+- Hollow Grovekeeper can destroy a Crestfallen even when its Zeal: Provoke isn't working.
 - Chromatic Cold can be aimed at a tile card, such as a spent mana tile, as well as at a unit.
 - Primal Ballast can be aimed at any general or tile card. It dispels them, and buffs only minions.
 - Inner Focus refuses any Battle Pet, even one that Zukong has tamed.
 - Kinetic Equilibrium has to be aimed at least one tile from the edge.
 - Shadow Nova can be cast over units, and replaces creep that is already there, whoever owns it.
 - Sunstrike always covers the whole row, wherever in it you aim. Wintertide can't be aimed at the top or bottom row.
-- Twin Strike can be cast only while there are two enemy minions. Its extra card comes as the turn ends.
+- Twin Strike can be cast only while there are two enemy minions.
 
 ## Artifacts
 
@@ -221,7 +220,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - Corpse Combustion looks only at the Dying Wishes a minion was printed with, so one given by a spell
   doesn't count. It rolls for every tile first, then for which minion goes on each.
 - Death Knell shuffles the dead Arcanysts it found and forgets the result, which uses up random
-  numbers. It brings them back latest first.
+  numbers. It brings them back latest turn first, but those of one turn in the order they died.
 - Two Unsevens that die together can pick the same minion. It arrives once.
 - Sirocco counts the Golems its owner played from a hand, by who played them, and asks whether each
   is a Golem as it is now.
@@ -299,7 +298,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
   throws the game away: on a cancelled choice, on ending the turn during a choice, and when the
   game ends. Nothing is summoned then, but the random numbers are used up, and tiles of cards
   already thrown away count as free.
-- Spriggin picks each animal's tile, then picks again from that one tile, which uses up a random number.
+- Spriggin puts every free tile around a general in random order, then picks the three it uses from those at random.
 - Windcliffe Alarmist picks its Windcliffe Protector twice, when the choice comes up and when it is made. Only the second counts.
 - Permafrost can stun a general. A stunned minion with nobody to pass it on to still uses up a random number.
 - Allomancer rolls twice, and only the second counts.
@@ -313,7 +312,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
 
 ## Single cards: Core
 
-- Ritual of the Wind swaps attack without auras for health with them. The original asks for
+- Polarity swaps attack without auras for health with them. The original asks for
   both without auras, but its `getHP` ignores the request. The result can't be dispelled. Nor can
   the 5/5 from Mark of Solitude, but the ban on attacking generals can.
 - Seeking Eye hurts an opponent who has no cards left to draw.
@@ -330,7 +329,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - Rook draws once for everything one action kills. So do two copies of it together.
 - Moebius swaps the stats it has without auras, and heals completely first.
 - Night Watcher stops your own Rush minions too, but not a stolen one being readied.
-- Lightning Sister adds to each piece of damage a spell does, but not to what abilities add.
+- Storm Sister Alkyone adds to each piece of damage a spell does, but not to what abilities add.
 - Breath of the Unborn and Fountain of Youth don't count as healing where nothing was hurt.
 - Avalanche hurts and stuns everyone on your half, you included. The middle column is nobody's half.
 
@@ -345,13 +344,10 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - Consuming Rebirth loses the minion if something else is standing on its tile as the turn ends.
 - Blood Baronette's doubling leaves out a stat that is 0, so the buff it gives has no Attack at all.
   Calculator does the same when the Battle Pets in your hand add up to 0 of something.
-- Mandrake and Pantheran count what happened before they were drawn: every minion played from a hand by
-  either player, and every Scion's Wish you have cast. Minions summoned any other way don't count.
 - Exhuming Sands ignore the minion whose play put them down. Only Sandswirl Reader can do that: its summon
   is held back while you choose, and reaches the sands its choice makes.
 - A tile summoned where a unit died, as Oblivion Sickle's sands are, never replaces a tile of its own side,
   such as shadow creep. The original applies its rule for tiles summoned at random to this single tile too.
-- Flamewreath burns an enemy general next to it too, though its ability speaks of minions.
 - Komodo Hunter's original picks up to eight free tiles around the enemy general at random, then two of
   those, so it draws more random numbers than it uses.
 - Desolator's and Lavastorm Obelysk's damage has no source.
@@ -366,8 +362,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
 - Progenitor's eggs go behind each minion, and nowhere if that is off the board.
 - Homeostatic Rebuke and Betrayal don't use up an attack. A minion with Frenzy that hits itself hits its enemies around it as well.
 - Abyssal Tormentors add to each other: with two of them, a tile of Shadow Creep does the bonus twice.
-- Upper Hand does nothing at all with an empty hand.
+- Upper Hand does nothing at all when the opponent's hand is empty.
 - Painful Pluck puts what is left over anywhere, but never on your own Shadow Creep.
 - Meditate and Alcuin Fugitive count Bloodbound Spells as spells you cast.
 - Chittering Tiller moves a general at the edge of the board to where it already is.
-- Bloodsworn Gambler reacts to the attacks it makes itself, so it can go on for as long as it is lucky.

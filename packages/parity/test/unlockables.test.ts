@@ -579,6 +579,16 @@ test('Death Knell brings back your dead Arcanysts beside it', () => {
   });
 });
 
+test('Death Knell brings back those that died in one turn in the order they died', () => {
+  const { Kindling, OwlbeastSage } = CARD;
+  scenario([Kindling, OwlbeastSage, PHOENIX_FIRE, CARD.DeathKnell], [SQUIRE], (s) => {
+    s.play(Kindling, at(1, 2)).play(OwlbeastSage, at(1, 3)).end(2);
+    s.play(PHOENIX_FIRE, at(1, 2)).play(PHOENIX_FIRE, at(1, 3)).end(2).play(CARD.DeathKnell, at(1, 1));
+    const back = s.state.board.map((i) => s.state.cards[i]!.id).filter((id) => id === Kindling || id === OwlbeastSage);
+    assert.deepEqual(back, [Kindling, OwlbeastSage]);
+  });
+});
+
 test('Loreweaver copies each spell you draw', () => {
   everySeed(6, [CARD.Loreweaver, PHOENIX_FIRE], [SQUIRE], (s) => {
     s.skipUnlessHolding(CARD.Loreweaver);

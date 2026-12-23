@@ -204,7 +204,7 @@ export const GAMBITS = {
       if (unit.general) r.submit({ type: 'RemoveArtifactsAction', target: unit });
     }
   }),
-  // Your dead minions of the tribe, latest first, as many as there are free tiles around it.
+  // Your dead minions of the tribe, latest turn first, as many as there are free tiles around it.
   ModifierOpeningGambitDeathKnell: openingGambit((r, card, m) => {
     const dead = r.fallenMinions(card.owner!).filter((c) => belongsTo(r.ctx, c, m.race!));
     dead.forEach((_, i) => r.randomInt(i + 1)); // shuffled and forgotten, as by Zurael

@@ -188,3 +188,12 @@ test('units killed together are cleaned up in the order they died', () => {
     assert.deepEqual([...new Set(cleaned)], [TEMPLAR, SQUIRE]);
   });
 });
+
+test('two Grows add up', () => {
+  scenario([CARD.Grimrock, CARD.GargantuanGrowth], [SQUIRE], (s) => { // 3/4 Grow: +2/+2, and Grow: +8/+8
+    s.play(CARD.Grimrock, at(1, 2)).end(2);
+    assert.equal(s.stats(at(1, 2)), '5/6');
+    s.play(CARD.GargantuanGrowth, at(1, 2)).end(2);
+    assert.equal(s.stats(at(1, 2)), '15/16');
+  });
+});
