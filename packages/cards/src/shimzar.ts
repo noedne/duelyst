@@ -1,49 +1,28 @@
 // Shimzar cards. Printed stats are extracted; what the cards do is written here.
 
-import {
-  keywords, type ArtifactDefinition, type FollowUp, type ModifierSpec, type PoolFilter, type UnitDefinition,
-} from '../../kernel/src/index.ts';
-import { unit } from './abilities.ts';
+import { keywords, type ArtifactDefinition, type ModifierSpec, type PoolFilter, type UnitDefinition } from '../../kernel/src/index.ts';
 import { artifact } from './artifacts.ts';
 import { obelysk } from './minions.ts';
 import { HIDDEN } from './printed.ts';
+import { VESPYR, STRUCTURE, BATTLE_PET, FACTION, IRON_DERVISH, WRAITHLING, EGG, BLAZING_SPINES, NIGHT_HOWLER, SCIONS_WISHES, SHADOW_CREEP } from './ids.ts';
+import { minion, targeted, buff, THIS_TURN, EVERYWHERE, whileInPlay, PET } from './shared.ts';
 
 const { PROVOKE, RANGED, CELERITY, FLYING, FORCEFIELD } = keywords;
 
-const buff = (atk: number, maxHP = 0, rest: Partial<ModifierSpec> = {}): ModifierSpec => ({
-  type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) }, ...rest,
-});
-const THIS_TURN = { durationEndTurn: 1 };
-const EVERYWHERE = 9;
-const whileInPlay = (...gives: ModifierSpec[]): ModifierSpec => ({ type: 'ModifierCardControlledPlayerModifiers', affects: ['me'], gives });
-
-const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
-const targeted = (id: number, followUp: FollowUp, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities, followUp });
 /** The original forgot to call these Opening Gambits. */
 const quietly = (definition: UnitDefinition): UnitDefinition => ({ ...definition, notOpeningGambit: true });
 
-/** Acts by itself at the start of its owner's turn: see pets.ts. */
-const PET: ModifierSpec = { type: 'ModifierBattlePet' };
-const [VESPYR, STRUCTURE, BATTLE_PET] = [5, 6, 7];
-const WRAITHLING = 315;
-const EGG = 411;
-const IRON_DERVISH = 225;
-const NEUTRAL = 100;
 /** The original's class sets these, not its card data. */
 const CANT_MOVE: ModifierSpec = { type: 'ModifierCantMove', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] };
 /** Fog, Ubo, Sai, Rok, Dex and Oni, which only other cards make. */
-const NEUTRAL_PET_TOKENS: PoolFilter = { faction: NEUTRAL, race: BATTLE_PET, token: true };
+const NEUTRAL_PET_TOKENS: PoolFilter = { faction: FACTION.neutral, race: BATTLE_PET, token: true };
 const NEUTRAL_PET_TOKEN = { summonFrom: [NEUTRAL_PET_TOKENS] };
 /** Bur and Icy, then the neutral tokens. */
-const VANAR_OR_TOKEN_PET = { summonFrom: [{ faction: 6, race: BATTLE_PET, token: false }, NEUTRAL_PET_TOKENS] };
-const SHADOW_CREEP = 40004;
+const VANAR_OR_TOKEN_PET = { summonFrom: [{ faction: FACTION.vanar, race: BATTLE_PET, token: false }, NEUTRAL_PET_TOKENS] };
 const SOULBURN_OBELYSK = 230;
-const NIGHT_HOWLER = 535;
 const GHOULIE = 11090;
 const BLOODFIRE_TOTEM = 234;
-const BLAZING_SPINES = 524;
 const PRISONERS = [11065, 11069, 11070, 11072, 11073];
-const SCIONS_WISHES = [20095, 20096, 20097];
 
 export const SHIMZAR_MINIONS: UnitDefinition[] = [
   // ---- Battle Pets ----
@@ -144,7 +123,7 @@ export const SHIMZAR_MINIONS: UnitDefinition[] = [
   minion(28, { // Radiant Dragoon: at the end of your turn, a random friendly minion gets +1 Health
     type: 'ModifierEndTurnWatchApplyModifiersRandomly', radius: EVERYWHERE, withSelf: true, count: 1, gives: [buff(0, 1)],
   }),
-  minion(30, { type: 'ModifierBandingChangeCardDraw', gives: [whileInPlay({ type: 'PlayerModifierCardDrawModifier', extraDraws: 2 })] }), // Solarius
+  minion(30, { type: 'ModifierBandingChangeCardDraw', gives: [whileInPlay(['me'], { type: 'PlayerModifierCardDrawModifier', extraDraws: 2 })] }), // Solarius
   minion(423, { type: 'ModifierGrow', gives: [buff(1, 1)] }, { // Moloki Huntress
     type: 'Modifier', aura: { to: 'allies', radius: EVERYWHERE, generals: false, self: true, grants: [{ type: 'ModifierGrowOnBothTurns' }] },
   }),

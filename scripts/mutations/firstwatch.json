@@ -307,8 +307,8 @@
   {
    "name": "Reassemble takes any minion",
    "file": "packages/cards/src/spells.ts",
-   "from": "targets: { side: 'ally', only: [214, 215, 216, 230, 242, 243, 253] },",
-   "to": "targets: { side: 'ally' },"
+   "from": "targets: { side: 'ally', only: OBELYSKS },\n    effects: [apply(COSTS_NOTHING)",
+   "to": "targets: { side: 'ally' },\n    effects: [apply(COSTS_NOTHING)"
   },
   {
    "name": "Desolator damages before it heals",

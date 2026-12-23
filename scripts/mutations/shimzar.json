@@ -319,7 +319,7 @@
   {
    "name": "Fighting Spirit without Lyonar pets",
    "file": "packages/cards/src/spells.ts",
-   "from": "summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS],",
+   "from": "summonFrom: [{ faction: FACTION.lyonar, race: BATTLE_PET, token: false }, PET_TOKENS],",
    "to": "summonFrom: [PET_TOKENS],"
   },
   {
@@ -380,8 +380,8 @@
   {
    "name": "Astral Flood draws Lyonar pets",
    "file": "packages/cards/src/spells.ts",
-   "from": "summonFrom: [{ faction: 3, race: 7, token: false }, PET_TOKENS]",
-   "to": "summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS]"
+   "from": "summonFrom: [{ faction: FACTION.vetruvian, race: BATTLE_PET, token: false }, PET_TOKENS]",
+   "to": "summonFrom: [{ faction: FACTION.lyonar, race: BATTLE_PET, token: false }, PET_TOKENS]"
   },
   {
    "name": "Whisper heeds the enemy's Obelysks",
@@ -495,8 +495,8 @@
   {
    "name": "Inkhorn Gaze picks Lyonar pets",
    "file": "packages/cards/src/spells.ts",
-   "from": "summonFrom: [{ faction: 4, race: 7, token: false }, PET_TOKENS], removable: false",
-   "to": "summonFrom: [{ faction: 1, race: 7, token: false }, PET_TOKENS], removable: false"
+   "from": "summonFrom: [{ faction: FACTION.abyssian, race: BATTLE_PET, token: false }, PET_TOKENS], removable: false",
+   "to": "summonFrom: [{ faction: FACTION.lyonar, race: BATTLE_PET, token: false }, PET_TOKENS], removable: false"
   },
   {
    "name": "Inkhorn Gaze deals no damage",
@@ -579,8 +579,8 @@
   {
    "name": "Razor Skin draws Lyonar pets",
    "file": "packages/cards/src/spells.ts",
-   "from": "const MAGMAR_PETS: PoolFilter = { faction: 5, race: 7, token: false };",
-   "to": "const MAGMAR_PETS: PoolFilter = { faction: 1, race: 7, token: false };"
+   "from": "const MAGMAR_PETS: PoolFilter = { faction: FACTION.magmar, race: BATTLE_PET, token: false };",
+   "to": "const MAGMAR_PETS: PoolFilter = { faction: FACTION.lyonar, race: BATTLE_PET, token: false };"
   },
   {
    "name": "Lava Lance counts the enemy's Eggs",

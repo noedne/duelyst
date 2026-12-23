@@ -3,11 +3,9 @@
 import { keywords, type ArtifactDefinition, type ModifierSpec, type UnitDefinition } from '../../kernel/src/index.ts';
 import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
-import { whileInPlay } from './minions.ts';
 import { HIDDEN } from './printed.ts';
-
-const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
-const buff = (atk: number, maxHP = 0): ModifierSpec => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
+import { DERVISH, WRAITHLING, EGG, TREANT, BUILDINGS } from './ids.ts';
+import { minion, buff, THIS_TURN, EVERYWHERE, whileInPlay } from './shared.ts';
 
 /** Does more each time you play one, and shows how much it would do now. */
 const intensifies = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => minion(id, ...abilities, { type: 'ModifierCounterIntensify' });
@@ -16,19 +14,13 @@ const intensifies = (id: number, ...abilities: ModifierSpec[]): UnitDefinition =
 const everywhere = (who: { only?: number[]; having?: ModifierSpec['type'] }, ...grants: ModifierSpec[]): ModifierSpec => ({
   type: 'Modifier', worksIn: ['board'], aura: { to: 'allies', radius: EVERYWHERE, generals: false, ...who, grants },
 });
-const EVERYWHERE = 9;
-const THIS_TURN = { durationEndTurn: 1 };
-const DERVISH = 3;
 
 const CRESTFALLEN = 43;
-const TREANT = 516;
 const WINDCLIFFE_PROTECTOR = 55;
 const WINDCLIFFE_ALARMIST = 56;
 const HAILSTONE_PRISON = 20160;
 const KHANUUM_KA = 260;
 const SCARAB = 262;
-const WRAITHLING = 315;
-const EGG = 411;
 const VORACITY = 566;
 const PUKA = 11155;
 const BIG_SCARZIG = 11158;
@@ -42,8 +34,6 @@ const mythron = (id: number, trial: ModifierSpec, emblems: ModifierSpec[], trial
 };
 const forGood = (ability: ModifierSpec): ModifierSpec => ({ ...ability, removable: false });
 const GRAND_STRATEGOS = 57;
-/** The structures that Wartech's cards with Build are played as. */
-const BUILDINGS = [46, 52, 147, 153, 248, 255, 349, 356, 443, 450, 551, 559, 11130, 11140];
 
 export const CORESHATTER_MINIONS: UnitDefinition[] = [
   // ---- Mythrons: see trials.ts ----

@@ -3,34 +3,22 @@
 import { keywords, type ArtifactDefinition, type EffectOf, type ModifierSpec, type ModifierType, type UnitDefinition } from '../../kernel/src/index.ts';
 import { unit } from './abilities.ts';
 import { artifact } from './artifacts.ts';
-import { costs, makesMechaz0r, mechaz0rPart, whileInPlay } from './minions.ts';
+import { costs, makesMechaz0r, mechaz0rPart } from './minions.ts';
 import { HIDDEN } from './printed.ts';
-
-const minion = (id: number, ...abilities: ModifierSpec[]): UnitDefinition => unit(id, { abilities });
-const buff = (atk: number, maxHP = 0): ModifierSpec => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
-const EVERYWHERE = 9;
-const [MECH, VESPYR] = [4, 5];
+import { MECH, VESPYR, WIND_DERVISH, FIEND, EGG, NIGHT_HOWLER, URSAPLOMB, MECHAZ0R, BUILDINGS, SHADOW_CREEP } from './ids.ts';
+import { minion, buff, EVERYWHERE, whileInPlay } from './shared.ts';
 
 /** Played as a structure, which becomes this card after some of its owner's turns. `rest` is what happens then. */
 const build = (id: number, token: number, turns: number, type: ModifierType = 'ModifierBuilding', rest: Partial<ModifierSpec> = {}): ModifierSpec => ({
   type: 'ModifierBuild', build: { token, ability: { type, builds: { card: id, turns }, ...rest } },
 });
 const PORTAL: ModifierSpec = { type: 'ModifierPortal' };
-/** What those structures are: nothing but walls that count as minions could be summoned beside them. */
-const STRUCTURES = [46, 52, 147, 153, 248, 255, 349, 356, 443, 450, 551, 559, 11130, 11140];
 
 const SILVERGUARD_KNIGHT = 11;
 const IRONCLIFFE_GUARDIAN = 17;
 const EIGHT_GATES = 20143;
-const WIND_DERVISH = 217;
-const FIEND = 332;
-const EGG = 411;
 const RIPPER = 442;
 const MECH_PROGRESS = 20349;
-const MECHAZ0R = 19001;
-const URSAPLOMB = 553;
-const SHADOW_CREEP = 40004;
-const NIGHT_HOWLER = 535;
 /** Vorpal Reaver, Moonrider, Abyssal Tormentor and Klaxon, in the original's order. */
 const DEMONS = [314, 352, 360, 330];
 /** What Reliquarian forges, by the faction of the minion it takes. */
@@ -53,7 +41,8 @@ const slowsEnemies: ModifierSpec = {
 
 export const WARTECH_MINIONS: UnitDefinition[] = [
   // ---- Build ----
-  ...STRUCTURES.map((id) => minion(id, PORTAL)),
+  // Nothing but walls that count as minions could be summoned beside these.
+  ...BUILDINGS.map((id) => minion(id, PORTAL)),
   minion(47, build(47, 46, 1, 'ModifierBuildCompleteApplyModifiersToNearbyAllies', { gives: [buff(0, 3)] })), // Vigilator
   minion(49, { type: 'ModifierSummonWatchNearbyTransform', summon: IRONCLIFFE_GUARDIAN }, build(49, 52, 2), PORTAL), // Ironcliffe Monument
   minion(148, build(148, 147, 2, 'ModifierBuildCompleteGainTempMana', { amount: 2 })), // Manakite Drifter
