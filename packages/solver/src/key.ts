@@ -24,7 +24,7 @@ export function positionKey(state: GameState): string {
     const c = cards[index]!;
     return [
       c.id, c.owner, c.x, c.y, c.damage, c.exhausted, c.movesMade, c.attacksMade, c.general, c.wasGeneral, c.spell, c.baseHp, c.played,
-      c.removed, c.misfiled, c.summoned, c.gives, c.arrived === turn, c.unattached, c.modifiers.map((m) => modifier(m, c)),
+      c.removed, c.misfiled, c.gives, c.arrived === turn, c.unattached, c.modifiers.map((m) => modifier(m, c)),
     ];
   };
   const played = (list: { card: number; player: number }[]) => list.map((one) => `${idOf(one.card)} ${one.player}`);
@@ -40,6 +40,7 @@ export function positionKey(state: GameState): string {
     state.heals, state.healedThisTurn, state.spellsThisTurn, state.fallen.map((dead) => ids(dead).sort()),
     ids(state.spellsCast).sort(), played(state.minionsPlayed).sort(), played(state.minionsPlayed.slice(-1)),
     played(state.unitsSummoned).sort(), state.attackers.map((units) => units.length),
+    state.summonedThisTurn.map((i) => [idOf(i), cards[i]!.owner, cards[i]!.removed, cards[i]!.x, cards[i]!.y]),
     state.damageThisTurn.map((d) => [idOf(d.source), d.amount, d.type]), state.unresolved.map((a) => a.type),
   ]);
 }

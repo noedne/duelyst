@@ -968,8 +968,6 @@ export interface Card {
   playedIn?: number;
   /** For an artifact made during the game: what it gives, in place of what is printed on it. */
   gives?: ModifierSpec[];
-  /** False if it replaced another unit, which doesn't count as summoning. */
-  summoned: boolean;
   /** For the spell that carries out a follow-up: the card that was played first. */
   followUpOf?: number;
 }
@@ -1108,6 +1106,8 @@ export interface GameState {
   damageThisTurn: DamageRecord[];
   /** Spells played by the player whose turn it is, without second choices or what cards cast. */
   spellsThisTurn: number;
+  /** Units put on the board this turn but by turning into something, once for each time, even if they found no room. */
+  summonedThisTurn: number[];
   /** Units that attacked or struck back, by turn. */
   attackers: number[][];
   /** Spells cast, oldest first. Second choices don't count. */

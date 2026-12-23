@@ -17,7 +17,7 @@ function newState({ rules }: Context, seed: number, mana: [number, number]): Gam
     status: 'new', turn: 0, turnEnded: false, current: 0,
     players: [player(mana[0]), player(mana[1])],
     cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [],
-    unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], putOnBoard: [],
+    unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, summonedThisTurn: [], attackers: [], minionsPlayed: [], putOnBoard: [],
     healedThisTurn: false, fallenByCause: [], heals: [0, 0], doneBySpells: [], handedTo: [], forgotten: [], lists: {},
     nextIndex: 1, rng: seed >>> 0,
   };

@@ -108,6 +108,36 @@
    "file": "packages/kernel/src/wishes.ts",
    "from": ".map((m) => m.type))].map(() => c));",
    "to": ".map((m) => m.type))].slice(0, 1).map(() => c));"
+  },
+  {
+   "name": "Kinetic Surge misses what found no tile",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "if (summoned.owner !== player) continue;",
+   "to": "if (summoned.owner !== player || summoned.location === 'void') continue;"
+  },
+  {
+   "name": "Kinetic Surge buffs a minion once, however often it was summoned",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "of r.state.summonedThisTurn.map(",
+   "to": "of [...new Set(r.state.summonedThisTurn)].map("
+  },
+  {
+   "name": "Kinetic Surge remembers earlier turns",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "      state.summonedThisTurn = [];\n",
+   "to": ""
+  },
+  {
+   "name": "Kinetic Surge buffs the enemy's units",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "if (summoned.owner !== player) continue;",
+   "to": ""
+  },
+  {
+   "name": "Kinetic Surge buffs tiles",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "target !== null && cardAt(state, target).kind === 'unit' ? [target] : []",
+   "to": "target !== null ? [target] : []"
   }
  ]
 }

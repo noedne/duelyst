@@ -11,7 +11,7 @@ import { BEHAVIOURS, hatch } from './modifiers.ts';
 import { callPet } from './pets.ts';
 import { freeTilesAround, isOurTile, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
 import {
-  allUnits, anyUnitStillAt, arrivedThisTurn, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, tileAt, unitStillAt, unitsOnBoard,
+  allUnits, anyUnitStillAt, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, tileAt, unitStillAt, unitsOnBoard,
 } from './board.ts';
 import { applyModifier, gained, identityOf, removeModifier } from './lifecycle.ts';
 import { keywordsOf } from './sharing.ts';
@@ -555,8 +555,9 @@ const EFFECTS: Effects = {
     }
   },
   buffThisTurnsSummons({ r, player }, effect) {
-    for (const summoned of unitsOnBoard(r)) {
-      if (summoned.owner !== player || !summoned.summoned || !arrivedThisTurn(r, summoned)) continue;
+    // The original goes by what was played, not by what is there: also a unit that found no room, and twice one that was summoned twice.
+    for (const summoned of r.state.summonedThisTurn.map((index) => cardAt(r.state, index))) {
+      if (summoned.owner !== player) continue;
       for (const spec of effect.modifiers) applyModifier(r, summoned, spec);
     }
   },
