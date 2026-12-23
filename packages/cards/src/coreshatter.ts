@@ -30,7 +30,7 @@ const SCARAB = 262;
 const WRAITHLING = 315;
 const EGG = 411;
 const VORACITY = 566;
-const DOXX = 11155;
+const PUKA = 11155;
 const BIG_SCARZIG = 11158;
 const WATERBALL = 20352;
 const BRILLIANT_PLUME = 20388;
@@ -146,7 +146,7 @@ export const CORESHATTER_MINIONS: UnitDefinition[] = [
     followUp: { spell: HIDDEN.healOrDamage, targets: { side: 'any', generals: true }, effects: [{ type: 'healOrDamage', amount: 2 }] },
   }),
   minion(11152, { type: 'ModifierReplaceWatchShuffleCardIntoDeck', summon: BRILLIANT_PLUME }), // Araras Prophet
-  minion(11154, { type: 'ModifierOpponentSummonWatchSummonMinionInFront', summon: DOXX }), // Chirpuka
+  minion(11154, { type: 'ModifierOpponentSummonWatchSummonMinionInFront', summon: PUKA }), // Chirpuka
   minion(11156, { type: 'ModifierSummonWatchBurnOpponentCards', count: 3 }), // Mnemovore
   minion(11157, { type: 'ModifierKillWatchAndSurviveScarzig', summon: BIG_SCARZIG }), // Scarzig
   minion(BIG_SCARZIG, keywords.CELERITY, { type: 'ModifierMyAttackWatchApplyModifiersToAllies', gives: [buff(1, 1)] }),

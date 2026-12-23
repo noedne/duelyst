@@ -22,7 +22,7 @@
   {"name": "Monolithic Vision gives a full hand beside a Mythron", "file": "packages/kernel/src/spells.ts", "from": "effect.count - (held.length - leaving.length)", "to": "effect.count"},
   {"name": "Aspect of Ego can find the same minion", "file": "packages/kernel/src/spells.ts", "from": ".filter((id) => id !== unit.id);\n    if (options.length > 0)", "to": ";\n    if (options.length > 0)"},
   {"name": "Cascading Rebirth finds a minion of the same cost", "file": "packages/kernel/src/spells.ts", "from": "costOf(r.ctx, source) + 1", "to": "costOf(r.ctx, source)"},
-  {"name": "Chrysalis Bloom's eggs all hold the first rarity", "file": "packages/kernel/src/spells.ts", "from": "effect.summonFrom[nth]!", "to": "effect.summonFrom[0]!"},
+  {"name": "Chrysalis Burst's eggs all hold the first rarity", "file": "packages/kernel/src/spells.ts", "from": "effect.summonFrom[nth]!", "to": "effect.summonFrom[0]!"},
   {"name": "a Riddle thrown out of a hand takes its curse along", "file": "packages/kernel/src/actions.ts", "from": "  for (const modifier of card.modifiers) modifier.active = false;", "to": "  arriveIn(r, card, 'void' as 'deck');"},
   {"name": "a stolen card keeps what it gained from the theft", "file": "packages/kernel/src/actions.ts", "from": "if (action.newestThen !== undefined && modifier.index > action.newestThen) modifier.fleeting = true;", "to": "{ /* kept */ }"},
   {"name": "what gave a dropped ability doesn't take it back", "file": "packages/kernel/src/lifecycle.ts", "from": "[...on.modifiers, ...on.dropped ?? []].filter((m) => m.parent", "to": "on.modifiers.filter((m) => m.parent"},

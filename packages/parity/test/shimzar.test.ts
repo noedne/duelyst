@@ -261,7 +261,7 @@ test('Mandrake costs 1 less for each minion played so far, by either player', ()
   });
 });
 
-// Zirix's Wind Shroud summons an Iron Dervish, and all three wishes can go on it.
+// Zirix's Iron Shroud summons an Iron Dervish, and all three wishes can go on it.
 test('Pantheran costs nothing once you have cast all three of Scion\'s Wishes, even back in hand', () => {
   const wishes = [CARD.ScionsFirstWish, CARD.ScionsSecondWish, CARD.ScionsThirdWish];
   scenario([...wishes, CARD.Pantheran, CARD.HailstonePrison], [SQUIRE], (s) => {
@@ -325,7 +325,7 @@ test('White Asp leaves Blazing Spines where its wearer kills a minion', () => {
   });
 });
 
-test('Spinecleaver leaves a Plague Totem for the owner of the minion its wearer kills', () => {
+test('Spinecleaver leaves a Bloodfire Totem for the owner of the minion its wearer kills', () => {
   scenario([SQUIRE], [CARD.Spinecleaver, CARD.SunstoneBracers], (s) => {
     walkUp(s, CARD.Spinecleaver, CARD.SunstoneBracers, CARD.SunstoneBracers);
     s.attack(at(4, 2), at(3, 2));

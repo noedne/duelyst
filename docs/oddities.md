@@ -198,7 +198,7 @@ Rules that no card can show are in [unproven.md](unproven.md).
   Taking each out of its deck is done in the caster's name, and its abilities keep working throughout.
 - Scroll Bandit takes the very card from the enemy deck, not a copy.
 - Two Nekomatas that die together can draw the same minion. It is drawn twice, and may change its place in the hand.
-- Theobule leaves alone cards bound to the hand, such as the Five Arts swords, and doesn't use up your replace.
+- Theobule leaves alone cards bound to the hand, such as Petal Flurry's swords, and doesn't use up your replace.
 - The original doesn't notice that a deck has changed when Unfathomable Rite takes cards from it. Until something else changes that deck,
   its owner's events still reach the stolen cards, so they can act twice: a stolen minion strikes back twice. A new card for that
   owner counts as a change as soon as it is on its way.

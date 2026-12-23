@@ -244,7 +244,7 @@ test('a stunned or provoked general stays where it is', () => {
     s.play(ZENDO, at(1, 2)).end(2).play(BEAM_SHOCK, general(s, 1)).end();
     assert.deepEqual(acted(s), []);
   });
-  scenario([ZENDO, CARD.DominateWill, SQUIRE, CARD.SaberspineTiger], [ROCK], (s) => { // Enslave
+  scenario([ZENDO, CARD.DominateWill, SQUIRE, CARD.SaberspineTiger], [ROCK], (s) => {
     s.play(ZENDO, at(1, 2)).end(1);
     const { x, y } = general(s, 1);
     s.play(ROCK, at(x, y === 4 ? 3 : y + 1));
@@ -309,7 +309,7 @@ test('Nosh-Rak doubles damage to the enemy general, and not to anyone else', () 
 
 test('Variax changes the Bloodbound Spell to suit the general', () => {
   scenario([VARIAX], [SQUIRE], (s) => {
-    s.play(VARIAX, at(1, 2)).end(4).spell(at(4, 4)); // Furious Wraithlings
+    s.play(VARIAX, at(1, 2)).end(4).spell(at(4, 4)); // Shadowspawn
     assert.ok(s.units(WRAITHLING).length === 2 && s.units(WRAITHLING).every((c) => s.stats(c) === '5/5'));
     s.end(4).spell(at(4, 4));
     assert.ok(s.units(WRAITHLING).length === 4);
@@ -372,7 +372,7 @@ test('Zir keeps the spell that Variax gave', () => {
 
 // ---- Embla and Zurael ----
 
-test('Grandmaster Embla walls in the enemy general, and Frost Bombs go off', () => {
+test('Grandmaster Embla walls in the enemy general, and Luminous Charges go off', () => {
   scenario([EMBLA], [TEMPEST], (s) => {
     s.play(EMBLA, at(1, 2));
     const walls = s.state.board.map((i) => s.state.cards[i]!).filter((c) => [CARD.GravityWellUnit, CARD.BlazingSpinesUnit, CARD.BonechillBarrierUnit, CARD.LuminousChargeUnit].includes(c.id));
@@ -395,7 +395,7 @@ test('Zurael lists the dead by cause: what one death leads to comes straight aft
   scenario([ZURAEL, CARD.Dragonlark, SQUIRE], [TEMPEST, EMBLA, CARD.Dragonlark], (s) => {
     s.play(SQUIRE, at(1, 2)).end().play(EMBLA, at(7, 2)).end();
     if (s.units(CARD.LuminousChargeUnit).length === 0) s.skip();
-    // Tempest wears the Squire down and sets off a Frost Bomb, which finishes it. The flyer dies at once.
+    // Tempest wears the Squire down and sets off a Luminous Charge, which finishes it. The flyer dies at once.
     s.play(CARD.Dragonlark, at(2, 2)).end().play(CARD.Dragonlark, at(7, 1)).play(TEMPEST, FOE).end();
     assert.deepEqual(s.state.fallen[3]!.map((i) => s.state.cards[i]!.id).filter((id) => id !== CARD.Dragonlark).length, 1);
     s.play(ZURAEL, at(1, 2)).end();
@@ -450,7 +450,7 @@ test('copies of copies, and copies made after a cancelled choice, start from the
 });
 
 test('what a copy has gained is still open to the original after a cancelled choice', () => {
-  scenario([GRAILMASTER, SQUIRE, CARD.BloodtearAlchemist], [CARD.MirageMaster, SQUIRE], (s) => { // Mirror Master becomes a copy of it
+  scenario([GRAILMASTER, SQUIRE, CARD.BloodtearAlchemist], [CARD.MirageMaster, SQUIRE], (s) => { // Mirage Master becomes a copy of it
     s.play(GRAILMASTER, at(1, 2)).end().play(CARD.MirageMaster, at(7, 2)).choose(at(1, 2));
     s.play(SQUIRE, at(7, 1)).play(SQUIRE, at(7, 3)).end().play(CARD.BloodtearAlchemist, at(0, 1)).do({ type: 'cancelFollowup' });
     for (const tile of [at(0, 1), at(0, 3), at(1, 1), at(1, 3), at(2, 2)]) s.play(SQUIRE, tile).end(2);
@@ -498,7 +498,7 @@ test('two Prophets: of two of the same protection only one works', () => {
   scenario([HOWLER, AEGIS], [PHOENIX_FIRE], (s) => { s.play(HOWLER, at(1, 2)).play(AEGIS, at(1, 2)).end(2); });
 });
 
-test('Lightning Sister strengthens your spells, but not what they set off', () => {
+test('Storm Sister Alkyone strengthens your spells, but not what they set off', () => {
   scenario([SISTER, PHOENIX_FIRE, DAEMONIC_LURE, CARD.JadeMonk], [SQUIRE, PHOENIX_FIRE], (s) => {
     s.play(SISTER, at(1, 2)).play(PHOENIX_FIRE, FOE);
     assert.equal(s.unit(FOE)!.damage, 4);
@@ -511,7 +511,7 @@ test('Lightning Sister strengthens your spells, but not what they set off', () =
   });
 });
 
-test('Lightning Sister adds nothing to what your own minions do in answer to a spell', () => {
+test('Storm Sister Alkyone adds nothing to what your own minions do in answer to a spell', () => {
   scenario([SISTER, ANSWERS, TEMPEST], [SQUIRE], (s) => {
     s.play(SISTER, at(1, 2)).end(2).play(ANSWERS, at(1, 3)).end(2).play(TEMPEST, FOE);
     assert.ok(s.lastEvents().some((e) => e.type === 'DamageAction' && e.source?.id === ANSWERS));
@@ -631,7 +631,7 @@ test('Night Watcher keeps minions from using Rush, on both sides', () => {
 });
 
 test('Night Watcher doesn\'t mind a stolen minion being ready at once', () => {
-  scenario([NIGHT_WATCHER, CARD.DominateWill, SQUIRE], [CARD.SaberspineTiger], (s) => { // Enslave
+  scenario([NIGHT_WATCHER, CARD.DominateWill, SQUIRE], [CARD.SaberspineTiger], (s) => {
     s.play(NIGHT_WATCHER, at(1, 2)).end().play(CARD.SaberspineTiger, at(7, 2)).end(2);
     s.move(at(7, 2), at(5, 2)).end().move(ME, at(2, 2)).end(2).move(at(2, 2), at(4, 2)).play(CARD.DominateWill, at(5, 2));
     assert.equal(s.canMove(at(5, 2)), true);

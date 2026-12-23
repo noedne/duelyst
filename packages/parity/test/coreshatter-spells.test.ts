@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { at, everySeed, type Scenario, scenario } from './scenario.ts';
 import { CARD } from '../../cards/src/index.ts';
 
-const MEGABRONTODON = 457;
+const KATASTROPHOSAURUS = 457;
 const SQUIRE = CARD.SilverguardSquire; // 1/4
 const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage
 const TIGER = CARD.SaberspineTiger; // 3/1 with Rush
@@ -270,10 +270,10 @@ test('Mitotic Induction lays an egg of your last minion', () => {
   });
 });
 
-test('Extinction Event turns your eggs into Megabrontodons that can act', () => {
+test('Extinction Event turns your eggs into Katastrophosauruses that can act', () => {
   scenario([SQUIRE], [CARD.MitoticInduction, SQUIRE, CARD.ExtinctionEvent], (s) => {
     s.end().play(SQUIRE, at(7, 1)).end(2).play(CARD.MitoticInduction, at(6, 1)).play(CARD.ExtinctionEvent, at(6, 1));
-    assert.ok(s.units(MEGABRONTODON).length === 1 && s.canMove(at(6, 1)));
+    assert.ok(s.units(KATASTROPHOSAURUS).length === 1 && s.canMove(at(6, 1)));
   });
 });
 

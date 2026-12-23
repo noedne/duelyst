@@ -7,10 +7,10 @@ import { CARD } from '../../cards/src/index.ts';
 const SQUIRE = CARD.SilverguardSquire; // 1/4, no abilities
 const HEARTSEEKER = CARD.Heartseeker; // 1/1 Ranged
 const PULVERIZER = CARD.RockPulverizer; // 1/4 Provoke
-const ENSLAVE = CARD.DominateWill;
+const DOMINATE_WILL = CARD.DominateWill;
 const EGG = CARD.ChrysalisEgg;
 const RIPPER = CARD.Ripper; // what Magmar eggs hatch into
-const KNIGHT = CARD.Crestfallen; // 1/2 Zeal: Provoke
+const CRESTFALLEN = CARD.Crestfallen; // 1/2 Zeal: Provoke
 const HUSK = CARD.Husk;
 const WRAITHLING = CARD.Wraithling;
 const RAKUSHI = CARD.HundredHandedRakushi; // hidden: 2 damage to the next enemy minion
@@ -22,12 +22,12 @@ const BEAM_SHOCK = CARD.BeamShock; // stuns an enemy
 const FLASH_FREEZE = CARD.FlashFreeze; // stuns any minion, then 1 damage
 const TREMOR = CARD.Tremor; // stuns 2x2
 const DAEMONIC_LURE = CARD.DaemonicLure; // 1 damage, then teleport it anywhere
-const NUMB = CARD.Mesmerize; // moves an enemy 1 tile
-const ELEMENTAL_FURY = CARD.BoundlessCourage; // +2 attack, no damage this turn
+const MESMERIZE = CARD.Mesmerize; // moves an enemy 1 tile
+const BOUNDLESS_COURAGE = CARD.BoundlessCourage; // +2 attack, no damage this turn
 const WAR_SURGE = CARD.WarSurge;
 const INNER_OASIS = CARD.InnerOasis;
 const DARK_TRANSFORMATION = CARD.DarkTransformation;
-const ABYSSIAN_STRENGTH = CARD.WraithlingFury; // Wraithlings only
+const WRAITHLING_FURY = CARD.WraithlingFury; // Wraithlings only
 const ASTRAL_PHASING = CARD.AstralPhasing; // Flying, +0/+5
 
 // Player 1's Bloodbound Spell is ready after four turns, player 2's after five.
@@ -64,24 +64,24 @@ test('dispelling shadow creep or a mana tile destroys it', () => {
 });
 
 test('cancelling a follow-up with shadow creep in play', () => {
-  scenario([HEARTSEEKER, NUMB], [SQUIRE], (s) => {
+  scenario([HEARTSEEKER, MESMERIZE], [SQUIRE], (s) => {
     s.play(HEARTSEEKER, at(1, 2)).end(4).spell(at(1, 2)).end(2);
-    for (let i = 0; i < 2; i += 1) s.play(NUMB, at(8, 2)).do({ type: 'cancelFollowup' });
-    s.play(NUMB, at(8, 2)).end(3);
+    for (let i = 0; i < 2; i += 1) s.play(MESMERIZE, at(8, 2)).do({ type: 'cancelFollowup' });
+    s.play(MESMERIZE, at(8, 2)).end(3);
   }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
 });
 
 test('a scar outlasts neither the turn nor a change of sides', () => {
-  scenario([SQUIRE, TRUE_STRIKE, ENSLAVE], [SQUIRE], (s) => {
+  scenario([SQUIRE, TRUE_STRIKE, DOMINATE_WILL], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).end(4);
     s.spell(at(1, 2)).end(2).play(TRUE_STRIKE, at(1, 2)).play(TRUE_STRIKE, at(1, 2));
     assert.equal(s.unit(at(1, 2)), undefined);
     assert.equal(s.tile(at(1, 2)), undefined);
   }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
-  scenario([TRUE_STRIKE, ENSLAVE], [SQUIRE], (s) => {
+  scenario([TRUE_STRIKE, DOMINATE_WILL], [SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).end(2).move(at(7, 2), at(5, 2)).end(2).move(at(5, 2), at(3, 2)).end(2);
     s.move(at(3, 2), at(1, 2)).end();
-    s.spell(at(1, 2)).play(ENSLAVE, at(1, 2)).end(2).play(TRUE_STRIKE, at(1, 2));
+    s.spell(at(1, 2)).play(DOMINATE_WILL, at(1, 2)).end(2).play(TRUE_STRIKE, at(1, 2));
     s.play(TRUE_STRIKE, at(1, 2));
     assert.equal(s.unit(at(1, 2)), undefined);
   }, [CARD.CassyvaSoulreaper, CARD.KaleosXaan]);
@@ -111,10 +111,10 @@ test('no egg where something else is about to appear', () => {
 });
 
 test('a stolen egg hatches for the thief, and a dispelled one never does', () => {
-  scenario([SQUIRE], [ENSLAVE, SUN_BLOOM], (s) => {
+  scenario([SQUIRE], [DOMINATE_WILL, SUN_BLOOM], (s) => {
     s.end(3).move(at(8, 2), at(6, 2)).end(2).move(at(6, 2), at(4, 2)).end();
     s.spell(at(1, 2)).end();
-    s.move(at(4, 2), at(2, 2)).play(ENSLAVE, at(1, 2)).end();
+    s.move(at(4, 2), at(2, 2)).play(DOMINATE_WILL, at(1, 2)).end();
     assert.equal(s.unit(at(1, 2))?.id, EGG);
     s.end();
     assert.equal(s.unit(at(1, 2))?.id, RIPPER);
@@ -126,15 +126,15 @@ test('a stolen egg hatches for the thief, and a dispelled one never does', () =>
 });
 
 test('Zeal works only beside your general', () => {
-  scenario([SQUIRE], [PULVERIZER, ENSLAVE], (s) => {
+  scenario([SQUIRE], [PULVERIZER, DOMINATE_WILL], (s) => {
     s.end(3).move(at(8, 2), at(6, 2)).end(1);
     s.spell(at(5, 0));
-    assert.equal(s.unit(at(1, 2))?.id, KNIGHT);
+    assert.equal(s.unit(at(1, 2))?.id, CRESTFALLEN);
     s.end().move(at(6, 2), at(4, 2)).end(2).move(at(4, 2), at(2, 2));
     assert.equal(s.canMove(at(2, 2)), false);
     s.end().move(at(0, 2), at(0, 4)).end();
     assert.ok(s.canMove(at(2, 2)), 'the general walked away');
-    s.play(ENSLAVE, at(1, 2)).end().move(at(0, 4), at(0, 3));
+    s.play(DOMINATE_WILL, at(1, 2)).end().move(at(0, 4), at(0, 3));
     s.end();
   }, [CARD.BromeWarcrest, CARD.KaleosXaan]);
 });
@@ -195,10 +195,10 @@ test('Kinetic Surge ignores enemy units, and units that turned into something el
     assert.equal(s.unit(at(7, 2))?.id, EGG);
     assert.equal(s.stats(at(7, 2)), '0/1');
   }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
-  scenario([SQUIRE, ENSLAVE], [RAKUSHI], (s) => {
+  scenario([SQUIRE, DOMINATE_WILL], [RAKUSHI], (s) => {
     s.end().move(at(8, 2), at(6, 2)).end(2).move(at(6, 2), at(4, 2)).end(2);
     s.move(at(4, 2), at(2, 2)).play(RAKUSHI, at(1, 3)).end();
-    s.play(SQUIRE, at(0, 1)).play(ENSLAVE, at(1, 3)).spell(at(5, 0));
+    s.play(SQUIRE, at(0, 1)).play(DOMINATE_WILL, at(1, 3)).spell(at(5, 0));
     assert.deepEqual([s.stats(at(0, 1)), s.unit(at(1, 3))?.owner], ['2/3', 0]);
     assert.ok(!s.unit(at(1, 3))!.modifiers.some((m) => m.type === 'Modifier'));
   }, [CARD.KaraWinterblade, CARD.KaleosXaan]);
@@ -217,10 +217,10 @@ test('Shadowspawn fills two different tiles, and one if only one is free', () =>
   }, [CARD.LilitheBlightchaser, CARD.KaleosXaan]);
 });
 
-test('player 2\'s King\'s Guard appears on the other side', () => {
+test('player 2\'s Crestfallen appears on the other side', () => {
   scenario([SQUIRE], [SQUIRE], (s) => {
     s.end(5).spell(at(0, 0));
-    assert.equal(s.unit(at(7, 2))?.id, KNIGHT);
+    assert.equal(s.unit(at(7, 2))?.id, CRESTFALLEN);
   }, [CARD.ArgeonHighmayne, CARD.BromeWarcrest]);
 });
 
@@ -266,7 +266,7 @@ test('a lure that kills its target leaves nothing to move', () => {
   });
 });
 
-test('Sacrifice: a Husk beside the tile, unless it kills you first', () => {
+test('Malice: a Husk beside the tile, unless it kills you first', () => {
   scenario([SQUIRE, SPIRAL_TECHNIQUE], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).end(4).spell(at(1, 2)).choose(at(2, 3));
     assert.equal(s.unit(at(2, 3))?.id, HUSK);
@@ -280,7 +280,7 @@ test('Sacrifice: a Husk beside the tile, unless it kills you first', () => {
   }, [CARD.MaehvSkinsolder, CARD.KaleosXaan]);
 });
 
-test('Five Arts gives a sword that cannot be replaced', () => {
+test('Petal Flurry gives a sword that cannot be replaced', () => {
   scenario([SQUIRE], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 2)).play(SQUIRE, at(1, 1)).play(SQUIRE, at(1, 3)).end(4).spell(at(5, 0)); // room in hand
     const slot = s.state.players[0].hand.findIndex((i) => i !== null && s.state.cards[i]!.id !== SQUIRE);
@@ -290,9 +290,9 @@ test('Five Arts gives a sword that cannot be replaced', () => {
   }, [CARD.ShidaiStormblossom, CARD.KaleosXaan]);
 });
 
-test('Elemental Fury: no damage this turn', () => {
-  scenario([ELEMENTAL_FURY, SQUIRE, TRUE_STRIKE], [SQUIRE], (s) => {
-    s.play(SQUIRE, at(1, 2)).end(2).play(ELEMENTAL_FURY, at(1, 2)).play(TRUE_STRIKE, at(1, 2));
+test('Boundless Courage: no damage this turn', () => {
+  scenario([BOUNDLESS_COURAGE, SQUIRE, TRUE_STRIKE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 2)).end(2).play(BOUNDLESS_COURAGE, at(1, 2)).play(TRUE_STRIKE, at(1, 2));
     assert.equal(s.stats(at(1, 2)), '3/4');
     s.end(2).play(TRUE_STRIKE, at(1, 2));
     assert.equal(s.stats(at(1, 2)), '3/2');
@@ -310,11 +310,11 @@ test('spells over a group: units only once, minions only, one card drawn', () =>
   });
 });
 
-test('Dark Transformation leaves a Wraithling of yours, which Abyssian Strength accepts', () => {
-  scenario([DARK_TRANSFORMATION, ABYSSIAN_STRENGTH], [SQUIRE], (s) => {
+test('Dark Transformation leaves a Wraithling of yours, which Wraithling Fury accepts', () => {
+  scenario([DARK_TRANSFORMATION, WRAITHLING_FURY], [SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).end().play(DARK_TRANSFORMATION, at(7, 2));
     assert.equal(s.unit(at(7, 2))?.owner, 0);
-    s.end(2).play(ABYSSIAN_STRENGTH, at(7, 2));
+    s.end(2).play(WRAITHLING_FURY, at(7, 2));
     assert.equal(s.stats(at(7, 2)), '5/5');
   });
 });

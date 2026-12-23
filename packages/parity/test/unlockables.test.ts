@@ -176,7 +176,7 @@ test('an obelysk that Joseki moves to your hand keeps its abilities working on t
 
 // ---- Copies of your general ----
 
-test('Valknus Seal hatches into a copy of your general, with the health it has left', () => {
+test('Valknu\'s Seal hatches into a copy of your general, with the health it has left', () => {
   scenario([CARD.ValknusSeal, CARD.TectonicSpikes, CARD.BloodtearAlchemist], [SQUIRE], (s) => {
     s.play(CARD.TectonicSpikes, at(4, 2)).play(CARD.ValknusSeal, at(1, 2)).end(2);
     assert.equal(s.unit(at(1, 2))?.id, CARD.SpiritOfValknu);

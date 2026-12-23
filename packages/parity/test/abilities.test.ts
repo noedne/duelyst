@@ -7,7 +7,7 @@ import { at, scenario } from './scenario.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 const TEMPLAR = CARD.SunstoneTemplar; const SENTINEL_TOKEN = CARD.WatchfulSentinel141; const RAKUSHI = CARD.HundredHandedRakushi; const GAZER = CARD.PrimordialGazer; const FENRIR = CARD.FenrirWarmaster;
-const FIRST_SWORD = CARD.FirstSwordOfAkrane; const ALCHEMIST = CARD.BloodtearAlchemist; const ENSLAVE = CARD.DominateWill; const LIFEFORCE = CARD.BoundedLifeforce;
+const FIRST_SWORD = CARD.FirstSwordOfAkrane; const ALCHEMIST = CARD.BloodtearAlchemist; const DOMINATE_WILL = CARD.DominateWill; const LIFEFORCE = CARD.BoundedLifeforce;
 test('a dispelled buff no longer counts towards the counterattack', () => {
   scenario([TEMPLAR, GAZER], [CARD.SilverguardSquire], (s) => {
     s.play(TEMPLAR, at(1, 2)).play(TEMPLAR, at(1, 1));
@@ -27,10 +27,10 @@ test('ending the turn while choosing undoes the play', () => {
 });
 
 test('a stolen hidden card works for its new owner', () => {
-  scenario([RAKUSHI], [ENSLAVE], (s) => {
+  scenario([RAKUSHI], [DOMINATE_WILL], (s) => {
     s.play(RAKUSHI, at(1, 2)).play(RAKUSHI, at(2, 2)).play(RAKUSHI, at(3, 2)).end(2);
     s.play(RAKUSHI, at(4, 2)).play(RAKUSHI, at(5, 2)).play(RAKUSHI, at(6, 2)).end();
-    s.move(at(8, 2), at(7, 2)).play(ENSLAVE, at(6, 2));
+    s.move(at(8, 2), at(7, 2)).play(DOMINATE_WILL, at(6, 2));
     assert.equal(s.unit(at(6, 2))?.owner, 1);
     s.end();
     s.play(RAKUSHI, at(1, 1));
@@ -51,7 +51,7 @@ test('two hidden cards can both hit a minion that the first one already killed',
 });
 
 test('stealing an aura moves its bonus to the other side', () => {
-  scenario([FIRST_SWORD, CARD.SilverguardSquire], [ENSLAVE, CARD.SilverguardSquire], (s) => {
+  scenario([FIRST_SWORD, CARD.SilverguardSquire], [DOMINATE_WILL, CARD.SilverguardSquire], (s) => {
     for (let x = 1; x <= 4; x += 1) {
       const { hand } = s.state.players[0];
       if (hand.some((i) => i !== null && s.state.cards[i]!.id === CARD.SilverguardSquire)) s.play(CARD.SilverguardSquire, at(x, 2));
@@ -69,7 +69,7 @@ test('stealing an aura moves its bonus to the other side', () => {
       general = to;
       if (general.x - sword.x > 1) s.end(2);
     }
-    s.play(ENSLAVE, sword);
+    s.play(DOMINATE_WILL, sword);
     assert.equal(s.unit(sword)?.owner, 1);
     assert.ok(s.state.board.every((i) => s.state.cards[i]!.owner !== 0
       || s.state.cards[i]!.modifiers.every((m) => m.parent === null)), 'old side loses the bonus');
@@ -77,10 +77,10 @@ test('stealing an aura moves its bonus to the other side', () => {
 });
 
 test('cancelling after control has changed hands restores the same game', () => {
-  scenario([FENRIR], [ENSLAVE, ALCHEMIST], (s) => {
+  scenario([FENRIR], [DOMINATE_WILL, ALCHEMIST], (s) => {
     s.play(FENRIR, at(1, 2)).play(FENRIR, at(2, 2)).play(FENRIR, at(3, 2)).end(2);
     s.play(FENRIR, at(4, 2)).play(FENRIR, at(5, 2)).play(FENRIR, at(6, 2)).end();
-    s.move(at(8, 2), at(7, 2)).play(ENSLAVE, at(6, 2));
+    s.move(at(8, 2), at(7, 2)).play(DOMINATE_WILL, at(6, 2));
     s.play(ALCHEMIST, at(7, 1)).do({ type: 'cancelFollowup' });
     s.play(ALCHEMIST, at(7, 1)).do({ type: 'followup', at: at(5, 2) }).end(2);
     s.attack(at(6, 2), at(5, 2)); // both die, and both leave a wolf behind

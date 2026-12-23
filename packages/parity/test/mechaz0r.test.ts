@@ -6,7 +6,7 @@ import { CARD } from '../../cards/src/index.ts';
 const SQUIRE = CARD.SilverguardSquire; // a 1/4
 const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage
 const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
-const ENSLAVE = CARD.DominateWill; // steals a minion next to your general
+const DOMINATE_WILL = CARD.DominateWill; // steals a minion next to your general
 const TRUE_STRIKE = CARD.TrueStrike; // 2 damage to a minion
 
 const MECHAZ0R = CARD.MECHAZ0R;
@@ -186,8 +186,8 @@ test('nothing gives an obelysk Attack', () => {
 });
 
 test('a stolen obelysk works for the thief', () => {
-  scenario([ETHEREAL], [ENSLAVE], (s) => {
-    meet(s).play(ETHEREAL, BETWEEN).end().play(ENSLAVE, BETWEEN).end();
+  scenario([ETHEREAL], [DOMINATE_WILL], (s) => {
+    meet(s).play(ETHEREAL, BETWEEN).end().play(DOMINATE_WILL, BETWEEN).end();
     assert.equal(dervishes(s, 0).length, 0);
     s.end();
     assert.equal(dervishes(s, 1).length, 1);

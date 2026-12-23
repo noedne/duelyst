@@ -7,14 +7,14 @@ const { SDK } = require('../../oracle/src/sdk');
 
 const WITH_ABILITIES = [
   10, 12, 43, 141, 142, 410, 442, 503, 508, 562, 10962, 10984, 19029, 19037, 19052,
-  // Bloodbound Spells, and the cards Five Arts gives
+  // Bloodbound Spells, and the cards Petal Flurry gives
   20174, 20175, 20176, 20177, 20178, 20179, 20180, 20181, 20182, 20183, 20184, 20185,
   20301, 20302, 20303, 20304, 20305, 20306, 20307, 20308, 20309, 20310,
   // Core spells
   20028, 20043, 20044, 20045, 20046, 20047, 20049, 20057, 20061, 20064, 20065, 20066, 20071,
   20073, 20074, 20076, 20077, 20080, 20081, 20084, 20088, 20089, 20095, 20104, 20109, 20113,
   20114, 20116, 20117, 20118, 20137, 20138, 20139, 20141, 20153, 20168, 20207,
-  // Core minions, and Onyx Bear
+  // Core minions, and Panddo
   9, 11, 13, 15, 16, 18, 22, 24, 29, 112, 113, 114, 115, 116,
   117, 119, 121, 122, 208, 220, 221, 308, 310, 311, 312, 313, 314, 317,
   318, 319, 320, 321, 324, 402, 403, 404, 407, 408, 412, 413, 414, 415,
@@ -56,7 +56,7 @@ const WITH_ABILITIES = [
   // Shimzar: the rest of the minions, and the tokens they bring
   27, 28, 30, 127, 130, 226, 227, 232, 233, 325, 327, 330, 423, 424, 425, 426, 529, 531, 534,
   11052, 11058, 11059, 11063, 11064, 230,
-  // Shimzar: artifacts, and Spinecleaver's Plague Totem
+  // Shimzar: artifacts, and Spinecleaver's Bloodfire Totem
   30021, 30022, 30024, 30025, 234,
   // Shimzar spells, and what they carry out or summon
   20186, 20187, 20188, 20189, 20190, 20220, 20221, 20222,

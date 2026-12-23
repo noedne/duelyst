@@ -11,10 +11,10 @@ const CREEP = CARD.Modifiersshadowcreepname;
 const PHOENIX_FIRE = CARD.PhoenixFire; // 3 damage to anything
 const TRUE_STRIKE = CARD.TrueStrike; // 2 damage to a minion
 const SUNDROP = CARD.SundropElixir; // heals anything for 5
-const ENSLAVE = CARD.DominateWill;
-const ELEMENTAL_FURY = CARD.BoundlessCourage; // +2 attack, no damage this turn
+const DOMINATE_WILL = CARD.DominateWill;
+const BOUNDLESS_COURAGE = CARD.BoundlessCourage; // +2 attack, no damage this turn
 const SUN_BLOOM = CARD.SunBloom; // dispels 2x2
-const NUMB = CARD.Mesmerize; // moves an enemy 1 tile
+const MESMERIZE = CARD.Mesmerize; // moves an enemy 1 tile
 const DARK_TRANSFORMATION = CARD.DarkTransformation; // turns an enemy minion into a Wraithling
 const ALCHEMIST = CARD.BloodtearAlchemist; // Opening Gambit: 1 damage to any enemy
 const CYCLONE_MASK = CARD.CycloneMask; // your general is Ranged
@@ -85,8 +85,8 @@ test('Nightsorrow Assassin and Crossbones are picky', () => {
   const ASSASSIN = CARD.NightsorrowAssassin; // adjacent, 2 attack or less
   const CROSSBONES = CARD.Crossbones; // Ranged
   const AVENGER = CARD.SwornAvenger; // 1/3 Ranged
-  const TROLL = CARD.BlisteringSkorn; // 4/5 once its damage is done
-  scenario([ASSASSIN, CROSSBONES], [AVENGER, TROLL, SQUIRE], (s) => {
+  const SKORN = CARD.BlisteringSkorn; // 4/5 once its damage is done
+  scenario([ASSASSIN, CROSSBONES], [AVENGER, SKORN, SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).end(2).move(at(7, 2), at(5, 2)).play(AVENGER, at(7, 1)).end(2);
     s.move(at(5, 2), at(3, 2)).end(2).move(at(3, 2), at(1, 2)).end();
     s.play(ASSASSIN, at(0, 1));
@@ -110,9 +110,9 @@ test('Healing Mystic cannot heal itself', () => {
 
 test('Nightsorrow Assassin judges attack as it is now', () => {
   const ASSASSIN = CARD.NightsorrowAssassin;
-  scenario([ASSASSIN, SQUIRE], [SQUIRE, ELEMENTAL_FURY], (s) => {
+  scenario([ASSASSIN, SQUIRE], [SQUIRE, BOUNDLESS_COURAGE], (s) => {
     approach(s);
-    s.end().play(ELEMENTAL_FURY, at(1, 1)).end().play(ASSASSIN, at(0, 1));
+    s.end().play(BOUNDLESS_COURAGE, at(1, 1)).end().play(ASSASSIN, at(0, 1));
     assert.equal(s.stats(at(1, 1)), '3/4');
     assert.deepEqual(s.choices('followup'), []);
   });
@@ -188,7 +188,7 @@ test('Shadow Sister heals her general for random damage that finds nobody to hit
 
 test('Earth Sister passes damage on to the enemies around her', () => {
   const EARTH_SISTER = CARD.EarthSisterTaygete;
-  scenario([EARTH_SISTER, NUMB], [SQUIRE], (s) => {
+  scenario([EARTH_SISTER, MESMERIZE], [SQUIRE], (s) => {
     s.end().play(SQUIRE, at(7, 2)).end(2);
     for (const x of [5, 3]) s.move(at(x + 2, 2), at(x, 2)).end(2);
     s.move(at(3, 2), at(1, 2)).end().play(EARTH_SISTER, at(1, 1)).end();
@@ -198,7 +198,7 @@ test('Earth Sister passes damage on to the enemies around her', () => {
   });
 });
 
-test('Black Sand Burrower goes back to hand, healthy, if it survives', () => {
+test('Sand Burrower goes back to hand, healthy, if it survives', () => {
   const BURROWER = CARD.SandBurrower;
   scenario([BURROWER, TRUE_STRIKE], [SQUIRE], (s) => {
     s.play(BURROWER, at(1, 2)).play(TRUE_STRIKE, at(1, 2));
@@ -301,14 +301,14 @@ test('Hank Hart heals for what he deals, but only wounds he already had', () => 
   });
 });
 
-test('Spectral Revenant also hits the general, Bloodletter hits generals twice as hard', () => {
+test('Spectral Revenant also hits the general, Facestriker hits generals twice as hard', () => {
   const REVENANT = CARD.SpectralRevenant;
-  const BLOODLETTER = CARD.Facestriker; // 4/6
-  scenario([REVENANT, SQUIRE, BLOODLETTER], [SQUIRE], (s) => {
+  const FACESTRIKER = CARD.Facestriker; // 4/6
+  scenario([REVENANT, SQUIRE, FACESTRIKER], [SQUIRE], (s) => {
     approach(s);
     s.play(REVENANT, at(1, 2)).attack(at(1, 2), at(1, 1));
     assert.equal(s.damageTo(FOE), 4);
-    s.end(2).play(BLOODLETTER, at(0, 1)).end(2).attack(at(0, 1), ME);
+    s.end(2).play(FACESTRIKER, at(0, 1)).end(2).attack(at(0, 1), ME);
     assert.equal(s.damageTo(ME), 8);
   });
 });
@@ -383,9 +383,9 @@ test('Vindicator counts the enemy\'s cards, not yours', () => {
 test('healing a minion that is already past saving does not count', () => {
   const HANK = CARD.CaptainHankHart; // 2/4 Ranged
   const LIGHTCHASER = CARD.Lightchaser;
-  const TROLL = CARD.BlisteringSkorn; // 4/5 once its damage is done
-  scenario([HANK, LIGHTCHASER, TROLL], [SQUIRE], (s) => {
-    s.play(TROLL, at(1, 1)).play(HANK, at(1, 2)).end(2).play(TROLL, at(0, 3)).play(LIGHTCHASER, at(0, 1)).end(2);
+  const SKORN = CARD.BlisteringSkorn; // 4/5 once its damage is done
+  scenario([HANK, LIGHTCHASER, SKORN], [SQUIRE], (s) => {
+    s.play(SKORN, at(1, 1)).play(HANK, at(1, 2)).end(2).play(SKORN, at(0, 3)).play(LIGHTCHASER, at(0, 1)).end(2);
     s.attack(at(1, 2), at(1, 1)); // hurt for 1 already, then 4 more, then heals 1: still 0 health
     assert.ok(s.lastEvents().some((e) => e.type === 'HealAction'));
     assert.equal(s.unit(at(1, 2)), undefined);
@@ -424,15 +424,15 @@ test('summon abilities: silent or not, whose, and what kind', () => {
 
 test('Voice of the Wind answers cards from your hand only', () => {
   const VOICE = CARD.VoiceOfTheWind;
-  const WATER_BEAR = CARD.WinterMaerid;
+  const WINTER_MAERID = CARD.WinterMaerid;
   const GLOOMCHASER = CARD.Gloomchaser; // brings a Wraithling along
   scenario([VOICE, GLOOMCHASER], [SQUIRE], (s) => {
     s.play(VOICE, at(1, 2)).end(2).play(GLOOMCHASER, at(0, 1));
-    assert.equal(count(s, WATER_BEAR), 1);
+    assert.equal(count(s, WINTER_MAERID), 1);
   });
 });
 
-test('two Bloodmoon Priestesses share the last tiles between them', () => {
+test('two Bloodtide Priestesses share the last tiles between them', () => {
   const PRIESTESS = CARD.BloodtidePriestess;
   scenario([PRIESTESS, SQUIRE, PHOENIX_FIRE], [SQUIRE], (s) => {
     s.play(SQUIRE, at(1, 1)).move(ME, at(0, 1)).end(2).move(at(0, 1), at(0, 0)).play(PRIESTESS, at(0, 1)).end(2);
@@ -497,16 +497,16 @@ test('an Elder\'s egg hatches into an Elder, and the Elder is reborn as an egg',
 
 test('Tusk Boar returns at the start of its owner\'s turn, and a stolen one to the thief', () => {
   const BOAR = CARD.TuskBoar;
-  scenario([BOAR, SQUIRE], [ENSLAVE, SQUIRE], (s) => {
+  scenario([BOAR, SQUIRE], [DOMINATE_WILL, SQUIRE], (s) => {
     s.play(BOAR, at(1, 2)).end();
     assert.ok(s.unit(at(1, 2)));
     s.end();
     assert.equal(s.unit(at(1, 2)), undefined);
     assert.ok(handOf(s, 0).includes(BOAR));
   });
-  scenario([BOAR, SQUIRE], [ENSLAVE, SQUIRE], (s) => {
+  scenario([BOAR, SQUIRE], [DOMINATE_WILL, SQUIRE], (s) => {
     for (const x of [6, 4, 2]) s.end().move(at(x + 2, 2), at(x, 2)).end();
-    s.play(BOAR, at(1, 2)).end().play(ENSLAVE, at(1, 2));
+    s.play(BOAR, at(1, 2)).end().play(DOMINATE_WILL, at(1, 2));
     s.play(SQUIRE, at(3, 2)).play(SQUIRE, at(3, 1)).end(2); // room in hand
     assert.equal(s.unit(at(1, 2)), undefined);
     assert.ok(handOf(s, 1).includes(BOAR));
@@ -526,10 +526,10 @@ test('growth lasts until it is dispelled', () => {
 // ---- Standing in the right place ----
 
 test('Zeal: attack and healing only beside your general', () => {
-  const COMMANDER = CARD.SecondSun; // 0/8, Zeal: +8 attack
+  const SECOND_SUN = CARD.SecondSun; // 0/8, Zeal: +8 attack
   const MAIDEN = CARD.SuntideMaiden; // 3/6, Zeal: heals at the end of your turn
-  scenario([COMMANDER, MAIDEN, TRUE_STRIKE], [SQUIRE], (s) => {
-    s.play(COMMANDER, at(1, 2)).end(2).play(MAIDEN, at(1, 1)).play(TRUE_STRIKE, at(1, 1));
+  scenario([SECOND_SUN, MAIDEN, TRUE_STRIKE], [SQUIRE], (s) => {
+    s.play(SECOND_SUN, at(1, 2)).end(2).play(MAIDEN, at(1, 1)).play(TRUE_STRIKE, at(1, 1));
     assert.equal(s.stats(at(1, 2)), '8/8');
     s.end();
     assert.equal(s.damageTo(at(1, 1)), 0);
@@ -570,14 +570,14 @@ test('auras that look for a tribe or an ability', () => {
   });
 });
 
-test('Khymera can call an Onyx Bear, which nobody can attack', () => {
+test('Khymera can call a Panddo, which nobody can attack', () => {
   const KHYMERA = CARD.Khymera;
-  const ONYX_BEAR = CARD.Panddo;
+  const PANDDO = CARD.Panddo;
   scenario([KHYMERA, CYCLONE_MASK, TRUE_STRIKE], [SQUIRE], (s) => {
     s.play(KHYMERA, at(1, 2)).end(2).play(CYCLONE_MASK, ANY);
     for (let i = 0; i < 4; i += 1) s.play(TRUE_STRIKE, at(1, 2)).end(2);
-    const bear = s.state.board.map((i) => s.state.cards[i]!).find((c) => c.id === ONYX_BEAR);
-    if (!bear) s.skip();
-    assert.ok(!s.targets(ME).includes(`${bear!.x},${bear!.y}`));
+    const panddo = s.state.board.map((i) => s.state.cards[i]!).find((c) => c.id === PANDDO);
+    if (!panddo) s.skip();
+    assert.ok(!s.targets(ME).includes(`${panddo!.x},${panddo!.y}`));
   });
 });

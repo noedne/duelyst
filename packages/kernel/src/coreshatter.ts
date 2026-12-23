@@ -87,7 +87,7 @@ export const CORESHATTER = {
   ModifierSummonWatchApplyModifiersToRanged: summoning((r, _c, _m, a) => hasKind(targetOf(r, a)!, 'ModifierRanged'))((r, _card, m, a) => (
     give(r, targetOf(r, a)!, m.gives))),
   ModifierMyAttackWatchApplyModifiers: attacking((r, card, m) => give(r, card, m.gives)),
-  ModifierStartTurnWatchRemoveEntity: { identity: true, ...startOfTurn(leave) }, // Pandatentiary's bears
+  ModifierStartTurnWatchRemoveEntity: { identity: true, ...startOfTurn(leave) }, // Pandatentiary's Panddos
 
   // ---- Vetruvian ----
   ModifierEnemyCannotCastBBS: {}, // read by legality.ts

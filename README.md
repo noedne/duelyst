@@ -25,14 +25,14 @@ those keywords, is included. So are these:
 
 | Mechanic | Cards |
 |---|---|
-| Dying Wish | Fenrir Warmaster, Prismatic Giant, Super Fenrir |
+| Dying Wish | Fenrir Warmaster, Draugar Lord, Fenrir Berserker |
 | Aura | First Sword of Akrane |
 | Targeted Opening Gambit | Bloodtear Alchemist, Primus Fist, Primordial Gazer, Arclyte Sentinel |
 | Damage modifier | Bluetip Scorpion |
 | Dispel | Sunstone Templar |
 | Random effect | Chaos Elemental |
 | Hidden card | Hundred-Handed Rakushi |
-| Left by Bloodbound Spells | eggs, Ripper, King's Guard, Wraithling, Husk, Iron Dervish, Shadow Creep, the Five Arts swords |
+| Left by Bloodbound Spells | eggs, Ripper, Crestfallen, Wraithling, Husk, Iron Dervish, Shadow Creep, Petal Flurry's swords |
 
 The other Core minions are in `packages/cards/src/minions.ts`, grouped by what sets them off:
 Opening Gambits, Dying Wishes, attacking, moving, damage, healing, drawing, replacing, spells,

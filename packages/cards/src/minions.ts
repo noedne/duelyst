@@ -80,7 +80,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
   targeted(319, { spell: HIDDEN.killByAttack, targets: { side: 'enemy', maxAtk: 2, near: 'source' }, effects: [{ type: 'kill' }] }), // Nightsorrow Assassin
   targeted(10953, { spell: HIDDEN.killRanged, targets: { side: 'enemy', havingKind: 'ModifierRanged' }, effects: [{ type: 'kill' }] }), // Crossbones
 
-  targeted(219, { spell: HIDDEN.copyTarget, targets: { side: 'enemy' }, effects: [{ type: 'sourceBecomesCopy' }] }), // Mirror Master
+  targeted(219, { spell: HIDDEN.copyTarget, targets: { side: 'enemy' }, effects: [{ type: 'sourceBecomesCopy' }] }), // Mirage Master
   targeted(517, { spell: HIDDEN.swap, targets: { side: 'any' }, effects: [{ type: 'swapWithSource' }] }), // Hearth-Sister
   targeted(10016, { spell: HIDDEN.repulsion, targets: { side: 'enemy', near: 'source' }, effects: [], then: thenTeleport() }), // Repulsor Beast
   targeted(10020, { spell: HIDDEN.dispel, targets: { anyTile: true, near: 'source' }, effects: [{ type: 'dispel' }] }), // Ephemeral Shroud
@@ -108,7 +108,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
   minion(11084, { type: 'ModifierOpeningGambitHealMyGeneral', amount: 3 }), // Azure Herald
   minion(10995, { type: 'ModifierOpeningGambitHealBothGenerals', amount: 4 }), // Emerald Rejuvenator
   minion(10306, { type: 'ModifierOpeningGambitDispel' }), // Lightbender
-  minion(10013, { type: 'ModifierOpeningGambitDrawCardBothPlayers' }), // Phase Hound
+  minion(10013, { type: 'ModifierOpeningGambitDrawCardBothPlayers' }), // Blaze Hound
   minion(10985, { type: 'ModifierOpeningGambitBuffSelfByOpponentHandCount', gives: [buff(1, 1)] }), // The High Hand
   minion(312, FRENZY, { type: 'ModifierOpeningGambitSacrificeNearbyBuffSelf', gives: [buff(2, 2)] }), // Deepfire Devourer
   minion(513, { type: 'ModifierOpeningGambitApplyModifiers', radius: EVERYWHERE, gives: [buff(2, 0, THIS_TURN)] }), // Razorback
@@ -151,7 +151,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
   minion(10974, RANGED, { type: 'ModifierDealDamageWatchTeleportToMe' }), // Syvrel the Exile
   minion(11048, { type: 'ModifierEnvyBaer' }), // Envybaer
   minion(10989, RANGED, { type: 'ModifierHealSelfWhenDealingDamage' }), // Hank Hart
-  minion(11032, { type: 'ModifierDoubleDamageToGenerals' }), // Bloodletter
+  minion(11032, { type: 'ModifierDoubleDamageToGenerals' }), // Facestriker
 
   // ---- Taking damage ----
   minion(324, { type: 'ModifierEnemyTakeDamageWatchHealMyGeneral', amount: 1 }), // Shadow Sister
@@ -164,23 +164,23 @@ export const CORE_MINIONS: UnitDefinition[] = [
     type: 'ModifierTakeDamageWatchSpawnRandomToken',
     summonOneOf: [416, 10972, TREANT, 504, 521, 10309, 518, WRAITHLING, 113, 19001, 522, 509, 11012],
   }),
-  minion(10014, { type: 'ModifierSurviveDamageWatchReturnToHand' }), // Black Sand Burrower
+  minion(10014, { type: 'ModifierSurviveDamageWatchReturnToHand' }), // Sand Burrower
   minion(10954, RANGED, { type: 'ModifierMyGeneralDamagedWatchBuffSelf', gives: [buff(1)] }), // Sworn Avenger
   minion(11045, { type: 'ModifierMyGeneralDamagedWatchBuffSelfAndDrawACard', gives: [buff(2)] }), // Ruby Rifter
   minion(10956, { type: 'ModifierMyGeneralDamagedWatchDamageNearby', amount: 7 }), // Red Synja
   minion(10955, { type: 'ModifierMyGeneralDamagedWatchHealSelf' }), // Sworn Defender
   minion(10009, { type: 'ModifierImmuneToDamageByGeneral' }), // Silvertongue Corsair
   minion(11081, { type: 'ModifierImmuneToDamageFromMinionsAndGenerals' }), // Quartermaster Gauj
-  minion(113, { type: 'ModifierImmuneToAttacks' }), // Onyx Bear, a token
+  minion(113, { type: 'ModifierImmuneToAttacks' }), // Panddo, a token
 
   // ---- Deaths and healing ----
   minion(311, { type: 'ModifierDeathWatchBuffSelf', gives: [buff(1, 1)] }), // Shadow Watcher
-  minion(318, { type: 'ModifierDeathWatchDamageEnemyGeneral', amount: 1 }), // Sharian Shadowdancer
-  minion(310, { type: 'ModifierDeathWatchSpawnEntity', summon: WRAITHLING }), // Bloodmoon Priestess
+  minion(318, { type: 'ModifierDeathWatchDamageEnemyGeneral', amount: 1 }), // Shadowdancer
+  minion(310, { type: 'ModifierDeathWatchSpawnEntity', summon: WRAITHLING }), // Bloodtide Priestess
   minion(29, { type: 'ModifierHealWatchBuffGeneral', gives: [buff(1)] }), // Sunforge Lancer
   minion(15, { type: 'ModifierHealWatchBuffSelf', gives: [buff(1, 1)] }), // Lightchaser
   minion(22, { type: 'ModifierHealWatchDamageNearbyEnemies', amount: 2 }), // Sunriser
-  minion(24, { type: 'ModifierHealWatchPutCardInHand', summon: 20066 }), // Sun Sister > True Strike
+  minion(24, { type: 'ModifierHealWatchPutCardInHand', summon: 20066 }), // Sun Sister Sterope > True Strike
 
   // ---- Cards and spells ----
   minion(417, { type: 'ModifierOpponentDrawCardWatchBuffSelf', gives: [buff(2, 2)] }), // Vindicator
@@ -197,7 +197,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
   minion(221, { type: 'ModifierSummonWatchBuffSelf', gives: [buff(1)] }, FRENZY), // Portal Guardian
   minion(321, { type: 'ModifierSummonWatchByEntityBuffSelf', card: WRAITHLING, gives: [buff(2)] }), // Black Solus
   minion(512, { type: 'ModifierSummonWatchByRaceBuffSelf', race: VESPYR, gives: [buff(1)] }), // Borean Bear
-  minion(519, { type: 'ModifierSummonWatchByRaceDamageEnemyMinion', race: VESPYR, amount: 2 }), // Snow Elemental
+  minion(519, { type: 'ModifierSummonWatchByRaceDamageEnemyMinion', race: VESPYR, amount: 2 }), // Glacial Elemental
   minion(515, { type: 'ModifierSummonWatchFromActionBarSpawnEntity', summon: 518 }), // Voice of the Wind
   minion(19047, { type: 'ModifierSummonWatchNearbyApplyModifiers', gives: [buff(1, 1)] }), // Mirkblood Devourer
   minion(19030, { type: 'ModifierOpponentSummonWatchBuffSelf', gives: [buff(1, 1)] }), // Crimson Oculus
@@ -241,8 +241,8 @@ export const CORE_MINIONS: UnitDefinition[] = [
 
   // ---- Artifacts, decks and hands ----
   minion(10961, { type: 'ModifierOpeningGambitDrawArtifactFromDeck' }), // Artifact Hunter
-  minion(218, { type: 'ModifierOpeningGambitRefreshArtifacts' }), // Nightfall Mechanyst
-  minion(10957, { type: 'ModifierOpeningGambitRemoveRandomArtifact' }), // Coiled Crawler
+  minion(218, { type: 'ModifierOpeningGambitRefreshArtifacts' }), // Imperial Mechanyst
+  minion(10957, { type: 'ModifierOpeningGambitRemoveRandomArtifact' }), // Rust Crawler
   minion(222, FLYING, { type: 'ModifierDyingWishEquipArtifactFromDeck', count: 2 }), // Oserix
   minion(322, FLYING, { type: 'ModifierDyingWishSpawnUnitFromOpponentsDeck' }), // Reaper of the Nine Moons
   minion(10304, { type: 'ModifierOpeningGambitRetrieveMostRecentSpell' }), // Alcuin Loremaster
@@ -295,12 +295,12 @@ export const CORE_MINIONS: UnitDefinition[] = [
 
   // ---- Zeal and Infiltrate ----
   minion(9, { type: 'ModifierBandingAttack', gives: [{ type: 'ModifierBanded', buffs: { atk: 1 } }] }), // Windblade Adept
-  minion(13, { type: 'ModifierBandingAttack', gives: [{ type: 'ModifierBanded', buffs: { atk: 8 } }] }), // Windblade Commander
+  minion(13, { type: 'ModifierBandingAttack', gives: [{ type: 'ModifierBanded', buffs: { atk: 8 } }] }), // Second Sun
   minion(11, PROVOKE, { type: 'ModifierBandingAttack', gives: [{ type: 'ModifierBanded', buffs: { atk: 2 } }] }), // Silverguard Knight
   minion(16, { type: 'ModifierBandingHeal', gives: [{ type: 'ModifierBandedHeal', buffs: {} }] }), // Suntide Maiden
   minion(505, { type: 'ModifierInfiltrate', gives: [buff(2)] }), // Crystal Cloaker
   minion(511, FLYING, { type: 'ModifierInfiltrate', gives: [buff(3)] }), // Wolfraven
-  minion(507, { type: 'ModifierInfiltrate', gives: [buff(1), CELERITY] }), // Arctic Rhyno
+  minion(507, { type: 'ModifierInfiltrate', gives: [buff(1), CELERITY] }), // Frosthorn Rhyno
 
   // ---- Auras ----
   minion(18, { // Elyx Stormblade
@@ -322,7 +322,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
     type: 'ModifierOpeningGambitGrandmasterVariax', spells: { 0: 20239, 323: 20238, 355: 20311 },
   }),
   minion(538, { type: 'ModifierOpeningGambitSpawnVanarTokensAroundGeneral', summonOneOf: [524, 525, 523, 544] }), // Embla
-  minion(544, { type: 'ModifierWall' }, { type: 'ModifierDyingWishDamageNearbyEnemies', amount: 2 }), // Frost Bomb
+  minion(544, { type: 'ModifierWall' }, { type: 'ModifierDyingWishDamageNearbyEnemies', amount: 2 }), // Luminous Charge
 
   // ---- Random abilities ----
   minion(10990, { // Rook: one at the end of each of your turns
@@ -340,7 +340,7 @@ export const CORE_MINIONS: UnitDefinition[] = [
   minion(11076, { type: 'ModifierElkowl', gives: [FRENZY, FLYING, CELERITY, PROVOKE, RANGED, RUSH, rebirth(), BLAST] }), // Elkowl: two at once
 
   // ---- Spells ----
-  minion(124, whileInPlay(['me'], { type: 'PlayerModifierSpellDamageModifier', amount: 1 })), // Lightning Sister
+  minion(124, whileInPlay(['me'], { type: 'PlayerModifierSpellDamageModifier', amount: 1 })), // Storm Sister Alkyone
   minion(210, { type: 'ModifierImmuneToSpellsByEnemy' }), // Sand Howler
   minion(11016, { // Prophet of the White Palm: spells do no damage until the end of your opponent's turn
     type: 'ModifierOpeningGambitApplyPlayerModifiers',
