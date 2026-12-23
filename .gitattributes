@@ -1,0 +1,2 @@
+# Written by npm run record
+packages/parity/recorded/*.jsonl -diff linguist-generated

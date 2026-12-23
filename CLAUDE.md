@@ -20,7 +20,9 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | | |
 |---|---|
 | `npm run setup` | fetch the original, install packages. Needs network access |
-| `npm run test:quick` | under a minute: all but the slow files listed in `scripts/test.ts`. Run after every change |
+| `npm run test:quick` | under a minute: recorded games in place of comparisons. Run after every change, with any script you are writing: `node --test packages/parity/test/costs.test.ts` |
+| `npm run recorded` | replay the recorded games on the new engine alone. `-- costs` for one file |
+| `npm run record -- costs` | record a file's games again, on both engines: after adding scripts to it, or when a fix changes them. Also `-- corpus` and `-- themes`, or all of them with no name, in about five minutes |
 | `npm test` | everything, several minutes. Run before every commit that touches rules or cards. CI runs it on every push |
 | `npm run lint` | Biome, also run by both of the above. `biome.jsonc` says why some rules are off |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
@@ -44,7 +46,7 @@ help and a faster kernel doesn't.
    fix in `packages/parity/corpus`, with a `found` field saying what it found.
 6. Script the rare cases in `packages/parity/test` with `scenario.ts`. Each step checks both engines, so
    a script needs few assertions of its own: just enough to prove it reached the situation it is for.
-   Name cards with `CARD`, as in `CARD.SilverguardSquire`, not by bare ID.
+   Name cards with `CARD`, as in `CARD.SilverguardSquire`, not by bare ID. Then record them: `npm run record -- ` and the file's name.
 7. Plant bugs: add a list to `scripts/mutations`, named after the test file. A bug's `file` is a path from
    the root, so it can be in card data too. One that goes unnoticed needs a script. If no card can show
    it, mark it `known` and list it in `docs/unproven.md`.
@@ -70,7 +72,9 @@ seeds that haven't been used, on the exact code being committed.
   `original.d.ts` types the parts of the original it touches: add a member there after reading it in the original.
   `compile.js` keeps the compiled CoffeeScript in `vendor/compiled`, by a hash of its source.
 - `packages/parity` compares the two. Its `corpus` holds shrunk games from fixed bugs, which
-  the `corpus-*.test.ts` files share out so that they run on several cores.
+  the `corpus-*.test.ts` files share out so that they run on several cores. `recorded` holds games both engines
+  agreed on, one a line: every script, the corpus and a game for each theme. Never edit them. If one differs, compare it with
+  `npm run replay` before recording it again: usually the change is wrong, not the recording.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 
 ## Traps
