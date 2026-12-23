@@ -105,7 +105,7 @@ const drop = (plan: Plan, tile: Position) => { plan.tiles = plan.tiles.filter((t
  * rest plan again in their turn. Each plan uses up random values for everyone in it.
  * It never plans for fewer than one, even for a relic forged from a minion with no Attack.
  */
-export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent = true): void {
+export function planBeside(r: Resolver, card: Card, modifier: Modifier): Position[] {
   const later = boardCards(r.state).filter((c) => c.owner === card.owner)
     .sort((a, b) => Number(a.kind === 'tile') - Number(b.kind === 'tile'))
     .flatMap((c) => c.modifiers.map((m) => ({ card: c, m })))
@@ -119,7 +119,12 @@ export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent
 
   // Every plan picks its tiles, though only the first is used.
   const [mine = []] = plans.map(({ count, tiles }) => pickSome(r, tiles, count));
-  for (const to of mine) {
+  return mine;
+}
+
+/** Does so. */
+export function summonBeside(r: Resolver, card: Card, modifier: Modifier, silent = true): void {
+  for (const to of planBeside(r, card, modifier)) {
     r.submit({
       type: silent ? 'PlayCardSilentlyAction' : 'PlayCardAction',
       player: modifier.summonFor ?? card.owner!,

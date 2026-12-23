@@ -302,7 +302,8 @@ export type Effect = { when?: When } & (
     type: 'transform';
     card: number;
     /** Can act this turn only if the old unit still could. */
-    justAsTired?: true;
+    /** Twice in Duelyst II, for one that ends. Only the first works. */
+    justAsTired?: true | 'twice';
     /** Turns back after this many turn ends. */
     turns?: number;
     with?: ModifierSpec[];
@@ -530,6 +531,11 @@ export type ModifierType =
   | 'ModifierOpeningGambitApplyModifiersToHand' | 'ModifierOpeningGambitApplyPlayerModifiers' | 'ModifierOpeningGambitDrawRandomBattlePet'
   | 'ModifierGrowPermanent'
   | 'ModifierStrikeback'
+  // Duelyst II's
+  | 'ModifierTakeDamageWatchDrawSpell' | 'ModifierDyingWishHealOrDealDamage' | 'ModifierDyingWishTeleportGeneral' | 'ModifierD2Rebirth'
+  | 'ModifierD2Egg' | 'ModifierImmuneToAttackIfNotDamaged' | 'ModifierImmuneToSpells' | 'ModifierPreventAllHealing'
+  | 'modifierRedirectDamageInfront' | 'ModifierOpeningGambitBuffBySpendingMana' | 'ModifierOpeningGambitReplenishManaTiles'
+  | 'ModifierAdjustManaCostByMinionsOnBoard' | 'ModifierTakeDamageWatchCloneSelf' | 'PlayerModifierStartTurnGainBonusMana'
   | 'ModifierCollectableBonusMana'
   | 'ModifierDyingWishSpawnEntity'
   | 'ModifierTakeDamageWatchRandomTeleport'
@@ -1021,6 +1027,8 @@ export interface Action {
   /** Added to the damage before multiplying. */
   bonus?: number;
   multiplier?: number;
+  /** Damage that someone else takes instead. */
+  redirected?: number;
   /** Taken off the damage after multiplying. */
   absorbed?: number;
   noStrikeback?: boolean;
@@ -1213,7 +1221,8 @@ export type ActionType =
   | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
   | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction'
   | 'RemoveCardFromHandAction' | 'RemoveCardFromDeckAction' | 'PutCardInDeckAction'
-  | 'BurnCardAction' | 'RestoreChargeToAllArtifactsAction';
+  | 'BurnCardAction' | 'RestoreChargeToAllArtifactsAction'
+  | 'Action'; // does nothing but cost mana
 
 /** `total` is unknown after a cancelled choice, and worked out again when next asked for. */
 export interface DamageRecord { type: ActionType; source: number | null; amount: number; total: number | null }

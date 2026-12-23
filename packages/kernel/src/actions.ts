@@ -208,6 +208,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const { deck, hand } = r.state.players[action.player];
     const { overdrawBurns, trueFatigue, fatigueDamage, decksInOrder } = r.ctx.rules;
     if (!overdrawBurns && !hand.includes(null)) {
+      action.to = null;
       action.target = null; // even if a card was chosen: it stays where it is
       return;
     }
@@ -252,6 +253,8 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
       attacker.movesMade = Math.max(attacker.movesMade, attacker.attacksMade); // no moving after attacking
     }
   },
+
+  Action() {},
 
   ForcedAttackAction: dealDamage, // doesn't use up an attack
   DamageAction: dealDamage,

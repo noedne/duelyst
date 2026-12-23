@@ -18,7 +18,7 @@
 // files can read it, and change it only through whileArriving() and whileResolving().
 
 import type {
-  Action, ActionType, Card, CardRef, Casting, DamageRecord, Exhaustion, GameEvent, GameState, Modifier, ModifierSpec,
+  Action, ActionType, Card, CardRef, Casting, DamageRecord, Exhaustion, GameEvent, GameState, Modifier, ModifierType, ModifierSpec,
   Observer, PlayerIndex, Position,
 } from './types.ts';
 import {
@@ -433,6 +433,7 @@ export class Resolver {
   /** Whether an ability on the target, or on what is acting, keeps it from happening. */
   private isRefused(request: ActionRequest): boolean {
     const { target, source } = request;
+    if (request.type === 'HealAction' && this.isAnyoneActive('ModifierPreventAllHealing')) return true;
     if (target && request.type === 'RemoveCardFromHandAction' && isStuckInHand(this, target)) return true;
     return [target, source].some((card, i) => card != null && !(i === 1 && card === target)
       && card.modifiers.some((m) => m.active && BEHAVIOURS[m.type].refuses?.(this, card, m, request) === true));
@@ -441,9 +442,14 @@ export class Resolver {
   /** Night Watcher holds back Rush, but not other things that ready a unit. */
   private isRushPrevented(unit: Card): boolean {
     if (unit.general || this.triggering.at(-1)?.modifier.type !== 'ModifierFirstBlood') return false;
-    let prevented = false;
-    this.deliver((_card, m) => { if (m.active && m.type === 'ModifierInvalidateRush') prevented = true; });
-    return prevented;
+    return this.isAnyoneActive('ModifierInvalidateRush');
+  }
+
+  /** Counts those that have died, until the dead are cleared away. */
+  private isAnyoneActive(type: ModifierType): boolean {
+    let found = false;
+    this.deliver((_card, m) => { if (m.active && m.type === type) found = true; });
+    return found;
   }
 
   private makesUnit(id: number): boolean {

@@ -329,6 +329,7 @@ const EFFECTS: Effects = {
       ...(effect.turns ? [{
         type: 'ModifierRemoveAndReplaceEntity', summon: unit.id, summonWith: identityOf(r, unit), durationEndTurn: effect.turns, originalCard: unit.id,
       } satisfies ModifierSpec] : []),
+      ...(effect.justAsTired === 'twice' ? [asTiredAs(unit)] : []),
       ...effect.with ?? [],
     ]);
   },
