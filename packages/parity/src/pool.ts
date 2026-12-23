@@ -3,10 +3,10 @@
 
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
-import { randomGame, themedGame, type Result } from './compare.ts';
+import { randomGame, runScript, themedGame, type Result, type Script } from './compare.ts';
 
-/** `theme: true` picks a theme by seed. No theme means an ordinary random game. */
-export interface Job { seed: number; theme?: string | true }
+/** `theme: true` picks a theme by seed. No theme means an ordinary random game, unless there is a script to play. */
+export interface Job { seed: number; theme?: string | true; script?: Script }
 export interface Played extends Result { job: Job; theme?: string }
 
 export const CORES = availableParallelism();
@@ -38,8 +38,8 @@ export function playAll(jobs: Job[], onResult: (played: Played) => boolean, work
 if (!isMainThread) {
   parentPort?.on('message', (job: Job) => {
     try {
-      const { seed, theme } = job;
-      const result = theme ? themedGame(seed, theme === true ? undefined : theme) : randomGame(seed);
+      const { seed, theme, script } = job;
+      const result = script ? runScript(script) : theme ? themedGame(seed, theme === true ? undefined : theme) : randomGame(seed);
       parentPort!.postMessage({ job, ...result } satisfies Played);
     } catch (cause) {
       throw new Error(`Crashed on ${JSON.stringify(job)}`, { cause });

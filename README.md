@@ -49,11 +49,13 @@ card draw, costs, summoning, copying, transforming and eggs. `packages/cards/src
 Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build step.
 
     npm run setup            # fetch the original engine, install packages
-    npm run test:quick       # type check, lint, and every test file but the slowest
+    npm run test:quick       # type check, lint, and recorded games on the new engine alone
     npm test                 # everything, ending with a game for each theme
     npm run parity -- 100    # compare 100 random games against the original
     npm run parity -- themes 100   # the same, with decks built around one mechanic
     npm run replay -- out/7.json   # show where a game that differed goes wrong
+    npm run recorded         # replay games both engines agreed on, on the new engine alone
+    npm run record -- costs  # record a test file's games again, on both engines
     npm run mutate -- corespells   # plant known bugs and check that each is noticed
     npm run bench            # time the kernel by itself, without the original
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
@@ -115,6 +117,10 @@ is protecting it. The comparison stops there and counts the game as cut short.
 
 `packages/parity/corpus` keeps the shrunk games behind bugs that random games found, and
 `npm test` replays them.
+
+`packages/parity/recorded` keeps games on which both engines agreed: every scripted one, the corpus, and one for each theme. Each has
+a short hash of everything the comparison checks, for every command. Replaying them takes the new engine
+half a minute, where the comparison takes minutes. A recording can only be made by a comparison, so it says what the original does.
 
 ## Adding a card
 

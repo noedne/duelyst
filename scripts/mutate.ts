@@ -4,12 +4,13 @@
 // npm run mutate -- --part 2/8          the second of eight equal shares, as the weekly workflow does
 //
 // Plants one bug at a time in a throwaway copy of the project and checks that something notices:
-// first the test file the list is named after, then 20 games from its themes, then the saved games
-// in packages/parity/corpus. A bug nothing notices means a rule nothing checks. Write a script that shows it, or if no card can, mark it
-// `known` and say so in docs/unproven.md. A full run takes hours on two cores.
+// first the recorded games of the test file the list is named after, then every recorded game, then that test file,
+// then 20 games from the list's themes. Recorded games come first because they leave the slow original out.
+// A bug nothing notices means a rule nothing checks. Write a script that shows it, or if no card can, mark it
+// `known` and say so in docs/unproven.md.
 
 import { execFile } from 'node:child_process';
-import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lists, plant, ROOT } from './plant.ts';
@@ -29,11 +30,11 @@ const trouble = (cwd: string, args: string[]) => new Promise<string | null>((don
     if (error.killed) return done('never finished');
     const output = stdout + stderr;
     return done(/SyntaxError/.test(output) ? 'INVALID: the changed code does not parse'
-      : /^not ok \d+ - (.*)/m.exec(output)?.[1] ?? /^Seed .*/m.exec(output)?.[0] ?? 'crashed');
+      : /^not ok \d+ - (.*)/m.exec(output)?.[1] ?? /^Seed .*/m.exec(output)?.[0] ?? /^ {2}(.*, line \d+, at command \d+)$/m.exec(output)?.[1] ?? 'crashed');
   });
 });
 
-const CORPUS = globSync('packages/parity/test/corpus-*.test.ts', { cwd: ROOT });
+const RECORDED = 'packages/parity/src/recorded.ts';
 
 const counts = { caught: 0, known: 0, missed: 0, stale: 0 };
 async function work(): Promise<void> {
@@ -56,9 +57,10 @@ async function work(): Promise<void> {
         continue;
       }
       writeFileSync(path, bad);
-      let found = await trouble(copy, ['--test', '--test-reporter=tap', `packages/parity/test/${bug.test}.test.ts`]);
+      let found = await trouble(copy, [RECORDED, bug.test, '--brief']);
+      found ??= await trouble(copy, [RECORDED, '--brief']);
+      found ??= await trouble(copy, ['--test', '--test-reporter=tap', `packages/parity/test/${bug.test}.test.ts`]);
       for (const theme of bug.themes) found ??= await trouble(copy, ['packages/parity/src/cli.ts', theme, String(Math.ceil(20 / bug.themes.length)), '--brief']);
-      found ??= await trouble(copy, ['--test', '--test-reporter=tap', '--test-concurrency=1', ...CORPUS]);
       writeFileSync(path, good);
       if (found?.startsWith('INVALID')) report('stale', found);
       else if (found) report('caught', bug.known ? `${found} (no longer needs to be marked known)` : found);

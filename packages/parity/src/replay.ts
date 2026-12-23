@@ -10,11 +10,12 @@ import { Pair, type Script } from './compare.ts';
 const file = process.argv[2];
 if (!file) throw new Error('Usage: npm run replay -- <saved game>');
 const script = JSON.parse(readFileSync(file, 'utf8')) as Script;
-const pair = new Pair(script);
+const { commands, ...setup } = script;
+const pair = new Pair(setup);
 let before = pair.state;
 let seen = 0;
 let last: Command | undefined;
-for (const command of script.commands) {
+for (const command of commands) {
   if (pair.mismatch) break;
   pair.legal();
   if (pair.mismatch) break;

@@ -16,6 +16,7 @@ export interface Script {
   /** Set to skip the slow start, so expensive cards meet each other sooner. */
   startingMana?: number;
 }
+type Setup = Omit<Script, 'commands'>;
 export interface Mismatch { command: number; what: string; differences: string[] }
 export interface Coverage {
   commands: number; actions: number; draws: number; legalMoves: number; turns: number;
@@ -60,6 +61,8 @@ const isKnownCrash = (error: unknown) => error instanceof TypeError
 
 /** Both engines, side by side, checked after every command. */
 export class Pair {
+  /** What has been played so far. */
+  readonly script: Script;
   readonly oracle: OracleGame;
   readonly engine: Engine;
   state: GameState;
@@ -72,7 +75,9 @@ export class Pair {
   private draws: RandomDraw[] = [];
   private seen = { trace: 0, draws: 0, started: 0 };
 
-  constructor({ decks, seed, startingMana = FINAL_RULES.startingMana }: Omit<Script, 'commands'>, rules: Ruleset = FINAL_RULES) {
+  constructor(setup: Setup, rules: Ruleset = FINAL_RULES) {
+    this.script = { ...setup, commands: [] };
+    const { decks, seed, startingMana = FINAL_RULES.startingMana } = setup;
     const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...rules, startingMana } });
     this.engine = engine;
     this.oracle = new Oracle({ decks, startingMana, rng: new SeededRng(seed) });
@@ -112,6 +117,7 @@ export class Pair {
 
   apply(command: Command): void {
     this.coverage.commands += 1;
+    this.script.commands.push(command);
     try {
       this.oracle.apply(command);
     } catch (error) {
@@ -179,8 +185,8 @@ export function randomGame(seed: number, rules?: Ruleset): Result {
   const pick = () => pressure && bot.next() < 0.85 ? bot.pick(focus) : bot.pick(bot.next() < 0.75 ? PLAYABLE : MINIONS);
   const deck = () => [bot.pick(GENERALS), ...Array.from({ length: size }, pick)];
   const sensible = bot.next() < 0.5;
-  const script: Script = { seed, decks: [deck(), deck()], commands: [], ...(pressure ? { startingMana: 9 } : {}) };
-  return playOut(script, bot, { weights: WEIGHTS, sensible, maxTurns: 150, rules });
+  const setup: Setup = { seed, decks: [deck(), deck()], ...(pressure ? { startingMana: 9 } : {}) };
+  return playOut(setup, bot, { weights: WEIGHTS, sensible, maxTurns: 150, rules });
 }
 
 /** A game with full mana and both decks drawn mostly from one theme, or from six random minions. */
@@ -198,20 +204,19 @@ export function themedGame(seed: number, theme?: string): Result & { theme: stri
     }
     return cards;
   };
-  const script: Script = { seed, decks: [deck(), deck()], commands: [], startingMana: 9 };
-  return { theme: name, ...playOut(script, bot, { weights: { ...WEIGHTS, play: 14, replace: 2 }, sensible: false, maxTurns: 40 }) };
+  const setup: Setup = { seed, decks: [deck(), deck()], startingMana: 9 };
+  return { theme: name, ...playOut(setup, bot, { weights: { ...WEIGHTS, play: 14, replace: 2 }, sensible: false, maxTurns: 40 }) };
 }
 
 /** Plays random legal commands until the game ends or the engines disagree. */
-function playOut(script: Script, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, rules }: {
+function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, rules }: {
   weights: Record<string, number>; sensible: boolean; maxTurns: number; rules?: Ruleset | undefined;
 }): Result {
-  const pair = new Pair(script, rules);
-  const apply = (command: Command) => { script.commands.push(command); pair.apply(command); };
+  const pair = new Pair(setup, rules);
 
   for (const player of [1, 2] as const) {
     const held = pair.state.players[player === 1 ? 0 : 1].hand.flatMap((card, i) => (card === null ? [] : [i])).reverse(); // a sixth card if one starts in hand
-    if (!pair.mismatch) apply({ type: 'mulligan', player, indices: held.filter(() => bot.next() < 0.4).slice(0, 2) });
+    if (!pair.mismatch) pair.apply({ type: 'mulligan', player, indices: held.filter(() => bot.next() < 0.4).slice(0, 2) });
   }
   while (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over && pair.state.turn < maxTurns) {
     let commands = pair.legal();
@@ -223,25 +228,25 @@ function playOut(script: Script, bot: InstanceType<typeof SeededRng>, { weights,
     const types = [...new Set(commands.map((c) => c.type))];
     let roll = bot.next() * types.reduce((sum, t) => sum + weights[t]!, 0);
     const type = types.find((t) => { roll -= weights[t]!; return roll < 0; }) ?? types.at(-1);
-    if (!pair.mismatch) apply(bot.pick(commands.filter((c) => c.type === type)));
+    if (!pair.mismatch) pair.apply(bot.pick(commands.filter((c) => c.type === type)));
   }
-  return { script, mismatch: pair.mismatch, coverage: pair.coverage };
+  if (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over) pair.legal();
+  return { script: pair.script, mismatch: pair.mismatch, coverage: pair.coverage };
 }
 
 /** Replays a script, skipping commands the original no longer allows. */
-export function runScript(script: Script, rules?: Ruleset): Result {
-  const pair = new Pair(script, rules);
-  const played: Command[] = [];
-  for (const command of script.commands) {
+export function runScript({ commands, ...setup }: Script, rules?: Ruleset): Result {
+  const pair = new Pair(setup, rules);
+  for (const command of commands) {
     if (pair.mismatch || pair.coverage.crashed) break;
     const allowed = command.type === 'mulligan'
-      ? !played.some((c) => c.type === 'mulligan' && c.player === command.player)
+      ? !pair.script.commands.some((c) => c.type === 'mulligan' && c.player === command.player)
       : pair.legal().some((c) => keyOf(c) === keyOf(command));
-    if (allowed && !pair.mismatch) { played.push(command); pair.apply(command); }
+    if (allowed && !pair.mismatch) pair.apply(command);
   }
   // Listing moves is the only check that can fail without a command following it.
   if (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over) pair.legal();
-  return { script: { ...script, commands: played }, mismatch: pair.mismatch, coverage: pair.coverage };
+  return { script: pair.script, mismatch: pair.mismatch, coverage: pair.coverage };
 }
 
 /**
