@@ -1130,6 +1130,50 @@ export interface GameState {
   rng: number;
 }
 
+/** What a player has in a position. */
+export interface PlayerSetup {
+  /** ID of the general. */
+  general: number;
+  at: Position;
+  /** What is left. All of it if not given. */
+  health?: number;
+  /** In place of the general's own. */
+  maxHealth?: number;
+  /** To spend now, and the mana cores that will refill later. */
+  mana: number;
+  /** IDs, from the first slot. */
+  hand?: number[];
+  /** IDs. Cards are drawn at random, whatever their order. */
+  deck?: number[];
+  /** Worn, oldest first. `durability` is how many hits each can still take: all of them if not given. */
+  artifacts?: { id: number; durability?: number }[];
+  /** Whether the Bloodbound Spell can be cast now. */
+  spellReady?: boolean;
+}
+
+/** A minion, a building or a tile. */
+export interface PlacedCard {
+  id: number;
+  /** Left out for a mana tile, which is nobody's. */
+  player?: 1 | 2;
+  at: Position;
+  /** What is left, once buffs and auras are counted. All of it if not given. */
+  health?: number;
+  /** Lasting ones, on top of what auras give. Can be dispelled. */
+  buffs?: { atk?: number; health?: number };
+  /** Set for a minion that can't act this turn. */
+  exhausted?: boolean;
+}
+
+/** A game to start in the middle, with player 1 to move. */
+export interface PositionSetup {
+  players: [PlayerSetup, PlayerSetup];
+  /** Generals not included. Oldest first, which decides what is triggered first. */
+  board?: PlacedCard[];
+  /** For what is random from here on. */
+  seed?: number;
+}
+
 export type Command =
   | { type: 'mulligan'; player: 1 | 2; indices: number[] }
   | { type: 'move'; from: Position; to: Position }

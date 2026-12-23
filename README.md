@@ -61,6 +61,7 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
     npm run bench            # time the kernel by itself, without the original
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
     npm run missing -- pool '{"race":7}'   # list the cards a random pick could give
+    npm run export-cards     # write the cards, the random-pick pool and the rules to out/cards.json
 
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
 
@@ -81,6 +82,25 @@ if (result.ok) game = result.state; else console.log(result.reason);
 
 `step` never changes the state it is given. State is plain JSON. `events` lists what
 happened, in order, for animation and logs.
+
+A game can also start in the middle, as a puzzle does:
+
+```ts
+import { CARD } from './packages/cards/src/index.ts';
+
+const puzzle = engine.createPosition({
+  players: [
+    { general: CARD.ArgeonHighmayne, at: { x: 2, y: 2 }, mana: 5, hand: [CARD.PhoenixFire] },
+    { general: CARD.KaleosXaan, at: { x: 6, y: 2 }, mana: 5, health: 6, artifacts: [{ id: CARD.SunstoneBracers, durability: 1 }] },
+  ],
+  board: [{ id: CARD.SilverguardSquire, player: 1, at: { x: 5, y: 2 }, buffs: { atk: 2 } }],
+});
+```
+
+Player 1 is to move, on the first turn. Health is what is left after buffs and auras. Cards already on the
+board don't count as played or summoned, so their Opening Gambits, Bonds and the like don't go off.
+A position can't yet describe emblems, buffs other than attack and health, or anything the game remembers, such as
+cards played earlier or minions that have died. Most that no game could contain are refused, with the reason.
 
 ## Packages
 
@@ -118,6 +138,9 @@ is protecting it. The comparison stops there and counts the game as cut short.
 
 `packages/parity/corpus` keeps the shrunk games behind bugs that random games found, and
 `npm test` replays them.
+
+`packages/parity/test/positions.test.ts` compares games that start in the middle: `packages/oracle/src/position.js`
+sets the position up in the original.
 
 `packages/parity/recorded` keeps games on which both engines agreed: every scripted one, the corpus, and one for each theme. Each has
 a short hash of everything the comparison checks, for every command. Replaying them takes the new engine

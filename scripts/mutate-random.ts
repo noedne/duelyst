@@ -91,10 +91,10 @@ if (bugs.length === 0) {
   process.exit();
 }
 console.log(`Planting ${bugs.length} bugs, once it is known which games reach them`);
-// Every game asks whether something is damage. If one seems not to, games are being missed, and bugs would wrongly be listed.
+// Every game asks whether something is damage, unless it only sets up a position. If one seems not to, games are being missed, and bugs would wrongly be listed.
 const always = bugsIn('packages/kernel/src/behaviour.ts').find(({ to }) => to === 'isAttack(action)')!;
 const games = await reach([...bugs, always], Array.from({ length: NEW_GAMES }, (_, i) => seed * 1000 + i));
-const missed = games.filter((game) => !game.bugs.has(bugs.length)).length;
+const missed = games.filter(({ bugs: reached, game }) => game.commands.length > 0 && !reached.has(bugs.length)).length;
 if (missed > 0) throw new Error(`Can't tell what games run: ${missed} of ${games.length} seem not to ask whether something is damage`);
 
 const counts = { noticed: 0, 'noticed only by a new game': 0, 'not noticed': 0, 'never run': 0, 'without effect on any card': 0 };

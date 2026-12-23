@@ -2,7 +2,7 @@
 
 import {
   createEngine, fallenMinions, FINAL_RULES, type Command, type Engine, type GameEvent, type GameState, type Position,
-  type RandomDraw, type Ruleset,
+  type PositionSetup, type RandomDraw, type Ruleset,
 } from '../../kernel/src/index.ts';
 import {
   ABILITY_CARDS, ALL_CARDS, CORE_ARTIFACTS, CORE_MINIONS, CORE_SPELLS, KEYWORD_UNITS, PLAIN_UNITS, POOL, SHIMZAR_ARTIFACTS, SHIMZAR_MINIONS,
@@ -15,6 +15,8 @@ export interface Script {
   seed: number; decks: [number[], number[]]; commands: Command[];
   /** Set to skip the slow start, so expensive cards meet each other sooner. */
   startingMana?: number;
+  /** To start in the middle. The decks are then empty: the position has its own. */
+  position?: PositionSetup;
 }
 type Setup = Omit<Script, 'commands'>;
 export interface Mismatch { command: number; what: string; differences: string[] }
@@ -77,11 +79,12 @@ export class Pair {
 
   constructor(setup: Setup, rules: Ruleset = FINAL_RULES) {
     this.script = { ...setup, commands: [] };
-    const { decks, seed, startingMana = FINAL_RULES.startingMana } = setup;
+    const { decks, seed, startingMana = FINAL_RULES.startingMana, position } = setup;
     const engine = createEngine({ cards: ALL_CARDS, pool: POOL, rules: { ...rules, startingMana } });
     this.engine = engine;
-    this.oracle = new Oracle({ decks, startingMana, rng: new SeededRng(seed) });
-    this.state = engine.createGame({ decks, seed }, { onDraw: (d) => this.draws.push(d) });
+    this.oracle = new Oracle({ decks, startingMana, rng: new SeededRng(seed), ...(position ? { position } : {}) });
+    const observer = { onDraw: (d: RandomDraw) => { this.draws.push(d); } };
+    this.state = position ? engine.createPosition({ ...position, seed }, observer) : engine.createGame({ decks, seed }, observer);
     this.checkDraws();
     this.check('starting state', this.oracle.state(), viewOf(engine.context, this.state));
   }
@@ -170,7 +173,7 @@ const PLAYABLE = [...ABILITY_CARDS, ...CORE_MINIONS, ...SHIMZAR_MINIONS, ...KEYW
 const ARTIFACTS = [...CORE_ARTIFACTS, ...SHIMZAR_ARTIFACTS].map((c) => c.id);
 /** Dispel, mind control and attack bonuses: what takes other abilities apart. */
 const DISRUPTIVE = [10, 20028, 10984, 20064, 20073];
-const WEIGHTS: Record<string, number> = {
+export const WEIGHTS: Record<string, number> = {
   attack: 6, play: 8, move: 5, replace: 1, endTurn: 2, followup: 9, cancelFollowup: 1, spell: 6,
 };
 
@@ -209,12 +212,12 @@ export function themedGame(seed: number, theme?: string): Result & { theme: stri
 }
 
 /** Plays random legal commands until the game ends or the engines disagree. */
-function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, rules }: {
+export function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, rules }: {
   weights: Record<string, number>; sensible: boolean; maxTurns: number; rules?: Ruleset | undefined;
 }): Result {
   const pair = new Pair(setup, rules);
 
-  for (const player of [1, 2] as const) {
+  for (const player of setup.position ? [] : [1, 2] as const) {
     const held = pair.state.players[player === 1 ? 0 : 1].hand.flatMap((card, i) => (card === null ? [] : [i])).reverse(); // a sixth card if one starts in hand
     if (!pair.mismatch) pair.apply({ type: 'mulligan', player, indices: held.filter(() => bot.next() < 0.4).slice(0, 2) });
   }

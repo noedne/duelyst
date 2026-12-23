@@ -242,12 +242,15 @@ export function baseSpellOf(ctx: Context, general: Card): number | undefined {
   return general.spell ?? ('spell' in definition ? definition.spell : undefined);
 }
 
+const bonusMana = (state: GameState, player: PlayerIndex): number => generalOf(state, player).modifiers
+  .reduce((sum, m) => sum + (m.active ? m.bonusMana ?? 0 : 0), 0);
+
 /** Mana available to spend, including active bonuses such as mana tiles. */
-export function availableMana(state: GameState, player: PlayerIndex): number {
-  const bonus = generalOf(state, player).modifiers
-    .reduce((sum, m) => sum + (m.active ? m.bonusMana ?? 0 : 0), 0);
-  return Math.max(0, state.players[player].mana + bonus);
-}
+export const availableMana = (state: GameState, player: PlayerIndex): number => (
+  Math.max(0, state.players[player].mana + bonusMana(state, player)));
+
+/** Mana crystals, as gaining or losing one counts them: a mana tile's is one too, for the turn it lasts. */
+export const manaCrystals = (state: GameState, player: PlayerIndex): number => state.players[player].maxMana + bonusMana(state, player);
 
 // ---- Movement, reach and targets ----
 

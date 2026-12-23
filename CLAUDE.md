@@ -31,6 +31,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run mutate:random` | make up small bugs on the lines changed since main, plant them, and list those that nothing notices. `-- 50` for 50 from anywhere, `-- spells.ts:120` for one line |
 | `npm run bench` | time the kernel by itself. Its fingerprint must not change when only speed should |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
+| `npm run export-cards` | write the cards, the random-pick pool and the rules to `out/cards.json`, for tools that aren't TypeScript |
 | `npm run extract-cards` | refresh printed stats and the card names in `names.ts` after adding IDs to `packages/cards/scripts/extract.cjs` |
 
 Comparison runs use every core. The time goes on the original engine, not on ours, so more cores
@@ -62,7 +63,7 @@ seeds that haven't been used, on the exact code being committed.
 
 - `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order, with
   help from `lifecycle.ts` (modifiers coming and going), `board.ts` (cards and where they are), `events.ts`
-  (phases and buffering), `rollback.ts` (cancelling a choice) and `copy.ts` (copying a state). `actions.ts` says what each action does,
+  (phases and buffering), `setup.ts` (a new game, or one from the middle), `rollback.ts` (cancelling a choice) and `copy.ts` (copying a state). `actions.ts` says what each action does,
   `spells.ts` what a spell's effects do. Abilities that pair a *when* from `when.ts` with a *what* from `what.ts` are in a file for each kind of *when*:
   `gambits.ts`, `wishes.ts`, `combat.ts`, `turns.ts`, `reactions.ts` and `ongoing.ts`, joined in `watchers.ts`. Those with rules of their own are in
   `modifiers.ts`, with Build in
@@ -74,6 +75,7 @@ seeds that haven't been used, on the exact code being committed.
   JavaScript that `tsc` checks through JSDoc. `views.d.ts` is what it gives the parity package, and
   `original.d.ts` types the parts of the original it touches: add a member there after reading it in the original.
   `compile.js` keeps the compiled CoffeeScript in `vendor/compiled`, by a hash of its source.
+  `position.js` starts it in the middle of a game. Change it together with `createPosition()` in `setup.ts`.
 - `packages/parity` compares the two. Its `corpus` holds shrunk games from fixed bugs, which
   the `corpus-*.test.ts` files share out so that they run on several cores. `recorded` holds games both engines
   agreed on, one a line: every script, the corpus and a game for each theme. Never edit them. If one differs, compare it with

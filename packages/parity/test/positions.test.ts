@@ -1,0 +1,196 @@
+// Games that start in the middle. Both engines set up the same position, and are compared from there.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createEngine, statsOf, type Command, type GameState, type PlacedCard, type PlayerSetup, type Position, type PositionSetup } from '../../kernel/src/index.ts';
+import { ALL_CARDS, CARD, POOL } from '../../cards/src/index.ts';
+import { Pair } from '../src/compare.ts';
+import { positionGame } from '../src/positions.ts';
+import { at, finish, writeDown } from './scenario.ts';
+
+const engine = createEngine({ cards: ALL_CARDS, pool: POOL });
+
+const position = (mine: Partial<PlayerSetup>, theirs: Partial<PlayerSetup>, board: PlacedCard[] = []): PositionSetup => ({
+  players: [
+    { general: CARD.ArgeonHighmayne, at: at(2, 2), mana: 9, ...mine },
+    { general: CARD.KaleosXaan, at: at(6, 2), mana: 9, ...theirs },
+  ],
+  board,
+});
+
+/** Sets up a position on both engines and plays these commands, comparing all the way. */
+function play(setup: PositionSetup, ...commands: Command[]): Pair {
+  const pair = new Pair({ seed: 1, decks: [[], []], position: setup });
+  for (const command of commands) {
+    pair.legal();
+    assert.equal(pair.mismatch, null);
+    pair.apply(command);
+  }
+  finish(pair);
+  return pair;
+}
+
+const unitAt = (state: GameState, { x, y }: Position) => state.board.map((i) => state.cards[i]!).find((c) => c.kind === 'unit' && c.x === x && c.y === y);
+const stats = (state: GameState, where: Position) => {
+  const { atk, hp, maxHp } = statsOf(engine.context, unitAt(state, where)!);
+  return `${atk}/${hp} of ${maxHp}`;
+};
+
+test('a puzzle: win this turn', () => {
+  const setup = position({ hand: [CARD.PhoenixFire] }, { health: 6 }, [{ id: CARD.SilverguardSquire, player: 1, at: at(5, 2), buffs: { atk: 2 } }]);
+  const { state } = play(setup, { type: 'play', hand: 0, at: at(6, 2) }, { type: 'attack', from: at(5, 2), to: at(6, 2) });
+  assert.equal(state.status, 'over');
+  assert.equal(state.players[0].winner, true);
+});
+
+test('health is what is left once buffs and auras are counted', () => {
+  const { state } = play(position({ health: 7, maxHealth: 30 }, {}, [
+    { id: CARD.SilverguardSquire, player: 1, at: at(3, 2), buffs: { atk: 1, health: 3 }, health: 2 },
+    { id: CARD.FirstSwordOfAkrane, player: 1, at: at(4, 2) },
+  ]));
+  assert.equal(stats(state, at(2, 2)), '2/7 of 30');
+  assert.equal(stats(state, at(3, 2)), '3/2 of 7');
+});
+
+test('minions can act unless exhausted', () => {
+  const { state } = play(position({}, {}, [
+    { id: CARD.SilverguardSquire, player: 1, at: at(4, 0) }, { id: CARD.SilverguardSquire, player: 1, at: at(4, 4), exhausted: true },
+  ]));
+  const movers = new Set(engine.legalCommands(state).flatMap((c) => (c.type === 'move' ? [`${c.from.x},${c.from.y}`] : [])));
+  assert.deepEqual([...movers].sort(), ['2,2', '4,0']);
+});
+
+test('what a card does as it is played has been done', () => {
+  const quiet = [CARD.BloodtearAlchemist, CARD.Lightbender, CARD.Legion, CARD.Coalfist, CARD.SunElemental, CARD.Nightshroud];
+  const board = quiet.map((id, i): PlacedCard => ({ id, player: 1, at: at(i, 4) }));
+  const { state, coverage } = play(position({}, {}, [...board, { id: CARD.OwlbeastSage, player: 1, at: at(0, 0) }]));
+  assert.equal(coverage.draws, 0);
+  assert.equal(state.players[0].hand.filter((card) => card !== null).length, 0);
+  assert.equal(stats(state, at(6, 2)), '2/25 of 25');
+});
+
+test('artifacts are told apart, and the oldest goes first', () => {
+  const worn = [{ id: CARD.SunstoneBracers, durability: 1 }, { id: CARD.ArclyteRegalia }, { id: CARD.AdamantiteClaws }];
+  const { state } = play(position({ artifacts: worn, hand: [CARD.SunstoneBracers] }, {}), { type: 'play', hand: 0, at: at(2, 2) });
+  const durabilities = unitAt(state, at(2, 2))!.modifiers.filter((m) => m.durability !== undefined).map((m) => m.durability);
+  assert.ok(!durabilities.includes(1), 'the worn-out one should be gone');
+});
+
+test('a Bloodbound Spell that a minion on the board changes', () => {
+  const { state } = play(position({ spellReady: true }, {}, [{ id: CARD.Sunbreaker, player: 1, at: at(3, 3) }]));
+  assert.equal(state.cards[state.players[0].spell!]!.id, CARD.Tempest20247);
+  assert.ok(engine.legalCommands(state).some((c) => c.type === 'spell'));
+});
+
+test('a changed Bloodbound Spell is discounted, until what discounts it leaves', () => {
+  const setup = position({ mana: 5, spellReady: true }, {}, [
+    { id: CARD.Sunbreaker, player: 1, at: at(3, 3) }, { id: CARD.Sanguinar, player: 1, at: at(5, 3), health: 1 },
+  ]);
+  play(setup, { type: 'spell', at: at(3, 3) }, { type: 'endTurn' }, { type: 'endTurn' }); // Tempest hits every minion
+});
+
+test('the crystal from a mana tile counts when others are gained or lost', () => {
+  const tile = { id: 40001, at: at(3, 2) };
+  const step: Command = { type: 'move', from: at(2, 2), to: at(3, 2) };
+  const wisp: Command = { type: 'play', hand: 0, at: at(3, 3) };
+  const crystals = (mana: number, theirs: number) => play(position({ mana, hand: [CARD.MaliciousWisp] }, { mana: theirs }, [tile]), step, wisp)
+    .state.players.map((player) => player.maxMana);
+  assert.deepEqual(crystals(8, 5), [8, 4]); // the tile's was the ninth
+  assert.deepEqual(crystals(7, 5), [8, 4]);
+  // Its Dying Wish takes one of yours, and with only the tile's that leaves you one short of none.
+  const { state } = play(position({ mana: 0 }, {}, [
+    tile, { id: CARD.MaliciousWisp, player: 1, at: at(4, 3), health: 1 }, { id: CARD.SilverguardSquire, player: 2, at: at(5, 3) },
+  ]), step, { type: 'attack', from: at(4, 3), to: at(5, 3) }, { type: 'endTurn' }, { type: 'endTurn' });
+  assert.equal(state.players[0].maxMana, 0);
+});
+
+test('no more crystals are lost than there are', () => {
+  const { state } = play(position({ hand: [CARD.SaurianFinality] }, { mana: 2 }), { type: 'play', hand: 0, at: at(6, 2) }, { type: 'endTurn' });
+  assert.deepEqual(state.players.map((player) => player.maxMana), [6, 0]); // it takes three from each
+});
+
+test('Unseven is twice as likely to summon a minion with two Dying Wishes', () => {
+  const setup = position({ hand: [CARD.MaliciousWisp, CARD.TrueStrike] }, {}, [
+    { id: CARD.Unseven, player: 1, at: at(3, 3), health: 1 }, { id: CARD.SilverguardSquire, player: 2, at: at(4, 3) },
+  ]);
+  const { state } = play(setup, { type: 'attack', from: at(3, 3), to: at(4, 3) }); // the original draws one of two, though only one can come
+  assert.equal(unitAt(state, at(3, 3))!.id, CARD.MaliciousWisp);
+});
+
+test('Metalmeld remakes an artifact that was worn from the start', () => {
+  const setup = position({ artifacts: [{ id: CARD.SunstoneBracers, durability: 1 }], hand: [CARD.Metalmeld], mana: 9 }, {}, [
+    { id: CARD.BloodtearAlchemist, player: 2, at: at(3, 2) },
+  ]);
+  const { state } = play(setup, { type: 'attack', from: at(2, 2), to: at(3, 2) }, { type: 'play', hand: 0, at: at(2, 2) });
+  assert.equal(unitAt(state, at(2, 2))!.modifiers.filter((m) => m.durability === 3).length, 1);
+});
+
+test('a trial that asks for a deck without two alike is told what is left of it', () => {
+  for (const deck of [[CARD.PhoenixFire, CARD.TrueStrike], [CARD.PhoenixFire, CARD.PhoenixFire]]) {
+    const { state } = play(position({ hand: [CARD.MythronWanderer], deck }, {}));
+    assert.equal(state.players[0].noTwoAlike, deck[0] !== deck[1]);
+  }
+});
+
+test('tiles: creep under a minion, and mana to pick up', () => {
+  const { state } = play(position({ mana: 2 }, {}, [
+    { id: 40004, player: 2, at: at(4, 4) }, { id: CARD.SilverguardSquire, player: 1, at: at(4, 4) }, { id: 40001, at: at(3, 2) },
+  ]), { type: 'move', from: at(2, 2), to: at(3, 2) }, { type: 'endTurn' }, { type: 'endTurn' });
+  assert.equal(state.board.map((i) => state.cards[i]!).find((c) => c.id === 40001)!.modifiers.length, 0, 'the tile should be spent');
+  assert.equal(stats(state, at(4, 4)), '1/3 of 4');
+});
+
+test('a cancelled choice goes back to the position', () => {
+  const setup = position({ hand: [CARD.BloodtearAlchemist], maxHealth: 12, health: 9, artifacts: [{ id: CARD.SunstoneBracers }] }, {}, [
+    { id: CARD.Legion, player: 1, at: at(4, 4) }, { id: CARD.Sunbreaker, player: 1, at: at(0, 0), buffs: { health: 2 } },
+  ]);
+  const { state } = play(setup, { type: 'play', hand: 0, at: at(3, 2) }, { type: 'cancelFollowup' }, { type: 'endTurn' }, { type: 'endTurn' });
+  assert.equal(stats(state, at(2, 2)), '3/7 of 12'); // 2 from fatigue
+});
+
+test('random positions play on alike', () => {
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const { mismatch, script, coverage } = positionGame(seed);
+    assert.equal(mismatch, null, mismatch ? `seed ${seed}, ${mismatch.what}: ${mismatch.differences.slice(0, 3).join('; ')}` : '');
+    if (!coverage.crashed) writeDown(script);
+  }
+});
+
+test('a position is plain data, and its description is left alone', () => {
+  const setup = position({ hand: [CARD.TrueStrike] }, {}, [{ id: CARD.Sunbreaker, player: 1, at: at(3, 3), health: 1 }]);
+  const before = structuredClone(setup);
+  const state = engine.createPosition(setup);
+  assert.deepEqual(setup, before);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(state)), state);
+});
+
+test('what no game could contain is refused', () => {
+  const squire = { id: CARD.SilverguardSquire, player: 1 as const, at: at(3, 3) };
+  const refused: [RegExp, PositionSetup][] = [
+    [/off the board/, position({}, {}, [{ ...squire, at: at(9, 0) }])],
+    [/two units on 2,2/, position({}, {}, [{ ...squire, at: at(2, 2) }])],
+    [/not a general/i, position({ general: CARD.SilverguardSquire }, {})],
+    [/a second general/, position({}, {}, [{ ...squire, id: CARD.KaleosXaan }])],
+    [/can't stay on the board/, position({}, {}, [{ ...squire, id: CARD.TrueStrike }])],
+    [/not an artifact/, position({ artifacts: [{ id: CARD.TrueStrike }] }, {})],
+    [/durability 4/, position({ artifacts: [{ id: CARD.SunstoneBracers, durability: 4 }] }, {})],
+    [/4 artifacts/, position({ artifacts: Array(4).fill({ id: CARD.SunstoneBracers }) }, {})],
+    [/7 cards in a hand/, position({ hand: Array(7).fill(CARD.TrueStrike) }, {})],
+    [/can't be in a hand/, position({ deck: [CARD.KaleosXaan] }, {})],
+    [/10 mana/, position({ mana: 10 }, {})],
+    [/-1 mana/, position({ mana: -1 }, {})],
+    [/durability 0/, position({ artifacts: [{ id: CARD.SunstoneBracers, durability: 0 }] }, {})],
+    [/at least 1 health/, position({ maxHealth: 0 }, {})],
+    [/can't be in a hand/, position({ hand: [40001] }, {})],
+    [/can't have 26 health, only 25/, position({ health: 26 }, {})],
+    [/0 health/, position({}, {}, [{ ...squire, health: 0 }])],
+    [/at least 1 health/, position({ health: 0 }, {})],
+    [/belongs to nobody/, position({}, {}, [{ id: CARD.SilverguardSquire, at: at(3, 3) }])],
+    [/can't belong to a player/, position({}, {}, [{ id: 40001, player: 1, at: at(3, 3) }])],
+    [/taken the mana/, position({}, {}, [{ id: 40001, at: at(2, 2) }])],
+    [/has no stats/, position({}, {}, [{ id: 40001, at: at(3, 3), health: 1 }])],
+    [/Unknown card/, position({ hand: [999999] }, {})],
+  ];
+  engine.createPosition(position({ health: 1, mana: 0 }, { maxHealth: 1 })); // the least there can be
+  for (const [reason, setup] of refused) assert.throws(() => engine.createPosition(setup), reason);
+});

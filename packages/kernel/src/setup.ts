@@ -1,0 +1,217 @@
+// How games begin: dealt from two decks, or set up in the middle from a description of the position.
+
+import type { Card, CardDefinition, GameState, Observer, PlayerIndex, PlayerState, Position, PositionSetup } from './types.ts';
+import { definitionOf, generalOf, onBoard, spellOf, statsOf, unitDefinition, type Context } from './queries.ts';
+import { Resolver } from './resolver.ts';
+import { MANA_TILE_ID } from './rules.ts';
+import { equip } from './actions.ts';
+import { arrive, arriveIn, createCard, createTile, placeOnBoard, readySpell, receiverList } from './board.ts';
+import { applyModifier, sync } from './lifecycle.ts';
+
+function newState({ rules }: Context, seed: number, mana: [number, number]): GameState {
+  const player = (own: number): PlayerState => ({
+    mana: own, maxMana: own, hasStartingHand: false, winner: false, spellActive: false, spell: null,
+    replacesMade: 0, noTwoAlike: false, hand: Array(rules.handSize).fill(null), deck: [], receivers: [],
+  });
+  return {
+    status: 'new', turn: 0, turnEnded: false, current: 0,
+    players: [player(mana[0]), player(mana[1])],
+    cards: {}, board: [], neutralReceivers: [], unresolved: [], followUp: null, buffering: false, buffer: [],
+    unitsSummoned: [], fallen: [], spellsCast: [], damageThisTurn: [], spellsThisTurn: 0, attackers: [], minionsPlayed: [], putOnBoard: [],
+    healedThisTurn: false, fallenByCause: [], heals: [0, 0], doneBySpells: [], handedTo: [], forgotten: [], lists: {},
+    nextIndex: 1, rng: seed >>> 0,
+  };
+}
+
+const startsInHand = (ctx: Context, id: number): boolean => {
+  const definition = definitionOf(ctx, id);
+  return 'abilities' in definition && definition.abilities?.some(({ type }) => type === 'ModifierStartsInHand') === true;
+};
+
+export function createGame(
+  ctx: Context,
+  { decks, seed }: { decks: [number[], number[]]; seed: number },
+  observer?: Observer,
+): GameState {
+  const { rules } = ctx;
+  const state = newState(ctx, seed, [rules.startingMana, rules.startingMana + 1]);
+  const resolver = new Resolver(ctx, state, observer);
+
+  const middle = Math.floor(rules.board.rows / 2);
+  ([0, 1] as const).forEach((owner) => {
+    const [id] = decks[owner];
+    if (id === undefined || !unitDefinition(ctx, id).general) throw new Error('A deck must start with a general');
+    placeGeneral(resolver, owner, id, { x: owner === 0 ? 0 : rules.board.columns - 1, y: middle });
+  });
+
+  ([0, 1] as const).forEach((owner) => {
+    const { hand, deck } = state.players[owner];
+    const ids = decks[owner].slice(1);
+    if (ids.length < rules.openingHand) throw new Error('Deck is too small');
+    ids.forEach((id) => definitionOf(ctx, id)); // reject unknown cards now, not mid-game
+    const add = (id: number, location: 'hand' | 'deck') => {
+      const card = Object.assign(createCard(resolver, id, owner), { location });
+      arrive(resolver, card);
+      return card.index;
+    };
+    state.players[owner].noTwoAlike = new Set(decks[owner]).size === decks[owner].length;
+    const first = ids.findIndex((id) => startsInHand(ctx, id)); // only one does, after the others and whatever it is
+    if (first !== -1) hand[rules.openingHand] = add(ids.splice(first, 1)[0]!, 'hand');
+    for (let slot = 0; slot < rules.openingHand; slot += 1) {
+      hand[slot] = add(ids.splice(resolver.randomInt(ids.length), 1)[0]!, 'hand');
+    }
+    deck.push(...ids.map((id) => add(id, 'deck')));
+    readySpell(resolver, owner);
+  });
+
+  for (const at of rules.manaTiles) {
+    placeOnBoard(resolver, createTile(resolver, MANA_TILE_ID, { type: 'ModifierCollectableBonusMana' }), at);
+  }
+  return state;
+}
+
+/** A general in its place. What each player has to begin with hangs on this. */
+function placeGeneral(r: Resolver, owner: PlayerIndex, id: number, at: Position): Card {
+  const general = Object.assign(createCard(r, id, owner), { general: true, exhausted: false });
+  general.unattached.unshift({ type: 'PlayerModifierBattlePetManager' });
+  placeOnBoard(r, general, at);
+  return general;
+}
+
+/**
+ * Sets up a position. Everything is in its place before any of it works, so the order of the description matters only
+ * where the order cards were played in does: for what is triggered first, and which artifact is oldest. Nothing here
+ * counts as played or summoned, so no Opening Gambit goes off. The original can do the same: see position.js in the oracle.
+ */
+export function createPosition(ctx: Context, { players, board = [], seed = 0 }: PositionSetup, observer?: Observer): GameState {
+  checkPosition(ctx, { players, board });
+  const state = newState(ctx, seed, [players[0].mana, players[1].mana]);
+  const r = new Resolver(ctx, state, observer);
+  const health: { card: Card; health: number }[] = [];
+  const remember = (card: Card, wanted: number | undefined) => { if (wanted !== undefined) health.push({ card, health: wanted }); };
+
+  ([0, 1] as const).forEach((owner) => {
+    const setup = players[owner];
+    const general = placeGeneral(r, owner, setup.general, setup.at);
+    if (setup.maxHealth !== undefined) general.baseHp = setup.maxHealth;
+    remember(general, setup.health);
+    readySpell(r, owner);
+  });
+  ([0, 1] as const).forEach((owner) => {
+    const { general, hand = [], deck = [] } = players[owner];
+    const player = state.players[owner];
+    hand.forEach((id, slot) => {
+      const card = createCard(r, id, owner);
+      player.hand[slot] = card.index;
+      arriveIn(r, card, 'hand');
+    });
+    for (const id of deck) {
+      const card = createCard(r, id, owner);
+      player.deck.push(card.index);
+      arriveIn(r, card, 'deck');
+    }
+    const all = [general, ...hand, ...deck];
+    Object.assign(player, { hasStartingHand: true, noTwoAlike: new Set(all).size === all.length });
+  });
+  ([0, 1] as const).forEach((owner) => {
+    (players[owner].artifacts ?? []).forEach(({ id, durability }, n) => { wear(r, owner, id, durability, n - 10); });
+  });
+  for (const { id, player, at, health: wanted, buffs, exhausted = false } of board) {
+    const card = id === MANA_TILE_ID ? createTile(r, id, { type: 'ModifierCollectableBonusMana' }) : createCard(r, id, player === 2 ? 1 : 0);
+    placeOnBoard(r, card, at);
+    if (card.kind === 'unit') card.exhausted = exhausted;
+    if (buffs) applyModifier(r, card, { type: 'Modifier', buffs: { ...(buffs.atk ? { atk: buffs.atk } : {}), ...(buffs.health ? { maxHP: buffs.health } : {}) } });
+    remember(card, wanted);
+  }
+
+  for (const { played, modifiers } of Object.values(state.cards)) {
+    // Bond and Intensify act as they start working, so they have done that already. Opening Gambits see to this themselves.
+    if (played) for (const modifier of modifiers) if (/^Modifier(Bond|Intensify)/.test(modifier.type)) modifier.active = true;
+  }
+  state.status = 'active';
+  wake(r);
+  for (const { card, health: wanted } of health) {
+    const { maxHp } = statsOf(ctx, card);
+    if (wanted > maxHp) throw new Error(`${definitionOf(ctx, card.id).name} can't have ${wanted} health, only ${maxHp}`);
+    card.damage = maxHp - wanted;
+  }
+  ([0, 1] as const).forEach((owner) => {
+    const player = state.players[owner];
+    const spell = spellOf(ctx, generalOf(state, owner)); // Sunbreaker may have changed it
+    const first = player.spell === null ? null : state.cards[player.spell]!;
+    if (first && first.id !== spell) {
+      first.modifiers = []; // gone at once, so an aura has nothing to take back from it later
+      readySpell(r, owner, spell);
+    }
+    player.spellActive = players[owner].spellReady ?? false;
+  });
+  wake(r); // for what depends on who is hurt, and what a changed spell costs
+  return state;
+}
+
+/** Lets every ability see how things are now, oldest first. */
+function wake(r: Resolver): void {
+  const all = Object.values(r.state.cards).flatMap((card) => card.modifiers.map((modifier) => ({ card, modifier })));
+  for (const { card, modifier } of all.sort((a, b) => a.modifier.index - b.modifier.index)) if (!modifier.removed) sync(r, card, modifier);
+}
+
+/**
+ * Gives a general an artifact it has been wearing. The card itself is gone, as after playing it, and counts as
+ * played, by an action before the first: that says which is oldest, and lets Metalmeld remake it.
+ */
+function wear(r: Resolver, owner: PlayerIndex, id: number, durability: number | undefined, playedBy: number): void {
+  const { state } = r;
+  const card = createCard(r, id, owner);
+  card.playedBy = playedBy;
+  const general = generalOf(state, owner);
+  placeOnBoard(r, card, general, () => equip(r, card));
+  state.board.splice(state.board.indexOf(card.index), 1);
+  const receivers = receiverList(r, card);
+  receivers.splice(receivers.indexOf(card.index), 1);
+  Object.assign(card, { removed: true, location: 'void' });
+  if (durability === undefined) return;
+  for (const modifier of general.modifiers) if (modifier.sourceCard === card.index && modifier.durability !== undefined) modifier.durability = durability;
+}
+
+/** Refuses what no game could contain. */
+function checkPosition(ctx: Context, { players, board = [] }: PositionSetup): void {
+  const { rules } = ctx;
+  const kindOf = (id: number): NonNullable<CardDefinition['kind']> => (id === MANA_TILE_ID ? 'tile' : definitionOf(ctx, id).kind ?? 'unit');
+  const fail = (why: string): never => { throw new Error(`Not a position: ${why}`); };
+  const taken = new Set<string>();
+  const mana: Position[] = [];
+  const place = (kind: string, { x, y }: Position) => {
+    if (!onBoard(ctx, { x, y })) fail(`${x},${y} is off the board`);
+    if (taken.has(`${kind} ${x},${y}`)) fail(`two ${kind}s on ${x},${y}`);
+    taken.add(`${kind} ${x},${y}`);
+  };
+  for (const { general, at, health, maxHealth, mana: own, hand = [], deck = [], artifacts = [] } of players) {
+    if (!unitDefinition(ctx, general).general) fail(`card ${general} is not a general`);
+    place('unit', at);
+    if ((health !== undefined && health < 1) || (maxHealth !== undefined && maxHealth < 1)) fail('a general needs at least 1 health');
+    if (own < 0 || own > rules.maxMana) fail(`${own} mana`);
+    if (hand.length > rules.handSize) fail(`${hand.length} cards in a hand`);
+    for (const id of [...hand, ...deck]) if (kindOf(id) === 'tile' || isGeneral(ctx, id)) fail(`card ${id} can't be in a hand or deck`);
+    if (artifacts.length > rules.maxArtifacts) fail(`${artifacts.length} artifacts`);
+    for (const { id, durability = 1 } of artifacts) {
+      if (kindOf(id) !== 'artifact') fail(`card ${id} is not an artifact`);
+      if (durability < 1 || durability > rules.artifactDurability) fail(`an artifact with durability ${durability}`);
+    }
+  }
+  for (const { id, player, at, health, buffs, exhausted } of board) {
+    const kind = kindOf(id);
+    if (kind !== 'unit' && kind !== 'tile') fail(`card ${id} can't stay on the board`);
+    if (kind === 'unit' && isGeneral(ctx, id)) fail(`a second general, card ${id}`);
+    if ((player === undefined) !== (id === MANA_TILE_ID)) fail(`card ${id} ${player === undefined ? 'belongs to nobody' : "can't belong to a player"}`);
+    if (kind === 'tile' && (health !== undefined || buffs || exhausted !== undefined)) fail(`tile ${id} has no stats`);
+    if (health !== undefined && health < 1) fail(`card ${id} has ${health} health`);
+    place(kind, at);
+    if (id === MANA_TILE_ID) mana.push(at);
+  }
+  for (const { x, y } of mana) if (taken.has(`unit ${x},${y}`)) fail(`a unit on ${x},${y} would have taken the mana there`);
+}
+
+function isGeneral(ctx: Context, id: number): boolean {
+  const definition = definitionOf(ctx, id);
+  return 'general' in definition && definition.general === true;
+}

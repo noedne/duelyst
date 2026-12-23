@@ -35,7 +35,17 @@ export interface Modifier {
   /** Only on PlayerModifierManaModifier. */
   bonusMana?: number;
   getIsManagedByAura(): boolean;
+  /** Above 0 for what an artifact gives. */
+  getMaxDurability(): number;
+  setDurability(durability: number): void;
+  getSourceCardIndex(): number;
+  /** For what happens once, when its card is played. */
+  triggered?: boolean;
+  getCard(): Card;
 }
+
+/** For telling which kind a modifier is. */
+export type ModifierClass = new () => Modifier;
 
 /** A card wherever it is. Units have the stats; spells, artifacts and tiles don't. */
 export interface Card {
@@ -54,6 +64,14 @@ export interface Card {
   ownerId: string | null;
   getOwnerId(): string | null;
   setOwnerId(id: string): void;
+  getIndex(): number;
+  getIsPlayed(): boolean;
+  /** -1 for a card that no action put there. */
+  appliedToBoardByActionIndex: number;
+  /** Printed health. Only on entities, as are the two after it. */
+  maxHP: number;
+  setDamage(damage: number): void;
+  refreshExhaustion(): void;
   flushCachedValidTargetPositions(): void;
   getOwner(): Player;
   getPosition(): Position;
@@ -114,9 +132,12 @@ export interface Player {
   isCurrentPlayer: boolean;
   signatureCardActive: boolean;
   getPlayerId(): string;
+  setHasStartingHand(has: boolean): void;
+  setIsSignatureCardActive(active: boolean): void;
   getDeck(): Deck;
   getRemainingMana(): number;
   getCurrentSignatureCard(): Card | null;
+  getSignatureCardData(): { id: number } | null;
   getIsSignatureCardActive(): boolean;
   actionDrawStartingHand(mulliganIndices: number[]): Action;
   actionPlayCardFromHand(indexInHand: number, x: number, y: number): Action;
@@ -157,6 +178,19 @@ export interface Session {
   getValidatorFollowup(): { getCardWaitingForFollowups(): Card | null };
   setIsRunningAsAuthoritative(authoritative: boolean): void;
   setGameType(type: string): void;
+  /** What players started with, kept for replays. */
+  gameSetupData: { players: { deck: { id: number }[] }[] };
+  setStatus(status: 'active'): void;
+  /** Has every card and modifier look at the game again. For setting one up in an unusual way. */
+  syncState(): void;
+  getGeneralForPlayerId(playerId: string): Card;
+  getExistingCardFromIndexOrCreateCardFromData(data: { id: number }): Card;
+  applyCardToHand(deck: Deck, data: { id: number }, card: Card, slot: number): void;
+  applyCardToDeck(deck: Deck, data: { id: number }, card: Card): void;
+  applyCardToSignatureCards(card: Card, data: { id: number }): void;
+  removeCardFromSignatureCards(card: Card): void;
+  applyCardToBoard(card: Card, x: number, y: number): boolean;
+  applyModifierContextObject(context: object, card: Card): void;
   isActive(): boolean;
   isOver(): boolean;
   executeAction(action: Action): void;
@@ -174,7 +208,8 @@ export interface CardCache {
   getCardIds(): number[];
 }
 
-export interface PlayerSetup { userId: string; name: string; deck: { id: number }[]; startingMana: number }
+export interface PlayerSetup { userId: string; name: string; deck: { id: number }[]; startingMana: number;
+  startingHandSize?: number; startingGeneralPosition?: Position }
 
 export interface SDK {
   GameSession: {
@@ -183,7 +218,9 @@ export interface SDK {
     getInstance(): Session;
     getCardCaches(): { getFaction(faction: number): CardCache };
   };
-  GameSetup: { setupNewSession(session: Session, player1: PlayerSetup, player2: PlayerSetup): void };
+  GameSetup: { setupNewSession(session: Session, player1: PlayerSetup, player2: PlayerSetup, withoutManaTiles?: boolean): void };
+  ModifierOpeningGambit: ModifierClass;
+  Modifier: { createContextObjectWithAttributeBuffs(atk?: number, maxHP?: number): object };
   GameType: { Casual: string };
   CardType: { Unit: number; Spell: number; Artifact: number; Tile: number };
   Factions: { Neutral: number };
