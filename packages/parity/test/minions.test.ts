@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { at, scenario, type Scenario } from './scenario.ts';
+import type { Position } from '../../kernel/src/index.ts';
 import { CARD } from '../../cards/src/index.ts';
 
 const SQUIRE = CARD.SilverguardSquire; // 1/4, no abilities
@@ -580,4 +581,156 @@ test('Khymera can call a Panddo, which nobody can attack', () => {
     if (!panddo) s.skip();
     assert.ok(!s.targets(ME).includes(`${panddo!.x},${panddo!.y}`));
   });
+});
+
+// ---- How much ----
+// Each of these was once wrong by one without any script or recorded game noticing.
+
+const GRIMROCK = CARD.Grimrock; // 3/4, and grows by 2/2 as its owner's turn starts
+
+test('Blood Siren takes 2 attack for a turn from any enemy beside it, generals too', () => {
+  const SIREN = CARD.BloodSiren;
+  scenario([SIREN], [GRIMROCK], (s) => {
+    s.march([GRIMROCK, at(7, 1)]);
+    s.play(SIREN, at(7, 2));
+    assert.deepEqual(s.choices('followup'), ['7,1', '8,2']);
+    s.choose(at(7, 1));
+    assert.equal(s.stats(at(7, 1)), '1/4');
+    s.end();
+    assert.equal(s.stats(at(7, 1)), '5/6');
+  });
+});
+
+test('opening damage: 2 from Maw, 3 from Deathblighter to every enemy minion around it', () => {
+  scenario([CARD.Maw], [SQUIRE], (s) => {
+    approach(s);
+    s.play(CARD.Maw, at(1, 2)).choose(at(1, 1));
+    assert.equal(s.damageTo(at(1, 1)), 2);
+  });
+  scenario([CARD.Deathblighter, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 3));
+    approach(s);
+    s.play(CARD.Deathblighter, at(1, 2));
+    assert.deepEqual([at(1, 1), at(1, 3)].map((p) => s.damageTo(p)), [3, 0]);
+  });
+});
+
+test('Zen\'Rui takes a minion with 2 attack, but not one with 3', () => {
+  scenario([CARD.ZenRuiTheBlightspawned], [SEER, GRIMROCK], (s) => {
+    s.march([GRIMROCK, at(7, 1)], [SEER, at(7, 3)]);
+    s.play(CARD.ZenRuiTheBlightspawned, at(7, 2));
+    assert.deepEqual(s.choices('followup'), ['7,3']);
+    s.choose(at(7, 3));
+    assert.equal(s.unit(at(7, 3))!.owner, 0);
+  });
+});
+
+test('The High Hand gains 1/1 for each card your opponent holds', () => {
+  scenario([CARD.TheHighHand], [SQUIRE], (s) => {
+    const held = s.handSize(1);
+    s.play(CARD.TheHighHand, at(1, 2));
+    assert.ok(held > 1);
+    assert.equal(s.stats(at(1, 2)), `${2 + held}/${3 + held}`);
+  });
+});
+
+test('Sun Elemental gives 2 health to two others, however many there are', () => {
+  scenario([CARD.SunElemental, SQUIRE], [SQUIRE], (s) => {
+    const squires = [at(1, 1), at(1, 2), at(1, 3)];
+    for (const p of squires) s.play(SQUIRE, p).end(2);
+    s.play(CARD.SunElemental, at(0, 1));
+    assert.deepEqual(squires.map((p) => s.stats(p)).sort(), ['1/4', '1/6', '1/6']);
+  });
+});
+
+test('Wind Runner helps only those beside where it stops', () => {
+  scenario([CARD.WindRunner, SQUIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 1)).play(CARD.WindRunner, at(1, 2)).end(2).play(SQUIRE, at(2, 3)).move(at(1, 2), at(3, 2));
+    assert.deepEqual([at(1, 1), at(2, 3)].map((p) => s.stats(p)), ['1/4', '2/5']);
+  });
+});
+
+test('Shadow Watcher gains 1/1 for a death, and Kolossus 4/4 every turn', () => {
+  scenario([CARD.ShadowWatcher, WRAITHLING, TRUE_STRIKE], [SQUIRE], (s) => {
+    s.play(CARD.ShadowWatcher, at(1, 2)).play(WRAITHLING, at(1, 1)).play(TRUE_STRIKE, at(1, 1));
+    assert.equal(s.stats(at(1, 2)), '3/3');
+  });
+  scenario([CARD.Kolossus], [SQUIRE], (s) => {
+    s.play(CARD.Kolossus, at(1, 2)).end(2);
+    assert.equal(s.stats(at(1, 2)), '5/11');
+  });
+});
+
+test('Red Synja deals 7 to an enemy minion beside it when your general is hurt', () => {
+  const SECOND_SUN = CARD.SecondSun; // 0/8
+  scenario([CARD.RedSynja, PHOENIX_FIRE], [SECOND_SUN], (s) => {
+    s.march([SECOND_SUN, at(7, 1)]);
+    s.play(CARD.RedSynja, at(7, 2)).end(2).play(PHOENIX_FIRE, at(6, 2));
+    assert.deepEqual([at(7, 1), FOE].map((p) => s.damageTo(p)), [7, 0]);
+  });
+});
+
+test('Glacial Elemental deals 2 to an enemy minion when you summon a Vespyr', () => {
+  scenario([CARD.GlacialElemental, CARD.BoreanBear], [SQUIRE], (s) => {
+    s.play(CARD.GlacialElemental, at(1, 2)).end().play(SQUIRE, at(7, 2)).end().play(CARD.BoreanBear, at(1, 1));
+    assert.equal(s.damageTo(at(7, 2)), 2);
+  });
+});
+
+test('at the end of your turn, Bonereaper deals 2 around it and Lux Ignis heals 2', () => {
+  scenario([CARD.Bonereaper], [SQUIRE], (s) => {
+    approach(s);
+    s.play(CARD.Bonereaper, at(1, 2)).end();
+    assert.equal(s.damageTo(at(1, 1)), 2);
+  });
+  scenario([CARD.LuxIgnis, SQUIRE, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(SQUIRE, at(1, 1)).play(PHOENIX_FIRE, at(1, 1)).end(2).play(CARD.LuxIgnis, at(1, 2)).end();
+    assert.equal(s.damageTo(at(1, 1)), 1);
+  });
+});
+
+test('Rook\'s Backstab adds 5, and its Zeal heals 5', () => {
+  const { Rook: ROOK, Kolossus: KOLOSSUS } = CARD;
+  const gained = (s: Scenario, type: string) => s.units(ROOK, 0)[0]!.modifiers.some((m) => m.type === type);
+  scenario([ROOK], [KOLOSSUS], (s) => {
+    s.play(ROOK, at(1, 2)).end().play(KOLOSSUS, at(7, 1));
+    for (let x = 7; x > 1; x -= 2) s.end(2).move(at(x, 1), at(x - 2, 1));
+    s.end();
+    if (!gained(s, 'ModifierBackstab') || gained(s, 'ModifierGrow')) s.skip(); // grown, it kills what it hits
+    s.move(at(1, 2), at(2, 1));
+    const attack = Number(s.stats(at(2, 1)).split('/')[0]);
+    s.attack(at(2, 1), at(1, 1));
+    assert.equal(s.damageTo(at(1, 1)), attack + 5);
+  });
+  scenario([ROOK, PHOENIX_FIRE], [SQUIRE], (s) => {
+    s.play(ROOK, at(1, 2)).end(2);
+    if (!gained(s, 'ModifierBandingHealSelfAndGeneral')) s.skip();
+    s.play(PHOENIX_FIRE, ME).play(PHOENIX_FIRE, ME).end();
+    assert.equal(s.damageTo(ME), 1);
+  });
+});
+
+test('Skywing makes only flyers beside it cheaper', () => {
+  const FLYER = CARD.Dragonlark;
+  const cheaper = (s: Scenario, p: Position) => s.unit(p)!.modifiers.some((m) => m.type === 'ModifierManaCostChange');
+  scenario([CARD.Skywing, FLYER, SQUIRE], [SQUIRE], (s) => {
+    s.play(FLYER, at(1, 3)).end(2).play(FLYER, at(1, 1)).play(CARD.Skywing, at(0, 1));
+    assert.deepEqual([at(1, 1), at(1, 3)].map((p) => cheaper(s, p)), [true, false]);
+  });
+});
+
+test('Zir, once your general, is passed over by auras for your other minions', () => {
+  const ZIR = CARD.GrandmasterZir;
+  const { SpiralTechnique: SPIRAL, CosmicFlesh: PROVOKES, AstralPhasing: FLIES, Skywing: SKYWING, GoldenJusticar: JUSTICAR } = CARD;
+  /** Zir with an ability takes over, and then a minion whose aura looks for it arrives. */
+  const reign = (ability: number, aura: number, granted: (s: Scenario) => boolean) =>
+    scenario([ZIR, ability, aura], [SPIRAL], (s) => {
+      s.play(ZIR, at(1, 2)).end(2).play(ability, at(1, 2));
+      while (s.unit(ME)?.general) s.end().play(SPIRAL, ME).end();
+      assert.ok(s.unit(at(1, 2))!.general);
+      s.play(aura, at(1, 1));
+      assert.ok(!granted(s));
+    });
+  reign(FLIES, SKYWING, (s) => s.unit(at(1, 2))!.modifiers.some((m) => m.type === 'ModifierManaCostChange'));
+  reign(PROVOKES, JUSTICAR, (s) => s.unit(at(1, 2))!.modifiers.some((m) => m.buffs?.speed === 2));
 });

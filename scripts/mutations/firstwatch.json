@@ -197,8 +197,7 @@
    "name": "Oblivion Sickle ignores generals",
    "file": "packages/cards/src/firstwatch.ts",
    "from": "summon: EXHUMING_SAND, alsoGenerals: true }",
-   "to": "summon: EXHUMING_SAND }",
-   "known": true
+   "to": "summon: EXHUMING_SAND }"
   },
   {
    "name": "Solpiercer is always Ranged",
