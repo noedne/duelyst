@@ -535,8 +535,7 @@
    "name": "kills of generals never count",
    "file": "packages/kernel/src/when.ts",
    "from": "&& (m.alsoGenerals === true || !dead.general)",
-   "to": "&& !dead.general",
-   "known": true
+   "to": "&& !dead.general"
   },
   {
    "name": "Nocturne makes only Wraithlings",

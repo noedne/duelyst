@@ -181,6 +181,15 @@ test('Mythron Wanderer asks for a deck without two cards alike, then your minion
   scenario([CARD.MythronWanderer, SQUIRE], [SQUIRE], (s) => assert.ok(!s.isLegal(CARD.MythronWanderer, at(1, 2))));
 });
 
+test('neither an emblem nor what it gives can be dispelled', () => {
+  scenario([CARD.MythronWanderer, CARD.SunBloom, ...PLAIN.slice(0, 37)], [SQUIRE], (s) => {
+    s.play(CARD.MythronWanderer, at(1, 2)).end(2);
+    s.play((playable(s, PLAIN) ?? s.skip()).id, at(1, 3)).end(2).play(CARD.SunBloom, ME); // 2x2, so both
+    assert.ok(has(s, ME, 'PlayerModifierEmblemSummonWatchSingletonQuest'));
+    assert.ok(has(s, at(1, 3), 'ModifierQuestBuffNeutral'));
+  });
+});
+
 test('a Mythron also keeps the card in the same slot of the other hand from being thrown out', () => {
   scenario(deckWith(CARD.GrandStrategos, SQUIRE), [CARD.MonolithicVision], (s) => {
     const { hand } = s.state.players[0];

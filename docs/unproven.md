@@ -67,7 +67,9 @@ A new card could, such as one from the boss battles.
 - The finished Gate to the Undervault refusing to be destroyed outright. Everything here that could destroy it misses it
   or tries to damage it, which it refuses first
 - The copy Gibbet leaves in place of its victim keeping what made it a Gibbet. Nothing here turns a minion into one for a while
-- Animus Plate leaving out your general. No general here is a Vespyr or counts as every tribe
+- Animus Plate, Golem Vanquisher, the Obelysks, Oakenheart, Zukong and Feralu leaving out your general. No general here has a tribe,
+  not even Zir, or counts as every tribe
+- Wind Sister Maia leaving out your general. No general here can have Infiltrate
 
 How far a trial has come can only be seen when it ends. Its label says so in the original's words, which the
 comparison runs without, so a label that says one count is taken for one that says another.
@@ -88,16 +90,22 @@ Something else in the rules or in the card itself always gets there first.
   with, and counts that one
 - Trinity Wing giving its Lessons only once. Nothing makes its ability start working a second time
 - Rancour's Attack going with its ability if only the ability is removed. Dispel removes both
-- Sleet Dasher readying itself after it kills a general. The game is over by then
 - Dreadnought sparing the egg it leaves itself. It has left the board by the time the egg comes
 - Bound Tormentor's copy keeping what made the minion what it was. The minion hasn't arrived when
   the copy is made, so it has gained nothing yet, unless it gained it in a hand
 - Exhuming Sands checking that their tile is free before the Iron Dervish is queued. A Dervish that finds
   it taken never arrives anyway. The check matters only if the unit there dies in between
 - Chirpuka checking that the tile in front is free, for the same reason
-- Oblivion Sickle leaving sands where a general dies. The game is over by then
 - A search for a minion by cost leaving out the Mythrons only once it has settled on a cost, so that it can find nothing. Some other
   minion always costs as much, except at 0, where no search gets to
+- Auras that reach only cards in hand, Bloodbound Spells or tiles leaving out generals, or having a radius of 0
+- An artifact's aura leaving out your general. It is your general that wears it, and an aura leaves out what it is on
+- Sunbond Pavise reaching 1 tile around your general. It asks for the same column, one row away at most
+- Pandatentiary and Amaranthine Vow stopping at 8 minions. There are only 8 tiles around a general
+- Marching Orders asking for minions beside your general. No other general can be yours
+- Bone Swarm asking whether what it hits is a general. It is aimed at one
+- Nethermeld checking that its minion is still there. Nothing happens between the two choices
+- What Iris Barrier gives for a turn resisting a dispel. It goes only when what gave it does, and that can't be dispelled
 
 ## Not ported
 

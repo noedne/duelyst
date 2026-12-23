@@ -98,6 +98,16 @@ export class Scenario {
   move(from: Position, to: Position): this { return this.do({ type: 'move', from: place(from), to: place(to) }); }
   attack(from: Position, to: Position): this { return this.do({ type: 'attack', from: place(from), to: place(to) }); }
 
+  /** Takes the first player's general to 6,2, two tiles from the other, who then puts these cards down beside theirs. */
+  march(...foes: [number, Position][]): this {
+    for (const x of [0, 2, 4]) {
+      this.move(at(x, 2), at(x + 2, 2)).end();
+      if (x === 4) for (const [id, where] of foes) this.play(id, where);
+      this.end();
+    }
+    return this;
+  }
+
   unit(p: Position): Card | undefined {
     return this.state.board.map((i) => this.state.cards[i]!).find((c) => c.kind === 'unit' && c.x === p.x && c.y === p.y);
   }
