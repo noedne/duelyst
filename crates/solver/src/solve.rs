@@ -1,4 +1,8 @@
-//! As `solve.ts`, where the reasons are: it tries the same commands in the same order.
+//! Finds a way to win this turn, or proves that there is none.
+//!
+//! From each position it tries the commands that look best first. It begins by trusting its first impression, then
+//! allows ever more doubt: a command far down the list uses up more of it. Once there is doubt enough for everything and
+//! still no win, there is none. A win that depends on luck doesn't count: it must work whatever is drawn.
 
 use crate::key::{Key, Keys};
 use duelyst_kernel::Engine;
@@ -93,7 +97,7 @@ enum Found {
     Unsure,
 }
 /// Out of time or commands.
-struct Stopped;
+pub(crate) struct Stopped;
 
 /// How much doubt a position has been tried with, in vain. With `PROVEN` there is no win.
 type Doubt = u32;

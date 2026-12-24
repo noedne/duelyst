@@ -1,6 +1,6 @@
-// node packages/solver/scripts/extract-puzzles.cjs
+// node packages/parity/scripts/extract-puzzles.cjs
 //
-// Writes packages/solver/puzzles.json: the original's own "win this turn" puzzles, from its CC0 source, each with the
+// Writes packages/parity/puzzles.json: the original's own "win this turn" puzzles, from its CC0 source, each with the
 // solution its tests play. Runs those tests, notes the position at the first action, and writes down every
 // action as a command. A position is kept only if the original, given its description, sets up the same one.
 

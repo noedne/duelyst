@@ -1,5 +1,8 @@
-//! Tells whether two positions are the same for the rest of the game, however they came about. As `key.ts`, where the
-//! reasons are, except that a key is a hash of 128 bits.
+//! Tells whether two positions are the same for the rest of the game, however they came about. A key is a hash of 128 bits.
+//!
+//! Playing the same things in another order gives other numbers to cards, abilities and actions. So the whole state is
+//! walked from the board on, and each is numbered anew when it is first met. Everything else is kept, unless it is left
+//! out here with the reason.
 //!
 //! A key that says too much only makes the solver slower. One that says too little makes it claim that there is no win
 //! where there is one. So every struct is taken apart field by field, without `..`: a new field doesn't compile until it is
@@ -167,6 +170,7 @@ impl Walk<'_> {
         self.list(summoned_this_turn, |walk, &card| walk.placed(Some(card)));
         self.list(handed_to, |walk, by| walk.by(by));
         self.list(forgotten, |walk, by| walk.by(by));
+        // Lists without an order come after those with one, so that cards that look alike have their numbers by then.
         // These are counted, or picked from at random, and otherwise only the last are asked for. See latest().
         self.unordered(damage_this_turn, |&DamageRecord { ty, source, amount, total }| {
             (source, [ty as i32, amount, i32::from(total.is_some()), total.unwrap_or(0)])
@@ -564,7 +568,7 @@ impl Walk<'_> {
             let mine = || state.spells_cast.iter().rev().filter(move |&&spell| state.card(spell).owner == Some(player));
             let last = id(mine().next());
             self.maybe(last);
-            self.maybe(id(mine().find(|&&spell| Some(state.card(spell).id as i32) != last))); // Meditate leaves out its own kind
+            self.maybe(id(mine().find(|&&spell| Some(state.card(spell).id as i32) != last))); // Deja Vu leaves out its own kind
             let by_hand = [ActionType::PlayCardFromHandAction, ActionType::PlaySignatureCardAction];
             let cast = state
                 .put_on_board
