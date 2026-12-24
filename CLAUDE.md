@@ -25,7 +25,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run record -- costs` | record a file's games again, on both engines: after adding scripts to it, or when a fix changes them. Also `-- corpus` and `-- themes`, or all of them with no name, in about five minutes |
 | `npm test` | everything, several minutes. Run before every commit that touches rules or cards. CI runs it on every push |
 | `npm run test:rust` | the recorded games on the Rust kernel, in seconds. Needs `cargo` |
-| `npm run record:rust` | record what only the Rust tests use: other rules, and why things are refused |
+| `npm run record:rust` | record what only the Rust tests use: other rules, why things are refused, and what the solver tries. Takes two minutes |
 | `npm run lint` | Biome, also run by both of the above. `biome.jsonc` says why some rules are off |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
@@ -90,6 +90,7 @@ seeds that haven't been used, on the exact code being committed.
   If it calls two the same that aren't, the solver claims there is no win where there is one. So it shows every field of the state unless it says why not, and
   a new field doesn't compile until it is there. **A rule that asks for the order of something in the past, such as the last spell cast, needs `Walk.latest()` or `first()`**,
   because `unordered()` lists forget it. `key.test.ts` tries the cards that look back; add yours to `LOOKS_BACK`.
+- `crates/solver` is that search in Rust. Its test compares every command tried, so change `solve.ts` or `key.ts` together with it, then run `npm run record:rust`.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 
 - `crates/kernel` is the kernel again, in Rust. Its files and functions have the names they have in `packages/kernel/src`, and the reasons for the

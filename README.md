@@ -122,10 +122,15 @@ many is cheap. Events are described only to an `Observer` that wants them. An `O
 `crates/parity/recorded` for what those don't show: rules that the original doesn't have, and why commands and setups are refused.
 
     npm run test:rust        # export the cards, and run all of that in seconds. Needs Rust 1.88+
-    npm run record:rust      # write crates/parity/recorded again, from the TypeScript kernel
+    npm run record:rust      # write what these compare with again, from TypeScript
     cargo run --release -p duelyst-parity -- minions costs          # replay only these recordings
     cargo run --release -p duelyst-parity -- --show minions 12 3    # all that is compared, for command 3 of the 12th game
     cargo run --release -p duelyst-parity -- --bench themes         # time the kernel
+
+`crates/solver` is the search of `packages/solver` in Rust, about 23 times faster. It doesn't practise yet. It is compared with recordings of
+the TypeScript search: the same commands in the same order, the same number of positions, and the same answer.
+
+    cargo run --release -p duelyst-solver -- Magmar 20              # solve puzzles with this in their name
 
 ## Packages
 

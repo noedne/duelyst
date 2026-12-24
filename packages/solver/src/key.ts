@@ -28,17 +28,18 @@ const GAME: Fields<GameState> = {
   // What some cards look back on. When there is no room for all of the dead, the first ones come back.
   fallen: (turns, walk) => turns.map((dead) => cards(dead, walk)),
   fallenByCause: (turns, walk) => turns.map((dead) => cards(dead, walk)),
-  heals: same, healedThisTurn: same, spellsThisTurn: same,
-  damageThisTurn: (list, walk) => walk.unordered(list, ({ source }) => source, ({ type, amount, total }) => [type, amount, total]), // only counted
   summonedThisTurn: (list, walk) => list.map((index) => placed(index, walk)),
+  handedTo: byPlayer,
+  forgotten: byPlayer,
+  heals: same, healedThisTurn: same, spellsThisTurn: same,
+  // Lists without an order come after those with one, so that cards that look alike have their numbers by then.
+  damageThisTurn: (list, walk) => walk.unordered(list, ({ source }) => source, ({ type, amount, total }) => [type, amount, total]), // only counted
   attackers: (turns, walk) => turns.map((units) => walk.unordered(units, (unit) => unit, () => [])),
   // These are counted, or picked from at random, and otherwise only the last are asked for. See Walk.latest().
   spellsCast: (list, walk) => walk.unordered(list, (spell) => spell, () => []),
   minionsPlayed: (list, walk) => walk.unordered(list, (one) => one.card, (one) => [one.player]),
   unitsSummoned: (list, walk) => walk.unordered(list, (one) => one.card, (one) => [one.player]),
   putOnBoard: (list, walk) => walk.unordered(list, (put) => put.card, (put) => [put.player, put.type]),
-  handedTo: byPlayer,
-  forgotten: byPlayer,
   // `action` is only compared with the one being carried out
   doneBySpells: (list, walk) => walk.unordered(list, (done) => done.card, (done) => [done.type, done.player]).concat(list.map((done) => walk.action(done.spell)).sort((a, b) => a - b)),
   lists: leftOut('shown with the abilities that share them'),
