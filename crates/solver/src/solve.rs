@@ -31,7 +31,7 @@ pub struct Solution {
     pub result: Verdict,
     /// Only for a win.
     pub plan: Option<Plan>,
-    /// Commands tried, and different positions looked at.
+    /// Commands tried, and positions looked at. One that was forgotten counts again.
     pub steps: u64,
     pub positions: usize,
     pub took: Duration,
@@ -64,12 +64,15 @@ pub struct Limits<'a> {
     pub commands: u64,
     /// A command with more random results than this is left out.
     pub outcomes: usize,
+    /// How many commands to remember, over all positions: a million take about 70 MB. When there are more it
+    /// forgets them all, and works out again what it needs.
+    pub room: usize,
     /// Told of every command it tries. Returning true ends the search, as running out of time does.
     pub watch: Option<&'a mut dyn FnMut(&Command) -> bool>,
 }
 impl Default for Limits<'_> {
     fn default() -> Self {
-        Limits { style: STYLES[0], time: Duration::from_secs(60), commands: u64::MAX, outcomes: 60, watch: None }
+        Limits { style: STYLES[0], time: Duration::from_secs(60), commands: u64::MAX, outcomes: 60, room: 5_000_000, watch: None }
     }
 }
 
@@ -84,6 +87,8 @@ struct Choice {
 enum Found {
     Win(Plan),
     None,
+    /// None, but something was left out for having too many random results. More doubt won't help.
+    LeftOut,
     /// None with so little doubt.
     Unsure,
 }
@@ -93,42 +98,29 @@ struct Stopped;
 /// How much doubt a position has been tried with, in vain. With `PROVEN` there is no win.
 type Doubt = u32;
 const PROVEN: Doubt = Doubt::MAX;
+const LEFT_OUT: Doubt = Doubt::MAX - 1;
 
-struct Search<'a, 'w> {
+/// Answers questions about positions, and remembers what it finds out from one to the next. All have to be about the
+/// same player, on the same turn.
+pub struct Solver<'a, 'w> {
     engine: &'a Engine,
     me: Player,
-    limits: Limits<'w>,
+    /// For each question.
+    pub limits: Limits<'w>,
     began: Instant,
     keys: Keys,
     choices: HashMap<Key, Rc<[Choice]>>,
+    /// How many commands are in there.
+    kept: usize,
+    /// Never forgotten, or a long search might not end. It takes little room.
     failed: HashMap<Key, Doubt>,
+    positions: usize,
     steps: u64,
-    left_out: bool,
 }
 
+/// Answers one question.
 pub fn solve(engine: &Engine, start: &GameState, limits: Limits) -> Solution {
-    let mut search = Search {
-        engine,
-        me: start.current,
-        limits,
-        began: Instant::now(),
-        keys: Keys::default(),
-        choices: HashMap::new(),
-        failed: HashMap::new(),
-        steps: 0,
-        left_out: false,
-    };
-    let key = search.keys.of(start);
-    let mut doubt = 0;
-    let (result, plan) = loop {
-        match search.search(start, key, doubt) {
-            Ok(Found::Win(plan)) => break (Verdict::Win, Some(plan)),
-            Ok(Found::None) => break (if search.left_out { Verdict::Unknown } else { Verdict::None }, None),
-            Ok(Found::Unsure) => doubt += 1,
-            Err(Stopped) => break (Verdict::Unknown, None),
-        }
-    };
-    Solution { result, plan, steps: search.steps, positions: search.choices.len(), took: search.began.elapsed() }
+    Solver::new(engine, start.current, limits).solve(start)
 }
 
 /// Gives the results wanted for the first random draws, and the first possible one for the rest.
@@ -151,7 +143,60 @@ impl Observer for Dice<'_> {
     }
 }
 
-impl Search<'_, '_> {
+impl<'a, 'w> Solver<'a, 'w> {
+    pub fn new(engine: &'a Engine, me: Player, limits: Limits<'w>) -> Self {
+        Solver {
+            engine,
+            me,
+            limits,
+            began: Instant::now(),
+            keys: Keys::default(),
+            choices: HashMap::new(),
+            kept: 0,
+            failed: HashMap::new(),
+            positions: 0,
+            steps: 0,
+        }
+    }
+
+    /// Whether there is a win from here.
+    pub fn solve(&mut self, state: &GameState) -> Solution {
+        let key = self.keys.of(state);
+        self.deepen(|solver, doubt| solver.search(state, key, doubt))
+    }
+    /// Whether there is a win that begins with this command, which has to be legal.
+    pub fn solve_after(&mut self, state: &GameState, command: &Command) -> Solution {
+        let mut choice = None;
+        self.deepen(|solver, doubt| {
+            if choice.is_none() {
+                let (after, draws) = solver.run(state, command, &[])?;
+                choice = Some(Choice { command: command.clone(), key: solver.keys.of(&after), score: 0.0, random: !draws.is_empty() });
+            }
+            solver.follow(state, choice.as_ref().expect("just made"), doubt)
+        })
+    }
+    /// The same for everything that can be done, which shows how many ways there are to begin, and how many that look good fail.
+    pub fn solve_each(&mut self, state: &GameState) -> Vec<(Command, Solution)> {
+        let mut commands = self.engine.legal_commands(state);
+        commands.retain(|command| !matches!(command, Command::EndTurn | Command::CancelFollowup));
+        commands.into_iter().map(|command| (command.clone(), self.solve_after(state, &command))).collect()
+    }
+
+    /// Searches with ever more doubt, until there is an answer or no more time.
+    fn deepen(&mut self, mut search: impl FnMut(&mut Self, Doubt) -> Result<Found, Stopped>) -> Solution {
+        (self.began, self.steps, self.positions) = (Instant::now(), 0, 0);
+        let mut doubt = 0;
+        let (result, plan) = loop {
+            match search(self, doubt) {
+                Ok(Found::Win(plan)) => break (Verdict::Win, Some(plan)),
+                Ok(Found::None) => break (Verdict::None, None),
+                Ok(Found::LeftOut) | Err(Stopped) => break (Verdict::Unknown, None),
+                Ok(Found::Unsure) => doubt += 1,
+            }
+        };
+        Solution { result, plan, steps: self.steps, positions: self.positions, took: self.began.elapsed() }
+    }
+
     /// The state after a command, and what was drawn on the way.
     fn run(&mut self, state: &GameState, command: &Command, wanted: &[usize]) -> Result<(GameState, Vec<(usize, usize)>), Stopped> {
         if self.steps >= self.limits.commands
@@ -223,6 +268,12 @@ impl Search<'_, '_> {
         }
         found.sort_by(by_score);
         let found: Rc<[Choice]> = found.into();
+        if self.kept + found.len() > self.limits.room {
+            self.choices.clear(); // those in use live on until they are done with
+            self.kept = 0;
+        }
+        self.kept += found.len();
+        self.positions += 1;
         self.choices.insert(key, found.clone());
         Ok(found)
     }
@@ -231,6 +282,7 @@ impl Search<'_, '_> {
     fn verdict_so_far(&self, key: Key, doubt: Doubt) -> Option<Found> {
         match self.failed.get(&key) {
             Some(&PROVEN) => Some(Found::None),
+            Some(&LEFT_OUT) => Some(Found::LeftOut),
             Some(&tried) if tried >= doubt => Some(Found::Unsure),
             _ => None,
         }
@@ -243,21 +295,22 @@ impl Search<'_, '_> {
         if let Some(known) = self.verdict_so_far(key, doubt) {
             return Ok(known);
         }
-        let mut proven = true;
+        let mut tried = PROVEN;
         for (i, choice) in self.choices_for(state, key)?.iter().enumerate() {
             // Its place in the list, counted from 1 and as a power of 2, rounded up.
             let Some(left) = doubt.checked_sub((i + 1).next_power_of_two().ilog2()) else {
-                proven = false;
+                tried = doubt;
                 break;
             };
             match self.follow(state, choice, left)? {
                 Found::Win(plan) => return Ok(Found::Win(plan)),
-                Found::Unsure => proven = false,
+                Found::Unsure => tried = doubt,
+                Found::LeftOut => tried = tried.min(LEFT_OUT),
                 Found::None => {}
             }
         }
-        self.failed.insert(key, if proven { PROVEN } else { doubt });
-        Ok(if proven { Found::None } else { Found::Unsure })
+        self.failed.insert(key, tried);
+        Ok(self.verdict_so_far(key, doubt).expect("just found out"))
     }
 
     fn follow(&mut self, state: &GameState, choice: &Choice, doubt: Doubt) -> Result<Found, Stopped> {
@@ -272,10 +325,7 @@ impl Search<'_, '_> {
                 vain => vain,
             });
         }
-        let Some(all) = self.outcomes_of(state, command)? else {
-            self.left_out = true;
-            return Ok(Found::None);
-        };
+        let Some(all) = self.outcomes_of(state, command)? else { return Ok(Found::LeftOut) };
         let mut results = Vec::new();
         for (key, after) in all {
             match self.search(&after, key, doubt)? {

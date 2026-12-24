@@ -1,13 +1,14 @@
 //! `cargo run --release -p duelyst-solver`                     the original's puzzles, 20 seconds each
 //! `cargo run --release -p duelyst-solver -- Magmar 60`        those with this in their name, a minute each
 //! `cargo run --release -p duelyst-solver -- my-puzzle.json`   a position in a file
+//! `cargo run --release -p duelyst-solver -- Magmar 2 --moves`  whether there is a win after each first command, 2 seconds each
 //!
 //! Searches in every style at once, each on its own core, and stops at the first answer. `npm run solve` also practises.
 //! Needs the cards: `npm run export-cards` first.
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, PositionSetup};
-use duelyst_solver::{Limits, Plan, STYLES, Solution, Verdict, solve};
+use duelyst_solver::{Limits, Plan, STYLES, Solution, Solver, Verdict, solve};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -65,8 +66,24 @@ fn show(mut plan: &Plan) {
     }
 }
 
+/// What each first command leads to.
+fn show_moves(engine: &Engine, position: &PositionSetup, time: Duration) -> Result<(), String> {
+    let start = engine.create_position(position, None)?;
+    let each = Solver::new(engine, start.current, Limits { time, ..Default::default() }).solve_each(&start);
+    for (result, meaning) in [(Verdict::Win, "win"), (Verdict::None, "don't"), (Verdict::Unknown, "had no answer in time")] {
+        let commands: Vec<&Command> = each.iter().filter(|(_, solution)| solution.result == result).map(|(command, _)| command).collect();
+        println!("  {} of {} first commands {meaning}", commands.len(), each.len());
+        if result == Verdict::Win {
+            commands.iter().for_each(|command| println!("    {command:?}"));
+        }
+    }
+    Ok(())
+}
+
 fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut args: Vec<String> = env::args().skip(1).collect();
+    let wants_moves = args.iter().any(|arg| arg == "--moves");
+    args.retain(|arg| arg != "--moves");
     let name = args.first().map_or("", String::as_str);
     let seconds: f64 = args.get(1).map_or(Ok(20.0), |text| text.parse()).unwrap_or_else(|_| fail("Give a name or a file, then seconds"));
     let mut engine = Engine::from_json(&read("out/cards.json")).unwrap_or_else(|why| fail(&format!("out/cards.json: {why}")));
@@ -83,6 +100,11 @@ fn main() {
     }
     let mut won = 0;
     for Puzzle { name, position } in &puzzles {
+        if wants_moves {
+            println!("{name}");
+            show_moves(&engine, position, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
+            continue;
+        }
         let Solution { result, plan, steps, positions, took } =
             attempt(&engine, position, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
         let answer = match result {
@@ -96,7 +118,7 @@ fn main() {
             show(&plan);
         }
     }
-    if puzzles.len() > 1 {
+    if puzzles.len() > 1 && !wants_moves {
         println!("{won} of {} won", puzzles.len());
     }
 }
