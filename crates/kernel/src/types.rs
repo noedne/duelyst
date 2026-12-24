@@ -55,6 +55,8 @@ pub struct Ruleset {
     pub artifact_durability: i32,
     pub mana_tiles: Vec<Position>,
     pub friendly_fire: bool,
+    /// As in the original's challenges: decks aren't shuffled, the last card is drawn first, and drawing from an empty deck does no harm.
+    pub decks_in_order: bool,
 }
 
 // ---- Card definitions ----

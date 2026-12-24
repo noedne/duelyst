@@ -83,7 +83,7 @@ export class Pair {
     const { decks, seed, startingMana = game.rules.startingMana, position } = setup;
     const engine = createEngine({ ...game, rules: { ...game.rules, startingMana } });
     this.engine = engine;
-    this.oracle = new Oracle({ decks, startingMana, rng: new SeededRng(seed), ...(position ? { position } : {}) });
+    this.oracle = new Oracle({ decks, startingMana, decksInOrder: game.rules.decksInOrder, rng: new SeededRng(seed), ...(position ? { position } : {}) });
     const observer = { onDraw: (d: RandomDraw) => { this.draws.push(d); } };
     this.state = position ? engine.createPosition({ ...position, seed }, observer) : engine.createGame({ decks, seed }, observer);
     this.checkDraws();
@@ -194,7 +194,7 @@ export function randomGame(seed: number, game = DUELYST): Result {
 }
 
 /** A game with full mana and both decks drawn mostly from one theme, or from six random minions. */
-export function themedGame(seed: number, theme?: string): Result & { theme: string } {
+export function themedGame(seed: number, theme?: string, game = DUELYST): Result & { theme: string } {
   const bot = new SeededRng(seed ^ 0x1234567);
   const names = Object.keys(THEMES);
   const name = theme ?? (seed % 4 === 0 ? 'six random minions' : names[seed % names.length]!);
@@ -209,7 +209,7 @@ export function themedGame(seed: number, theme?: string): Result & { theme: stri
     return cards;
   };
   const setup: Setup = { seed, decks: [deck(), deck()], startingMana: 9 };
-  return { theme: name, ...playOut(setup, bot, { weights: { ...WEIGHTS, play: 14, replace: 2 }, sensible: false, maxTurns: 40 }) };
+  return { theme: name, ...playOut(setup, bot, { weights: { ...WEIGHTS, play: 14, replace: 2 }, sensible: false, maxTurns: 40, game }) };
 }
 
 /** Plays random legal commands until the game ends or the engines disagree. */

@@ -47,7 +47,7 @@
   {"name": "Alcuin Fugitive remembers earlier turns", "file": "packages/kernel/src/resolver.ts", "from": " && card.arrived === board.turnNow(this)", "to": ""},
   {"name": "Chirpuka drops units on units", "file": "packages/kernel/src/coreshatter.ts", "from": "if (onBoard(r.ctx, to) && !isBlocked(r, to)) r.submit", "to": "if (onBoard(r.ctx, to)) r.submit", "known": true},
   {"name": "Mnemovore burns two", "file": "packages/cards/src/coreshatter.ts", "from": "'ModifierSummonWatchBurnOpponentCards', count: 3", "to": "'ModifierSummonWatchBurnOpponentCards', count: 2"},
-  {"name": "burning from an empty deck draws no random number", "file": "packages/kernel/src/actions.ts", "from": "    const index = deck[r.randomInt(deck.length)];\n    if (index === undefined) return;", "to": "    if (deck.length === 0) return;\n    const index = deck[r.randomInt(deck.length)]!;"},
+  {"name": "burning from an empty deck draws no random number", "file": "packages/kernel/src/actions.ts", "from": "    const index = deck[r.nextInDeck(deck.length)];\n    if (index === undefined) return;", "to": "    if (deck.length === 0) return;\n    const index = deck[r.nextInDeck(deck.length)]!;"},
   {"name": "Scarzig grows up even if it dies", "file": "packages/kernel/src/coreshatter.ts", "from": "after('afterCleanup', (r, card, _m, a) => {\n    const dead", "to": "after('action', (r, card, _m, a) => {\n    const dead"},
   {"name": "grown Scarzigs are fresh", "file": "packages/kernel/src/coreshatter.ts", "from": "summon: m.summon!, summonWith: [asTiredAs(unit)] }", "to": "summon: m.summon! }"},
   {"name": "Hsuku can pick itself", "file": "packages/kernel/src/coreshatter.ts", "from": "!u.general && u !== card)", "to": "!u.general)"},

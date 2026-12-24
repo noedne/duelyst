@@ -28,6 +28,8 @@ export interface Ruleset {
   manaTiles: Position[];
   /** The original server accepts attacks on your own units; only its client refuses. */
   friendlyFire: boolean;
+  /** As in the original's challenges: decks aren't shuffled, the last card is drawn first, and drawing from an empty deck does no harm. */
+  decksInOrder: boolean;
 }
 
 // ---- Card definitions ----

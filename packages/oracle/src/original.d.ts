@@ -166,6 +166,7 @@ export interface Session {
   cardsByIndex: Record<string, Card>;
   modifiersByIndex: Record<string, Modifier | null>;
   generateIndex(): number;
+  getAreDecksRandomized(): boolean;
   getRandomIntegerForExecution(max?: number, min?: number): number;
   deserializeSessionFromFirebase(data: unknown): void;
   pushBufferableEvent(event: BufferableEvent, options?: unknown): unknown;

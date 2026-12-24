@@ -33,13 +33,19 @@ pub fn engine() -> Engine {
     engine.context.rules.friendly_fire = false; // the game itself never offers it
     engine
 }
+/// With the rules of the original's challenges, which its puzzles are.
+pub fn challenge_engine() -> Engine {
+    let mut engine = engine();
+    engine.context.rules.decks_in_order = true;
+    engine
+}
 pub fn puzzles() -> Vec<Puzzle> {
     serde_json::from_str(&read("packages/parity/puzzles.json")).unwrap()
 }
 pub fn puzzle(name: &str) -> PositionSetup {
     puzzles().into_iter().find(|puzzle| puzzle.name == name).expect("a puzzle of that name").position
 }
-/// Small positions with cards of every kind, each searched to the end when it was written down.
+/// Small positions with cards of every kind, each searched to the end when it was written down, with shuffled decks.
 pub fn answered() -> Vec<Answered> {
     read("crates/solver/tests/answers.jsonl").lines().map(|line| serde_json::from_str(line).unwrap()).collect()
 }

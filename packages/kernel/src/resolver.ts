@@ -646,4 +646,9 @@ export class Resolver {
     this.observer.onDraw?.({ value, max, result });
     return result;
   }
+
+  /** The place of the next card to come out of a deck with this many. */
+  nextInDeck(size: number): number {
+    return this.ctx.rules.decksInOrder ? size - 1 : this.randomInt(size);
+  }
 }

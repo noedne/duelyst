@@ -152,10 +152,10 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
       : player.deck.filter((index) => !returned.some((card) => card.id === cardAt(r.state, index).id));
     if (returned.length > pool.length) {
       // Without copies, it still draws from these and the returned cards, and then keeps the hand.
-      if (!mulliganCopies) slots.forEach((_, i) => r.randomInt(pool.length + returned.length - i));
+      if (!mulliganCopies) slots.forEach((_, i) => r.nextInDeck(pool.length + returned.length - i));
       return;
     }
-    const drawn = slots.map((slot) => ({ slot, index: must(pool.splice(r.randomInt(pool.length), 1)[0]) }));
+    const drawn = slots.map((slot) => ({ slot, index: must(pool.splice(r.nextInDeck(pool.length), 1)[0]) }));
     for (const card of returned) putInDeck(r, card, action.player);
     drawn.sort((a, b) => a.slot - b.slot);
     for (const { slot, index } of drawn) putInHand(r, action, cardAt(r.state, index), slot);
@@ -193,7 +193,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     const positions = player.deck.map((_, i) => i);
     let chosen = player.deck.length - 1;
     while (positions.length > 0) {
-      const position = must(positions.splice(r.randomInt(positions.length), 1)[0]);
+      const position = must(positions.splice(r.nextInDeck(positions.length), 1)[0]);
       if (cardAt(r.state, must(player.deck[position])).id !== old.id) { chosen = position; break; }
     }
     const card = cardAt(r.state, must(player.deck[chosen]));
@@ -203,16 +203,17 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     action.replaced = old.index;
   },
 
-  /** A random card, unless it was chosen beforehand. */
+  /** The next card, unless another was chosen beforehand. */
   DrawCardAction(r, action) {
     const { deck, hand } = r.state.players[action.player];
-    const { overdrawBurns, trueFatigue, fatigueDamage } = r.ctx.rules;
+    const { overdrawBurns, trueFatigue, fatigueDamage, decksInOrder } = r.ctx.rules;
     if (!overdrawBurns && !hand.includes(null)) {
       action.target = null; // even if a card was chosen: it stays where it is
       return;
     }
-    const index = action.target ?? deck[r.randomInt(deck.length)];
+    const index = action.target ?? deck[r.nextInDeck(deck.length)];
     if (index === undefined) {
+      if (decksInOrder) return;
       const target = generalOf(r.state, action.player);
       r.submit(trueFatigue ? { type: 'HurtingDamageAction', player: action.player, target }
         : { type: 'DamageAction', player: action.player, target, amount: fatigueDamage });
@@ -227,7 +228,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   /** As a draw, but the card is lost, and an empty deck does no harm. */
   BurnCardAction(r, action) {
     const { deck } = r.state.players[action.player];
-    const index = deck[r.randomInt(deck.length)];
+    const index = deck[r.nextInDeck(deck.length)];
     if (index === undefined) return;
     action.target = index;
     const card = cardAt(r.state, index);

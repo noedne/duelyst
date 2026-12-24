@@ -74,16 +74,22 @@ fn small_position(engine: &Engine, seed: u32) -> PositionSetup {
 
 #[test]
 fn finds_a_win_exactly_when_trying_everything_does() {
-    let engine = engine();
+    finds_what_trying_everything_does(&engine());
+}
+#[test]
+fn finds_a_win_exactly_when_trying_everything_does_with_decks_in_order() {
+    finds_what_trying_everything_does(&challenge_engine());
+}
+fn finds_what_trying_everything_does(engine: &Engine) {
     let (won, not) = (AtomicUsize::new(0), AtomicUsize::new(0));
     on_all_cores(&(1..=500).collect::<Vec<u32>>(), |&seed| {
-        let start = engine.create_position(&small_position(&engine, seed), None).unwrap();
-        let Some(expected) = try_everything(&engine, &start, &mut 4000) else { return };
+        let start = engine.create_position(&small_position(engine, seed), None).unwrap();
+        let Some(expected) = try_everything(engine, &start, &mut 4000) else { return };
         for style in STYLES {
-            let found = solve(&engine, &start, Limits { style, outcomes: 4000, ..Default::default() });
+            let found = solve(engine, &start, Limits { style, outcomes: 4000, ..Default::default() });
             assert_eq!(found.result, verdict(expected), "seed {seed}");
             if let Some(plan) = found.plan {
-                assert!(wins(&engine, &start, &plan), "seed {seed}");
+                assert!(wins(engine, &start, &plan), "seed {seed}");
             }
         }
         if expected { &won } else { &not }.fetch_add(1, Ordering::Relaxed);
@@ -95,7 +101,7 @@ fn finds_a_win_exactly_when_trying_everything_does() {
 #[test]
 fn never_claims_that_a_puzzle_has_no_win() {
     // Nor does any position on the way to one that is known. With a draw still to come, that one isn't certain.
-    let engine = engine();
+    let engine = challenge_engine();
     let won = AtomicUsize::new(0);
     let on_the_way = |Puzzle { name, position, solution }: Puzzle| {
         let mut state = engine.create_position(&PositionSetup { seed: 1, ..position }, None).unwrap();
