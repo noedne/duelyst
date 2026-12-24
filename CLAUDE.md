@@ -24,8 +24,8 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run recorded` | replay the recorded games on the new engine alone. `-- costs` for one file |
 | `npm run record -- costs` | record a file's games again, on both engines: after adding scripts to it, or when a fix changes them. Also `-- corpus` and `-- themes`, or all of them with no name, in about five minutes |
 | `npm test` | everything, several minutes. Run before every commit that touches rules or cards. CI runs it on every push |
-| `npm run test:rust` | the recorded games on the Rust kernel, in seconds. Needs `cargo` |
-| `npm run record:rust` | record what only the Rust tests use: other rules, why things are refused, and what the solver tries. Takes two minutes |
+| `npm run test:rust` | the recorded games on the Rust kernel, and the solver's tests, in seconds. Needs `cargo` |
+| `npm run record:rust` | record what only the Rust tests use: other rules, and why things are refused |
 | `npm run lint` | Biome, also run by both of the above. `biome.jsonc` says why some rules are off |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
@@ -33,7 +33,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run mutate:random` | make up small bugs on the lines changed since main, plant them, and list those that nothing notices. `-- 50` for 50 from anywhere, `-- spells.ts:120` for one line |
 | `npm run bench` | time the kernel by itself. Its fingerprint must not change when only speed should |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
-| `npm run solve -- Magmar 20` | solve the original's puzzles with this in their name, for at most 20 seconds each |
+| `npm run solve -- Magmar 20` | solve the original's puzzles with this in their name, for at most 20 seconds each. Needs `cargo` |
 | `npm run export-cards` | write the cards, the random-pick pool and the rules to `out/cards.json`, for tools that aren't TypeScript |
 | `npm run extract-cards` | refresh printed stats and the card names in `names.ts` after adding IDs to `packages/cards/scripts/extract.cjs` |
 
@@ -86,11 +86,10 @@ seeds that haven't been used, on the exact code being committed.
   the `corpus-*.test.ts` files share out so that they run on several cores. `recorded` holds games both engines
   agreed on, one a line: every script, the corpus and a game for each theme. Never edit them. If one differs, compare it with
   `npm run replay` before recording it again: usually the change is wrong, not the recording.
-- `packages/solver` finds a win this turn, by search (`solve.ts`, which can also prove there is none) and by practice (`practise.ts`). `key.ts` says when two positions are the same.
+- `crates/solver` finds a win this turn, by search (`solve.rs`, which can also prove there is none) and by practice (`practise.rs`). `key.rs` says when two positions are the same.
   If it calls two the same that aren't, the solver claims there is no win where there is one. So it shows every field of the state unless it says why not, and
-  a new field doesn't compile until it is there. **A rule that asks for the order of something in the past, such as the last spell cast, needs `Walk.latest()` or `first()`**,
-  because `unordered()` lists forget it. `key.test.ts` tries the cards that look back; add yours to `LOOKS_BACK`.
-- `crates/solver` is that search in Rust. Its test compares every command tried, so change `solve.ts` or `key.ts` together with it, then run `npm run record:rust`.
+  a new field doesn't compile until it is there. **A rule that asks for the order of something in the past, such as the last spell cast, needs `latest()` or `first()`**,
+  because `unordered()` lists forget it. `tests/key.rs` tries the cards that look back; add yours to `LOOKS_BACK`.
 - `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
 
 - `crates/kernel` is the kernel again, in Rust. Its files and functions have the names they have in `packages/kernel/src`, and the reasons for the

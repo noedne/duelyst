@@ -1,20 +1,20 @@
-//! `cargo run --release -p duelyst-solver`                     the original's puzzles, 20 seconds each
-//! `cargo run --release -p duelyst-solver -- Magmar 60`        those with this in their name, a minute each
-//! `cargo run --release -p duelyst-solver -- my-puzzle.json`   a position in a file
-//! `cargo run --release -p duelyst-solver -- Magmar 2 --moves`  whether there is a win after each first command, 2 seconds each
+//! `npm run solve`                     the original's puzzles, 20 seconds each
+//! `npm run solve -- Magmar 60`        those with this in their name, a minute each
+//! `npm run solve -- my-puzzle.json`   a position in a file
+//! `npm run solve -- Magmar 2 --moves` whether there is a win after each first command, 2 seconds each
 //!
-//! Searches in every style at once, each on its own core, and stops at the first answer. `npm run solve` also practises.
-//! Needs the cards: `npm run export-cards` first.
+//! Tries several ways at once, each on its own core, and stops at the first answer. Only the search can prove that there is no win.
+//! Needs the cards, which `npm run solve` exports first.
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, PositionSetup};
-use duelyst_solver::{Limits, Plan, STYLES, Solution, Solver, Verdict, solve};
+use duelyst_solver::{Limits, Plan, Practice, STYLES, Solution, Solver, Verdict, practise, solve};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use std::{env, fs, process, thread};
 
-const PUZZLES: &str = "packages/solver/puzzles.json";
+const PUZZLES: &str = "packages/parity/puzzles.json";
 
 #[derive(serde::Deserialize)]
 struct Puzzle {
@@ -30,21 +30,36 @@ fn read(path: &str) -> String {
     fs::read_to_string(path).unwrap_or_else(|why| fail(&format!("{path}: {why}")))
 }
 
-/// The first answer of any style, or else that of the last to give up.
+enum Way {
+    /// By its place in `STYLES`.
+    Search(usize),
+    /// From a seed.
+    Practise(u32),
+}
+/// They are good at different puzzles, and practice from another seed wins others again. The first few matter most.
+const WAYS: [Way; 8] =
+    [Way::Search(0), Way::Practise(1), Way::Practise(2), Way::Practise(3), Way::Search(1), Way::Practise(4), Way::Search(2), Way::Practise(5)];
+
+/// The first answer of any way, or else that of the last to give up.
 fn attempt(engine: &Engine, position: &PositionSetup, time: Duration) -> Result<Solution, String> {
     let start = engine.create_position(position, None)?;
     let answered = AtomicBool::new(false);
     let mut found: Vec<Solution> = thread::scope(|scope| {
-        let searches = STYLES.map(|style| {
+        let cores = thread::available_parallelism().map_or(4, |n| n.get());
+        let tries = WAYS.iter().take(cores.max(4)).map(|way| {
             let (start, answered) = (&start, &answered);
             scope.spawn(move || {
                 let mut watch = |_: &Command| answered.load(Ordering::Relaxed);
-                let found = solve(engine, start, Limits { style, time, watch: Some(&mut watch), ..Default::default() });
+                let found = match *way {
+                    Way::Search(style) => solve(engine, start, Limits { style: STYLES[style], time, watch: Some(&mut watch), ..Default::default() }),
+                    Way::Practise(seed) => practise(engine, start, Practice { seed, time, watch: Some(&mut watch), ..Default::default() }),
+                };
                 answered.fetch_or(found.result != Verdict::Unknown, Ordering::Relaxed);
                 found
             })
         });
-        searches.into_iter().map(|search| search.join().expect("a search that doesn't crash")).collect()
+        let tries: Vec<_> = tries.collect();
+        tries.into_iter().map(|one| one.join().expect("a try that doesn't crash")).collect()
     });
     found.sort_by_key(|solution| (solution.result == Verdict::Unknown, solution.took));
     Ok(found.swap_remove(0))

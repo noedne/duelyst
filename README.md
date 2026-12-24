@@ -61,7 +61,7 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
     npm run bench            # time the kernel by itself, without the original
     npm run missing -- Shimzar     # list the cards of a set that are not ported yet
     npm run missing -- pool '{"race":7}'   # list the cards a random pick could give
-    npm run solve -- Magmar 20     # solve puzzles with this in their name, for at most 20 seconds each
+    npm run solve -- Magmar 20     # solve puzzles with this in their name, for at most 20 seconds each. Needs Rust
     npm run export-cards     # write the cards, the random-pick pool and the rules to out/cards.json
 
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
@@ -127,12 +127,7 @@ many is cheap. Events are described only to an `Observer` that wants them. An `O
     cargo run --release -p duelyst-parity -- --show minions 12 3    # all that is compared, for command 3 of the 12th game
     cargo run --release -p duelyst-parity -- --bench themes         # time the kernel
 
-`crates/solver` is the search of `packages/solver` in Rust, about 23 times faster. It doesn't practise yet. It is compared with recordings of
-the TypeScript search: the same commands in the same order, the same number of positions, and the same answer. A `Solver` answers several questions about a puzzle, such as which first commands win,
-and remembers what it finds out in between.
-
-    cargo run --release -p duelyst-solver -- Magmar 20              # solve puzzles with this in their name
-    cargo run --release -p duelyst-solver -- Magmar 2 --moves       # which first commands lead to a win
+`crates/solver` is a puzzle solver on top of it. See [Solving puzzles](#solving-puzzles).
 
 ## Packages
 
@@ -142,7 +137,6 @@ and remembers what it finds out in between.
 | `cards` | Stats and names extracted from the original (`npm run extract-cards`); abilities written by hand. `CARD.PhoenixFire` is a card's ID |
 | `oracle` | The original engine, unmodified, behind a small wrapper |
 | `parity` | Plays both engines side by side and shrinks any difference |
-| `solver` | Finds a way to win this turn, or proves that there is none |
 
 `scripts` holds the test runner, the benchmark, the text of the nightly issues, and the bugs that `npm run mutate` plants. The quick tests check that
 each bug can still be planted: its text occurs once in its file, ignoring indentation.
@@ -181,16 +175,23 @@ half a minute, where the comparison takes minutes. A recording can only be made 
 
 ## Solving puzzles
 
-`packages/solver` finds a way to win this turn, or proves that there is none. A win must work whatever is drawn at random.
-`npm run solve` tries it on 28 of the original's own puzzles, which are in `packages/solver/puzzles.json` with the solutions its tests
+`crates/solver` finds a way to win this turn, or proves that there is none. A win must work whatever is drawn at random.
+`npm run solve` tries it on 28 of the original's own puzzles, which are in `packages/parity/puzzles.json` with the solutions its tests
 play. Those solutions win in both engines. A puzzle of your own can be given as a JSON file holding a position.
 
-It goes about it in two ways at once, and stops at the first answer. One (`solve.ts`) tries what looks best first and gives other ideas
-more of a chance each time round. Only this one can prove that there is no win. The other (`practise.ts`) plays the turn over and over
-and learns from its best try. With 20 seconds each on four cores they solve 17 of the 28, most in about a second. The first way alone,
-in four styles, solved 15. What it taught:
+    npm run solve -- Magmar 20              # puzzles with this in their name, for at most 20 seconds each
+    npm run solve -- Magmar 2 --moves       # which first commands lead to a win
+    npm run solve -- my-puzzle.json
 
-- Two thirds of the time goes on the kernel carrying out commands, about 2,000 to 4,000 a second for each core. A faster kernel helps most.
+It goes about it in two ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
+more of a chance each time round. Only this one can prove that there is no win. The other (`practise.rs`) plays the turn over and over
+and learns from its best try. With 20 seconds each on eight cores they solve 23 of the 28, most in under a tenth of a second.
+In code, a `Solver` answers several questions about a puzzle and remembers what it finds out in between.
+
+Its tests check the answers: plans are played, small positions with cards of every kind are also searched by trying everything in every order,
+and positions that count as the same must have the same future. What it taught:
+
+- Most of the time goes on the kernel carrying out commands, about 90,000 a second for each core.
 - The two ways are good at different puzzles, and practice from another seed solves others again. More cores help.
 - Attacks at the end are found at once. What takes long is where to put a minion several steps before it matters.
 - The same position is reached in many orders, so it is looked up by a key that leaves out all numbering of cards, abilities and actions.
