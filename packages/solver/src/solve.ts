@@ -47,6 +47,8 @@ export const STYLES: readonly [Style, ...Style[]] = [
 export interface Limits {
   style?: Style;
   milliseconds?: number;
+  /** The most commands to try, for a search that ends in the same place however fast the computer is. */
+  commands?: number;
   /** A command with more random results than this is left out. */
   outcomes?: number;
 }
@@ -60,7 +62,7 @@ type Found = Plan | Verdict;
 
 class OutOfTime extends Error {}
 
-export function solve(engine: Engine, start: GameState, { milliseconds = 60_000, outcomes: most = 60, style = STYLES[0] }: Limits = {}): Solution {
+export function solve(engine: Engine, start: GameState, { milliseconds = 60_000, commands = Infinity, outcomes: most = 60, style = STYLES[0] }: Limits = {}): Solution {
   const began = performance.now();
   const me = start.current;
   const options = new Map<string, Option[]>();
@@ -71,7 +73,7 @@ export function solve(engine: Engine, start: GameState, { milliseconds = 60_000,
 
   /** Runs a command, with these results for its first random draws and the first possible one for the rest. */
   const run = (state: GameState, command: Command, wanted: number[] = []): { state: GameState; draws: number[]; sizes: number[] } => {
-    if (performance.now() - began > milliseconds) throw new OutOfTime();
+    if (steps >= commands || performance.now() - began > milliseconds) throw new OutOfTime();
     steps += 1;
     const draws: number[] = [];
     const sizes: number[] = [];

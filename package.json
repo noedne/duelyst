@@ -19,7 +19,7 @@
     "record": "node packages/parity/src/record.ts",
     "recorded": "node packages/parity/src/recorded.ts",
     "test:rust": "node scripts/export-cards.ts && cargo test --release",
-    "record:rust": "node packages/parity/src/record-rust.ts",
+    "record:rust": "node packages/parity/src/record-rust.ts && node packages/solver/src/record-rust.ts",
     "replay": "node packages/parity/src/replay.ts",
     "mutate": "node scripts/mutate.ts",
     "missing": "node packages/cards/scripts/missing.cjs",
