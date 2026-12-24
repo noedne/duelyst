@@ -58,7 +58,7 @@ export function createGame(
     const first = ids.findIndex((id) => startsInHand(ctx, id)); // only one does, after the others and whatever it is
     if (first !== -1) hand[rules.openingHand] = add(ids.splice(first, 1)[0]!, 'hand');
     for (let slot = 0; slot < rules.openingHand; slot += 1) {
-      hand[slot] = add(ids.splice(resolver.randomInt(ids.length), 1)[0]!, 'hand');
+      hand[slot] = add(ids.splice(resolver.nextInDeck(ids.length), 1)[0]!, 'hand');
     }
     deck.push(...ids.map((id) => add(id, 'deck')));
     readySpell(resolver, owner);

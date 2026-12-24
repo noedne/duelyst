@@ -178,6 +178,8 @@ half a minute, where the comparison takes minutes. A recording can only be made 
 `crates/solver` finds a way to win this turn, or proves that there is none. A win must work whatever is drawn at random.
 `npm run solve` tries it on 28 of the original's own puzzles, which are in `packages/parity/puzzles.json` with the solutions its tests
 play. Those solutions win in both engines. A puzzle of your own can be given as a JSON file holding a position.
+As in the original's challenges, decks aren't shuffled: the last card is drawn first, and drawing from an empty deck does no harm. That
+is the rule `decksInOrder`, which is off in an ordinary game.
 
     npm run solve -- Magmar 20              # puzzles with this in their name, for at most 20 seconds each
     npm run solve -- Magmar 2 --moves       # which first commands lead to a win

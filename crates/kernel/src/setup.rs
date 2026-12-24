@@ -100,7 +100,7 @@ pub fn create_game(r: &mut R, decks: &[Vec<u32>; 2]) -> Result<(), String> {
             r.state.player_mut(owner).hand[rules.opening_hand] = Some(card);
         }
         for slot in 0..rules.opening_hand {
-            let id = ids.remove(r.random_int(ids.len()));
+            let id = ids.remove(r.next_in_deck(ids.len()));
             let card = add(r, id, Location::Hand);
             r.state.player_mut(owner).hand[slot] = Some(card);
         }

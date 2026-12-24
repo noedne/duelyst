@@ -103,6 +103,7 @@ fn main() {
     let seconds: f64 = args.get(1).map_or(Ok(20.0), |text| text.parse()).unwrap_or_else(|_| fail("Give a name or a file, then seconds"));
     let mut engine = Engine::from_json(&read("out/cards.json")).unwrap_or_else(|why| fail(&format!("out/cards.json: {why}")));
     engine.context.rules.friendly_fire = false; // the game itself never offers it
+    engine.context.rules.decks_in_order = true; // as in the original's challenges
     let puzzles: Vec<Puzzle> = if Path::new(name).is_file() {
         let position = serde_json::from_str(&read(name)).unwrap_or_else(|why| fail(&format!("{name}: {why}")));
         vec![Puzzle { name: name.into(), position }]

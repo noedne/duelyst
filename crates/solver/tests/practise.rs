@@ -1,11 +1,11 @@
 mod common;
 
-use common::{engine, puzzle, wins};
+use common::{challenge_engine, engine, puzzle, wins};
 use duelyst_solver::{Practice, Verdict, practise};
 
 #[test]
 fn learns_to_win() {
-    let engine = engine();
+    let engine = challenge_engine();
     // The search takes long for all but the last.
     for name in ["BeginnerVetruvianChallenge4", "BeginnerVanarChallenge5", "BeginnerSonghaiChallenge4"] {
         let start = engine.create_position(&puzzle(name), None).unwrap();

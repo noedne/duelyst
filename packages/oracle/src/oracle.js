@@ -38,9 +38,10 @@ class Oracle {
    * @param {import('./views').PositionSetup} [options.position] to start in the middle, in place of decks and mana
    * @param {{next(): number}} options.rng source for every gameplay-relevant draw
    * @param {boolean} [options.record=true] snapshot state after each action
+   * @param {boolean} [options.decksInOrder] draw as in a challenge, though the game isn't one
    * @param {number} [options.startingMana] player 1's starting mana; player 2 gets one more
    */
-  constructor({ decks = [], position, rng, record = true, startingMana = 2 }) {
+  constructor({ decks = [], position, rng, record = true, startingMana = 2, decksInOrder = false }) {
     this.rng = rng;
     this.record = record;
     /** @type {TraceEntry[]} */
@@ -56,6 +57,7 @@ class Oracle {
       return SDK.GameSession.getInstance();
     });
     this.instrument();
+    if (decksInOrder) this.session.getAreDecksRandomized = () => false;
     /** @param {0 | 1} i */
     const player = (i) => ({
       userId: `p${i + 1}`, name: `p${i + 1}`, deck: /** @type {number[]} */ (decks[i]).map((id) => ({ id })), startingMana: startingMana + i,

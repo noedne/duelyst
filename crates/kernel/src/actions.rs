@@ -203,14 +203,17 @@ pub fn execute(r: &mut R, action: Act) {
 
         A::ReplaceCardFromHandAction => replace(r, action),
 
-        // A random card, unless it was chosen beforehand.
+        // The next card, unless another was chosen beforehand.
         A::DrawCardAction => {
             let held = r.state.player(player);
             if !r.ctx.rules.overdraw_burns && !held.hand.contains(&None) {
                 r.action_mut(action).target = None; // even if a card was chosen: it stays where it is
                 return;
             }
-            let Some(card) = target.or_else(|| random_from_deck(r, player)) else {
+            let Some(card) = target.or_else(|| next_from_deck(r, player)) else {
+                if r.ctx.rules.decks_in_order {
+                    return;
+                }
                 let general = r.state.general_of(player);
                 return r.submit(if r.ctx.rules.true_fatigue {
                     act(A::HurtingDamageAction).by(player).on(general)
@@ -224,7 +227,7 @@ pub fn execute(r: &mut R, action: Act) {
         }
         // As a draw, but the card is lost, and an empty deck does no harm.
         A::BurnCardAction => {
-            let Some(card) = random_from_deck(r, player) else { return };
+            let Some(card) = next_from_deck(r, player) else { return };
             r.action_mut(action).target = Some(card);
             detach(r, card);
             vanish(r, action, card);
@@ -466,8 +469,8 @@ pub fn execute(r: &mut R, action: Act) {
     }
 }
 
-fn random_from_deck(r: &mut R, player: Player) -> Option<Ix> {
-    let place = r.random_int(r.state.player(player).deck.len());
+fn next_from_deck(r: &mut R, player: Player) -> Option<Ix> {
+    let place = r.next_in_deck(r.state.player(player).deck.len());
     r.state.player(player).deck.get(place).copied()
 }
 
@@ -487,12 +490,12 @@ fn mulligan(r: &mut R, action: Act) {
         // Without copies, it still draws from these and the returned cards, and then keeps the hand.
         if !copies {
             for i in 0..slots.len() {
-                r.random_int(pool.len() + returned.len() - i);
+                r.next_in_deck(pool.len() + returned.len() - i);
             }
         }
         return;
     }
-    let mut drawn: Vec<(usize, Ix)> = slots.iter().map(|&slot| (slot, pool.remove(r.random_int(pool.len())))).collect();
+    let mut drawn: Vec<(usize, Ix)> = slots.iter().map(|&slot| (slot, pool.remove(r.next_in_deck(pool.len())))).collect();
     for card in returned {
         put_in_deck(r, card, player);
     }
@@ -514,7 +517,7 @@ fn replace(r: &mut R, action: Act) {
     let mut positions: Vec<usize> = (0..deck.len()).collect();
     let mut card = *deck.last().expect("a card to draw");
     while !positions.is_empty() {
-        let position = positions.remove(r.random_int(positions.len()));
+        let position = positions.remove(r.next_in_deck(positions.len()));
         if r.card(deck[position]).id != r.card(old).id {
             card = deck[position];
             break;

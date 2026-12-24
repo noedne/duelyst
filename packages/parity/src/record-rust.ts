@@ -13,7 +13,7 @@ import { record } from './recording.ts';
 import { THEMES } from './themes.ts';
 
 const FOLDER = join(import.meta.dirname, '../../../crates/parity/recorded');
-const GAMES = 36;
+const GAMES = 42;
 const COMMANDS = 90;
 const TYPES = ['mulligan', 'move', 'attack', 'play', 'spell', 'followup', 'cancelFollowup', 'replace', 'endTurn'] as const;
 
@@ -25,6 +25,7 @@ const RULES: Partial<Ruleset>[] = [
   { trueFatigue: false, drawPerTurn: 4, fatigueDamage: 1, startingMana: 9 },
   { latestDeathFirst: true, startingMana: 9 },
   { friendlyFire: false, maxArtifacts: 2, artifactDurability: 2, replacesPerTurn: 3, maxMana: 7, handSize: 4, openingHand: 4, startingMana: 7 },
+  { decksInOrder: true, drawPerTurn: 4, replacesPerTurn: 2, startingMana: 9 },
 ];
 
 const line = (value: unknown) => `${JSON.stringify(value)}\n`;

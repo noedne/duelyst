@@ -1013,6 +1013,10 @@ impl<'a> Resolver<'a> {
         observer.on_draw(RandomDraw { value, max, result: result as f64 });
         result
     }
+    /// The place of the next card to come out of a deck with this many.
+    pub fn next_in_deck(&mut self, size: usize) -> usize {
+        if self.ctx.rules.decks_in_order { size.saturating_sub(1) } else { self.random_int(size) }
+    }
     pub fn pick<X: Copy>(&mut self, from: &[X]) -> X {
         from[self.random_int(from.len())]
     }
