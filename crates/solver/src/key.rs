@@ -34,8 +34,8 @@ struct Described {
     /// It, or something in it, says what it was copied from. That names cards and abilities by number.
     is_copy: bool,
 }
-/// Definitions to remember. Some are made during play, so there is no end to them.
-const ROOM: usize = 100_000;
+/// Definitions to remember. Some are made during play, so there is no end to them. More than this gains no time.
+const ROOM: usize = 2_000;
 
 const NEW: u32 = u32::MAX;
 

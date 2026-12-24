@@ -4,4 +4,4 @@ pub mod key;
 mod solve;
 
 pub use key::{Key, Keys};
-pub use solve::{Limits, Plan, STYLES, Solution, Style, Verdict, solve};
+pub use solve::{Limits, Plan, STYLES, Solution, Solver, Style, Verdict, solve};

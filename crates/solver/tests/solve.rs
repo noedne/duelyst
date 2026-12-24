@@ -3,7 +3,7 @@
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::*;
-use duelyst_solver::{Keys, Limits, Plan, STYLES, Verdict, solve};
+use duelyst_solver::{Keys, Limits, Plan, STYLES, Solver, Verdict, solve};
 use serde::Deserialize;
 use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -119,4 +119,66 @@ fn tries_the_same_commands_as_the_typescript_solver() {
     let different = different.into_inner().unwrap();
     println!("{searches:?} searches, {won:?} won, {proven:?} proven to have no win");
     assert!(different.is_empty(), "{} different:\n{}", different.len(), different.join("\n"));
+}
+
+/// Searches that were recorded as finished, with the answer.
+fn finished() -> Vec<(Recorded, Verdict)> {
+    let answer = |recorded: &Recorded| match recorded.runs[0].result.as_str() {
+        "win" => Some(Verdict::Win),
+        "none" => Some(Verdict::None),
+        _ => None,
+    };
+    recorded().into_iter().filter_map(|recorded| answer(&recorded).map(|answer| (recorded, answer))).collect()
+}
+
+#[test]
+fn forgetting_does_not_change_an_answer() {
+    let engine = engine();
+    on_all_cores(&finished(), |(Recorded { name, position, .. }, answer)| {
+        let start = engine.create_position(position, None).unwrap();
+        let found = solve(&engine, &start, Limits { room: 30, commands: 200_000, ..Default::default() });
+        assert_eq!(found.result, *answer, "{name}");
+    });
+}
+
+#[test]
+fn there_is_a_win_exactly_when_some_first_command_leads_to_one() {
+    let engine = engine();
+    let begun = AtomicUsize::new(0);
+    on_all_cores(&finished(), |(Recorded { name, position, .. }, answer)| {
+        let start = engine.create_position(position, None).unwrap();
+        let mut solver = Solver::new(&engine, 0, Limits { commands: 500, ..Default::default() });
+        let each = solver.solve_each(&start);
+        for (command, solution) in &each {
+            // What it learnt from the others must not matter.
+            let alone = Solver::new(&engine, 0, Limits { commands: 500, ..Default::default() }).solve_after(&start, command);
+            assert!([alone.result, solution.result].contains(&Verdict::Unknown) || alone.result == solution.result, "{name}, {command:?}");
+            if let Some(plan) = &solution.plan {
+                assert!(wins(&engine, &mut Keys::default(), &start, plan), "{name}, {command:?}: the plan doesn't win");
+                begun.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        let all = |result| each.iter().all(|(_, solution)| solution.result == result);
+        match answer {
+            Verdict::Win => assert!(!all(Verdict::None), "{name}"),
+            _ => assert!(each.iter().all(|(_, solution)| solution.result != Verdict::Win), "{name}"),
+        }
+        assert_eq!(solver.solve(&start).result, *answer, "{name}, asked last");
+    });
+    assert!(begun.into_inner() > 100);
+}
+
+#[test]
+fn leaving_something_out_is_not_a_proof_whatever_is_asked_later() {
+    // Two of the three minions are hit at random. That makes for more results than are looked at here.
+    let engine = engine();
+    let position = r#"{"players": [{"general": 101, "at": {"x": 3, "y": 2}, "mana": 3, "hand": [HAND]}, {"general": 1, "at": {"x": 4, "y": 2}, "mana": 3, "health": 9}],
+        "board": [{"id": 17, "player": 2, "at": {"x": 3, "y": 1}}, {"id": 14, "player": 2, "at": {"x": 8, "y": 0}}, {"id": 14, "player": 2, "at": {"x": 8, "y": 4}}]}"#;
+    let twin_strike = engine.context.cards.values().find(|card| card.name == "TwinStrike").unwrap().id;
+    let start = engine.create_position(&serde_json::from_str(&position.replace("HAND", &twin_strike.to_string())).unwrap(), None).unwrap();
+    let mut solver = Solver::new(&engine, 0, Limits { outcomes: 1, ..Default::default() });
+    for _ in 0..3 {
+        assert_eq!(solver.solve(&start).result, Verdict::Unknown);
+    }
+    assert_eq!(solve(&engine, &start, Limits::default()).result, Verdict::None);
 }

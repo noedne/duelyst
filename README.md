@@ -128,9 +128,11 @@ many is cheap. Events are described only to an `Observer` that wants them. An `O
     cargo run --release -p duelyst-parity -- --bench themes         # time the kernel
 
 `crates/solver` is the search of `packages/solver` in Rust, about 23 times faster. It doesn't practise yet. It is compared with recordings of
-the TypeScript search: the same commands in the same order, the same number of positions, and the same answer.
+the TypeScript search: the same commands in the same order, the same number of positions, and the same answer. A `Solver` answers several questions about a puzzle, such as which first commands win,
+and remembers what it finds out in between.
 
     cargo run --release -p duelyst-solver -- Magmar 20              # solve puzzles with this in their name
+    cargo run --release -p duelyst-solver -- Magmar 2 --moves       # which first commands lead to a win
 
 ## Packages
 
