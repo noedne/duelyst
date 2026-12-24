@@ -188,6 +188,7 @@ in four styles, solved 15. What it taught:
 - Attacks at the end are found at once. What takes long is where to put a minion several steps before it matters.
 - The same position is reached in many orders, so it is looked up by a key that leaves out all numbering of cards, abilities and actions.
   The order that cards arrived in must stay, because it decides what is triggered first.
+  So must the last spell cast, as Alcuin Loremaster returns it. Leaving out too much gives false proofs that there is no win.
 - Some cards draw so many random numbers that their results can't all be tried. The answer is then "no answer", never "no win".
 
 ## Adding a card

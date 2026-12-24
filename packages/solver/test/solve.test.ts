@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARD } from '../../cards/src/index.ts';
-import type { Command, GameState, PlacedCard, PositionSetup } from '../../kernel/src/index.ts';
+import type { Command, Engine, GameState, PlacedCard, PositionSetup } from '../../kernel/src/index.ts';
 import { Pair } from '../../parity/src/compare.ts';
 import { SeededRng } from '../../parity/src/oracle.ts';
 import { positionKey } from '../src/key.ts';
 import { practise } from '../src/practise.ts';
 import { engine, PUZZLES } from '../src/puzzles.ts';
-import { solve } from '../src/solve.ts';
+import { solve, STYLES } from '../src/solve.ts';
 import { follow } from './follow.ts';
 
 const puzzle = (name: string) => PUZZLES.find((one) => one.name === name)!;
@@ -80,6 +80,43 @@ test('practice does not count a lucky win, nor claim there is none', () => {
   const attempt = (id: number) => practise(engine, engine.createPosition(position(id, 2)), { milliseconds: 1000 });
   assert.equal(attempt(CARD.TwinStrike).result, 'unknown');
   assert.equal(attempt(CARD.PhoenixFire).result, 'win');
+});
+
+test('a win that needs spells in a certain order is not ruled out by the other order', () => {
+  // Your general is walled in, so Mist Walking has to make room for Alcuin Loremaster, who returns the last spell cast.
+  // That has to be Greater Fortitude, for your archer. Cast the other way round, everything is in the same place, but there is no win.
+  const wall = (x: number, y: number): PlacedCard => ({ id: CARD.Terradon, player: 2, at: { x, y } });
+  const around = [[0, 1], [1, 0], [1, 1], [0, 2], [1, 2], [2, 1], [2, 2], [3, 1], [4, 0], [4, 1], [7, 4], [8, 3], [7, 3]] as const;
+  const position: PositionSetup = {
+    players: [
+      { general: CARD.KaleosXaan, at: { x: 0, y: 0 }, mana: 6, hand: [CARD.GreaterFortitude, CARD.MistWalking, CARD.AlcuinLoremaster] },
+      { general: CARD.ArgeonHighmayne, at: { x: 8, y: 0 }, mana: 2, health: 6 },
+    ],
+    board: [{ id: CARD.Widowmaker, player: 1, at: { x: 8, y: 4 } }, ...around.map(([x, y]) => wall(x, y))],
+  };
+  for (const style of STYLES) {
+    const { result, plan } = solve(engine, engine.createPosition(position), { style });
+    assert.equal(result, 'win');
+    assert.ok(follow(position, plan).players[0].winner);
+  }
+});
+
+test('a command that only might lead somewhere does not hide one that surely does', () => {
+  // No card is known to do this, so the game is made up: a coin toss and a sure way to the same place, from where you win.
+  const { position } = puzzle('BeginnerFlyingChallenge1');
+  const start = engine.createPosition(position);
+  const at = (mana: number, change: Partial<GameState> = {}): GameState => ({ ...start, ...change, players: [{ ...start.players[0], mana, winner: mana === 0 }, start.players[1]] });
+  const toss: Command = { type: 'spell', at: { x: 0, y: 0 } };
+  const sure: Command = { type: 'spell', at: { x: 1, y: 0 } };
+  const game: Engine = {
+    ...engine,
+    legalCommands: ({ players: [{ mana }] }) => (mana === 9 ? [toss, sure] : mana === 5 ? [sure] : []),
+    step: ({ players: [{ mana }] }, command, { choose } = {}) => {
+      const state = mana === 5 ? at(0, { status: 'over' }) : command === toss && choose!(2) === 1 ? at(1) : at(5);
+      return { ok: true, state, events: [] };
+    },
+  };
+  assert.equal(solve(game, start).result, 'win');
 });
 
 test('runs out of time rather than guess', () => {

@@ -117,8 +117,10 @@ export function solve(engine: Engine, start: GameState, { milliseconds = 60_000,
       const lost = after.status === 'over' && !after.players[me].winner;
       if (lost && !random) continue;
       const next = positionKey(after);
-      if (!random && seen.has(next)) continue;
-      seen.add(next);
+      if (!random) { // a random one only might lead there, so it doesn't count as having been
+        if (seen.has(next)) continue;
+        seen.add(next);
+      }
       found.push({ command, key: next, random, score: impression(engine, after, me, style) + (random ? 1 : 0) });
     }
     found.sort((a, b) => a.score - b.score);
