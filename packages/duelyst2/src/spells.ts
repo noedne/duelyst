@@ -4,7 +4,7 @@ import type { Casting, Effect, FollowUp, ModifierSpec, SpellDefinition, Targets,
 import { thenClone, thenTeleport } from '../../cards/src/abilities.ts';
 import { HIDDEN } from '../../cards/src/printed.ts';
 import { buff, THIS_TURN } from '../../cards/src/shared.ts';
-import { VESPYR } from '../../cards/src/ids.ts';
+import { STRUCTURE, VESPYR } from '../../cards/src/ids.ts';
 import { extracted } from './extracted.ts';
 
 export type Written = Casting & Pick<SpellDefinition, 'followUp' | 'abilities'>;
@@ -17,10 +17,12 @@ const ANY_UNIT: Targets = { side: 'any', generals: true };
 /** Where a minion can come down. */
 const SPAWN: Targets = { empty: true, near: 'allies' };
 
+const RECRUIT = 80;
 const PANDDO = 167;
 const WIND_DERVISH = 274;
 const WRAITHLING = 372;
 const FOX = 586;
+const AZURE_DRAKE = 587;
 const SEISMIC_ELEMENTAL = 588;
 const SHADOW_CREEP = 40019;
 
@@ -174,6 +176,83 @@ Object.assign(SPELLS, {
   20476: onGeneral(own(20476)), // Flash Reincarnation
   20484: all({ side: 'enemy' }, becomeTwice(474, 2)), // Metamorphosis
   20504: { targets: ANY_MINION, effects: [{ type: 'swapStats' }] }, // Polarity
+} satisfies Record<number, Written>);
+
+Object.assign(SPELLS, {
+  20402: { targets: ALLY, effects: [heal(2)] }, // Afterglow
+  20416: { targets: ANY_MINION, effects: [own(20416)] }, // Divine Bond
+  20417: { targets: ALLY, effects: [own(20417)] }, // Aegis Barrier
+  20425: { // Twin Strike
+    targets: { side: 'enemy', pair: true }, area: 'nowhere', effects: [{ ...DRAW_LATER, once: true }],
+    followUp: { spell: 20511, targets: ENEMY, effects: [{ type: 'damageWithSource', amount: 2 }] },
+  },
+  20511: { targets: ENEMY, effects: [] }, // its second choice
+  20433: onGeneral(own(20433)), // Ancestral Divination
+  20434: { // Juxtaposition
+    targets: { side: 'any', pairOfSide: true }, area: 'nowhere', effects: [],
+    followUp: { spell: HIDDEN.swap, targets: { side: 'any', sideOfSource: true }, effects: [{ type: 'swapWithSource' }] },
+  },
+  20445: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'killInGeneralsRow' }] }, // Entropic Decay
+  20446: { targets: 'anywhere', area: 'summonedLately', effects: [KILL, { type: 'endTurn' }] }, // Time Maelstrom
+  20455: { targets: ANY_MINION, effects: [{ type: 'renew' }] }, // Fountain of Youth
+  20459: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'reviveRecent', count: 8, thisTurn: true }] }, // Nether Summoning
+  20461: { targets: ANY_UNIT, effects: [damage(1), { type: 'healOwnGeneral', amount: 2 }] }, // Void Pulse
+  20479: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'dispelAroundGeneral' }] }, // Mana Burn
+  20483: { targets: ANY_MINION, effects: [own(20483), { type: 'growNow' }] }, // Amplification
+  20486: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'eggsBehindAllies' }] }, // Chrysalis Burst
+  20488: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'copyEnemyHand' }] }, // Mind Steal
+  20489: { targets: { side: 'any', notSpentD2Eggs: true }, effects: [{ type: 'eggOrHatch', mana: 2 }] }, // Egg Morph
+  20490: { // Kinetic Equilibrium
+    targets: 'middle', area: 'middle', effects: [{ ...damage(2), when: { minion: true } }, { ...own(20490), when: { side: 'ally', minion: true } }],
+  },
+  20499: { // Mesmerize
+    targets: 'anywhere', area: { units: { side: 'enemy' }, column: true }, effects: [damage(3), own(20499)],
+  },
+  20502: { targets: ANY_MINION, effects: [{ type: 'transform', card: AZURE_DRAKE, justAsTired: true, tiredTwice: true, keepsCopy: true }] }, // Aspect of the Wyrm
+  20522: { // Backstep
+    targets: ALLY, effects: [{ type: 'putInHand', card: 20521 }, { type: 'toBehindGeneral' }],
+  },
+  20524: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'alliesDamageNearby', amount: 1 }] }, // Bluster
+  20525: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'equipOpponent', card: 30124 }] }, // New Moon Hex
+  20528: { // Eonbound Phalanx
+    targets: { empty: true }, area: 'column', effects: [{ type: 'summon', card: RECRUIT, with: extracted(20528).summonsWith ?? [] }],
+  },
+  20529: all({ side: 'any' }, damage(5)), // Cataclysm
+  20530: onGeneral({ type: 'healOwnGeneral', amount: 2 }, { type: 'toDeck' }, apply(buff(1, 0, THIS_TURN))), // Immortal Resolve
+  20548: { targets: { side: 'ally', notRace: STRUCTURE }, effects: [{ type: 'damageMinionsByHealth' }] }, // Penance
+  20549: { // Counterpoise
+    targets: ANY_MINION, effects: [own(20549)],
+    followUp: { spell: HIDDEN.applyModifiers, targets: { side: 'any', again: true }, effects: [apply(buff(2, -2))] },
+  },
+  20551: { // Predation
+    targets: { side: 'ally', generals: true }, area: 'nowhere', effects: [],
+    followUp: { spell: HIDDEN.fight, targets: { side: 'enemy', near: 'source' }, effects: [{ type: 'fight' }] },
+  },
+  20552: all({ side: 'ally', tokenOr: 'ModifierTransformed' }, own(20552)), // Solidify
+  20557: { targets: 'middle', area: 'nowhere', effects: [{ type: 'rotateAround', damage: 1 }] }, // Firewhirl
+  270301: { targets: 'anywhere', area: 'bothGenerals', effects: [{ type: 'strikePerSpell', amount: 2 }] }, // Firestorm Mantra
+  270304: { // Saurian Finality
+    targets: 'anywhere',
+    area: 'bothGenerals',
+    effects: [
+      { type: 'removeManaCrystals', count: 3 },
+      { ...apply({ type: 'ModifierStunned' }), when: { side: 'enemy' } },
+      { ...heal(10), when: { side: 'ally' } },
+      { ...apply(buff(3)), when: { side: 'ally' } },
+    ],
+  },
+  270305: { targets: ANY_MINION, effects: [{ type: 'spreadLikeness' }] }, // Flawless Reflection
+  310610: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'pushEnemies' }] }, // Wanderlust
+} satisfies Record<number, Written>);
+
+// Dark Bargain, and what it casts
+const BARGAIN: Casting = { targets: 'bargain', area: 'nowhere', effects: [{ type: 'bargain', spells: [20559, 20560, 20561], cost: 20556 }] };
+Object.assign(SPELLS, {
+  20556: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'destroyFirstInHand' }] },
+  20558: { ...BARGAIN, followUp: { ...BARGAIN, spell: 20558, then: { ...BARGAIN, spell: 20558 } } },
+  20559: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'summonAboveAndBelow', card: WRAITHLING }] },
+  20560: { targets: ENEMY, effects: [damage(3)] },
+  20561: { targets: { side: 'ally', generals: true }, effects: [heal(4)] },
 } satisfies Record<number, Written>);
 
 export { SPELLS };

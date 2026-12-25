@@ -111,6 +111,9 @@ pub fn egg_from(r: &mut R, m: &M) -> Spec {
 pub fn egg_of(summon: u32, summon_with: Vec<Spec>) -> Spec {
     Arc::new(ModifierSpec { summon: Some(summon), summon_with, ..ModifierSpec::new(T::ModifierEgg) })
 }
+pub fn d2_egg_of(summon: u32, summon_with: Vec<Spec>) -> Spec {
+    Arc::new(ModifierSpec { summon: Some(summon), summon_with, ..ModifierSpec::new(T::ModifierD2Egg) })
+}
 /// How tired a unit is, for one that takes its place.
 pub fn as_tired_as(unit: &Card) -> Spec {
     let exhaustion = Exhaustion { exhausted: unit.exhausted, moves_made: unit.moves_made, attacks_made: unit.attacks_made };

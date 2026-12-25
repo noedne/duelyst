@@ -542,6 +542,16 @@ fn healing_and_spells(table: &mut Table) {
         }
     });
     table.set(T::ModifierGiveStatsOnPlayArtifactSingleUse, scavenger);
+    // Divine Bond's: read as a rebased stat, so all this does is keep up.
+    fn follow_health(r: &mut R, card: Ix, m: &M) {
+        let hp = r.stats(card).hp.max(0);
+        if r.modifier(card, m.index).buff_of(Stat::Atk) != Some(hp) {
+            Arc::make_mut(&mut r.modifier_mut(card, m.index).spec).buffs = Some(Buffs::of(&[(Stat::Atk, hp)]));
+        }
+    }
+    let bond = after(Phase::Action, |r, card, _, a| is_damage(r.action(a).ty) && r.action(a).target == Some(card), t(follow_health));
+    table.set(T::ModifierAttackEqualsHealth, bond.limit(1).active_in(Works::In(&[Location::Board])).counting(follow_health));
+    table.set(T::ModifierCannotBePlayedCataclysm, Behaviour::new().active_in(Works::Everywhere)); // read by legality.rs
     let pact = after(
         Phase::Action,
         |r, card, _, a| r.action(a).ty == A::PlayCardFromHandAction && r.is_mine(a, card) && r.target_is(a, Kind::Unit),
@@ -1039,7 +1049,8 @@ fn artifacts(table: &mut Table) {
         |r, card, _, a| units_moved(r, a).any(|unit| unit == card),
         |r, card, m, a| {
             // After a swap the other unit is there.
-            if let Some(left) = r.action(a).from.filter(|&left| any_unit_still_at(r, left).is_none() && queued_unit_at(r, left).is_none()) {
+            let moved = r.action(a).moved.iter().find(|(unit, _)| *unit == card).map(|&(_, from)| from);
+            if let Some(left) = moved.or(r.action(a).from).filter(|&left| any_unit_still_at(r, left).is_none() && queued_unit_at(r, left).is_none()) {
                 r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(left).summon(m.summons()));
             }
         },

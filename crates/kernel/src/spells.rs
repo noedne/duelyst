@@ -9,12 +9,12 @@ use crate::modifiers::hatch;
 use crate::names::{ActionType as A, ModifierType as T};
 use crate::pets::call_pet;
 use crate::queries::*;
-use crate::resolver::{R, act};
-use crate::rules::EGG;
+use crate::resolver::{R, Request, act};
+use crate::rules::{D2_EGG, EGG};
 use crate::sharing::keywords_of;
 use crate::spawning::*;
 use crate::types::*;
-use crate::what::{as_tired_as, egg_of, is_dying_wish, list_for_copies};
+use crate::what::{as_tired_as, buff_self, d2_egg_of, egg_of, is_dying_wish, list_for_copies};
 use std::sync::Arc;
 
 const BATTLE_PET: u32 = 7; // the race
@@ -58,6 +58,15 @@ fn affected_tiles(r: &mut R, player: Player, casting: Casting, tile: Position) -
             rows.chain((1..top).flat_map(|y| [at(0, y), at(right, y)])).collect()
         }
         NamedArea::BesideGeneral => on_board(vec![at(mine.x + 1, mine.y), at(mine.x - 1, mine.y)]),
+        // Where they are now, if they are still here.
+        NamedArea::SummonedLately => {
+            if r.state.turn < 2 {
+                return Vec::new();
+            }
+            let lately = r.state.summoned_last_turn.iter().chain(&r.state.summoned_this_turn).map(|&unit| r.card(unit));
+            lately.filter(|unit| !unit.general && is_active(unit)).map(|unit| unit.at).collect()
+        }
+        NamedArea::Column => (0..ctx.rules.board.rows).map(|y| at(tile.x, y)).collect(),
         NamedArea::MiddleColumn => (0..ctx.rules.board.rows).map(|y| at(ctx.rules.board.columns / 2, y)).collect(),
         NamedArea::GeneralAndNeighbours => {
             let is_mine = |t: Position| unit_still_at(r, t).is_some_and(|unit| r.owner(unit) == Some(player));
@@ -100,6 +109,8 @@ fn tiles_of_units(r: &R, player: Player, area: &UnitsArea, tile: Position) -> Ve
         square_from(ctx, tile).unwrap_or_default()
     } else if area.block {
         block_around(ctx, tile).unwrap_or_default()
+    } else if area.column {
+        ctx.all_tiles().filter(|t| t.x == tile.x).collect()
     } else if area.around_general {
         ctx.all_tiles().filter(|&t| is_adjacent(t, mine)).collect()
     } else {
@@ -157,6 +168,19 @@ const fn happens_once(does: &Does) -> bool {
             | SummonEach { .. }
             | DrawIfTiles { .. }
             | StealDeck {}
+            | KillInGeneralsRow {}
+            | DispelAroundGeneral {}
+            | GrowNow {}
+            | EggsBehindAllies {}
+            | CopyEnemyHand {}
+            | AlliesDamageNearby { .. }
+            | EquipOpponent { .. }
+            | RotateAround { .. }
+            | PushEnemies {}
+            | EndTurn {}
+            | Bargain { .. }
+            | SummonAboveAndBelow { .. }
+            | DestroyFirstInHand {}
             | StealMinion { .. }
             | ReviveWith { .. }
             | ApplyToOwnGeneral { once: true, .. }
@@ -261,11 +285,11 @@ fn revive(r: &mut R, player: Player, mut dead: Vec<Ix>, tiles: Vec<Position>, co
         r.submit(act(A::PlayCardSilentlyAction).by(player).to(to).summon(r.card(minion).id));
     }
 }
-/// What died this turn or in the turn before it, and is still gone.
+/// What died on the board this turn or in the turn before it, and is still gone.
 fn recently_fallen(r: &R, fallen: &[Vec<Ix>]) -> Vec<Ix> {
     let turn = r.state.turn as usize;
     let turns = [Some(turn), turn.checked_sub(1)].into_iter().flatten().filter_map(|turn| fallen.get(turn));
-    turns.flatten().copied().filter(|&minion| r.card(minion).removed && !is_token(r.ctx, r.card(minion))).collect()
+    turns.flatten().copied().filter(|&minion| r.card(minion).played && r.card(minion).removed && !is_token(r.ctx, r.card(minion))).collect()
 }
 /// Your minions that died this turn or in the opponent's turn before it and are still gone, in the order
 /// they died, each straight after what killed it. A minion is there once for every Dying Wish it was made with.
@@ -497,8 +521,9 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
             r.submit(act(A::RemoveAction).by(player).on(source));
             r.submit(act(A::CloneEntityAsTransformAction).by(player).from(unit).to(r.at(source)).on(copy));
         }
-        Does::Transform { card, just_as_tired, tired_twice, turns, with } => {
+        Does::Transform { card, just_as_tired, tired_twice, turns, with, keeps_copy } => {
             let unit = unit!();
+            let copy = keeps_copy.then(|| identity_of(r, unit));
             let mut all = Vec::new();
             if *just_as_tired {
                 all.push(as_tired_as(r.card(unit)));
@@ -514,6 +539,9 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
             }
             all.extend(with.iter().cloned());
             become_card(r, player, unit, *card, all);
+            if let Some(with) = copy {
+                r.submit(act(A::PutCardInHandAction).by(r.owner(unit)).summon(r.card(unit).id).with(with));
+            }
         }
         Does::Remove {} => r.submit(act(A::RemoveAction).by(player).on(unit!())),
         Does::Egg {} => {
@@ -696,8 +724,12 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
                 }
             }
         }
-        &Does::ReviveRecent { count } => {
-            let dead = recently_fallen(r, &r.state.fallen);
+        &Does::ReviveRecent { count, this_turn } => {
+            let mut dead = recently_fallen(r, &r.state.fallen);
+            if this_turn {
+                let now = r.state.fallen.get(r.state.turn as usize);
+                dead.retain(|minion| now.is_some_and(|now| now.contains(minion)));
+            }
             let count = count.min(dead.len());
             revive(r, player, dead, free_tiles_around(r, r.at(general(r))), count);
         }
@@ -1080,6 +1112,149 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
             r.submit(hurt(target, r.stats(unit).hp - 1));
         }
         Does::StealDeck {} => steal_deck(r, player),
+
+        // ---- Duelyst II ----
+        // Twin Strike: the first choice was made on the source's tile.
+        &Does::DamageWithSource { amount } => {
+            for unit in [source_unit(r), target] {
+                r.submit(hurt(unit, amount));
+            }
+        }
+        Does::KillInGeneralsRow {} => {
+            let mine = r.at(general(r));
+            let row = ctx.all_tiles().filter(|t| t.y == mine.y && t.x != mine.x);
+            let units: Vec<Ix> = row.filter_map(|t| any_unit_still_at(r, t)).filter(|&unit| !r.is_general(unit)).collect();
+            for unit in units {
+                r.submit(kill(unit));
+            }
+        }
+        Does::DispelAroundGeneral {} => {
+            let mine = r.at(general(r));
+            let near = ctx.all_tiles().filter(|&t| is_adjacent(t, mine));
+            let cards: Vec<Ix> = near.flat_map(|t| [any_unit_still_at(r, t), tile_at(r, t)]).flatten().collect();
+            for card in cards {
+                apply(r, card, ModifierSpec::new(T::ModifierSilence));
+            }
+        }
+        // Even an ability to grow that doesn't work.
+        Does::GrowNow {} => {
+            for unit in units_on_board(r).into_iter().filter(|&unit| r.owner(unit) == Some(player)).collect::<Vec<_>>() {
+                for ty in [T::ModifierGrow, T::ModifierGrowPermanent] {
+                    for index in r.those(unit, |m| m.ty == ty) {
+                        let m = r.m(unit, index);
+                        if ty == T::ModifierGrow { buff_self(r, unit, &m) } else { r.give(unit, &m.gives) }
+                    }
+                }
+            }
+        }
+        Does::EggsBehindAllies {} => {
+            for unit in minions_of(r, player, units_on_board(r)) {
+                let to = behind(r.card(unit));
+                if ctx.on_board(to) && !is_blocked(r, to) {
+                    let egg = d2_egg_of(r.card(unit).id, identity_of(r, unit));
+                    r.submit(silently().from(spell).to(to).summon(D2_EGG).with(vec![egg]));
+                }
+            }
+        }
+        Does::CopyEnemyHand {} => {
+            for card in r.state.hand_of(player) {
+                r.submit(act(A::RemoveCardFromHandAction).by(player).on(card));
+            }
+            for card in r.state.hand_of(foe) {
+                let with = identity_of(r, card);
+                r.submit(act(A::PutCardInHandAction).by(player).summon(r.card(card).id).with(with));
+            }
+        }
+        &Does::EggOrHatch { mana } => {
+            let unit = unit!();
+            if r.card(unit).id != D2_EGG {
+                let egg = d2_egg_of(r.card(unit).id, identity_of(r, unit));
+                become_card(r, player, unit, D2_EGG, vec![egg]);
+            } else if let Some(egg) = r.find(unit, T::ModifierD2Egg) {
+                r.trigger(&egg, |r| hatch(r, unit, &egg));
+                let bonus = ModifierSpec::new(T::PlayerModifierManaModifier);
+                apply(r, general(r), ModifierSpec { bonus_mana: Some(mana), duration_end_turn: Some(1), ..bonus });
+            }
+        }
+        Does::Renew {} => {
+            let unit = unit!();
+            let tired = as_tired_as(r.card(unit));
+            become_card(r, player, unit, r.card(unit).id, vec![tired.clone(), tired]);
+        }
+        Does::ToBehindGeneral {} => {
+            let to = behind(r.state.general(player));
+            r.submit(act(A::TeleportAction).by(player).from(unit!()).to(to).at_once());
+        }
+        &Does::AlliesDamageNearby { amount } => {
+            for source in minions_of(r, player, units_on_board(r)) {
+                for enemy in neighbours(r, source, unit_still_at) {
+                    if r.owner(enemy) != Some(player) && !r.is_general(enemy) {
+                        r.submit(hurt(Some(enemy), amount).from(source));
+                    }
+                }
+            }
+        }
+        &Does::EquipOpponent { card } => r.submit(act(A::PlayCardSilentlyAction).by(foe).from(spell).to(tile).summon(card)),
+        Does::ToDeck {} => {
+            let with = identity_of(r, spell);
+            r.submit(act(A::PutCardInDeckAction).by(player).summon(r.card(spell).id).with(with));
+        }
+        // Even those that can't be targeted.
+        Does::DamageMinionsByHealth {} => {
+            let amount = r.stats(unit!()).hp;
+            let minions: Vec<Ix> = ctx.all_tiles().filter_map(|t| any_unit_still_at(r, t)).filter(|&unit| !r.is_general(unit)).collect();
+            for minion in minions.into_iter().filter(|_| amount != 0) {
+                r.submit(hurt(Some(minion), amount));
+            }
+        }
+        &Does::RotateAround { damage } => {
+            r.submit(Request { around: Some(tile), ..act(A::RotateSpacesAction).by(player).from(spell) });
+            for place in block_around(ctx, tile).unwrap_or_default() {
+                let unit = unit_still_at(r, place);
+                r.submit(hurt(unit, damage)); // at nobody where there is nobody
+            }
+        }
+        Does::Bargain { spells, cost } => {
+            let which = bargain_at(ctx, &r.state, player, tile);
+            r.card_mut(spell).bargain = which;
+            for id in which.map(|which| spells[which]).into_iter().chain([*cost]) {
+                r.submit(silently().to(tile).summon(id));
+            }
+        }
+        // The reference looks for free tiles once, and then again on each of those it found.
+        &Does::SummonAboveAndBelow { card } => {
+            let free = |r: &R| -> Vec<Position> {
+                let mine = r.at(general(r));
+                let beside = [at(mine.x, mine.y + 1), at(mine.x, mine.y - 1)];
+                beside.into_iter().filter(|&t| ctx.on_board(t) && !is_blocked(r, t)).collect()
+            };
+            let found = free(r);
+            for _ in pick_some(r, found, 2) {
+                let still = free(r);
+                for to in pick_some(r, still, 2) {
+                    r.submit(act(A::PlayCardAction).by(player).to(to).summon(card));
+                }
+            }
+        }
+        Does::DestroyFirstInHand {} => {
+            if let Some(&card) = r.state.hand_of(player).first() {
+                r.submit(act(A::RemoveCardFromHandAction).by(player).on(card).option(Opt::Destroyed));
+            }
+        }
+        Does::EndTurn {} => r.submit(act(A::EndTurnAction).by(player)),
+        // One tile towards the opponent's side, the farthest first.
+        Does::PushEnemies {} => {
+            let ahead = if player == 0 { 1 } else { -1 };
+            let mut units = units_on_board(r);
+            units.sort_by_key(|&unit| -ahead * r.at(unit).x);
+            for unit in units {
+                let here = r.at(unit);
+                let to = at(here.x + ahead, here.y);
+                if r.owner(unit) != Some(player) && ctx.on_board(to) {
+                    r.submit(act(A::TeleportAction).by(player).from(unit).to(to).at_once());
+                }
+            }
+        }
         &Does::Drain { tile: id } => {
             let unit = unit!();
             let amount = r.stats(unit).hp.min(own_tiles(r, player, id).len() as i32);

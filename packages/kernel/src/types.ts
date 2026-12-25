@@ -159,6 +159,10 @@ export interface UnitFilter {
   notBattlePet?: true;
   /** On the opponent's half of the board, the middle column left out. */
   onEnemyHalf?: true;
+  /** Not of this tribe. Only for Duelyst II, as is the next. */
+  notRace?: number;
+  /** A token, or one with this ability, working or not. */
+  tokenOr?: ModifierType;
 }
 
 export type Targets =
@@ -169,6 +173,8 @@ export type Targets =
   | 'middle'
   /** Any tile but those of the top and bottom rows. */
   | 'notTopOrBottom'
+  /** Dark Bargain's: a free tile above or below your general, an enemy minion, or your general. Each once, for another card in hand. Only for Duelyst II, and only in the Rust kernel. */
+  | 'bargain'
   /** Any tile, but only while there are two of these units. */
   | { ifTwo: UnitFilter }
   /** A tile with a unit or a tile card on it. */
@@ -187,6 +193,10 @@ export type Targets =
     /** Only those that attacked last turn. */ attackedLastTurn?: true;
     /** Only the one straight behind your general. */ behindGeneral?: true;
     /** Only those that can't attack any more this turn. */ spent?: true;
+    /** Also where the choices before this one were aimed. Only for Duelyst II, as are the next. */ again?: true;
+    /** Only while its own side has two such units. */ pairOfSide?: true;
+    notSpentD2Eggs?: true;
+    /** On the same side as the unit on the source's tile. */ sideOfSource?: true;
   })
   /** Any tile at all next to the source. */
   | { anyTile: true; near: 'source' }
@@ -208,6 +218,13 @@ export type Targets =
     movesSource?: boolean;
   };
 
+/** Only for Duelyst II, and only in the Rust kernel. */
+export type RustArea =
+  /** The whole column of the tile aimed at. */
+  | 'column'
+  /** Where the minions summoned this turn or last turn are, as long as there have been two turns. */
+  | 'summonedLately';
+
 export type Area =
   | {
     units: UnitFilter;
@@ -221,6 +238,8 @@ export type Area =
     byTile?: true;
     /** Only next to your general. */
     aroundGeneral?: true;
+    /** Only in the column of the tile aimed at. Only for Duelyst II. */
+    column?: true;
     /** Only those with no unit of their own side next to them. */
     alone?: true;
   }
@@ -236,6 +255,7 @@ export type Area =
   | 'generalsDiagonals'
   /** The whole row of the tile aimed at, or that tile and the ones above and below. */
   | 'row' | 'threeInColumn'
+  | RustArea
   | { randomEnemies: number }
   | 'square'
   | 'ownGeneral'
@@ -274,8 +294,44 @@ export interface When {
   zeal?: true;
 }
 
+/** Only for Duelyst II, and only in the Rust kernel. */
+export type RustEffect =
+  /** To the unit chosen first and to this one. */
+  | { type: 'damageWithSource'; amount: number }
+  /** Every minion in the row of your general, on either side. */
+  | { type: 'killInGeneralsRow' }
+  | { type: 'dispelAroundGeneral' }
+  /** All your units that can grow do. */
+  | { type: 'growNow' }
+  /** An egg behind each of your minions that hatches into another. */
+  | { type: 'eggsBehindAllies' }
+  /** In place of your own. */
+  | { type: 'copyEnemyHand' }
+  /** Turns a unit into an egg, or hatches one and gives you mana for this turn. */
+  | { type: 'eggOrHatch'; mana: number }
+  /** A fresh copy takes its place. */
+  | { type: 'renew' }
+  | { type: 'toBehindGeneral' }
+  /** From each of your minions to every enemy minion next to it. */
+  | { type: 'alliesDamageNearby'; amount: number }
+  | { type: 'equipOpponent'; card: number }
+  /** A copy of this spell into your deck. */
+  | { type: 'toDeck' }
+  /** As much as this unit has health, to every minion. */
+  | { type: 'damageMinionsByHealth' }
+  /** Moves what is around the tile by a quarter turn, and damages all of it. */
+  | { type: 'rotateAround'; damage: number }
+  /** All enemies, one tile towards their own side. */
+  | { type: 'pushEnemies' }
+  | { type: 'endTurn' }
+  /** Casts the one of these that the tile stands for, and `cost`. */
+  | { type: 'bargain'; spells: [number, number, number]; cost: number }
+  /** On the tiles above and below your general that are free. */
+  | { type: 'summonAboveAndBelow'; card: number }
+  | { type: 'destroyFirstInHand' };
 export type EffectOf<T extends Effect['type']> = Extract<Effect, { type: T }>;
 export type Effect = { when?: When } & (
+  | RustEffect
   | { type: 'damage'; amount: number }
   /** More if anything was healed this turn. */
   | { type: 'damageMoreIfHealed'; amount: number; healed: number }
@@ -307,6 +363,8 @@ export type Effect = { when?: When } & (
     card: number;
     /** Can act this turn only if the old unit still could. */
     justAsTired?: true;
+    /** Its owner gets a copy of what it was. Only for Duelyst II. */
+    keepsCopy?: true;
     /** Duelyst II says so twice for one that ends. Only the first works. */
     tiredTwice?: true;
     /** Turns back after this many turn ends. */
@@ -362,7 +420,7 @@ export type Effect = { when?: When } & (
   /** For each neighbour of one side, as seen by the caster. */
   | { type: 'around'; side: 'ally' | 'enemy'; generals?: true; effects: Effect[] }
   /** Silently summons random minions that died this turn or last turn, beside your general. */
-  | { type: 'reviveRecent'; count: number }
+  | { type: 'reviveRecent'; count: number; /** Not last turn. Only for Duelyst II. */ thisTurn?: true }
   | { type: 'swapWithSource' }
   /** Anywhere, or only to a tile next to it that isn't a diagonal step away. */
   | { type: 'teleportRandomly'; oneStep?: true }

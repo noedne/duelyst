@@ -570,5 +570,9 @@
   {"id":392,"kind":"unit","faction":4,"rarity":5,"cost":1,"token":true,"hidden":true,"neverRandom":true},
   {"id":20066,"kind":"spell","faction":1,"rarity":1,"cost":1,"neverRandom":true},
   {"id":20550,"kind":"spell","faction":4,"rarity":5,"cost":0,"token":true,"hidden":true,"neverRandom":true},
+  {"id":20556,"kind":"spell","faction":100,"rarity":0,"cost":0,"hidden":true,"neverRandom":true},
+  {"id":20559,"kind":"spell","faction":4,"rarity":0,"cost":0,"hidden":true,"neverRandom":true},
+  {"id":20560,"kind":"spell","faction":4,"rarity":0,"cost":0,"hidden":true,"neverRandom":true},
+  {"id":20561,"kind":"spell","faction":4,"rarity":0,"cost":0,"hidden":true,"neverRandom":true},
   {"id":40006,"kind":"tile","faction":100,"rarity":0,"cost":0,"hidden":true,"neverRandom":true}
 ]

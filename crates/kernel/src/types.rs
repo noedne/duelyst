@@ -258,9 +258,27 @@ pub struct UnitFilter {
     pub not_battle_pet: bool,
     #[serde(default)]
     pub on_enemy_half: bool,
+    pub not_race: Option<u32>,
+    /// A token, or one with this ability.
+    pub token_or: Option<ModifierType>,
 }
-const FILTER_FIELDS: [&str; 13] =
-    ["side", "generals", "only", "except", "maxAtk", "maxCost", "race", "carrying", "having", "havingKind", "damaged", "notBattlePet", "onEnemyHalf"];
+const FILTER_FIELDS: [&str; 15] = [
+    "notRace",
+    "tokenOr",
+    "side",
+    "generals",
+    "only",
+    "except",
+    "maxAtk",
+    "maxCost",
+    "race",
+    "carrying",
+    "having",
+    "havingKind",
+    "damaged",
+    "notBattlePet",
+    "onEnemyHalf",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -281,6 +299,8 @@ pub enum Targets {
     NotTopOrBottom,
     IfTwo(UnitFilter),
     Occupied,
+    /// Dark Bargain's: see `bargain_at`. Only for Duelyst II.
+    Bargain,
     /// Free tiles, or any at all.
     Tile(TileTarget),
     Unit(UnitFilter, UnitTarget),
@@ -329,6 +349,18 @@ pub struct UnitTarget {
     pub behind_general: bool,
     #[serde(default)]
     pub spent: bool,
+    /// Also where the choices before this one were aimed. Only for Duelyst II.
+    #[serde(default)]
+    pub again: bool,
+    /// Only while its own side has two such units. Only for Duelyst II.
+    #[serde(default)]
+    pub pair_of_side: bool,
+    /// As `not_spent_eggs`, for Duelyst II's.
+    #[serde(default)]
+    pub not_spent_d2_eggs: bool,
+    /// On the same side as the unit on the source's tile. Only for Duelyst II.
+    #[serde(default)]
+    pub side_of_source: bool,
 }
 
 fn from_map<T: DeserializeOwned, E: Error>(map: Map<String, Value>) -> Result<T, E> {
@@ -346,6 +378,7 @@ impl<'de> Deserialize<'de> for Targets {
                     Some("square") => Ok(Targets::Square),
                     Some("middle") => Ok(Targets::Middle),
                     Some("notTopOrBottom") => Ok(Targets::NotTopOrBottom),
+                    Some("bargain") => Ok(Targets::Bargain),
                     _ => Err(D::Error::custom(format!("not a target: {other}"))),
                 };
             }
@@ -377,6 +410,9 @@ pub struct UnitsArea {
     pub units: UnitFilter,
     #[serde(default)]
     pub square: bool,
+    /// Only in the column of the tile aimed at. Only for Duelyst II.
+    #[serde(default)]
+    pub column: bool,
     /// Only on the tile aimed at and the eight around it.
     #[serde(default)]
     pub block: bool,
@@ -420,6 +456,8 @@ pub enum NamedArea {
     Edges,
     BesideGeneral,
     MiddleColumn,
+    Column,
+    SummonedLately,
     RandomAnywhere(usize),
     RandomNearGeneral(usize),
     RandomNearEnemyGeneral(usize),
@@ -584,6 +622,9 @@ pub enum Does {
         turns: Option<i32>,
         #[serde(default)]
         with: Vec<Spec>,
+        /// Its owner gets a copy of what it was. Only for Duelyst II.
+        #[serde(default)]
+        keeps_copy: bool,
     },
     Remove {},
     Egg {},
@@ -652,6 +693,9 @@ pub enum Does {
     },
     ReviveRecent {
         count: usize,
+        /// Only what died this turn.
+        #[serde(default)]
+        this_turn: bool,
     },
     SwapWithSource {},
     TeleportRandomly {
@@ -838,6 +882,42 @@ pub enum Does {
     },
     DamageAllButOne {},
     StealDeck {},
+    // Those from here on are only for Duelyst II.
+    DamageWithSource {
+        amount: i32,
+    },
+    KillInGeneralsRow {},
+    DispelAroundGeneral {},
+    GrowNow {},
+    EggsBehindAllies {},
+    CopyEnemyHand {},
+    EggOrHatch {
+        mana: i32,
+    },
+    Renew {},
+    ToBehindGeneral {},
+    AlliesDamageNearby {
+        amount: i32,
+    },
+    EquipOpponent {
+        card: u32,
+    },
+    ToDeck {},
+    DamageMinionsByHealth {},
+    RotateAround {
+        damage: i32,
+    },
+    PushEnemies {},
+    EndTurn {},
+    Bargain {
+        /// For the free tiles, for the enemy minions and for your general.
+        spells: [u32; 3],
+        cost: u32,
+    },
+    SummonAboveAndBelow {
+        card: u32,
+    },
+    DestroyFirstInHand {},
     Drain {
         tile: u32,
     },
@@ -1239,6 +1319,8 @@ pub struct Card {
     pub played_in: Option<i32>,
     pub gives: Option<Vec<Spec>>,
     pub follow_up_of: Option<Ix>,
+    /// Which of its spells Dark Bargain cast.
+    pub bargain: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1254,6 +1336,8 @@ pub enum Opt {
     OnlyGenerals,
     /// Doesn't use up a move.
     Free,
+    /// A minion in a hand or deck then counts as one that died. Only for Duelyst II.
+    Destroyed,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1277,6 +1361,8 @@ pub struct Action {
     pub causes: Vec<u32>,
     pub from: Option<Position>,
     pub slots: Vec<usize>,
+    /// The units that this moved and where they were, if it moves several at once.
+    pub moved: Vec<(Ix, Position)>,
     pub cost: i32,
     pub played_as: Option<Ix>,
     pub replaced: Option<Ix>,
@@ -1441,6 +1527,8 @@ pub struct GameState {
     /// Those that were units.
     pub units_this_turn: i32,
     pub summoned_this_turn: Vec<Ix>,
+    /// Only for Duelyst II.
+    pub summoned_last_turn: Vec<Ix>,
     pub attackers: Vec<Vec<Ix>>,
     pub spells_cast: Vec<Ix>,
     pub minions_played: Vec<By>,

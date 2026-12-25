@@ -64,6 +64,7 @@ fn new_card(r: &mut R, id: u32, owner: Option<Player>, kind: Kind, abilities: Ve
         played_in: None,
         gives: None,
         follow_up_of: None,
+        bargain: None,
     };
     r.state.cards.push(Arc::new(card));
     Ix(r.state.cards.len() as u32 - 1)
