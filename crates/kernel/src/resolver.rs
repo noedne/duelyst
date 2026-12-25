@@ -381,6 +381,12 @@ impl<'a> Resolver<'a> {
             return;
         }
         let deaths = self.deaths_this_step();
+        if self.ctx.rules.latest_death_first {
+            if self.state.fallen_per_step.len() <= turn {
+                self.state.fallen_per_step.resize(turn + 1, Vec::new());
+            }
+            self.state.fallen_per_step[turn].push(deaths.len());
+        }
         self.state.fallen[turn].extend(deaths);
         fn follow(r: &Resolver, act: Act, deaths: &mut Vec<Ix>) {
             let action = r.action(act);
@@ -445,6 +451,27 @@ impl<'a> Resolver<'a> {
         let now = board::turn_now(self);
         let cast = self.state.put_on_board.iter().filter(|put| put.player == player && is_from_hand(put.ty)).map(|put| put.card);
         cast.filter(|&card| self.card(card).kind == Kind::Spell && self.card(card).arrived == Some(now)).collect()
+    }
+
+    /// Of those that died in the latest step in which any such unit did, the first.
+    pub fn latest_dead(&self, is_wanted: impl Fn(&Card) -> bool) -> Option<Ix> {
+        let mut steps = Vec::new();
+        for (fallen, counts) in self.state.fallen.iter().zip(&self.state.fallen_per_step) {
+            let mut rest = &fallen[..];
+            for &count in counts {
+                let (step, later) = rest.split_at(count);
+                steps.push(step.to_vec());
+                rest = later;
+            }
+        }
+        steps.push(self.deaths_this_step());
+        let find = |step: &Vec<Ix>| step.iter().copied().find(|&unit| self.card(unit).removed && is_wanted(self.card(unit)));
+        steps.iter().rev().find_map(find)
+    }
+
+    /// Cards the current player has played this turn, with the one being played.
+    pub fn cards_played(&self) -> i32 {
+        self.state.cards_this_turn + i32::from(self.card_played().is_some())
     }
 
     /// Spells played this turn, with the one being played.
@@ -614,7 +641,7 @@ impl<'a> Resolver<'a> {
         }
         // A card changes hands as soon as this is queued. So one that Joseki takes already counts as the other player's.
         if let Some(card) = wanted
-            && claims(ty)
+            && (claims(ty) || self.action(act).option == Some(Opt::IntoSourcesDeck))
             && self.owner(card).is_some_and(|owner| owner != player)
         {
             self.card_mut(card).owner = Some(player);

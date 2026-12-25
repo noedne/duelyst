@@ -138,7 +138,7 @@ pub fn copies_of(r: &mut R, card: Ix) -> Vec<Spec> {
 pub fn clone_of(r: &mut R, card: Ix, index: u32) -> Spec {
     let m = r.modifier(card, index);
     let shared = behaviour::of(m.ty).shares_list;
-    let mut spec = ModifierSpec::clone(&m.spec);
+    let mut spec = ModifierSpec::clone(m.rare.as_ref().and_then(|rare| rare.unswapped.as_ref()).unwrap_or(&m.spec));
     if let Some(with) = m.rare.as_ref().and_then(|rare| rare.saved_with.as_ref()) {
         spec.summon_with = with.clone();
     }

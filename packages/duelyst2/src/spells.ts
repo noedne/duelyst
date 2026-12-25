@@ -210,6 +210,7 @@ Object.assign(SPELLS, {
   },
   20502: { targets: ANY_MINION, effects: [{ type: 'transform', card: AZURE_DRAKE, justAsTired: true, tiredTwice: true, keepsCopy: true }] }, // Aspect of the Wyrm
   20509: { targets: 'anywhere', area: { units: { side: 'ally', race: VESPYR } }, effects: [becomeTwice(575, 2)] }, // from Draugar Lord
+  20568: { targets: 'anywhere', effects: [apply(buff(2, 3))] }, // what Spineback is on a minion
   20522: { // Backstep
     targets: ALLY, effects: [{ type: 'putInHand', card: 20521 }, { type: 'toBehindGeneral' }],
   },

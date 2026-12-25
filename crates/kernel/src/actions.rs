@@ -301,7 +301,8 @@ pub fn execute(r: &mut R, action: Act) {
         }
         A::PutCardInDeckAction => {
             let card = r.hit(action);
-            put_in_deck(r, card, r.player_of(card));
+            let into = source.filter(|_| r.action(action).option == Some(Opt::IntoSourcesDeck));
+            put_in_deck(r, card, r.player_of(into.unwrap_or(card)));
         }
         // The original only marks a card leaving a deck as removed. One that goes on to a hand keeps its
         // abilities working on the way, so they don't start again.
@@ -310,6 +311,7 @@ pub fn execute(r: &mut R, action: Act) {
             detach(r, card);
             r.card_mut(card).removed = true;
         }
+        A::RemoveCardFromDeckAction if target.is_none() => {} // see Silvertongue Corsair
         // One that was drawn in the meantime stays.
         A::RemoveCardFromDeckAction if r.card(r.hit(action)).location != Location::Deck => {}
         A::RemoveCardFromHandAction | A::RemoveCardFromDeckAction => discard(r, action),

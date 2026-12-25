@@ -42,6 +42,7 @@ pub fn new_state(ctx: &Context, seed: u32, mana: [i32; 2]) -> GameState {
         buffer: Vec::new(),
         fallen: Vec::new(),
         fallen_by_cause: Vec::new(),
+        fallen_per_step: Vec::new(),
         heals: [0, 0],
         healed_this_turn: false,
         damage_this_turn: Vec::new(),

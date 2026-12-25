@@ -350,6 +350,9 @@ pub fn reachable_tiles(ctx: &Context, state: &GameState, unit: &Card, through: i
             blockers[slot(card.at)] = Some(ix);
         }
     }
+    // Marrowgrinder
+    let eats =
+        |blocker: &Card| has(unit, T::ModifierConsumeDrawAndHealGeneral) && blocker.owner == unit.owner && !blocker.general && blocker.at != unit.at;
     let mut seen = vec![false; blockers.len()];
     let mut result: Vec<Position> = Vec::new();
     // With each tile, the units on the way to it.
@@ -365,6 +368,7 @@ pub fn reachable_tiles(ctx: &Context, state: &GameState, unit: &Card, through: i
                 let blocker = blockers[slot(tile)].map(|ix| state.card(ix));
                 let mut passed = on_the_way.clone();
                 match blocker {
+                    Some(blocker) if eats(blocker) => result.push(tile),
                     Some(blocker) if through(blocker) => passed.push(tile),
                     Some(_) => {}
                     None => {
@@ -455,6 +459,9 @@ pub fn can_summon_at(ctx: &Context, state: &GameState, card: &Card, owner: Playe
     let there = state.unit_at(tile).map(|ix| state.card(ix));
     if has(card, T::ModifierAirdrop) {
         return ctx.on_board(tile) && there.is_none();
+    }
+    if has(card, T::ModifierAugment) && there.is_some_and(|unit| !unit.general && !is_hidden(unit)) {
+        return true;
     }
     if has(card, T::ModifierCustomSpawnOnOtherUnit) {
         return there.is_some_and(|unit| !unit.general && !is_hidden(unit));

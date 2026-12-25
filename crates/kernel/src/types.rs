@@ -1037,6 +1037,9 @@ pub struct Aura {
     pub race: Option<u32>,
     pub having: Option<ModifierType>,
     pub having_kind: Option<ModifierType>,
+    /// Those joined to its card by others that it could affect, wherever they are. Only for Duelyst II.
+    #[serde(default)]
+    pub joined: bool,
     #[serde(default)]
     pub beside_generals_column: bool,
     #[serde(default)]
@@ -1180,6 +1183,9 @@ pub struct ModifierSpec {
     /// Where it summons, from where its card is, unless that is next to it. Only for Duelyst II.
     #[serde(default)]
     pub tiles: Vec<Position>,
+    /// The modifier whose Attack and health Soul Arbiter has swapped. Never part of a card's definition.
+    #[serde(skip)]
+    pub swapped: Option<u32>,
 }
 impl ModifierSpec {
     pub fn new(ty: ModifierType) -> ModifierSpec {
@@ -1255,6 +1261,8 @@ pub struct Rare {
     pub list_from: Option<u32>,
     pub saved_list: Option<SharedList>,
     pub saved_with: Option<Vec<Spec>>,
+    /// What this was before Soul Arbiter first swapped it, which is what a copy gets.
+    pub unswapped: Option<Spec>,
     pub pets: Option<Pets>,
     pub pets_called: Vec<Ix>,
 }
@@ -1353,6 +1361,8 @@ pub enum Opt {
     Free,
     /// A minion in a hand or deck then counts as one that died. Only for Duelyst II.
     Destroyed,
+    /// Into the deck of its source's owner, though the card becomes the acting player's. Only for Duelyst II.
+    IntoSourcesDeck,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1535,6 +1545,8 @@ pub struct GameState {
     pub buffer: Vec<PhaseEvent>,
     pub fallen: Vec<Vec<Ix>>,
     pub fallen_by_cause: Vec<Vec<Ix>>,
+    /// How many of `fallen` there were in each step with any. Only for Duelyst II.
+    pub fallen_per_step: Vec<Vec<usize>>,
     pub heals: [i32; 2],
     pub healed_this_turn: bool,
     pub damage_this_turn: Vec<DamageRecord>,

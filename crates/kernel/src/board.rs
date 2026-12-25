@@ -36,7 +36,7 @@ pub fn create_tile(r: &mut R, id: u32, ability: ModifierSpec) -> Ix {
     new_card(r, id, None, Kind::Tile, vec![Arc::new(ability)])
 }
 
-fn new_card(r: &mut R, id: u32, owner: Option<Player>, kind: Kind, abilities: Vec<Spec>) -> Ix {
+pub fn new_card(r: &mut R, id: u32, owner: Option<Player>, kind: Kind, abilities: Vec<Spec>) -> Ix {
     let card = Card {
         index: r.next_index(),
         id,

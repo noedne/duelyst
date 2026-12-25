@@ -126,6 +126,7 @@ impl Walk<'_> {
             buffer,
             fallen,
             fallen_by_cause,
+            fallen_per_step,
             heals,
             healed_this_turn,
             damage_this_turn,
@@ -171,6 +172,7 @@ impl Walk<'_> {
         // When there is no room for all of the dead, the first ones come back.
         self.list(fallen, |walk, dead| walk.cards(dead));
         self.list(fallen_by_cause, |walk, dead| walk.cards(dead));
+        self.list(fallen_per_step, |walk, steps| walk.list(steps, |walk, &count| walk.put(count as i32)));
         self.list(summoned_this_turn, |walk, &card| walk.placed(Some(card)));
         self.list(summoned_last_turn, |walk, &card| walk.placed(Some(card)));
         self.list(handed_to, |walk, by| walk.by(by));
@@ -364,6 +366,7 @@ impl Walk<'_> {
             list_from,
             saved_list,
             saved_with,
+            unswapped,
             pets,
             pets_called,
         } = rare;
@@ -385,6 +388,7 @@ impl Walk<'_> {
         self.shared(list.as_deref().unwrap_or_default());
         self.shared(saved_list.as_deref().unwrap_or_default());
         self.specs(saved_with.as_deref().unwrap_or_default());
+        self.specs(unswapped.as_slice());
         if let Some(Pets { to_act, plan }) = pets {
             self.cards(to_act);
             self.list(plan, |walk, &PetAction { attack, source, target, to }| {
