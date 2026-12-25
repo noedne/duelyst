@@ -47,6 +47,21 @@ fn the_benchmark_has_the_changed_version_of_a_puzzle_instead_of_the_original() {
     assert_eq!(names.len(), 40);
     assert!(names.iter().any(|name| name == "BeginnerSonghaiChallenge3Changed"));
     assert!(names.iter().all(|name| name != "BeginnerSonghaiChallenge3"));
+    // The original says where ending the turn counts.
+    for original in unsolved_puzzles() {
+        let changed = changed_puzzles().into_iter().find(|puzzle| puzzle.name == format!("{}Changed", original.name));
+        assert!(changed.is_none_or(|changed| changed.ends_turn == original.ends_turn), "{}", original.name);
+    }
+}
+
+#[test]
+fn says_when_it_had_no_time_to_check_a_line() {
+    let puzzle = changed_puzzles().into_iter().find(|puzzle| puzzle.name == "BeginnerSonghaiChallenge3Changed").unwrap();
+    let engine = engine_for(&puzzle);
+    let start = engine.create_position(&puzzle.position, None).unwrap();
+    // The check takes over four million.
+    let found = practise(&engine, &start, Practice { commands: 100_000, cores: 4, ..Default::default() });
+    assert!(found.result == Verdict::Unknown && found.unchecked);
 }
 
 #[test]

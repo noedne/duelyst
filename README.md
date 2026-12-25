@@ -185,7 +185,8 @@ half a minute, where the comparison takes minutes. A recording can only be made 
   can't confirm it. To try one as it was, give its whole name.
 
 In two of them ending the turn is part of the solution. In the others that starts the puzzle over, so the solver doesn't try it.
-A puzzle of your own can be given as a JSON file holding a position.
+A puzzle of your own can be given as a JSON file holding a position. For the solver to try ending the turn too, write
+`{"name": "mine", "endsTurn": true, "position": ...}`. Without that, "no win" only means none before the turn ends.
 As in the original's challenges, decks aren't shuffled: the last card is drawn first, and drawing from an empty deck does no harm. That
 is the rule `decksInOrder`, which is off in an ordinary game.
 
@@ -195,7 +196,8 @@ is the rule `decksInOrder`, which is off in an ordinary game.
 
 It goes about it in two ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
 more of a chance each time round. Only this one can prove that there is no win. The other (`practise.rs`) plays the turn over and over
-and learns from its best try. With 20 seconds each on eight cores they solve 36 of the 40, most in under a second.
+and learns from its best try. With 20 seconds each on a laptop with 22 threads they solve 36 of the 40,
+most in under a second, and with two minutes all but AdvancedAbyssianChallenge1Changed. A slower computer needs longer for some.
 In code, a `Solver` answers several questions about a puzzle and remembers what it finds out in between.
 
 Its tests check the answers: plans are played, small positions with cards of every kind are also searched by trying everything in every order,

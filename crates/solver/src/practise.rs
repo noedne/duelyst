@@ -145,12 +145,13 @@ pub fn practise(engine: &Engine, start: &GameState, limits: Practice) -> Solutio
         places: 0,
         kept: 0,
         steps: 0,
+        unchecked: false,
         keys: Keys::default(),
         known: HashMap::new(),
     };
     let plan = practice.until_won(start).unwrap_or(None);
     let result = if plan.is_some() { Verdict::Win } else { Verdict::Unknown };
-    Solution { result, plan, steps: practice.steps, positions: practice.places, took: began.elapsed() }
+    Solution { result, plan, steps: practice.steps, positions: practice.places, took: began.elapsed(), unchecked: practice.unchecked }
 }
 
 struct Practising<'a, 'w> {
@@ -164,6 +165,8 @@ struct Practising<'a, 'w> {
     places: usize,
     kept: usize,
     steps: u64,
+    /// Whether it was stopped while it went through all that can be drawn.
+    unchecked: bool,
     keys: Keys,
     /// The places kept, since the same one is often reached in another order.
     known: HashMap<Key, Rc<Place>>,
@@ -313,6 +316,7 @@ impl Practising<'_, '_> {
         checking.inspect(|checking| _ = checking.fetch_add(1, Ordering::Relaxed));
         let checked = self.check(start, line, u64::MAX);
         checking.inspect(|checking| _ = checking.fetch_sub(1, Ordering::Relaxed));
+        self.unchecked = checked.is_err();
         Ok(checked?.expect("no limit but that of the practice"))
     }
     /// None if it takes more commands than that.

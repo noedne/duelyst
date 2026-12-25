@@ -3,6 +3,7 @@
 // Writes packages/parity/puzzles.json: the original's own "win this turn" puzzles, from its CC0 source, each with the
 // solution its tests play. Runs those tests, notes the position at the first action, and writes down every
 // action as a command. The puzzles that no test solves go to unsolved-puzzles.json, without a solution.
+// Ending the turn starts most of them over. Where it doesn't, `endsTurn` says that it counts.
 // A position is kept only if the original, given its description, sets up the same one.
 
 const { globSync, writeFileSync } = require('node:fs');
@@ -64,7 +65,8 @@ function describe_({ view, worn }) {
   };
 }
 
-const seenIn = (session) => ({
+const seenIn = (session, challenge = session.getChallenge()) => ({
+  endsTurn: challenge.usesResetTurn ? undefined : true,
   view: snapshot(session),
   worn: session.players.map((p) => session.getGeneralForPlayerId(p.getPlayerId()).getArtifactModifiersGroupedByArtifactCard().flatMap(wornFrom)),
 });
@@ -127,7 +129,7 @@ const puzzles = found.flatMap(({ name, solution, error, ...seen }) => {
   if (error) throw error;
   const { position, why } = positionOf(seen);
   if (why) console.log(`${name} is left out: ${why}`);
-  return why ? [] : [{ name, position, solution }];
+  return why ? [] : [{ name, position, endsTurn: seen.endsTurn, solution }];
 });
 write('puzzles.json', puzzles);
 
@@ -139,9 +141,11 @@ const unsolved = globSync(path.join(ROOT, 'app/sdk/challenges/*/*Challenge*.coff
   SDK.GameSession.reset();
   const session = SDK.GameSession.getInstance();
   session.setUserId('challenge_player_id');
-  new (require(file))().setupSession(session);
-  const { position, why } = positionOf(seenIn(session));
+  const challenge = new (require(file))();
+  challenge.setupSession(session);
+  const seen = seenIn(session, challenge);
+  const { position, why } = positionOf(seen);
   if (why) console.log(`${name} is left out: ${why}`);
-  return why ? [] : [{ name, position }];
+  return why ? [] : [{ name, position, endsTurn: seen.endsTurn }];
 });
 write('unsolved-puzzles.json', unsolved);

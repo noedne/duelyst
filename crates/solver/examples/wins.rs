@@ -3,6 +3,7 @@
 //! `cargo run --release -p duelyst-solver --example wins -- <commands> <seeds> [first seed] [name,name...]`
 //!
 //! Prints a JSON line for each run, with the lowest health of the enemy general at a point where the turn could stop.
+//! `unchecked` says that a run which didn't win had a line that may, and no commands left to check all that can be drawn.
 //! The name `benchmark` stands for all the puzzles of the benchmark. Without names it takes the puzzles that tell
 //! versions of practice apart: the others are won at once, or never. A seed also says which setting comes first, so take
 //! a multiple of four.
@@ -52,6 +53,9 @@ fn main() {
         let found = practise(engine, start, limits);
         let (won, took) = (found.result == Verdict::Win, found.took.as_secs_f64());
         let left = if won { 0 } else { left };
-        println!(r#"{{"name":"{name}","seed":{seed},"won":{won},"steps":{},"took":{took:.2},"left":{left}}}"#, found.steps);
+        println!(
+            r#"{{"name":"{name}","seed":{seed},"won":{won},"steps":{},"took":{took:.2},"left":{left},"unchecked":{}}}"#,
+            found.steps, found.unchecked
+        );
     });
 }
