@@ -3,7 +3,7 @@ mod common;
 use common::*;
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::*;
-use duelyst_solver::{Limits, STYLES, Solver, Verdict, solve};
+use duelyst_solver::{Limits, Puzzle, STYLES, Solver, Verdict, solve};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn verdict(wins: bool) -> Verdict {
@@ -103,7 +103,7 @@ fn never_claims_that_a_puzzle_has_no_win() {
     // Nor does any position on the way to one that is known. With a draw still to come, that one isn't certain.
     let engine = challenge_engine();
     let won = AtomicUsize::new(0);
-    let on_the_way = |Puzzle { name, position, solution }: Puzzle| {
+    let on_the_way = |Puzzle { name, position, solution, .. }: Puzzle| {
         let mut state = engine.create_position(&PositionSetup { seed: 1, ..position }, None).unwrap();
         let mut found = Vec::new();
         for (i, command) in solution.iter().enumerate() {

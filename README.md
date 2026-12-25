@@ -176,8 +176,16 @@ half a minute, where the comparison takes minutes. A recording can only be made 
 ## Solving puzzles
 
 `crates/solver` finds a way to win this turn, or proves that there is none. A win must work whatever is drawn at random.
-`npm run solve` tries it on 28 of the original's own puzzles, which are in `packages/parity/puzzles.json` with the solutions its tests
-play. Those solutions win in both engines. A puzzle of your own can be given as a JSON file holding a position.
+`npm run solve` tries it on 40 of the original's own puzzles, all of which can be won:
+
+- 28 are in `packages/parity/puzzles.json` with the solutions the original's tests play, which win in both engines.
+- 12 have no such solution, and are in `unsolved-puzzles.json`. The original changed cards after making them, so that some can't be
+  won any more, or have a shortcut. 11 of them have a changed version in `changed-puzzles.json`, used instead, with older cards or
+  another number on the board, and a line that wins whatever is drawn. What the older cards did is from memory, and the original
+  can't confirm it. To try one as it was, give its whole name.
+
+In two of them ending the turn is part of the solution. In the others that starts the puzzle over, so the solver doesn't try it.
+A puzzle of your own can be given as a JSON file holding a position.
 As in the original's challenges, decks aren't shuffled: the last card is drawn first, and drawing from an empty deck does no harm. That
 is the rule `decksInOrder`, which is off in an ordinary game.
 
@@ -187,7 +195,7 @@ is the rule `decksInOrder`, which is off in an ordinary game.
 
 It goes about it in two ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
 more of a chance each time round. Only this one can prove that there is no win. The other (`practise.rs`) plays the turn over and over
-and learns from its best try. With 20 seconds each on eight cores they solve 24 of the 28, most in under a tenth of a second.
+and learns from its best try. With 20 seconds each on eight cores they solve 33 of the 40, most in under a second.
 In code, a `Solver` answers several questions about a puzzle and remembers what it finds out in between.
 
 Its tests check the answers: plans are played, small positions with cards of every kind are also searched by trying everything in every order,

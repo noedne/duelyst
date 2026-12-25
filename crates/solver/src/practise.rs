@@ -25,12 +25,16 @@ pub struct Practice<'a> {
     pub time: Duration,
     /// The most commands to try.
     pub commands: u64,
+    /// Whether ending the turn counts as something to do, for what happens at its end.
+    pub ends_turn: bool,
     /// Told of every command it tries. Returning true ends the practice.
     pub watch: Option<&'a mut dyn FnMut(&Command) -> bool>,
+    /// Told of every place a try gets to, by luck or not.
+    pub reached: Option<&'a mut dyn FnMut(&GameState)>,
 }
 impl Default for Practice<'_> {
     fn default() -> Self {
-        Practice { seed: 1, time: Duration::from_secs(60), commands: u64::MAX, watch: None }
+        Practice { seed: 1, time: Duration::from_secs(60), commands: u64::MAX, ends_turn: false, watch: None, reached: None }
     }
 }
 
@@ -200,6 +204,9 @@ impl Practising<'_, '_> {
             if place.score <= best.0 {
                 best = (place.score, steps.len());
             }
+            if let Some(reached) = &mut self.limits.reached {
+                reached(&place.state);
+            }
         }
         steps.truncate(best.1);
         Ok(Try { score: best.0, steps })
@@ -242,10 +249,15 @@ impl Practising<'_, '_> {
         self.places += 1;
         self.kept += 1;
         let mut choices = Vec::new();
-        if let Some(enemy) = self.enemy_of(&state).map(|enemy| enemy.at) {
+        if let Some(enemy) = self.enemy_of(&state).map(|enemy| enemy.at).filter(|_| state.current == self.me) {
             for command in self.engine.legal_commands(&state) {
-                // Too late, nowhere new, and always random.
-                if matches!(command, Command::EndTurn | Command::CancelFollowup | Command::Replace { .. }) {
+                let is_worth_trying = match command {
+                    Command::EndTurn => self.limits.ends_turn,
+                    Command::CancelFollowup => false,                                    // nowhere new
+                    Command::Replace { .. } => self.engine.context.rules.decks_in_order, // else always random
+                    _ => true,
+                };
+                if !is_worth_trying {
                     continue;
                 }
                 let count = self.names.len();

@@ -1,4 +1,4 @@
-//! `npm run solve`                     the original's puzzles, 20 seconds each
+//! `npm run solve`                     the puzzles of the benchmark, 20 seconds each
 //! `npm run solve -- Magmar 60`        those with this in their name, a minute each
 //! `npm run solve -- my-puzzle.json`   a position in a file
 //! `npm run solve -- Magmar 2 --moves` whether there is a win after each first command, 2 seconds each
@@ -7,20 +7,14 @@
 //! Needs the cards, which `npm run solve` exports first.
 
 use duelyst_kernel::Engine;
-use duelyst_kernel::types::{Command, PositionSetup};
-use duelyst_solver::{Limits, Plan, Practice, STYLES, Solution, Solver, Verdict, practise, solve};
+use duelyst_kernel::types::Command;
+use duelyst_solver::{Limits, Plan, Practice, Puzzle, STYLES, Solution, Solver, Verdict, benchmark, challenge_engine, practise, read_puzzles, solve};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use std::{env, fs, process, thread};
 
-const PUZZLES: &str = "packages/parity/puzzles.json";
-
-#[derive(serde::Deserialize)]
-struct Puzzle {
-    name: String,
-    position: PositionSetup,
-}
+const PUZZLES: [&str; 3] = ["packages/parity/puzzles.json", "packages/parity/unsolved-puzzles.json", "packages/parity/changed-puzzles.json"];
 
 fn fail(why: &str) -> ! {
     eprintln!("{why}");
@@ -41,8 +35,9 @@ const WAYS: [Way; 8] =
     [Way::Search(0), Way::Practise(1), Way::Practise(2), Way::Practise(3), Way::Search(1), Way::Practise(4), Way::Search(2), Way::Practise(5)];
 
 /// The first answer of any way, or else that of the last to give up.
-fn attempt(engine: &Engine, position: &PositionSetup, time: Duration) -> Result<Solution, String> {
-    let start = engine.create_position(position, None)?;
+fn attempt(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<Solution, String> {
+    let ends_turn = puzzle.ends_turn;
+    let start = engine.create_position(&puzzle.position, None)?;
     let answered = AtomicBool::new(false);
     let mut found: Vec<Solution> = thread::scope(|scope| {
         let cores = thread::available_parallelism().map_or(4, |n| n.get());
@@ -51,8 +46,10 @@ fn attempt(engine: &Engine, position: &PositionSetup, time: Duration) -> Result<
             scope.spawn(move || {
                 let mut watch = |_: &Command| answered.load(Ordering::Relaxed);
                 let found = match *way {
-                    Way::Search(style) => solve(engine, start, Limits { style: STYLES[style], time, watch: Some(&mut watch), ..Default::default() }),
-                    Way::Practise(seed) => practise(engine, start, Practice { seed, time, watch: Some(&mut watch), ..Default::default() }),
+                    Way::Search(style) => {
+                        solve(engine, start, Limits { style: STYLES[style], time, ends_turn, watch: Some(&mut watch), ..Default::default() })
+                    }
+                    Way::Practise(seed) => practise(engine, start, Practice { seed, time, ends_turn, watch: Some(&mut watch), ..Default::default() }),
                 };
                 answered.fetch_or(found.result != Verdict::Unknown, Ordering::Relaxed);
                 found
@@ -82,9 +79,9 @@ fn show(mut plan: &Plan) {
 }
 
 /// What each first command leads to.
-fn show_moves(engine: &Engine, position: &PositionSetup, time: Duration) -> Result<(), String> {
-    let start = engine.create_position(position, None)?;
-    let each = Solver::new(engine, start.current, Limits { time, ..Default::default() }).solve_each(&start);
+fn show_moves(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<(), String> {
+    let start = engine.create_position(&puzzle.position, None)?;
+    let each = Solver::new(engine, start.current, Limits { time, ends_turn: puzzle.ends_turn, ..Default::default() }).solve_each(&start);
     for (result, meaning) in [(Verdict::Win, "win"), (Verdict::None, "don't"), (Verdict::Unknown, "had no answer in time")] {
         let commands: Vec<&Command> = each.iter().filter(|(_, solution)| solution.result == result).map(|(command, _)| command).collect();
         println!("  {} of {} first commands {meaning}", commands.len(), each.len());
@@ -101,28 +98,38 @@ fn main() {
     args.retain(|arg| arg != "--moves");
     let name = args.first().map_or("", String::as_str);
     let seconds: f64 = args.get(1).map_or(Ok(20.0), |text| text.parse()).unwrap_or_else(|_| fail("Give a name or a file, then seconds"));
-    let mut engine = Engine::from_json(&read("out/cards.json")).unwrap_or_else(|why| fail(&format!("out/cards.json: {why}")));
-    engine.context.rules.friendly_fire = false; // the game itself never offers it
-    engine.context.rules.decks_in_order = true; // as in the original's challenges
+    let cards = read("out/cards.json");
     let puzzles: Vec<Puzzle> = if Path::new(name).is_file() {
-        let position = serde_json::from_str(&read(name)).unwrap_or_else(|why| fail(&format!("{name}: {why}")));
-        vec![Puzzle { name: name.into(), position }]
+        // A position, or a puzzle with a name and all.
+        let text = read(name);
+        let puzzle = serde_json::from_str(&text).or_else(|_| {
+            let position = serde_json::from_str(&text)?;
+            Ok(Puzzle { name: name.into(), position, cards: Default::default(), ends_turn: false, solution: Vec::new() })
+        });
+        vec![puzzle.unwrap_or_else(|why: serde_json::Error| fail(&format!("{name}: {why}")))]
     } else {
-        let all: Vec<Puzzle> = serde_json::from_str(&read(PUZZLES)).unwrap_or_else(|why| fail(&format!("{PUZZLES}: {why}")));
-        all.into_iter().filter(|puzzle| puzzle.name.contains(name)).collect()
+        let files = PUZZLES.map(read);
+        let all = read_puzzles(&files.each_ref().map(String::as_str)).unwrap_or_else(|why| fail(&why));
+        // The original of a changed one has to be asked for by its whole name.
+        match all.iter().find(|puzzle| puzzle.name == name) {
+            Some(puzzle) => vec![puzzle.clone()],
+            None => benchmark(&all).into_iter().filter(|puzzle| puzzle.name.contains(name)).collect(),
+        }
     };
     if puzzles.is_empty() {
         fail(&format!("No puzzle or file is called {name}"));
     }
     let mut won = 0;
-    for Puzzle { name, position } in &puzzles {
+    for puzzle in &puzzles {
+        let name = &puzzle.name;
+        let engine = challenge_engine(&cards, puzzle).unwrap_or_else(|why| fail(&format!("{name}: {why}")));
         if wants_moves {
             println!("{name}");
-            show_moves(&engine, position, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
+            show_moves(&engine, puzzle, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
             continue;
         }
         let Solution { result, plan, steps, positions, took } =
-            attempt(&engine, position, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
+            attempt(&engine, puzzle, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
         let answer = match result {
             Verdict::Win => "won",
             Verdict::None => "there is no win that is certain",

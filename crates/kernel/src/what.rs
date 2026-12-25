@@ -44,8 +44,9 @@ impl R<'_> {
     pub fn give_buff(&mut self, unit: Ix, stats: &[(Stat, i32)]) {
         apply(self, unit, ModifierSpec::buff(Buffs::of(stats)));
     }
-    pub fn damage_random_enemy(&mut self, card: Ix, amount: i32) {
-        self.submit(act(A::RandomDamageAction).by(self.owner(card)).from(card).amount(amount));
+    pub fn damage_random_enemy(&mut self, card: Ix, amount: i32, generals: bool) {
+        let hit = act(A::RandomDamageAction).by(self.owner(card)).from(card).amount(amount);
+        self.submit(if generals { hit.option(Opt::Generals) } else { hit });
     }
     pub fn put_in_hand(&mut self, card: Ix, id: u32) {
         self.submit(act(A::PutCardInHandAction).by(self.owner(card)).summon(id));

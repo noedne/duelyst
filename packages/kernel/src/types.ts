@@ -855,7 +855,7 @@ export interface ModifierSpec {
   completed?: true;
   /** Counts the death of your own units too. */
   alsoAllies?: true;
-  /** Counts the death of generals too. */
+  /** Counts the death of generals too, or can hit one at random. */
   alsoGenerals?: true;
   /** Units an ability reaches all at once, as an aura would but only when it acts. */
   reaching?: Omit<Aura, 'grants'>;

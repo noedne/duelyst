@@ -162,7 +162,7 @@ fn attacks(table: &mut Table) {
     });
     table.set(T::ModifierMyAttackOrCounterattackWatchApplyModifiersToFriendlyMinions, animus);
     let lash_out = attacking_or_striking_back(|r, card, m, _| {
-        r.submit(act(A::RandomDamageAction).by(r.owner(card)).from(card).amount(m.amt()).option(Opt::Generals));
+        r.damage_random_enemy(card, m.amt(), true);
     });
     table.set(T::ModifierMyAttackOrCounterattackWatchDamageRandomEnemy, lash_out);
     // Each is picked before its tile, and used up even if there is no tile left for it.
@@ -419,7 +419,7 @@ fn kills(table: &mut Table) {
 
 fn taking(table: &mut Table) {
     table.set(T::ModifierEnemyTakeDamageWatchHealMyGeneral, enemy_damaged(t(heal_my_general)));
-    table.set(T::ModifierTakeDamageWatchDamageEnemy, damaged(|r, card, m, _| r.damage_random_enemy(card, m.amt())));
+    table.set(T::ModifierTakeDamageWatchDamageEnemy, damaged(|r, card, m, _| r.damage_random_enemy(card, m.amt(), m.also_generals)));
     let same = |r: &R, a: Act| r.action(a).damage.unwrap_or(0);
     let mirror = damaged(move |r, card, _, a| r.damage(card, r.enemy_general(card), same(r, a)));
     table.set(T::ModifierTakeDamageWatchDamageEnemyGeneralForSame, mirror);
