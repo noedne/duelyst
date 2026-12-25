@@ -2,7 +2,9 @@
 
 use crate::behaviour::*;
 use crate::board::*;
-use crate::lifecycle::{apply, apply_from, remove_modifier};
+use crate::combat::NEUTRAL;
+use crate::lifecycle::{apply, apply_from, remove_given_to_self, remove_modifier};
+use crate::modifiers::changed_cost_of;
 use crate::names::{ActionType as A, ModifierType as T};
 use crate::ongoing::as_many_as;
 use crate::queries::*;
@@ -38,6 +40,10 @@ pub fn fill(table: &mut Table) {
     mechaz0r(table);
     replacing_cards(table);
     patterns(table);
+    shields(table);
+    units(table);
+    for_players(table);
+    sisters(table);
 }
 
 fn when_hurt(table: &mut Table) {
@@ -578,4 +584,321 @@ fn healing_and_spells(table: &mut Table) {
         },
     );
     table.set(T::ModifierSummonWatchNearbyApplyModifiersOncePerTurn, vindicator);
+}
+
+/// The unit whose ability gave a modifier.
+pub fn giver_of(r: &R, given: &Modifier) -> Option<Ix> {
+    let parent = given.parent?;
+    r.state.board_cards().find(|(_, c)| c.modifiers.iter().any(|m| m.index == parent)).map(|(ix, _)| ix)
+}
+
+fn shields(table: &mut Table) {
+    fn absorbed(r: &R, card: Ix, m: &M) -> Option<i32> {
+        r.modifier(card, m.index).rare.as_ref()?.absorbed
+    }
+    // Barrier: the first time it would be damaged or destroyed, it isn't.
+    let shield = Behaviour::new().limit(1).not_copied(true).modify(|r, card, m, a| {
+        let ty = r.action(a).ty;
+        if (is_damage(ty) || ty == A::KillAction) && r.target_of(a) == Some(card) && absorbed(r, card, m).is_none() {
+            let action = r.action_mut(a);
+            (action.multiplier, action.ignored) = (0, true);
+            let index = action.index;
+            r.modifier_mut(card, m.index).rare_mut().absorbed = Some(index);
+        }
+    });
+    let shield = shield.after_cleanup(|r, card, m, a| {
+        if absorbed(r, card, m) == Some(r.action(a).index) {
+            for index in r.those(card, |m| m.ty == T::ModifierShield) {
+                remove_modifier(r, card, index);
+            }
+        }
+    });
+    table.set(T::ModifierShield, shield);
+    let armored = Behaviour::new().limit(1).active_in(Works::Everywhere).activated(|r, card, _| apply(r, card, ModifierSpec::new(T::ModifierShield)));
+    table.set(T::ModifierArmored, armored);
+    let armorsmith = Behaviour::new().active_in(Works::Everywhere).lasting(true).action(|r, card, m, a| {
+        if !changed_cost_of(r, m, a) {
+            return;
+        }
+        let Some(giver) = giver_of(r, r.modifier(card, m.index)) else { return };
+        for index in r.those(giver, |m| m.ty == T::ModifierShield) {
+            remove_modifier(r, giver, index);
+        }
+    });
+    table.set(T::PlayerModifierManaModifierUseModifier, armorsmith);
+    // Bubblesmith's bubble: all but 1 of the first damage.
+    let bubble = Behaviour::new().modify(|r, card, m, a| {
+        let damage = damage_of(r, a);
+        if is_damage(r.action(a).ty) && r.target_of(a) == Some(card) && damage > 0 && absorbed(r, card, m).is_none() {
+            let action = r.action_mut(a);
+            action.absorbed += damage - 1;
+            let index = action.index;
+            r.modifier_mut(card, m.index).rare_mut().absorbed = Some(index);
+        }
+    });
+    let bubble = bubble.after_cleanup(|r, card, m, a| {
+        if absorbed(r, card, m) == Some(r.action(a).index) {
+            if r.action(a).damage.unwrap_or(0) > 0 {
+                remove_modifier(r, card, m.index);
+            } else {
+                r.modifier_mut(card, m.index).rare_mut().absorbed = None; // something else kept the damage out
+            }
+        }
+    });
+    table.set(T::ModifierReduceDamageToOne, bubble);
+    let adjust = Behaviour::new().modify(|r, card, m, a| {
+        if is_damage(r.action(a).ty) && r.source_of(a) == Some(card) && r.target_of(a).is_some_and(|unit| r.is_unit(unit) && !r.is_general(unit)) {
+            r.action_mut(a).absorbed -= m.amt();
+        }
+    });
+    table.set(T::ModifierDamageDealtAdjustment, adjust);
+}
+
+fn units(table: &mut Table) {
+    // Echo Mage: once a turn, another of the spell you cast, for 1 mana and gone at the end of the turn.
+    let echo = while_there(|r, card, _| beside_my_general(r, card)).start_turn(|r, card, m| r.modifier_mut(card, m.index).used = false);
+    let echo = echo.after(|r, card, m, a| {
+        let modifier = r.modifier(card, m.index);
+        if modifier.used || !modifier.active || !beside_my_general(r, card) || !is_casting(r, r.action(a)) || !r.is_mine(a, card) {
+            return;
+        }
+        r.modifier_mut(card, m.index).used = true;
+        let cost = ModifierSpec { rebased: vec![Stat::ManaCost], ..ModifierSpec::buff(Buffs::of(&[(Stat::ManaCost, 1)])) };
+        let spell = r.hit(a);
+        // What the spell was made with comes along.
+        let printed = &r.ctx.definition(r.card(spell).id).abilities;
+        let extra = r.card(spell).modifiers.iter().filter(|m| m.inherent && !printed.iter().any(|ability| ability.ty == m.ty));
+        let mut with: Vec<Spec> = extra.map(|m| m.spec.clone()).collect();
+        with.push(Arc::new(ModifierSpec::new(T::ModifierFading)));
+        with.push(Arc::new(ModifierSpec { ty: T::ModifierManaCostChange, ..cost }));
+        let id = r.card(spell).id;
+        r.submit(act(A::PutCardInHandAction).by(r.owner(card)).from(card).summon(id).with(with));
+    });
+    table.set(T::ModifierBandingSpellWatchInstantReplay, echo);
+    table.set(T::ModifierBandingWrapper, while_there(|r, card, _| beside_my_general(r, card)));
+    let daybreaker = end_of_turn(|r, card, _| {
+        if r.state.cards_this_turn >= 3 {
+            for unit in units_on_board(r) {
+                if r.is_friend(unit, card) && !r.is_general(unit) {
+                    r.give_buff(unit, &[(Stat::Atk, 1), (Stat::MaxHp, 1)]);
+                }
+            }
+        }
+    });
+    table.set(T::ModifierEndTurnWatchCadenceCorporal, daybreaker);
+    let zendo = end_of_turn(|r, card, m| {
+        for unit in enemy_units(r, card) {
+            let behind = in_front_of_tile(r, unit, -1);
+            if r.ctx.on_board(behind) && !is_blocked(r, behind) {
+                r.submit(silently(r, card).to(behind).summon(m.summons()));
+            }
+        }
+    });
+    table.set(T::ModifierEndTurnWatchSummonMinionInFrontAndBehind, zendo);
+    // Until it attacks, or your next turn.
+    let meditate = Behaviour::new().action(|r, card, m, a| {
+        if units_moved(r, a).any(|unit| unit == card) {
+            buff_self(r, card, m);
+        } else if is_chosen_attack(r.action(a), card) || is_forced_attack(r.action(a), card) {
+            remove_given_to_self(r, m);
+        }
+    });
+    let meditate = meditate.start_turn(|r, card, m| {
+        if Some(r.state.current) == r.owner(card) {
+            remove_given_to_self(r, m);
+        }
+    });
+    table.set(T::ModifierMeditate, meditate);
+    let bomber = opening_gambit(|r, card, m| {
+        let tiles: Vec<Ix> = r.state.board_cards().filter(|(_, c)| c.kind == Kind::Tile).map(|(ix, _)| ix).collect();
+        for tile in tiles {
+            if Some(r.card(tile).id) != m.card || !r.is_friend(tile, card) {
+                continue;
+            }
+            for unit in units_in(r, r.at(tile), &m.tiles) {
+                if !r.is_friend(unit, card) {
+                    r.submit(act(A::DamageAction).by(r.owner(card)).on(unit).amount(2));
+                }
+            }
+        }
+    });
+    table.set(T::ModifierOpeningGambitAbyssalBomber, bomber);
+    // Rook: runs ahead until something is in the way, and hits it as hard as it has run far.
+    let rook = opening_gambit(|r, card, _| {
+        let is_provoking = |&unit: &Ix| !r.is_friend(unit, card) && has(r.card(unit), T::ModifierProvoke);
+        if units_beside(r, r.at(card)).iter().any(is_provoking) {
+            return;
+        }
+        let ahead = (1..).map(|steps| in_front_of_tile(r, card, steps)).take_while(|&tile| r.ctx.on_board(tile));
+        let ahead: Vec<Option<Ix>> = ahead.map(|tile| unit_still_at(r, tile)).collect();
+        let steps = ahead.iter().position(Option::is_some).unwrap_or(ahead.len()) as i32;
+        r.submit(act(A::MoveAction).by(r.owner(card)).from(card).on(card).to(in_front_of_tile(r, card, steps)).option(Opt::Free));
+        if let Some(unit) = ahead.into_iter().flatten().next().filter(|_| steps > 0) {
+            r.damage(card, unit, steps);
+        }
+    });
+    table.set(T::ModifierOpeningGambitSnek, rook);
+    let chewie = killing(|r, card, _, a| {
+        let dead = r.hit(a);
+        let atk = stats_without_auras(r.ctx, r.card(dead)).atk;
+        apply(r, card, ModifierSpec::buff(Buffs::without_zeros(atk, 0)));
+        let stats = r.stats(card);
+        r.heal_self(card, stats.max_hp - stats.hp);
+        r.give(card, &r.ctx.definition(r.card(dead).id).abilities.clone());
+    });
+    table.set(T::ModifierKillWatchOmNom, chewie);
+    let pummy = attacking(|r, card, m, a| {
+        fn spread(r: &mut R, card: Ix, from: Ix, amount: i32, struck: &mut Vec<Ix>) {
+            for unit in friends_around(r, from) {
+                if !struck.contains(&unit) {
+                    r.damage(card, unit, amount);
+                    struck.push(unit);
+                    spread(r, card, unit, amount, struck);
+                }
+            }
+        }
+        let target = r.hit(a);
+        if r.is_friend(target, card) {
+            return;
+        }
+        let mut struck = vec![target];
+        spread(r, card, target, m.amount.unwrap_or(2), &mut struck);
+        let steps = |unit: Ix| (r.at(unit).x - r.at(card).x).abs() + (r.at(unit).y - r.at(card).y).abs();
+        let farthest = struck.iter().map(|&unit| steps(unit)).max();
+        let farthest: Vec<Ix> = struck.iter().copied().filter(|&unit| Some(steps(unit)) == farthest && !r.is_general(unit)).collect();
+        let chosen = if farthest.len() > 1 { r.random_int(farthest.len()) } else { 0 };
+        if let Some(&unit) = farthest.get(chosen) {
+            r.submit(act(A::SwapUnitsAction).by(r.owner(card)).from(card).on(unit));
+        }
+    });
+    table.set(T::ModifierMyAttackWatchDamageJoinedEnemiesAndSwapPositions, pummy);
+    let agent = opening_gambit(|r, card, _| {
+        let player = r.player_of(card);
+        let theirs = r.state.player(1 - player).deck.clone();
+        if !theirs.is_empty() {
+            let picked = r.pick(&theirs);
+            r.submit(act(A::RevealHiddenCardAction).by(player).from(card));
+            let mine = if r.is_unit(picked) { clone_unit(r, picked, player) } else { clone_card(r, picked, player) };
+            r.submit(act(A::PutCardInHandAction).by(player).on(mine));
+        }
+    });
+    table.set(T::ModifierOpeningGambitDrawCardFromOpponentDeck, agent);
+    let fatebinder = end_of_turn(|r, card, _| {
+        let here = r.at(card);
+        if let Some(unit) = unit_still_at(r, at(8 - here.x, here.y)).filter(|&unit| !r.is_general(unit)) {
+            r.give_buff(unit, &[(Stat::Atk, -2), (Stat::MaxHp, -2)]);
+        }
+    });
+    table.set(T::ModifierEndTUrnWatchDebuffFromAfar, fatebinder);
+    let omega = end_of_every_turn(|r, card, m| {
+        let mine = r.stats(card);
+        let race = r.ctx.definition(r.card(card).id).race.unwrap_or(0);
+        let is_stronger = |&unit: &Ix| belongs_to(r.ctx, r.card(unit), race) && (r.stats(unit).atk > mine.atk || r.stats(unit).hp > mine.hp);
+        if friends_of(r, card).iter().any(is_stronger) {
+            let buffs = Buffs::of(&[(Stat::Atk, mine.atk.min(999 - mine.atk)), (Stat::MaxHp, mine.hp.min(999 - mine.hp))]);
+            apply_from(r, card, ModifierSpec::buff(buffs), m);
+        }
+    });
+    table.set(T::ModifierStrongestOfTribe, omega);
+    let dispel = end_of_turn(|r, card, _| {
+        let is_near = |c: &Card| c.kind != Kind::Spell && is_adjacent(c.at, r.at(card));
+        let near: Vec<Ix> = r.state.board_cards().filter(|&(ix, c)| ix != card && is_near(c)).map(|(ix, _)| ix).collect();
+        for there in near {
+            apply(r, there, ModifierSpec::new(T::ModifierSilence));
+        }
+    });
+    table.set(T::ModifierEndTurnWatchDispelNearbySpaces, dispel);
+}
+
+fn for_players(table: &mut Table) {
+    fn anywhere() -> Behaviour {
+        Behaviour::new().active_in(Works::Everywhere).lasting(true)
+    }
+    let cultist = anywhere().action(|r, card, m, a| {
+        if changed_cost_of(r, m, a) {
+            remove_modifier(r, card, m.index);
+        }
+    });
+    table.set(T::PlayerModifierManaModifierFourOrMoreCostUnits, cultist);
+    // A few times a turn. Like the original's that works once.
+    let forger = anywhere().action(|r, card, m, a| {
+        if changed_cost_of(r, m, a) {
+            let modifier = r.modifier_mut(card, m.index);
+            let made = modifier.counted().unwrap_or(0) + 1;
+            modifier.rare_mut().counted = Some(made);
+            modifier.triggered |= made >= m.count.expect("a number");
+        }
+    });
+    let forger = forger.turn_ended(|r, card, m| {
+        if r.modifier(card, m.index).counted().is_some() {
+            let modifier = r.modifier_mut(card, m.index);
+            (modifier.triggered, modifier.rare_mut().counted) = (false, None);
+        }
+    });
+    table.set(T::PlayerModifierManaModifierXPerTurn, forger);
+    table.set(T::PlayerModifierReplaceRedirection, anywhere()); // read when replacing
+    table.set(T::ModifierCustomSpawnBlockRow, Behaviour::new().active_in(Works::Everywhere)); // read by can_summon_at
+    table.set(T::ModifierCustomSpawnBlockColumn, Behaviour::new().active_in(Works::Everywhere));
+    let locke = anywhere().action(|r, card, m, a| {
+        let action = r.action(a);
+        if !r.is_mine(a, card) || !r.target_is(a, Kind::Unit) {
+            return;
+        }
+        let (ty, unit) = (action.ty, r.hit(a));
+        if ty == A::PlayCardFromHandAction {
+            r.give(unit, &[crate::keywords::provoke()]);
+        }
+        let is_new = is_play(ty) && !matches!(ty, A::PlayCardAsTransformAction | A::CloneEntityAsTransformAction);
+        if is_new && unit != card && Some(unit) != r.modifier(card, m.index).source_card {
+            r.give_buff(unit, &[(Stat::Atk, 1), (Stat::MaxHp, 1)]);
+        }
+    });
+    table.set(T::PlayerModifierBuffSummonedAndPlayedMinions, locke);
+}
+
+/// The Seven Sisters' helpers, and others that no deck can have.
+fn sisters(table: &mut Table) {
+    let oatling = summoning_if(from_hand, |r, card, m, a| {
+        if r.at(r.hit(a)) != r.at(card) {
+            r.give(r.hit(a), &m.summon_with);
+        }
+    });
+    let oatling = oatling.activated(|r, card, m| {
+        let general = r.my_general(card);
+        for spec in &m.gives {
+            apply_from(r, general, spec.clone(), m);
+        }
+    });
+    table.set(T::ModifierIncreaseCostOfMinionsAndBuffThem, oatling);
+    let alkyone = Behaviour::new().modify(|r, card, m, a| {
+        let Some(source) = r.source_of(a).filter(|_| is_damage(r.action(a).ty)) else { return };
+        let counts = if r.is_unit(source) { !r.is_general(source) } else { Some(r.card(source).id) == m.card };
+        if counts && r.is_friend(source, card) {
+            r.action_mut(a).bonus += m.amt();
+        }
+    });
+    table.set(T::ModifierEnemyTakeDamageChangeValue, alkyone);
+    let taygete = damaged(|r, card, m, a| {
+        let amount = m.amount.unwrap_or_else(|| damage_of(r, a));
+        for unit in enemies_around(r, card) {
+            r.damage(card, unit, amount);
+        }
+    });
+    table.set(T::ModifierTakeDamageWatchDamageNearbyEnemies, taygete);
+    let on_their_side = |r: &R, card: Ix, _: &M, a: Act| r.action(a).to.is_some_and(|to| if r.owner(card) == Some(0) { to.x > 4 } else { to.x < 4 });
+    table.set(T::ModifierSummonWatchApplyModifiersOnOneSide, summoning_if(on_their_side, |r, _, m, a| r.give(r.hit(a), &m.gives)));
+    let lkian = opening_gambit(|r, card, _| {
+        let mut found: Vec<Ix> = Vec::new();
+        for held in r.state.player(r.player_of(card)).deck.clone() {
+            let c = r.card(held);
+            if r.ctx.faction_of(c) != NEUTRAL && !found.iter().any(|&other| r.card(other).id == c.id) {
+                found.push(held);
+            }
+        }
+        let found = if found.len() <= 2 { found } else { pick_some(r, found, 2) };
+        for drawn in found {
+            r.submit(act(A::DrawCardAction).by(r.owner(card)).on(drawn));
+        }
+    });
+    table.set(T::ModifierOpeningGambitDrawCardFromDeck, lkian);
 }

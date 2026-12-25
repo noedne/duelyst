@@ -24,7 +24,7 @@ class Unknown extends Error {}
 /** Those that do something else than the original's ability of that name. */
 const CHANGED = new Set(['ModifierDealDamageWatchControlEnemyMinionUntilEOT', 'ModifierEphemeral', 'ModifierOpeningGambitLifeGive', 'ModifierSpiritScribe',
   'ModifierSummonWatchNearbyApplyModifiers', 'ModifierDyingWishReduceManaCostOfDyingWish',
-  'ModifierDynamicCountModifySelfByShadowTilesOnBoard', 'ModifierApplyModifiersToSelfByDynamicBoardCount']);
+  'ModifierDynamicCountModifySelfByShadowTilesOnBoard', 'ModifierApplyModifiersToSelfByDynamicBoardCount', 'ModifierAbsorbDamage']);
 /** Where these summon. The kernel knows, unless it is somewhere else than usual. */
 const HERE = '0,0';
 const AROUND = '-1,0 1,0 0,-1 0,1 -1,-1 1,1 1,-1 -1,1';
@@ -86,7 +86,7 @@ module.exports = (SDK) => {
     ModifierOpeningGambitDestroyManaCrystal(left, spec) { spec.affects = [flag(left, 'takeFromOwner') ? 'me' : 'opponent']; },
     ModifierDyingWishDestroyManaCrystal(left, spec) { spec.affects = [flag(left, 'takeFromOwner') ? 'me' : 'opponent']; },
     ModifierOpeningGambitBonusManaCrystal: usually({ giveToOwner: true, amountToGive: 1 }),
-    ModifierDyingWishBonusManaCrystal: usually({ giveToOwner: true, amountToGain: 1 }),
+    ModifierDyingWishBonusManaCrystal: usually({ amountToGain: 1 }, (left, spec) => { if (flag(left, 'giveToOwner') === false) spec.affects = ['opponent']; }),
     ModifierOpeningGambitDrawArtifactFromDeck: usually({ numArtifacts: 1 }),
     ModifierMyGeneralDamagedWatchDamageNearby: usually({ includeAllies: false }),
     ModifierEndTurnWatchDamageAllMinions: usually({ auraRadius: EVERYWHERE }),
@@ -109,7 +109,31 @@ module.exports = (SDK) => {
     ModifierDynamicCountModifySelfByShadowTilesOnBoard(left, spec) { spec.card = flag(left, 'tileCompareId') ?? 40004; },
     ModifierOpeningGambitEquipArtifact(left, spec) { spec.summon = flag(left, 'cardDataOrIndexToEquip').id; },
     ModifierSummonWatchIfLowAttackSummonedBuffSelf: as('maxAttackTrigger', 'amount'),
-    ModifierDyingWishAddCardToDeck(left, spec) { spec.summon = flag(left, 'cardData').id; },
+    ModifierDyingWishAddCardToDeck(left, spec) {
+      spec.summon = flag(left, 'cardData')?.id;
+      if (flag(left, 'opponentsDeck')) spec.affects = ['opponent'];
+    },
+    ModifierEndTurnWatchCadenceCorporal: usually({ nearbyOnly: false }),
+    ModifierEndTurnWatchSummonMinionInFrontAndBehind: usually({ summonFront: false, summonBehind: true, spawnNearEnemyGeneral: true }),
+    PlayerModifierManaModifierUseModifier: usually({ useAllInstancesOfModifierType: true, modifierType: 'ModifierShield' }),
+    PlayerModifierManaModifierFourOrMoreCostUnits(left, spec) { spec.aura.minCost = 4; },
+    PlayerModifierManaModifierXPerTurn: as('numPerTurn', 'count'),
+    ModifierOpeningGambitAbyssalBomber(left, spec) { spec.card = SDK.Cards.Tile.d2_ShadowTimeless; spec.tiles = [{ x: -1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }, { x: 1, y: 0 }]; },
+    ModifierKillWatchOmNom(left, spec) { if (flag(left, 'includeGenerals')) spec.alsoGenerals = true; if (flag(left, 'includeAllies')) spec.alsoAllies = true; },
+    ModifierOpeningGambitDrawCardFromOpponentDeck: usually({ drawCount: 1 }),
+    ModifierAbsorbDamage(left, spec) {
+      expect(flag(left, 'countPerTurn') ?? 1, 1); expect(flag(left, 'minionsOnly') ?? false, false);
+      if (flag(left, 'isInfinite')) spec.everyTime = true;
+    },
+    ModifierDamageDealtAdjustment(left, spec) {
+      expect(['countPerTurn', 'isInfinite', 'minimumDamage', 'minionsOnly'].map((key) => flag(left, key)).join(), '1,true,0,true');
+      spec.amount = flag(left, 'damageAdjustment');
+    },
+    ModifierIncreaseCostOfMinionsAndBuffThem(left, spec) { spec.gives = [cheaper(-flag(left, 'costChange'), 'unit')]; spec.summonWith = [convert(flag(left, 'buffObject'))]; },
+    ModifierHealWatchPutCardInHand(left, spec) { if (left.additionalModifiers) spec.summonWith = flag(left, 'additionalModifiers').map((context) => convert(context)); },
+    ModifierEnemyTakeDamageChangeValue(left, spec) { spec.amount = flag(left, 'damageChangeValue'); spec.card = SDK.Cards.Spell.FollowupDamage; },
+    ModifierSummonWatchApplyModifiersOnOneSide: usually({ enemySide: true }),
+    ModifierOpeningGambitDrawCardFromDeck: usually({ allowOtherFactions: true }),
     ModifierDyingWishReduceManaCostOfDyingWish(left, spec) { spec.gives = [{ type: 'ModifierManaCostChange', buffs: { manaCost: -flag(left, 'reduceAmount') } }]; },
     ModifierStartTurnWatchApplyTempArtifactModifier(left, spec) { spec.gives = [convert(flag(left, 'modifierContextObject'))]; },
     PlayerModifierStartTurnGainBonusMana: as('manaAmount', 'amount'),
@@ -216,7 +240,7 @@ module.exports = (SDK) => {
     if (places.join() !== usual.join()) spec.worksIn = places;
   }
 
-  function aura(left, inside) {
+  function aura(left, inside, type) {
     const made = {
       to: left.auraIncludeAlly ? (left.auraIncludeEnemy ? 'everyone' : 'allies') : 'enemies',
       radius: left.auraRadius ?? 0,
@@ -227,6 +251,7 @@ module.exports = (SDK) => {
     if (kind != null && !inside.unit) made.kind = kindOf(kind);
     const reach = [...(left.auraIncludeBoard ?? true ? ['board'] : []), ...(left.auraIncludeHand ? ['hand'] : []), ...(left.auraIncludeSignatureCards ? ['spell'] : [])];
     if (reach.length && reach.join() !== 'board') made.reaches = reach;
+    if (kind === undefined && !inside.unit && reach.includes('hand') && type === 'Modifier') made.kind = 'unit'; // unless it says otherwise
     const races = left.auraFilterByRaceIds ?? [];
     if (races.length > 1) throw new Unknown('an aura for several tribes');
     if (races.length) [made.race] = races;
@@ -275,7 +300,7 @@ module.exports = (SDK) => {
       delete left.isAura;
       if (mana) Object.assign(left, { auraIncludeAlly: true, auraIncludeHand: true, auraIncludeBoard: false, auraRadius: 0 });
       const onBoard = !mana && !left.auraIncludeHand && !left.auraIncludeSignatureCards;
-      spec.aura = aura(left, { unit: onBoard && left.auraFilterByCardType === SDK.CardType.Unit });
+      spec.aura = aura(left, { unit: onBoard && left.auraFilterByCardType === SDK.CardType.Unit }, type);
       if (type === 'ModifierAuraAboveAndBelow') spec.aura.besideGeneralsColumn = true;
     }
     worksIn(left, spec, spec.aura ? ['board'] : ['deck', 'hand', 'spell', 'board']);

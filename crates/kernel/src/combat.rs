@@ -32,7 +32,7 @@ fn shatters(r: &R, card: Ix, action: Act) -> bool {
     let is_stunned = |t: &Card| !t.general && (carries(t, T::ModifierStunned) || carries(t, T::ModifierStunnedVanar));
     is_attack(a.ty) && a.source == Some(card) && a.target.is_some_and(|target| is_stunned(r.card(target)))
 }
-const NEUTRAL: u32 = 100;
+pub const NEUTRAL: u32 = 100;
 
 /// The unit responsible for something: itself, or the one whose Opening Gambit a spell carries out.
 fn unit_behind(r: &R, source: Option<Ix>) -> Option<Ix> {

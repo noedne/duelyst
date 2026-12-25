@@ -130,6 +130,7 @@ impl Walk<'_> {
             healed_this_turn,
             damage_this_turn,
             spells_this_turn,
+            cards_this_turn,
             summoned_this_turn,
             attackers,
             spells_cast,
@@ -149,7 +150,7 @@ impl Walk<'_> {
         }
         self.cards(neutral_receivers);
         self.flags(&[*turn_ended, *healed_this_turn, *buffering]);
-        for number in [*status as i32, *turn, i32::from(*current), *spells_this_turn, heals[0], heals[1]] {
+        for number in [*status as i32, *turn, i32::from(*current), *spells_this_turn, *cards_this_turn, heals[0], heals[1]] {
             self.put(number);
         }
         self.flags(&[follow_up.is_some()]);
@@ -418,6 +419,7 @@ impl Walk<'_> {
             absorbed,
             redirected,
             no_strikeback,
+            ignored,
             damage,
             healed,
             newest_then,
@@ -449,7 +451,7 @@ impl Walk<'_> {
         for tile in [to, from, around] {
             self.maybe_tile(*tile);
         }
-        self.flags(&[*damaging, *immediate, *no_strikeback, cast.is_some(), exhaustion.is_some(), modifier.is_some()]);
+        self.flags(&[*damaging, *immediate, *no_strikeback, *ignored, cast.is_some(), exhaustion.is_some(), modifier.is_some()]);
         self.list(causes, |walk, &cause| walk.ability(Some(cause)));
         self.list(slots, |walk, &slot| walk.put(slot as i32));
         if let Some(cast) = cast {

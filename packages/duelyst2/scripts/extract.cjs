@@ -18,7 +18,7 @@ const { Cards, CardSet, CardType, Rarity } = SDK;
 const isForOnePlayer = (id) => id >= 100000 && id < 200000;
 
 /** Cards of the original that Duelyst II's still put into play. */
-const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide]);
+const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide, Cards.Spell.TrueStrike]);
 
 const NAMES = fs.readFileSync(path.join(__dirname, '../../../crates/kernel/src/names.rs'), 'utf8');
 const KNOWN = new Set(NAMES.slice(0, NAMES.indexOf('ActionType {')).match(/\b(?:\w*[mM]od\w+|OpeningGambit\w+)\b/g));
@@ -87,10 +87,11 @@ const write = (name, list) => {
 function main() {
   const every = SDK.GameSession.getCardCaches().getCards();
   const cards = every.filter((card) => !card.getIsLegacy() && !Cards.getIsPrismaticCardId(card.getId()) && !Cards.getIsSkinnedCardId(card.getId()));
-  const used = [...cards.filter((card) => card.getCardSetId() === CardSet.d2_Core && !isForOnePlayer(card.getId())), ...every.filter((card) => OLDER.has(card.getId()))];
+  const older = every.filter((card) => OLDER.has(card.getId()));
+  const used = [...cards.filter((card) => card.getCardSetId() === CardSet.d2_Core && !isForOnePlayer(card.getId())), ...older];
   const described = used.map(describe).sort((a, b) => a.id - b.id);
   write('extracted.json', described);
-  write('pool.json', cards.map((card) => ({
+  write('pool.json', [...cards, ...older].map((card) => ({
     id: card.getId(),
     kind: KIND[card.getType()],
     faction: card.getFactionId(),
@@ -101,6 +102,7 @@ function main() {
     ...(card.getRarityId() === Rarity.Mythron ? { mythron: true } : {}),
     ...(card.getIsGeneral?.() ? { general: true } : {}),
     ...(card.getIsHiddenInCollection() ? { hidden: true } : {}),
+    ...(older.includes(card) ? { neverRandom: true } : {}),
   })));
   const lacking = described.filter((card) => card.lacks);
   console.log(`${lacking.length} have an ability that the kernel lacks`);

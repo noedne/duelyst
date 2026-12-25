@@ -4,6 +4,7 @@
 use crate::behaviour::{self, covered_by};
 use crate::board::receiver_list;
 use crate::lifecycle::{check_condition, saved_list_of, should_be_active, specs_in, uses_lists, with_new_lists};
+use crate::names::ModifierType as T;
 use crate::queries::opponent_of;
 use crate::resolver::R;
 use crate::types::*;
@@ -108,7 +109,9 @@ fn forget(r: &mut R, card: Ix, i: usize, lists: &mut BTreeMap<u32, SharedList>) 
 }
 
 fn wake(r: &mut R, card: Ix, index: u32) {
-    let active = should_be_active(r, card, index);
+    // Armorsmith's looks at a card that doesn't know its place again yet.
+    let is_early = r.modifier(card, index).ty == T::PlayerModifierManaModifierUseModifier;
+    let active = !is_early && should_be_active(r, card, index);
     let modifier = r.modifier_mut(card, index);
     (modifier.active, modifier.was_active) = (active, active);
     check_condition(r, card, index);

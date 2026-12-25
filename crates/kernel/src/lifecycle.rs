@@ -2,7 +2,7 @@
 //! timed ones running out. As `lifecycle.ts`.
 
 use crate::behaviour::{self, Identity, covered_by, works_where};
-use crate::names::ActionType as A;
+use crate::names::{ActionType as A, ModifierType as T};
 use crate::queries::*;
 use crate::resolver::{M, R, act};
 use crate::types::*;
@@ -331,6 +331,12 @@ pub fn should_be_active(r: &R, on: Ix, index: u32) -> bool {
     }
     let parent = m.parent.and_then(|parent| card.modifiers.iter().find(|p| p.index == parent));
     if parent.is_some_and(|p| behaviour::of(p.ty).met.is_some() && !p.met) {
+        return false;
+    }
+    // Armorsmith's works while it has a Barrier to pay with.
+    if m.ty == T::PlayerModifierManaModifierUseModifier
+        && !crate::duelyst2::giver_of(r, m).is_some_and(|giver| carries(r.card(giver), T::ModifierShield))
+    {
         return false;
     }
     let behaviour = behaviour::of(m.ty);

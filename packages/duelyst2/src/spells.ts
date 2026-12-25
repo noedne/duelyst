@@ -54,6 +54,7 @@ for (const [targets, ...ids] of TO) for (const id of ids) SPELLS[id] = { targets
 Object.assign(SPELLS[20457]!, { targets: { side: 'any', only: [WRAITHLING] } }); // Wraithling Fury
 for (const id of [20447, 20448]) SPELLS[id] = { targets: ANY_MINION, effects: [own(id), DRAW] }; // Sand Trap, Scion's First Wish
 for (const id of [20408, 20471]) SPELLS[id] = all({ side: 'ally' }, own(id)); // War Surge, Soulshatter Pact
+SPELLS[20066] = { targets: ANY_MINION, effects: [damage(2)] }; // True Strike
 SPELLS[20456] = all({ side: 'ally' }, own(20456), DRAW); // Inner Oasis
 SPELLS[20534] = all({ side: 'any' }, own(20534)); // Drain Morale
 for (const id of [20426, 20428, 20450, 20482, 270300]) SPELLS[id] = onGeneral(own(id));

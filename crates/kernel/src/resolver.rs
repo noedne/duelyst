@@ -407,6 +407,7 @@ impl<'a> Resolver<'a> {
         if self.action(self.submitted[0]).ty == A::EndTurnAction {
             self.state.damage_this_turn.clear();
             self.state.spells_this_turn = 0;
+            self.state.cards_this_turn = 0;
             self.state.summoned_this_turn.clear();
             return;
         }
@@ -419,13 +420,17 @@ impl<'a> Resolver<'a> {
         if self.is_spell_played() {
             self.state.spells_this_turn += 1;
         }
+        self.state.cards_this_turn += i32::from(self.card_played().is_some());
         self.state.damage_this_turn.extend(damage);
     }
 
     fn is_spell_played(&self) -> bool {
-        let Some(&root) = self.submitted.first() else { return false };
-        let root = self.action(root);
-        plays(root.ty) && root.target.map(|card| self.card(card)).is_some_and(|card| card.kind == Kind::Spell && card.follow_up_of.is_none())
+        self.card_played().is_some_and(|card| card.kind == Kind::Spell)
+    }
+    /// The one that this step plays, unless that is a second choice.
+    fn card_played(&self) -> Option<&Card> {
+        let root = self.action(*self.submitted.first()?);
+        root.target.filter(|_| plays(root.ty)).map(|card| self.card(card)).filter(|card| card.follow_up_of.is_none())
     }
 
     /// Spells a player has cast this turn, oldest first, without second choices or what cards cast.
@@ -662,6 +667,7 @@ impl<'a> Resolver<'a> {
             absorbed: 0,
             redirected: 0,
             no_strikeback: false,
+            ignored: false,
             damage: None,
             healed: 0,
             newest_then: None,

@@ -163,7 +163,8 @@ fn why_cant_replace(ctx: &Context, state: &GameState, hand: usize) -> Why {
     if player.replaces_made >= replaces_allowed(ctx, state, state.current) {
         return Some("No more replacing this turn");
     }
-    unless(!player.deck.is_empty(), "Your deck is empty")
+    let deck = &state.player(replaces_from(state, state.current)).deck;
+    unless(!deck.is_empty(), "Your deck is empty")
 }
 
 fn why_cant_mulligan(ctx: &Context, state: &GameState, player: u8, indices: &[usize]) -> Why {

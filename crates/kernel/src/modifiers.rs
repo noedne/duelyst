@@ -19,7 +19,7 @@ use crate::when::acting_as_turn_ends;
 use std::sync::Arc;
 
 /// Whether a player has just played a card that this made cheaper or dearer.
-fn changed_cost_of(r: &R, m: &M, action: Act) -> bool {
+pub fn changed_cost_of(r: &R, m: &M, action: Act) -> bool {
     let a = r.action(action);
     let card = a.played_as.or(a.target).filter(|_| is_from_hand(a.ty) && a.target.is_some());
     card.is_some_and(|card| r.card(card).modifiers.iter().any(|on| on.ty == T::ModifierManaCostChange && on.parent == Some(m.index)))
@@ -395,7 +395,7 @@ fn artifacts(table: &mut Table) {
     let absorb = Behaviour::new().modify(|r, card, m, a| {
         if !r.modifier(card, m.index).used && is_damage(r.action(a).ty) && r.target_of(a) == Some(card) {
             r.action_mut(a).absorbed += m.amount.unwrap_or(0);
-            r.modifier_mut(card, m.index).used = true;
+            r.modifier_mut(card, m.index).used = !m.every_time;
         }
     });
     let absorb = absorb.start_turn(|r, card, m| {

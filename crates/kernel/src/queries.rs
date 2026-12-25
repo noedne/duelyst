@@ -23,7 +23,7 @@ impl Context {
     }
     /// IDs of the cards in the pool with these details, in the pool's order.
     pub fn pool_of(&self, filter: &PoolFilter) -> impl Iterator<Item = u32> {
-        self.pool.iter().filter(|entry| filter.matches(entry)).map(|entry| entry.id)
+        self.pool.iter().filter(|entry| !entry.never_random && filter.matches(entry)).map(|entry| entry.id)
     }
     /// A card's faction, as the original's card cache records it.
     pub fn faction_of(&self, card: &Card) -> u32 {
@@ -224,6 +224,10 @@ pub fn cost_of(ctx: &Context, card: &Card) -> i32 {
     stat_of(card, Stat::ManaCost, ctx.definition(card.id).cost, true)
 }
 
+/// Whose deck a player replaces from: the opponent's while there is a Mindwarper.
+pub fn replaces_from(state: &GameState, player: Player) -> Player {
+    if has(state.general(player), T::PlayerModifierReplaceRedirection) { 1 - player } else { player }
+}
 pub fn replaces_allowed(ctx: &Context, state: &GameState, player: Player) -> i32 {
     let modifiers = &state.general(player).modifiers;
     if modifiers.iter().any(|m| m.ty == T::PlayerModifierCannotReplace) {
@@ -433,6 +437,15 @@ fn is_next_to_ally(state: &GameState, player: Option<Player>, tile: Position) ->
 
 /// New units arrive next to any friendly unit, unless they have Airdrop. Dagona lands on another minion instead.
 pub fn can_summon_at(ctx: &Context, state: &GameState, card: &Card, owner: Player, tile: Position) -> bool {
+    // Battlefield Warden: not in the row or the column of the minion that gave the card this.
+    let is_blocked = |m: &Modifier| {
+        let giver = m.parent.and_then(|parent| state.board_cards().find(|(_, c)| c.modifiers.iter().any(|m| m.index == parent)));
+        giver.is_some_and(|(_, c)| if m.ty == T::ModifierCustomSpawnBlockRow { c.at.y == tile.y } else { c.at.x == tile.x })
+    };
+    let blocks = card.modifiers.iter().filter(|m| m.active && matches!(m.ty, T::ModifierCustomSpawnBlockRow | T::ModifierCustomSpawnBlockColumn));
+    if blocks.into_iter().any(is_blocked) {
+        return false;
+    }
     let there = state.unit_at(tile).map(|ix| state.card(ix));
     if has(card, T::ModifierAirdrop) {
         return ctx.on_board(tile) && there.is_none();
