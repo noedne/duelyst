@@ -154,6 +154,9 @@ pub struct FollowUp {
     #[serde(default = "one")]
     pub times: i32,
     pub then: Option<Arc<FollowUp>>,
+    /// Starts from the card that offered the choice before it. Only for Duelyst II.
+    #[serde(default)]
+    pub same_source: bool,
 }
 impl FollowUp {
     pub fn casting(&self) -> Casting<'_> {
@@ -170,6 +173,7 @@ pub enum Needs {
     Mechaz0r,
     FallenMinion,
     InDeck(u32),
+    Spell,
 }
 
 /// A card as the original's card cache describes it. Its order decides which card a random number picks.
@@ -312,6 +316,9 @@ pub struct TileTarget {
     /// Any tile at all, rather than one with no unit on it.
     #[serde(default)]
     pub any_tile: bool,
+    /// Not where an earlier choice of this card went. Only for Duelyst II.
+    #[serde(default)]
+    pub not_chosen: bool,
     #[serde(default)]
     pub empty: bool,
     pub near: Option<Near>,
@@ -827,7 +834,10 @@ pub enum Does {
         card: u32,
     },
     SwapWithGeneral {},
-    CopyToHand {},
+    CopyToHand {
+        #[serde(default)]
+        with: Vec<Spec>,
+    },
     HealthBecomesAttack {},
     RemoveManaCrystals {
         count: i32,
@@ -918,6 +928,11 @@ pub enum Does {
         card: u32,
     },
     DestroyFirstInHand {},
+    Swallow {},
+    ComeBackAsMine {
+        with: Vec<Spec>,
+    },
+    TakeTurn {},
     Drain {
         tile: u32,
     },
@@ -1426,6 +1441,8 @@ pub struct PhaseEvent {
 pub struct PendingFollowUp {
     pub card: Option<Ix>,
     pub choice: Arc<FollowUp>,
+    /// Where the earlier choices went.
+    pub chosen: Vec<Position>,
     /// The game before the card was played, restored if the player cancels.
     pub snapshot: Arc<GameState>,
 }

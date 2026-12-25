@@ -165,17 +165,22 @@ fn open_follow_up(r: &mut R, before: &GameState, request: &Request) {
         && let Some(pending) = &mut r.state.follow_up
     {
         // The choice is made. There may be another.
+        pending.chosen.extend(request.to);
         if pending.choice.times > 1 {
             Arc::make_mut(&mut pending.choice).times -= 1;
         } else if let Some(then) = pending.choice.then.clone() {
-            (pending.card, pending.choice) = (Some(card), then);
+            if !then.same_source {
+                pending.card = Some(card);
+            }
+            pending.choice = then;
         } else {
             pending.card = None;
         }
     } else if matches!(request.ty, A::PlayCardFromHandAction | A::PlaySignatureCardAction)
         && let Some(choice) = &r.ctx.definition(r.card(card).id).follow_up
     {
-        r.state.follow_up = Some(PendingFollowUp { card: Some(card), choice: choice.clone(), snapshot: Arc::new(before.clone()) });
+        r.state.follow_up =
+            Some(PendingFollowUp { card: Some(card), choice: choice.clone(), chosen: Vec::new(), snapshot: Arc::new(before.clone()) });
         r.state.buffering = true;
     }
 }

@@ -192,7 +192,7 @@ names! {
         ModifierOpeningGambitDealDamageAndSplash, ModifierReplaceWatchDamagePattern, ModifierSpellWatchDamagePattern,
         ModifierSituationalBuffSelfIfHaveTribe, ModifierEndTurnWatchHealGenerals, ModifierOpeningGambitFate, ModifierBuffSelfOnManaAmount,
         ModifierCostBasedOnAvailableMana, ModifierSurroundedWatchKillAll, ModifierOpeningGambitRestoreChargeToArtifacts, ModifierPermuteHandCosts,
-        ModifierEndTurnWatchUnspentManaApplyModifiers, PlayerModifierAncestralPact, ModifierAttackEqualsHealth, ModifierCannotBePlayedCataclysm, ModifierMyAttachWatchDamageUnits, ModifierSongweaver,
+        ModifierEndTurnWatchUnspentManaApplyModifiers, PlayerModifierAncestralPact, ModifierAttackEqualsHealth, ModifierOpeningGambitExecuteSpellEffect, ModifierOpeningGambitActivateFollowupsOnlyIfSpellsPlayed, ModifierCannotBePlayedCataclysm, ModifierMyAttachWatchDamageUnits, ModifierSongweaver,
         ModifierBandingSpellWatchInstantReplay, ModifierEndTurnWatchCadenceCorporal, ModifierBandingWrapper, ModifierArmored, ModifierShield,
         PlayerModifierManaModifierUseModifier, ModifierEndTurnWatchSummonMinionInFrontAndBehind, ModifierMeditate,
         PlayerModifierManaModifierFourOrMoreCostUnits, ModifierOpeningGambitAbyssalBomber, ModifierReduceDamageToOne,

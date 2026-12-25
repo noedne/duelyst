@@ -557,7 +557,7 @@ pub fn can_target(ctx: &Context, state: &GameState, player: Player, targets: &Ta
                 return false;
             }
             if targets.any_tile {
-                return true;
+                return !targets.not_chosen || !state.follow_up.as_ref().is_some_and(|pending| pending.chosen.contains(&tile));
             }
             // Where the original looks for a unit in the way, rather than for an obstacle, it misses one that can't be targeted.
             let overlooks = targets.moves_source || targets.within.is_some() || targets.on.is_some();

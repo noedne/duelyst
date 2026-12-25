@@ -393,8 +393,11 @@ fn from_spells(table: &mut Table) {
 fn artifacts(table: &mut Table) {
     // Absorbs some of the first damage each turn. Used up even if there was none to absorb.
     let absorb = Behaviour::new().modify(|r, card, m, a| {
-        // Duelyst II's can be for damage from minions only.
-        let is_minion = |r: &R| r.source_of(a).is_some_and(|source| r.is_unit(source) && !r.is_general(source));
+        // Duelyst II's can be for damage from minions only, that of their second choices included.
+        let is_minion = |r: &R| {
+            let mut sources = std::iter::successors(r.source_of(a), |&source| r.card(source).follow_up_of);
+            sources.find(|&source| r.is_unit(source)).is_some_and(|unit| !r.is_general(unit))
+        };
         let counts = m.kind.is_none() || is_minion(r);
         if !r.modifier(card, m.index).used && is_damage(r.action(a).ty) && r.target_of(a) == Some(card) && counts {
             r.action_mut(a).absorbed += m.amount.unwrap_or(0);

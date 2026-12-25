@@ -565,6 +565,7 @@ impl<'a> Resolver<'a> {
             Some(Needs::Mechaz0r) => mechaz0r_progress(self.state.general(player), false) >= MECHAZ0R_PARTS,
             // The original picks a copy here already, then forgets it and picks again once the choice is made.
             Some(Needs::InDeck(id)) => self.find_in_deck(player, id).is_some(),
+            Some(Needs::Spell) => self.state.spells_this_turn > 0,
             Some(Needs::FallenMinion) => !self.fallen_minions(player).is_empty(),
         };
         possible && self.ctx.all_tiles().any(|tile| can_target(self.ctx, &self.state, player, &choice.targets, tile, Some(card)))

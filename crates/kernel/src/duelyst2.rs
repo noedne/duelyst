@@ -307,6 +307,13 @@ fn moves(table: &mut Table) {
 }
 
 fn turns(table: &mut Table) {
+    table.set(
+        T::ModifierOpeningGambitExecuteSpellEffect,
+        opening_gambit(|r, card, m| {
+            r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(r.at(card)).summon(m.summons()));
+        }),
+    );
+    table.set(T::ModifierOpeningGambitActivateFollowupsOnlyIfSpellsPlayed, opening_gambit(|_, _, _| {}));
     table.set(T::ModifierGateway, start_of_turn(play_next));
     // Gone from your hand or deck as your turn ends. Can't be replaced either: see legality.rs.
     let fading = end_of_turn(|r, card, _| {

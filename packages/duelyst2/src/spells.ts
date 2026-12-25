@@ -209,6 +209,7 @@ Object.assign(SPELLS, {
     targets: 'anywhere', area: { units: { side: 'enemy' }, column: true }, effects: [damage(3), own(20499)],
   },
   20502: { targets: ANY_MINION, effects: [{ type: 'transform', card: AZURE_DRAKE, justAsTired: true, tiredTwice: true, keepsCopy: true }] }, // Aspect of the Wyrm
+  20509: { targets: 'anywhere', area: { units: { side: 'ally', race: VESPYR } }, effects: [becomeTwice(575, 2)] }, // from Draugar Lord
   20522: { // Backstep
     targets: ALLY, effects: [{ type: 'putInHand', card: 20521 }, { type: 'toBehindGeneral' }],
   },
@@ -275,6 +276,12 @@ const nearby = (side: 'ally' | 'enemy' | 'any', ...modifiers: ModifierSpec[]): F
 });
 const DERVISH = 3;
 
+/** A tile that is nobody's next to the source, and then another that isn't in the same place. */
+const aura = (card: number, then?: FollowUp): FollowUp => ({
+  spell: HIDDEN.summonNeutral, targets: { anyTile: true, near: 'source', notChosen: true }, effects: [{ type: 'summon', card, neutral: true }], sameSource: true,
+  ...(then ? { then } : {}),
+});
+
 export const SECOND_CHOICES: Record<number, FollowUp> = {
   65: nearby('any', buff(2, -2)), // Arclyte Sentinel
   268: { spell: HIDDEN.dunecaster, targets: { side: 'any', race: DERVISH }, effects: [apply(buff(2, 2)), { type: 'removeAbility', ability: 'ModifierEphemeral', from: WIND_DERVISH }] }, // Dunecaster
@@ -289,5 +296,31 @@ export const SECOND_CHOICES: Record<number, FollowUp> = {
   11209: { spell: HIDDEN.teleportGeneral, targets: { empty: true, within: 3, from: 'general' }, effects: [{ type: 'teleportOwnGeneral' }] }, // Silhouette Tracer
   11217: { spell: HIDDEN.damage, targets: ANY_UNIT, effects: [damage(1)] }, // Bloodtear Alchemist
   11245: { spell: HIDDEN.heal, targets: ANY_UNIT, effects: [heal(2)] }, // Healing Mystic
-  11295: { spell: HIDDEN.damage, targets: ANY_UNIT, effects: [damage(2)] }, // Bloodbound Mentor
+  11295: { spell: HIDDEN.damage, needs: 'spell', targets: ANY_UNIT, effects: [damage(2)] }, // Owlbeast Prophet
+  288: { spell: 20564, targets: ANY_MINION, effects: [{ type: 'swallow' }] }, // Soulstone Obelysk
+  374: { spell: 20565, targets: { empty: true, near: 'source' }, effects: [{ type: 'summon', card: WRAITHLING, silent: true }] }, // Gloomchaser
+  376: { spell: 20546, targets: { side: 'any', maxCost: 3, near: 'source' }, effects: [KILL] }, // Nightsorrow Assassin
+  383: { spell: 20526, targets: { side: 'ally', near: 'source' }, effects: [KILL, DRAW, DRAW] }, // Soul-Scythe
+  482: { // Progenitor
+    spell: 20537, targets: { empty: true, near: 'general' }, effects: [{ type: 'summon', card: 469, with: [{ type: 'ModifierD2Egg', summon: 470 }] }],
+  },
+  484: { spell: 20539, targets: { side: 'ally', generals: true }, effects: [{ type: 'takeTurn' }] }, // Generation Scribe
+  11243: { // Maw
+    spell: 20510, targets: { side: 'ally', generals: true, near: 'source' }, effects: [damage(2), { type: 'applyToSource', modifiers: [buff(2)] }],
+  },
+  11247: { spell: HIDDEN.cloneSource, targets: { empty: true }, effects: [{ type: 'cloneSource' }], times: 2 }, // Ash Mephyt
+  11258: { // Zen'Rui, the Blightspawned
+    spell: 20538, targets: { side: 'enemy', maxAtk: 2, near: 'source' },
+    effects: [{ type: 'comeBackAsMine', with: [{ type: 'Modifier', buffs: { atk: 2, maxHP: 2 }, absolute: ['atk', 'maxHP'], heals: true, removable: false }] }],
+  },
+  11274: { // Keeper of the Vale
+    spell: 20508, targets: ALLY,
+    effects: [{ type: 'copyToHand', with: [
+      { type: 'Modifier', buffs: { atk: 1, maxHP: 1 }, absolute: ['atk', 'maxHP'], removable: false },
+      { type: 'ModifierManaCostChange', buffs: { manaCost: 1 }, absolute: ['manaCost'], removable: false },
+    ] }],
+  },
+  11303: aura(40016, aura(40018, aura(40017))), // Slothguard Letharus
 };
+
+for (const { spell } of Object.values(SECOND_CHOICES)) if (!Object.values<number>(HIDDEN).includes(spell)) SPELLS[spell] = { targets: 'anywhere', area: 'nowhere', effects: [] };

@@ -89,6 +89,8 @@ module.exports = (SDK) => {
     },
     ModifierAttackEqualsHealth(left, spec) { spec.buffs = { atk: 0 }; }, // kept up to date by the ability itself
     ModifierCannotBePlayedCataclysm() {},
+    ModifierOpeningGambitActivateFollowupsOnlyIfSpellsPlayed() {}, // its card's second choice says so
+    ModifierOpeningGambitExecuteSpellEffect(left, spec) { spec.summon = flag(left, 'spellId'); },
     ModifierOpeningGambitApplyModifiersToGeneral: affects('applyToOwnGeneral', 'applyToEnemyGeneral'),
     ModifierDyingWishApplyModifiersToGenerals: affects('includeMyGeneral', 'includeOppGeneral'),
     ModifierOpeningGambitDestroyManaCrystal(left, spec) { spec.affects = [flag(left, 'takeFromOwner') ? 'me' : 'opponent']; },
@@ -287,6 +289,8 @@ module.exports = (SDK) => {
     const reach = [...(left.auraIncludeBoard ?? true ? ['board'] : []), ...(left.auraIncludeHand ? ['hand'] : []), ...(left.auraIncludeSignatureCards ? ['spell'] : [])];
     if (reach.length && reach.join() !== 'board') made.reaches = reach;
     if (kind === undefined && !inside.unit && reach.includes('hand') && type === 'Modifier') made.kind = 'unit'; // unless it says otherwise
+    const isOnTile = owner !== undefined && SDK.GameSession.getCardCaches().getCardById(owner)?.getType() === SDK.CardType.Tile;
+    if (kind === undefined && made.self && isOnTile) made.kind = 'unit'; // likewise, so not the tile itself
     const races = left.auraFilterByRaceIds ?? [];
     if (races.length > 1) throw new Unknown('an aura for several tribes');
     if (races.length) [made.race] = races;
