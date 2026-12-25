@@ -113,7 +113,10 @@ fn lyonar_and_songhai(table: &mut Table) {
     let is_ranged = |r: &R, _: Ix, _: &M, a: Act| has_kind(r.card(r.hit(a)), T::ModifierRanged);
     let buff_ranged = summoning_if(is_ranged, |r, _, m, a| r.give(r.hit(a), &m.gives));
     table.set(T::ModifierSummonWatchApplyModifiersToRanged, buff_ranged);
-    table.set(T::ModifierMyAttackWatchApplyModifiers, attacking(|r, card, m, _| r.give(card, &m.gives)));
+    table.set(
+        T::ModifierMyAttackWatchApplyModifiers,
+        attacking(|r, card, m, _| r.give(if m.affects.is_empty() { card } else { r.my_general(card) }, &m.gives)),
+    );
     table.set(T::ModifierStartTurnWatchRemoveEntity, start_of_turn(leave).identity(Identity::Yes)); // Pandatentiary's Panddos
 }
 

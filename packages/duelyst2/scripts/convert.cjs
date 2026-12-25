@@ -6,7 +6,7 @@
 /** Texts, looks, and what the class of the ability implies anyway. */
 const IGNORED = new Set([
   'type', 'isInherent', 'managedByCard', 'isHiddenToUI', 'hideAsModifierType', 'auraModifierId', 'durationRespectsBonusTurns',
-  'spawnSilently', 'bonusMaxManaLimit', 'manaCostModifierAttributes', 'relatedCards', 'keywordClassesToInclude', 'fxResource', 'isStacking',
+  'spawnSilently', 'manaCostModifierAttributes', 'relatedCards', 'keywordClassesToInclude', 'fxResource', 'isStacking',
   'includeRandomness', 'prioritizeLastTile',
 ]);
 const TEXT = /^(applied)?(name|description|def)|Name$|Description$|description|resource|fx|animId/i;
@@ -23,7 +23,8 @@ class Unknown extends Error {}
 
 /** Those that do something else than the original's ability of that name. */
 const CHANGED = new Set(['ModifierDealDamageWatchControlEnemyMinionUntilEOT', 'ModifierEphemeral', 'ModifierOpeningGambitLifeGive', 'ModifierSpiritScribe',
-  'ModifierSummonWatchNearbyApplyModifiers', 'ModifierDyingWishReduceManaCostOfDyingWish']);
+  'ModifierSummonWatchNearbyApplyModifiers', 'ModifierDyingWishReduceManaCostOfDyingWish',
+  'ModifierDynamicCountModifySelfByShadowTilesOnBoard', 'ModifierApplyModifiersToSelfByDynamicBoardCount']);
 /** Where these summon. The kernel knows, unless it is somewhere else than usual. */
 const HERE = '0,0';
 const AROUND = '-1,0 1,0 0,-1 0,1 -1,-1 1,1 1,-1 -1,1';
@@ -90,7 +91,7 @@ module.exports = (SDK) => {
     ModifierMyGeneralDamagedWatchDamageNearby: usually({ includeAllies: false }),
     ModifierEndTurnWatchDamageAllMinions: usually({ auraRadius: EVERYWHERE }),
     ModifierEndTurnWatchDamageNearbyEnemy: usually({ damageGenerals: false }),
-    ModifierEndTurnWatchHealNearby: usually({ healGeneral: false }),
+    ModifierEndTurnWatchHealNearby(left, spec) { if (flag(left, 'healGeneral')) spec.alsoGenerals = true; },
     ModifierKillWatchHealSelf: usually({ includeAllies: false, includeGenerals: true }),
     ModifierKillWatchRefreshExhaustion: usually({ includeAllies: false }, (left, spec) => { if (flag(left, 'includeGenerals')) spec.alsoGenerals = true; }),
     ModifierGrow(left) { delete left.growValue; }, // the buff says so too
@@ -114,8 +115,64 @@ module.exports = (SDK) => {
     PlayerModifierStartTurnGainBonusMana: as('manaAmount', 'amount'),
     ModifierDyingWishPutCardInHandClean(left, spec) { spec.summon ??= owner; }, // itself, if it names no other
     ModifierTakeDamageWatchCloneSelf(left, spec) { spec.summon = owner; },
+    ModifierMyAttackWatchApplyModifiers(left, spec) { if (flag(left, 'applyToGeneral')) spec.affects = ['me']; },
+    ModifierOpeningGambitPutCardInHand(left, spec) {
+      if (flag(left, 'fillHand')) spec.count = 0; // as many as there is room for
+      else as('count', 'count')(left, spec);
+      if (spec.count === undefined) delete spec.count;
+    },
+    ModifierDyingWishEquipArtifact: as('cardDataOrIndexToEquip', 'summon'),
+    ModifierGateway: usually({ spawnForOpponent: false }),
+    ModifierDealDamageWatchSpawnEntityOnTarget: usually({ enemyOnly: false, excludeGeneral: false }),
+    ModifierStartTurnWatchStealGeneralHealth: as('stealAmount', 'amount'),
+    ModifierEndTurnWatchDamageAndBuffRandom(left, spec) {
+      delete left.attackBuff; delete left.healthBuff; // the buff says so too
+      spec.gives = [convert(flag(left, 'modifierContextObject'))];
+    },
+    ModifierEndTurnWatchSpawnD2Egg(left, spec) { for (const tile of spec.tiles ?? []) delete tile.flipXForP2; delete left.cardDataOrIndexToSpawn.name; },
+    ModifierSummonWatchNearbyApplyModifiersOncePerTurn: usually({ useCount: 1 }),
+    ModifierOpeningGambitDamageAndApplyModifiers(left) {
+      expect(filtersOf(left), 'isAlly,isOther');
+      expect(tiles(flag(left, 'pattern')), AROUND);
+    },
+    ModifierImmuneToDamageFromHigherAttack: as('attackValue', 'amount'),
+    ModifierApplyModifiersToSelfByDynamicBoardCount(left, spec) {
+      const pattern = tiles(flag(left, 'searchPattern'));
+      const isWhole = pattern.split(' ').length === 45 && flag(left, 'useSourcePosition') === false;
+      if (!isWhole) expect(pattern, AROUND);
+      const filters = filtersOf(left);
+      if (filters !== 'isAlly') expect(filters, 'isAlly,hasModifier ModifierWall');
+      spec.reaching = { to: 'allies', radius: isWhole ? EVERYWHERE : 1, generals: true, ...(isWhole ? { self: true } : {}), ...(filters === 'isAlly' ? {} : { having: 'ModifierWall' }), grants: [] };
+    },
+    ModifierOpeningGambitApplyModifiers(left, spec) {
+      if (!left.auraIncludeEnemy && !left.auraIncludeGeneral) return;
+      const { auraIncludeAlly, auraIncludeEnemy, auraRadius, auraIncludeGeneral, auraIncludeSelf } = left;
+      spec.reaching = { to: auraIncludeAlly ? (auraIncludeEnemy ? 'everyone' : 'allies') : 'enemies', radius: auraRadius, generals: auraIncludeGeneral, ...(auraIncludeSelf ? { self: true } : {}), grants: [] };
+      for (const key of Object.keys(left)) if (key.startsWith('aura')) delete left[key];
+    },
+    ModifierApplyModifiersToSelfIfGeneralDamagedThisTurn: usually({ filterAllied: true }),
+    ModifierGiveStatsOnPlayArtifactSingleUse: usually({ giveAttack: true, giveHealth: false }),
+    ModifierSpellWatchBuffOtherAlliesByRace(left, spec) {
+      spec.race = flag(left, 'validRaceId');
+      spec.gives = [stats(flag(left, 'atkBuffVal'), flag(left, 'maxHPBuffVal'))];
+    },
+    ModifierStartTurnWatchDamageBothGenerals: usually({ everyTurn: true }, (left, spec) => {
+      const [mine, theirs] = [flag(left, 'allyDamage'), flag(left, 'enemyDamage')];
+      expect(mine, theirs);
+      spec.amount = mine;
+    }),
+    ModifierDyingWishRespawnBehindGeneral: usually({ spawnCount: 1 }),
+    ModifierOpeningGambitAddRandomCardToHand(left, spec) { spec.summonFrom = [{ token: false, general: false, hidden: false }]; },
+    ModifierOpeningGambitApplyModifiersToSelfByDynamicBoardCount: usually({ includeEnemy: true }, (left) => expect(tiles(flag(left, 'searchPattern')), AROUND)),
+    ModifierOpeningGambitBuffSelfByHandCount: usually({ useOpponentHand: true }),
+    ModifierOpeningGambitGainHighestAttack: usually({ allyOnly: true }),
     ModifierBackupGeneral(left, spec) { worksIn(left, spec, ['board']); },
   };
+
+  const expect = (found, wanted) => { if (found !== wanted) throw new Unknown(`${JSON.stringify(found)} in place of ${JSON.stringify(wanted)}`); };
+  const tiles = (pattern) => pattern.map(({ x, y }) => `${x},${y}`).join(' ');
+  const filtersOf = (left) => flag(left, 'filters').map(({ type, context }) => [type, ...Object.values(context)].join(' ')).join();
+  const stats = (atk, maxHP) => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
 
   function worksIn(left, spec, usual) {
     if (!LOCATIONS.some(([key]) => key in left)) return;
@@ -201,6 +258,7 @@ module.exports = (SDK) => {
     move('durationStartTurn', 'durationStartTurn', (n) => n || undefined);
     move('isRemovable', 'removable', (is) => (is ? isSecond || undefined : false)); // some can't be by their nature, unless it says so
     move('isCloneable', 'cloneable', (is) => (is ? undefined : false));
+    move('bonusMaxManaLimit', 'bonusManaLimit', (n) => n || undefined);
     move('cardDrawChange', 'extraDraws');
     move('replaceCardChange', 'extraReplaces');
     move('resetsDamage', 'heals', (does) => does || undefined);

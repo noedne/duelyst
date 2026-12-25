@@ -297,6 +297,11 @@ pub fn mana_crystals(state: &GameState, player: Player) -> i32 {
     state.player(player).max_mana + bonus_mana(state, player)
 }
 
+/// The most mana crystals a player can have.
+pub fn mana_limit(ctx: &Context, state: &GameState, player: Player) -> i32 {
+    ctx.rules.max_mana + state.general(player).modifiers.iter().filter(|m| m.active).map(|m| m.bonus_mana_limit).sum::<i32>()
+}
+
 // ---- Movement, reach and targets ----
 
 /// Acts by itself at the start of its owner's turn, and takes no orders: a Battle Pet, unless tamed.

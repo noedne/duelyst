@@ -169,6 +169,17 @@ names! {
         ModifierImmuneToAttackIfNotDamaged, ModifierImmuneToSpells, ModifierPreventAllHealing, modifierRedirectDamageInfront,
         ModifierOpeningGambitBuffBySpendingMana, ModifierOpeningGambitReplenishManaTiles, ModifierAdjustManaCostByMinionsOnBoard,
         ModifierTakeDamageWatchCloneSelf, PlayerModifierStartTurnGainBonusMana,
+        ModifierHealMinionWatchPutCardInHand, ModifierHealMinionWatchSummonNearby, ModifierAttackWatchThiefOfMoments, ModifierDisappearIfAttacked,
+        ModifierMyMoveWatchAnyReasonCrane, ModifierMyMoveWatchAnyReasonApplyModifiers, ModifierMyMoveWatchAnyReasonRemoveModifier,
+        ModifierDyingWishEquipArtifact, ModifierGateway, ModifierGeneralDealsDoubleDamage, ModifierDealDamageWatchHealMyGeneralDynamic,
+        ModifierOpeningGambitSacrificeNearbyBuffSelfSpawnEntity, ModifierDealDamageWatchSpawnEntityOnTarget, ModifierStartTurnWatchStealGeneralHealth,
+        ModifierEndTurnWatchDamageAndBuffRandom, ModifierEndTurnWatchSpawnD2Egg, ModifierSummonWatchNearbyApplyModifiersOncePerTurn,
+        ModifierEndTurnWatchApplyModifiersToGeneral, ModifierOpeningGambitDamageAndApplyModifiers, ModifierImmuneToDamageFromHigherAttack,
+        ModifierApplyModifiersToSelfByDynamicBoardCount, ModifierStunWhenDamaged, ModifierApplyModifiersToSelfIfGeneralDamagedThisTurn,
+        ModifierCanOnlyAttackGeneral, ModifierGiveStatsOnPlayArtifactSingleUse, ModifierSpellWatchBuffOtherAlliesByRace,
+        ModifierStartTurnWatchDamageBothGenerals, ModifierTakeDamageWatchApplyModifiers, ModifierDyingWishRespawnBehindGeneral,
+        ModifierOpeningGambitAddRandomCardToHand, ModifierOpeningGambitApplyModifiersToSelfByDynamicBoardCount, ModifierOpeningGambitBuffSelfByHandCount,
+        ModifierMyAttackWatchHealGeneral, ModiferMyCounterattackWatchDamageGeneral, ModifierOpeningGambitGainHighestAttack, ModifierFading,
     }
 }
 

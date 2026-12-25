@@ -827,6 +827,8 @@ export interface ModifierSpec {
   /** For Hsuku: one of these as well as one of those. */
   orGives?: ModifierSpec[];
   bonusMana?: number;
+  /** How many more mana crystals its player can have. For Duelyst II, and the Rust kernel only. */
+  bonusManaLimit?: number;
   aura?: Aura;
   backstabBonus?: number;
   /** Damage or healing done, or damage absorbed. */

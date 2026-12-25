@@ -165,6 +165,9 @@ pub fn growing(run: impl Fn(&mut R, Ix, &M) + S) -> Behaviour {
 
 /// Your minions that moved, were teleported somewhere else, or swapped places.
 pub fn my_minions_moved(r: &R, card: Ix, action: Act) -> Vec<Ix> {
+    units_moved(r, action).filter(|&unit| r.is_friend(unit, card) && !r.is_general(unit)).collect()
+}
+pub fn units_moved(r: &R, action: Act) -> impl Iterator<Item = Ix> + use<> {
     let a = r.action(action);
     let moved = match a.ty {
         A::MoveAction => [a.source, None],
@@ -175,7 +178,7 @@ pub fn my_minions_moved(r: &R, card: Ix, action: Act) -> Vec<Ix> {
         A::SwapUnitsAction => [a.source, a.target],
         _ => [None, None],
     };
-    moved.into_iter().flatten().filter(|&unit| r.is_friend(unit, card) && !r.is_general(unit)).collect()
+    moved.into_iter().flatten()
 }
 pub fn is_casting(r: &R, a: &Action) -> bool {
     matches!(a.ty, A::PlayCardFromHandAction | A::PlaySignatureCardAction) && target_kind(r, a) == Some(Kind::Spell)

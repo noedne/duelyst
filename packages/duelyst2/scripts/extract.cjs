@@ -18,7 +18,7 @@ const isForOnePlayer = (id) => id >= 100000 && id < 200000;
 const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide]);
 
 const NAMES = fs.readFileSync(path.join(__dirname, '../../../crates/kernel/src/names.rs'), 'utf8');
-const KNOWN = new Set(NAMES.slice(0, NAMES.indexOf('ActionType {')).match(/\b\w*[mM]od\w+\b/g));
+const KNOWN = new Set(NAMES.slice(0, NAMES.indexOf('ActionType {')).match(/\b(?:\w*[mM]od\w+|OpeningGambit\w+)\b/g));
 
 const TEXTS = path.join(ROOT, 'app/localization/locales/en');
 const english = (key) => {
@@ -51,7 +51,10 @@ function abilitiesOf(contexts, id) {
 function describe(card) {
   const kind = KIND[card.getType()];
   const isUnit = kind === 'unit';
-  const { abilities, lacks } = kind === 'artifact' || kind === 'spell' ? abilitiesOf(card.targetModifiersContextObjects ?? [], card.getId()) : abilitiesOf(card.modifiersContextObjects ?? [], card.getId());
+  const isGiven = kind === 'artifact' || kind === 'spell';
+  const own = abilitiesOf(card.modifiersContextObjects ?? [], card.getId());
+  const given = isGiven ? abilitiesOf(card.targetModifiersContextObjects ?? [], card.getId()) : { abilities: [], lacks: [] };
+  const lacks = [...new Set([...own.lacks, ...given.lacks])];
   return {
     id: card.getId(),
     name: english(card.getName()),
@@ -66,7 +69,8 @@ function describe(card) {
     ...(kind === 'spell' && !card.getTargetsSpace() && !card.getAppliesSameEffectToMultipleTargets() ? { direct: true } : {}),
     ...(card._private.followups.length ? { followUps: card._private.followups.length } : {}),
     ...(card.constructor.name !== { unit: 'Unit', artifact: 'Artifact', tile: 'Tile' }[kind] && kind !== 'spell' ? { class: card.constructor.name } : {}),
-    ...(abilities.length ? { [{ spell: 'applies', artifact: 'gives' }[kind] ?? 'abilities']: abilities } : {}),
+    ...(own.abilities.length ? { abilities: own.abilities } : {}),
+    ...(given.abilities.length ? { [kind === 'spell' ? 'applies' : 'gives']: given.abilities } : {}),
     ...(lacks.length ? { lacks } : {}),
   };
 }

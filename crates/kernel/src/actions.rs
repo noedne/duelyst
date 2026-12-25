@@ -423,12 +423,12 @@ pub fn execute(r: &mut R, action: Act) {
 
         A::BonusManaAction => {
             let Some(owner) = r.owner(target.expect("a card")) else { return };
-            let bonus_mana = Some(amount.unwrap_or(1).min(r.ctx.rules.max_mana - available_mana(&r.state, owner)));
+            let bonus_mana = Some(amount.unwrap_or(1).min(mana_limit(r.ctx, &r.state, owner) - available_mana(&r.state, owner)));
             let spec = ModifierSpec { bonus_mana, duration_end_turn: Some(1), ..ModifierSpec::new(T::PlayerModifierManaModifier) };
             apply(r, r.state.general_of(owner), spec);
         }
         A::BonusManaCoreAction => {
-            if mana_crystals(&r.state, player) < r.ctx.rules.max_mana {
+            if mana_crystals(&r.state, player) < mana_limit(r.ctx, &r.state, player) {
                 r.state.player_mut(player).max_mana += 1;
             }
         }
@@ -542,7 +542,7 @@ fn start_turn(r: &mut R) {
         }
     }
     let left = available_mana(&r.state, ended);
-    let (max_mana, turn) = (r.ctx.rules.max_mana, r.state.turn);
+    let (max_mana, turn) = (mana_limit(r.ctx, &r.state, opponent_of(ended)), r.state.turn);
     let player = r.state.player_mut(opponent_of(ended));
     // Player 2 starts with an extra mana, so nobody gains any on the first turn change.
     if player.max_mana < max_mana && turn > 1 {

@@ -1023,6 +1023,9 @@ pub struct ModifierSpec {
     #[serde(default)]
     pub or_gives: Vec<Spec>,
     pub bonus_mana: Option<i32>,
+    /// How many more mana crystals its player can have. Only for Duelyst II.
+    #[serde(default)]
+    pub bonus_mana_limit: i32,
     pub aura: Option<Box<Aura>>,
     #[serde(default)]
     pub backstab_bonus: i32,
