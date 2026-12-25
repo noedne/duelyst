@@ -408,9 +408,10 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
             draw_until_full(r, player);
         }
         Does::SwapWithGeneral {} => r.submit(act(A::SwapUnitsAction).by(player).from(general(r)).on(unit!())),
-        Does::CopyToHand {} => {
+        Does::CopyToHand { with: more } => {
             let unit = unit!();
-            let with = identity_of(r, unit);
+            let mut with = identity_of(r, unit);
+            with.extend(more.iter().cloned());
             r.submit(act(A::PutCardInHandAction).by(player).summon(r.card(unit).id).with(with));
         }
         Does::HealthBecomesAttack {} => {
@@ -1239,6 +1240,36 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
         Does::DestroyFirstInHand {} => {
             if let Some(&card) = r.state.hand_of(player).first() {
                 r.submit(act(A::RemoveCardFromHandAction).by(player).on(card).option(Opt::Destroyed));
+            }
+        }
+        // Comes out again when the one that ate it dies.
+        Does::Swallow {} => {
+            let unit = unit!();
+            r.submit(act(A::RemoveAction).by(player).on(unit));
+            if let Some(eater) = source_unit(r) {
+                let (summon, summon_with, summon_for) = (Some(r.card(unit).id), identity_of(r, unit), r.owner(unit));
+                apply(r, eater, ModifierSpec { summon, summon_with, summon_for, ..ModifierSpec::new(T::ModifierDyingWishSpawnEntity) });
+            }
+        }
+        Does::ComeBackAsMine { with } => {
+            let unit = unit!();
+            r.submit(kill(unit));
+            let mut all = identity_of(r, unit);
+            all.extend(with.iter().cloned());
+            r.submit(silently().to(tile).summon(r.card(unit).id).with(all));
+        }
+        // Its abilities that act as a turn starts, ends, or takes them away.
+        Does::TakeTurn {} => {
+            let unit = unit!();
+            let indices: Vec<u32> = r.card(unit).modifiers.iter().map(|m| m.index).collect();
+            for index in indices {
+                if r.card(unit).modifiers.iter().any(|m| m.index == index && m.active) {
+                    let m = r.m(unit, index);
+                    let behaviour = behaviour::of(m.ty);
+                    for hook in [&behaviour.start_turn, &behaviour.end_turn, &behaviour.expired].into_iter().flatten() {
+                        hook(r, unit, &m);
+                    }
+                }
             }
         }
         Does::EndTurn {} => r.submit(act(A::EndTurnAction).by(player)),

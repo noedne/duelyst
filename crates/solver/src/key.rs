@@ -156,9 +156,10 @@ impl Walk<'_> {
             self.put(number);
         }
         self.flags(&[follow_up.is_some()]);
-        if let Some(PendingFollowUp { card, choice, snapshot: _ }) = follow_up {
+        if let Some(PendingFollowUp { card, choice, chosen, snapshot: _ }) = follow_up {
             // The solver never cancels, so it needs no snapshot.
             self.card(*card);
+            self.list(chosen, |walk, tile| walk.maybe_tile(Some(*tile)));
             let hash = self.describe(choice, |_| false).0;
             self.keys.out.extend_from_slice(&hash.to_le_bytes());
         }

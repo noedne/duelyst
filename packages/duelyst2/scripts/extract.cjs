@@ -19,7 +19,11 @@ const isForOnePlayer = (id) => id >= 100000 && id < 200000;
 
 /** Cards of the original, or of no set, that Duelyst II's put into play. */
 const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide, Cards.Spell.TrueStrike,
-  Cards.Spell.d2_Malice, Cards.Spell.d2_DarkBargainMode1, Cards.Spell.d2_DarkBargainMode2, Cards.Spell.d2_DarkBargainMode3, Cards.Spell.d2_SpellDestroyOffBoard, Cards.Faction4.d2_Husk, Cards.Faction3.d2_IronDervish]);
+  Cards.Spell.d2_Malice, Cards.Spell.d2_DarkBargainMode1, Cards.Spell.d2_DarkBargainMode2, Cards.Spell.d2_DarkBargainMode3, Cards.Spell.d2_SpellDestroyOffBoard, Cards.Spell.d2_FollowupDraugarLord, Cards.Faction4.d2_Husk, Cards.Faction3.d2_IronDervish]);
+
+/** The hidden spells that carry out second choices the original doesn't have. */
+const CHOICES = new Set(['d2_FollowupOmnivorusCube', 'd2_FollowupGloomchaser', 'FollowupKillTargetByCost', 'FollowupKillAllyDrawTwo', 'FollowupSpawnHatchlingEggNearbyGeneral',
+  'ActivateTurnWatch', 'd2_FollowupDamageAndBuff', 'FollowupKillAndResummonEnemy', 'd2_AddMiniToHand'].map((name) => Cards.Spell[name]));
 
 const NAMES = fs.readFileSync(path.join(__dirname, '../../../crates/kernel/src/names.rs'), 'utf8');
 const KNOWN = new Set(NAMES.slice(0, NAMES.indexOf('ActionType {')).match(/\b(?:\w*[mM]od\w+|OpeningGambit\w+)\b/g));
@@ -93,7 +97,7 @@ function main() {
   const every = SDK.GameSession.getCardCaches().getCards();
   const cards = every.filter((card) => !card.getIsLegacy() && !Cards.getIsPrismaticCardId(card.getId()) && !Cards.getIsSkinnedCardId(card.getId()));
   const older = every.filter((card) => OLDER.has(card.getId()));
-  const used = [...cards.filter((card) => card.getCardSetId() === CardSet.d2_Core && !isForOnePlayer(card.getId())), ...older];
+  const used = [...cards.filter((card) => card.getCardSetId() === CardSet.d2_Core && !isForOnePlayer(card.getId())), ...older, ...every.filter((card) => CHOICES.has(card.getId()))];
   const described = used.map(describe).sort((a, b) => a.id - b.id);
   write('extracted.json', described);
   write('pool.json', [...cards, ...older].map((card) => ({

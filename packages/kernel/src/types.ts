@@ -130,11 +130,13 @@ export interface FollowUp extends Casting {
    * Offered only if enough MECHAZ0R parts have been played since the last one was built, or
    * if one of your minions has died, or if your deck has a copy of a card.
    */
-  needs?: 'mechaz0r' | 'fallenMinion' | { inDeck: number };
+  needs?: 'mechaz0r' | 'fallenMinion' | { inDeck: number } | /** You played a spell this turn. Only for Duelyst II, and the Rust kernel only. */ 'spell';
   /** How many times to ask. Once by default. */
   times?: number;
   /** Yet another choice, starting from the tile this one was aimed at. */
   then?: FollowUp;
+  /** Starts from the card that offered the choice before it instead. For Duelyst II, and the Rust kernel only. */
+  sameSource?: true;
 }
 
 /** A group of units. Generals are left out unless asked for. */
@@ -199,7 +201,8 @@ export type Targets =
     /** On the same side as the unit on the source's tile. */ sideOfSource?: true;
   })
   /** Any tile at all next to the source. */
-  | { anyTile: true; near: 'source' }
+  /** `notChosen`: not where an earlier choice of this card went. For Duelyst II, and the Rust kernel only. */
+  | { anyTile: true; near: 'source'; notChosen?: true }
   /** A tile with no unit on it. */
   | {
     empty: true;
@@ -328,7 +331,13 @@ export type RustEffect =
   | { type: 'bargain'; spells: [number, number, number]; cost: number }
   /** On the tiles above and below your general that are free. */
   | { type: 'summonAboveAndBelow'; card: number }
-  | { type: 'destroyFirstInHand' };
+  | { type: 'destroyFirstInHand' }
+  /** Takes it off the board. It comes back when the source dies, for the same player. */
+  | { type: 'swallow' }
+  /** Destroys it, and summons a fresh one for you. */
+  | { type: 'comeBackAsMine'; with: ModifierSpec[] }
+  /** Its abilities act as they do at the start and the end of a turn. */
+  | { type: 'takeTurn' };
 export type EffectOf<T extends Effect['type']> = Extract<Effect, { type: T }>;
 export type Effect = { when?: When } & (
   | RustEffect
@@ -504,7 +513,7 @@ export type Effect = { when?: When } & (
   | { type: 'bamboozle'; card: number }
   | { type: 'swapWithGeneral' }
   /** A fresh copy goes to your hand. */
-  | { type: 'copyToHand' }
+  | { type: 'copyToHand'; /** For Duelyst II, and the Rust kernel only. */ with?: ModifierSpec[] }
   /** Its health becomes its Attack. */
   | { type: 'healthBecomesAttack' }
   /** Its general's player loses this many mana crystals. */
