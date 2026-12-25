@@ -87,6 +87,8 @@ module.exports = (SDK) => {
       affects('applyToOwnPlayer', 'applyToEnemyPlayer')(left, spec);
       for (const key of Object.keys(left)) if (/^\d+$/.test(key)) delete left[key]; // a text spread by mistake
     },
+    ModifierAttackEqualsHealth(left, spec) { spec.buffs = { atk: 0 }; }, // kept up to date by the ability itself
+    ModifierCannotBePlayedCataclysm() {},
     ModifierOpeningGambitApplyModifiersToGeneral: affects('applyToOwnGeneral', 'applyToEnemyGeneral'),
     ModifierDyingWishApplyModifiersToGenerals: affects('includeMyGeneral', 'includeOppGeneral'),
     ModifierOpeningGambitDestroyManaCrystal(left, spec) { spec.affects = [flag(left, 'takeFromOwner') ? 'me' : 'opponent']; },

@@ -19,7 +19,7 @@ const isForOnePlayer = (id) => id >= 100000 && id < 200000;
 
 /** Cards of the original, or of no set, that Duelyst II's put into play. */
 const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide, Cards.Spell.TrueStrike,
-  Cards.Spell.d2_Malice, Cards.Faction4.d2_Husk, Cards.Faction3.d2_IronDervish]);
+  Cards.Spell.d2_Malice, Cards.Spell.d2_DarkBargainMode1, Cards.Spell.d2_DarkBargainMode2, Cards.Spell.d2_DarkBargainMode3, Cards.Spell.d2_SpellDestroyOffBoard, Cards.Faction4.d2_Husk, Cards.Faction3.d2_IronDervish]);
 
 const NAMES = fs.readFileSync(path.join(__dirname, '../../../crates/kernel/src/names.rs'), 'utf8');
 const KNOWN = new Set(NAMES.slice(0, NAMES.indexOf('ActionType {')).match(/\b(?:\w*[mM]od\w+|OpeningGambit\w+)\b/g));
@@ -59,6 +59,9 @@ function describe(card) {
   const own = abilitiesOf(card.modifiersContextObjects ?? [], card.getId());
   const given = isGiven ? abilitiesOf(card.targetModifiersContextObjects ?? [], card.getId()) : { abilities: [], lacks: [] };
   const lacks = [...new Set([...own.lacks, ...given.lacks])];
+  const summoned = kind === 'spell' ? card.cardDataOrIndexToSpawn : undefined;
+  const onSummoned = [...summoned?.additionalModifiersContextObjects ?? [], ...summoned?.additionalInherentModifiersContextObjects ?? []];
+  const summonsWith = abilitiesOf(onSummoned, card.getId()).abilities;
   return {
     id: card.getId(),
     name: english(card.getName()),
@@ -75,6 +78,7 @@ function describe(card) {
     ...(card.constructor.name !== { unit: 'Unit', artifact: 'Artifact', tile: 'Tile' }[kind] && kind !== 'spell' ? { class: card.constructor.name } : {}),
     ...(own.abilities.length ? { abilities: own.abilities } : {}),
     ...(given.abilities.length ? { [kind === 'spell' ? 'applies' : 'gives']: given.abilities } : {}),
+    ...(summonsWith.length ? { summonsWith } : {}),
     ...(lacks.length ? { lacks } : {}),
   };
 }

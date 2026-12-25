@@ -1,7 +1,7 @@
 //! Read-only questions about a game: stats, positions, reach and targets. As `queries.ts`.
 
 use crate::names::ModifierType as T;
-use crate::rules::{EGG, MECHAZ0R_PARTS};
+use crate::rules::{D2_EGG, EGG, MECHAZ0R_PARTS};
 use crate::types::*;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -429,6 +429,9 @@ pub fn must_attack_elsewhere(state: &GameState, unit_ix: Ix, target: &Card) -> b
 pub fn is_behind(tile: Position, unit: &Card) -> bool {
     tile.y == unit.at.y && tile.x == unit.at.x + if unit.owner == Some(0) { -1 } else { 1 }
 }
+pub fn behind(unit: &Card) -> Position {
+    at(unit.at.x + if unit.owner == Some(0) { -1 } else { 1 }, unit.at.y)
+}
 /// The next tile towards the side the unit's owner plays against.
 pub fn in_front_of(unit: &Card, tile: Position) -> Position {
     at(tile.x + if unit.owner == Some(0) { 1 } else { -1 }, tile.y)
@@ -479,6 +482,8 @@ pub fn matches(ctx: &Context, unit: &Card, filter: &UnitFilter, player: Player) 
         && filter.having_kind.is_none_or(|ty| has_kind(unit, ty))
         && filter.damaged.is_none_or(|wanted| hurt() == wanted)
         && (!filter.not_battle_pet || !carries(unit, T::ModifierBattlePet))
+        && filter.not_race.is_none_or(|race| !belongs_to(ctx, unit, race))
+        && filter.token_or.is_none_or(|ty| is_token(ctx, unit) || carries(unit, ty))
         && (!filter.on_enemy_half || is_on_half(ctx, unit.at, opponent_of(player)))
 }
 
@@ -519,8 +524,10 @@ pub fn can_target(ctx: &Context, state: &GameState, player: Player, targets: &Ta
         Targets::Unit(_, t) => t.near,
         _ => None,
     };
-    // Nor where the cards that led to this choice were aimed. Only Rasha's Curse can be.
-    if near != Some(Near::EnemyGeneral) && std::iter::successors(source, |s| Some(state.card(s.follow_up_of?))).any(|s| s.at == tile) {
+    // Nor where the cards that led to this choice were aimed. Only Rasha's Curse can be, and Duelyst II's Counterpoise.
+    let again = matches!(targets, Targets::Unit(_, t) if t.again) || near == Some(Near::EnemyGeneral);
+    let again = again || matches!(targets, Targets::Bargain);
+    if !again && std::iter::successors(source, |s| Some(state.card(s.follow_up_of?))).any(|s| s.at == tile) {
         return false;
     }
     let those = |filter: &UnitFilter| state.board_cards().filter(|(_, c)| matches(ctx, c, filter, player)).count();
@@ -538,6 +545,12 @@ pub fn can_target(ctx: &Context, state: &GameState, player: Player, targets: &Ta
         Targets::Middle => block_around(ctx, tile).is_some(),
         Targets::NotTopOrBottom => tile.y > 0 && tile.y < ctx.rules.board.rows - 1,
         Targets::IfTwo(filter) => those(filter) >= 2,
+        // It costs another card in hand. Each of its spells is there once.
+        Targets::Bargain => {
+            let others = state.hand_of(player).len() - usize::from(source.is_none());
+            let mut before = std::iter::successors(source, |s| Some(state.card(s.follow_up_of?)));
+            others > 0 && bargain_at(ctx, state, player, tile).is_some_and(|which| before.all(|s| s.bargain != Some(which)))
+        }
         Targets::Occupied => state.board_cards().any(|(_, c)| c.at == tile),
         Targets::Tile(targets) => {
             if !is_near() {
@@ -581,6 +594,22 @@ pub fn can_target(ctx: &Context, state: &GameState, player: Player, targets: &Ta
             if targets.not_spent_eggs && unit.id == EGG && !carries(unit, T::ModifierEgg) {
                 return false;
             }
+            if targets.not_spent_d2_eggs && unit.id == D2_EGG && !carries(unit, T::ModifierD2Egg) {
+                return false;
+            }
+            if targets.pair_of_side {
+                let same =
+                    state.board_cards().filter(|(_, c)| matches(ctx, c, filter, player) && (c.owner == Some(player)) == (unit.owner == Some(player)));
+                if same.count() < 2 {
+                    return false;
+                }
+            }
+            if targets.side_of_source {
+                let first = source.and_then(|s| state.unit_at(s.at)).map(|ix| state.card(ix).owner);
+                if first.is_none_or(|owner| (owner == Some(player)) != (unit.owner == Some(player))) {
+                    return false;
+                }
+            }
             if targets.behind_general && !is_behind(tile, state.general(player)) {
                 return false;
             }
@@ -603,6 +632,22 @@ pub fn can_target(ctx: &Context, state: &GameState, player: Player, targets: &Ta
             let atk = |c: &Card| stats_of(ctx, c).atk;
             !targets.weakest || !state.board_cards().any(|(_, c)| matches(ctx, c, filter, player) && atk(c) < atk(unit))
         }
+    }
+}
+
+/// Which of Dark Bargain's spells a tile stands for: the free ones above and below your general, an enemy minion's, or your general's.
+pub fn bargain_at(ctx: &Context, state: &GameState, player: Player, tile: Position) -> Option<usize> {
+    let general = state.general(player);
+    let Some(unit) = state.unit_at(tile).map(|ix| state.card(ix)) else {
+        return (ctx.on_board(tile) && tile.x == general.at.x && (tile.y - general.at.y).abs() == 1).then_some(0);
+    };
+    if is_hidden(unit) {
+        return None;
+    }
+    match (unit.owner == Some(player), unit.general) {
+        (false, false) => Some(1),
+        (true, true) => Some(2),
+        _ => None,
     }
 }
 

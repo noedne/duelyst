@@ -393,6 +393,7 @@ export function canTarget(
   for (let card = source; card && !aroundEnemy; card = card.followUpOf === undefined ? undefined : cardAt(state, card.followUpOf)) if (samePlace(card, at)) return false;
   if (targets === 'anywhere') return true;
   const unit = unitAt(state, at);
+  if (targets === 'bargain') throw new Error('Only the Rust kernel has Dark Bargain');
   if (targets === 'square') return squareFrom(ctx, at) !== null;
   if (targets === 'middle') return blockAround(ctx, at) !== null;
   if (targets === 'notTopOrBottom') return at.y > 0 && at.y < ctx.rules.board.rows - 1;

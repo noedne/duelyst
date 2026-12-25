@@ -169,6 +169,7 @@ pub fn my_minions_moved(r: &R, card: Ix, action: Act) -> Vec<Ix> {
 }
 pub fn units_moved(r: &R, action: Act) -> impl Iterator<Item = Ix> + use<> {
     let a = r.action(action);
+    let several: Vec<Ix> = a.moved.iter().map(|&(unit, _)| unit).collect();
     let moved = match a.ty {
         A::MoveAction => [a.source, None],
         A::TeleportAction | A::RandomTeleportAction | A::TeleportInFrontOfUnitAction | A::TeleportBehindUnitAction => {
@@ -178,7 +179,7 @@ pub fn units_moved(r: &R, action: Act) -> impl Iterator<Item = Ix> + use<> {
         A::SwapUnitsAction => [a.source, a.target],
         _ => [None, None],
     };
-    moved.into_iter().flatten()
+    moved.into_iter().flatten().chain(several)
 }
 pub fn is_casting(r: &R, a: &Action) -> bool {
     matches!(a.ty, A::PlayCardFromHandAction | A::PlaySignatureCardAction) && target_kind(r, a) == Some(Kind::Spell)

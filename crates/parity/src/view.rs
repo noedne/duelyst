@@ -115,7 +115,8 @@ fn modifier(m: &Modifier) -> String {
     let stats = |stats: &[Stat]| list(stats.iter().map(|stat| text(stat.as_str())));
     let mut f = Fields::default();
     f.add("type", text(m.ty.as_str())).add("active", m.active);
-    if let Some(buffs) = m.buffs {
+    // The original works out this one's when asked, so it isn't among its fields.
+    if let Some(buffs) = m.buffs.filter(|_| m.ty != T::ModifierAttackEqualsHealth) {
         let mut by = Fields::default();
         for stat in Stat::ALL {
             if let Some(n) = buffs.get(stat) {

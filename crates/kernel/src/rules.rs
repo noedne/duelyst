@@ -4,6 +4,7 @@ use crate::types::Player;
 
 pub const MANA_TILE_ID: u32 = 40001;
 pub const EGG: u32 = 411;
+pub const D2_EGG: u32 = 469; // Duelyst II's
 pub const SHADOW_CREEP: u32 = 40004;
 pub const MECHAZ0R_PARTS: i32 = 5;
 pub const MECH: u32 = 4;

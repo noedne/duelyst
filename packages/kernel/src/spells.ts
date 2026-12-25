@@ -1,6 +1,6 @@
 // What a spell does: which tiles it reaches, and what each of its effects does there.
 
-import type { Action, Card, Casting, Effect, EffectOf, ModifierSpec, ModifierType, PlayerIndex, PoolFilter, Position, When } from './types.ts';
+import type { Action, Card, Casting, Effect, EffectOf, ModifierSpec, ModifierType, PlayerIndex, PoolFilter, Position, RustEffect, When } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
   allTiles, baseAtkOf, baseMaxHpOf, blockAround, boardCards, EGG, inFrontOf, isAdjacent, belongsTo, type Context, cardAt, costOf, definitionOf,
@@ -81,6 +81,7 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
     case 'generalsDiagonals':
       return [[-1, 1], [-1, -1], [1, 1], [1, -1]].map(([dx, dy]) => ({ x: general.x + dx!, y: general.y + dy! })).filter((t) => onBoard(ctx, t));
     case 'row': return allTiles(ctx).filter((t) => t.y === at.y);
+    case 'column': case 'summonedLately': throw new Error(`Only the Rust kernel has the area ${area}`);
     case 'threeInColumn': return allTiles(ctx).filter((t) => t.x === at.x && Math.abs(t.y - at.y) <= 1);
     case 'enemiesInGeneralsColumn': {
       const enemy = generalOf(state, opponentOf(player));
@@ -179,7 +180,8 @@ interface Spot {
   /** A general is here, but can't be found. Some spells still send their damage or healing, at nobody. */
   missed: boolean;
 }
-type Effects = { [T in Effect['type']]: (spot: Spot, effect: EffectOf<T>) => void };
+type OwnEffect = Exclude<Effect, RustEffect>;
+type Effects = { [T in OwnEffect['type']]: (spot: Spot, effect: EffectOf<T>) => void };
 
 const artifactGives = (r: Resolver, id: number): readonly ModifierSpec[] => {
   const definition = definitionOf(r.ctx, id);
@@ -866,9 +868,11 @@ function dyingWishesLost(r: Resolver, player: PlayerIndex): Card[] {
 }
 
 /** Looks up the entry for this kind of effect, with the effect typed to match. */
-const run = <T extends Effect['type']>(type: T, spot: Spot, effect: EffectOf<T>): void => EFFECTS[type](spot, effect);
+const isOwn = (effect: Effect): effect is OwnEffect => effect.type in EFFECTS;
+const run = <T extends OwnEffect['type']>(type: T, spot: Spot, effect: EffectOf<T>): void => EFFECTS[type](spot, effect);
 
 function applyEffect(r: Resolver, action: Action, effect: Effect, at: Position): void {
+  if (!isOwn(effect)) throw new Error(`Only the Rust kernel has the effect ${effect.type}`);
   const { player } = action;
   const unit = unitStillAt(r, at);
   if (effect.when && !isFor(r, effect.when, at, player)) return;

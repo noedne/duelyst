@@ -6,11 +6,15 @@
 //! `cargo run --release -p duelyst-parity -- --bench themes`
 //!     time the kernel on one core, without watching what it does
 //!
+//! `cargo run --release -p duelyst-parity -- --played some-file.jsonl`
+//!     count how often each card was played from hand
+//!
 //! Needs the cards: `npm run export-cards` first.
 
 use duelyst_kernel::Engine;
-use duelyst_kernel::types::PositionSetup;
+use duelyst_kernel::types::{Command, PositionSetup};
 use duelyst_parity::{Difference, Recording, play, replay};
+use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -43,6 +47,11 @@ fn main() {
         let number = |text: &str| text.parse::<usize>().unwrap_or_else(|_| fail("--show wants a file, a line and a command"));
         return show(&games_in(name)[number(line) - 1], number(command));
     }
+    if let [flag, names @ ..] = &args[..]
+        && flag == "--played"
+    {
+        return played(names);
+    }
     let is_timing = args.first().is_some_and(|flag| flag == "--bench");
     let mut names: Vec<String> = args.into_iter().filter(|arg| arg != "--bench").collect();
     if names.is_empty() {
@@ -51,6 +60,28 @@ fn main() {
         names.sort_unstable();
     }
     if is_timing { bench(&names) } else { compare(&names) }
+}
+
+/// How often each card was played from hand, to see what a set of games really tests.
+fn played(names: &[String]) {
+    let mut engine = engine();
+    let usual = engine.context.rules.starting_mana;
+    let mut times: BTreeMap<u32, usize> = BTreeMap::new();
+    for game in names.iter().flat_map(|name| games_in(name)) {
+        engine.context.rules.starting_mana = game.starting_mana.unwrap_or(usual);
+        let mut state = engine.create_game(game.decks.as_ref().unwrap_or_else(|| fail("no decks")), game.seed, None).unwrap_or_else(|why| fail(&why));
+        for command in &game.commands {
+            if let Command::Play { hand, .. } = command
+                && let Some(card) = state.player(state.current).hand[*hand]
+            {
+                *times.entry(state.card(card).id).or_default() += 1;
+            }
+            state = engine.step(&state, command, None).unwrap_or_else(|why| fail(why)).0;
+        }
+    }
+    for (id, count) in times {
+        println!("{id} {count}");
+    }
 }
 
 fn bench(names: &[String]) {

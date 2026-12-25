@@ -192,7 +192,7 @@ names! {
         ModifierOpeningGambitDealDamageAndSplash, ModifierReplaceWatchDamagePattern, ModifierSpellWatchDamagePattern,
         ModifierSituationalBuffSelfIfHaveTribe, ModifierEndTurnWatchHealGenerals, ModifierOpeningGambitFate, ModifierBuffSelfOnManaAmount,
         ModifierCostBasedOnAvailableMana, ModifierSurroundedWatchKillAll, ModifierOpeningGambitRestoreChargeToArtifacts, ModifierPermuteHandCosts,
-        ModifierEndTurnWatchUnspentManaApplyModifiers, PlayerModifierAncestralPact, ModifierMyAttachWatchDamageUnits, ModifierSongweaver,
+        ModifierEndTurnWatchUnspentManaApplyModifiers, PlayerModifierAncestralPact, ModifierAttackEqualsHealth, ModifierCannotBePlayedCataclysm, ModifierMyAttachWatchDamageUnits, ModifierSongweaver,
         ModifierBandingSpellWatchInstantReplay, ModifierEndTurnWatchCadenceCorporal, ModifierBandingWrapper, ModifierArmored, ModifierShield,
         PlayerModifierManaModifierUseModifier, ModifierEndTurnWatchSummonMinionInFrontAndBehind, ModifierMeditate,
         PlayerModifierManaModifierFourOrMoreCostUnits, ModifierOpeningGambitAbyssalBomber, ModifierReduceDamageToOne,
@@ -216,7 +216,7 @@ names! {
         SetDamageAction, KillAction, TeleportAction, SetExhaustionAction, RandomDamageAction, TeleportInFrontOfUnitAction, TeleportBehindUnitAction,
         SwapUnitsAction, SwapGeneralAction, BonusManaCoreAction, RemoveManaCoreAction, DrawToXCardsAction, RefreshArtifactChargesAction,
         RemoveRandomArtifactAction, RemoveArtifactsAction, RollbackToSnapshotAction, RefreshExhaustionAction, ApplyExhaustionAction,
-        RemoveCardFromHandAction, RemoveCardFromDeckAction, PutCardInDeckAction, BurnCardAction, RestoreChargeToAllArtifactsAction,
+        RemoveCardFromHandAction, RemoveCardFromDeckAction, PutCardInDeckAction, BurnCardAction, RestoreChargeToAllArtifactsAction, RotateSpacesAction,
         Action, // does nothing but cost mana
     }
 }

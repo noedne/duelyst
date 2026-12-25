@@ -381,6 +381,21 @@ pub fn execute(r: &mut R, action: Act) {
                 move_to(r, target, from);
             }
         }
+        // All at once, so that they can take each other's place.
+        A::RotateSpacesAction => {
+            let around = r.action(action).around.expect("a tile");
+            let steps = if r.action(action).option == Some(Opt::OneStep) { &SWAP[..] } else { &RING[..] };
+            let places: Vec<Position> = steps.iter().map(|&(dx, dy)| at(around.x + dx, around.y + dy)).collect();
+            let turn = if steps.len() == 2 { 1 } else { 2 }; // of the ring, a quarter
+            let there: Vec<Option<Ix>> = places.iter().map(|&place| unit_still_at(r, place)).collect();
+            for (i, card) in there.into_iter().enumerate() {
+                let to = places[(i + turn) % places.len()];
+                if let Some(card) = card.filter(|_| r.ctx.on_board(places[i]) && r.ctx.on_board(to)) {
+                    move_to(r, card, to);
+                    r.action_mut(action).moved.push((card, places[i]));
+                }
+            }
+        }
         A::TeleportInFrontOfUnitAction | A::TeleportBehindUnitAction => {
             let a = r.action(action);
             let ahead = if ty == A::TeleportInFrontOfUnitAction { 1 } else { -1 };
@@ -585,6 +600,10 @@ fn tiles_for(r: &R, action: Act) -> Vec<Position> {
         _ => all.collect(),
     }
 }
+
+/// The tiles around one, clockwise as the original counts them.
+const RING: [(i32, i32); 8] = [(-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1)];
+const SWAP: [(i32, i32); 2] = [(1, 0), (-1, 0)];
 
 /// Choices an action makes just before it executes, ahead of any modifier.
 pub fn prepare(r: &mut R, action: Act) {

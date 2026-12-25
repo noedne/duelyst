@@ -133,6 +133,7 @@ impl Walk<'_> {
             cards_this_turn,
             units_this_turn,
             summoned_this_turn,
+            summoned_last_turn,
             attackers,
             spells_cast,
             minions_played,
@@ -170,6 +171,7 @@ impl Walk<'_> {
         self.list(fallen, |walk, dead| walk.cards(dead));
         self.list(fallen_by_cause, |walk, dead| walk.cards(dead));
         self.list(summoned_this_turn, |walk, &card| walk.placed(Some(card)));
+        self.list(summoned_last_turn, |walk, &card| walk.placed(Some(card)));
         self.list(handed_to, |walk, by| walk.by(by));
         self.list(forgotten, |walk, by| walk.by(by));
         // Lists without an order come after those with one, so that cards that look alike have their numbers by then.
@@ -262,6 +264,7 @@ impl Walk<'_> {
             played_in,
             gives,
             follow_up_of,
+            bargain,
         } = state.card(index);
         for number in [*id as i32, *kind as i32, *location as i32, *damage, *moves_made, *attacks_made] {
             self.put(number);
@@ -278,6 +281,7 @@ impl Walk<'_> {
         let played_in = played_in.map(|action| self.act(action));
         self.maybe(played_in);
         self.card(*follow_up_of);
+        self.maybe(bargain.map(|which| which as i32));
         self.list(modifiers, Self::modifier);
         self.list(dropped, Self::modifier);
         self.specs(unattached);
@@ -406,6 +410,7 @@ impl Walk<'_> {
             causes,
             from,
             slots,
+            moved,
             cost,
             played_as,
             replaced,
@@ -455,6 +460,10 @@ impl Walk<'_> {
         self.flags(&[*damaging, *immediate, *no_strikeback, *ignored, cast.is_some(), exhaustion.is_some(), modifier.is_some()]);
         self.list(causes, |walk, &cause| walk.ability(Some(cause)));
         self.list(slots, |walk, &slot| walk.put(slot as i32));
+        self.list(moved, |walk, &(unit, from)| {
+            walk.card(Some(unit));
+            walk.tile(from);
+        });
         if let Some(cast) = cast {
             let hash = self.describe(cast, |_| false).0;
             self.keys.out.extend_from_slice(&hash.to_le_bytes());

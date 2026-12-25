@@ -20,6 +20,8 @@ export interface Extracted {
   gives?: ModifierSpec[];
   /** For spells: what it gives to units. */
   applies?: ModifierSpec[];
+  /** For spells: what the units it summons get. */
+  summonsWith?: ModifierSpec[];
   /** Abilities that the kernel doesn't have. */
   lacks?: string[];
 }

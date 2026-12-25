@@ -146,6 +146,9 @@ fn why_cant_play(ctx: &Context, state: &GameState, hand: usize, tile: Position) 
     if cost_of(ctx, card) > available_mana(state, me) {
         return Some("Not enough mana");
     }
+    if state.cards_this_turn < 3 && carries(card, T::ModifierCannotBePlayedCataclysm) {
+        return Some("Three other cards must be played first");
+    }
     match kind {
         Kind::Artifact => unless(ctx.on_board(tile), "Not on the board"),
         Kind::Spell if too_cheap_to_cast(ctx, state, card) => Some("That spell costs too little"),

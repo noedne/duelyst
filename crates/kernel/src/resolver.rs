@@ -47,6 +47,9 @@ const fn claims(ty: A) -> bool {
 const fn arrives(ty: A) -> bool {
     claims(ty) || matches!(ty, A::PutCardInDeckAction)
 }
+fn is_death(action: &Action) -> bool {
+    action.ty == A::DieAction || action.option == Some(Opt::Destroyed)
+}
 /// These run at once, in the middle of whatever queued them.
 const fn depth_first(ty: A) -> bool {
     matches!(ty, A::ApplyModifierAction | A::RemoveModifierAction | A::RevealHiddenCardAction | A::SwapGeneralAction)
@@ -300,7 +303,8 @@ impl<'a> Resolver<'a> {
             self.roll_back();
         }
         self.pets_after(ty, player, true);
-        if ty == A::EndTurnAction && self.state.status != Status::Over {
+        // Also when a card ended it.
+        if self.state.turn_ended && self.state.status != Status::Over {
             self.state.turn_ended = false;
             self.steps.push_back((act(A::StartTurnAction), opponent_of(player)));
         }
@@ -373,14 +377,14 @@ impl<'a> Resolver<'a> {
                 list.resize(turn + 1, Vec::new());
             }
         }
-        if !self.submitted.iter().any(|&a| self.action(a).ty == A::DieAction) {
+        if !self.submitted.iter().any(|&a| is_death(self.action(a))) {
             return;
         }
         let deaths = self.deaths_this_step();
         self.state.fallen[turn].extend(deaths);
         fn follow(r: &Resolver, act: Act, deaths: &mut Vec<Ix>) {
             let action = r.action(act);
-            if action.ty == A::DieAction {
+            if is_death(action) {
                 deaths.extend(action.target.filter(|&card| r.is_minion_lost(card)));
             }
             for next in r.caused_by(act) {
@@ -404,19 +408,19 @@ impl<'a> Resolver<'a> {
             .map(|a| DamageRecord { ty: a.ty, source: a.source, amount: a.amount.unwrap_or(0), total: a.damage })
             .collect();
         self.state.attackers[turn].extend(attackers);
-        if self.action(self.submitted[0]).ty == A::EndTurnAction {
-            self.state.damage_this_turn.clear();
-            self.state.spells_this_turn = 0;
-            self.state.cards_this_turn = 0;
-            self.state.units_this_turn = 0;
-            self.state.summoned_this_turn.clear();
-            return;
-        }
         let is_summon = |a: &Action| plays(a.ty) && !transforms(a.ty) && a.target.is_some_and(|card| self.card(card).kind == Kind::Unit);
         if self.submitted.iter().any(|&a| is_summon(self.action(a))) {
             let summoned: Vec<_> =
                 self.level_by_level().into_iter().map(|a| self.action(a)).filter(|a| is_summon(a)).filter_map(|a| a.target).collect();
             self.state.summoned_this_turn.extend(summoned);
+        }
+        if self.state.turn_ended {
+            self.state.damage_this_turn.clear();
+            self.state.spells_this_turn = 0;
+            self.state.cards_this_turn = 0;
+            self.state.units_this_turn = 0;
+            self.state.summoned_last_turn = std::mem::take(&mut self.state.summoned_this_turn);
+            return;
         }
         if self.is_spell_played() {
             self.state.spells_this_turn += 1;
@@ -466,7 +470,7 @@ impl<'a> Resolver<'a> {
     /// Minions that have died so far in this step, in the order the original lists them.
     fn deaths_this_step(&self) -> Vec<Ix> {
         let listed = self.level_by_level().into_iter().map(|a| self.action(a));
-        listed.filter(|a| a.ty == A::DieAction).filter_map(|a| a.target).filter(|&card| self.is_minion_lost(card)).collect()
+        listed.filter(|a| is_death(a)).filter_map(|a| a.target).filter(|&card| self.is_minion_lost(card)).collect()
     }
 
     /// This step's actions, level by level through the tree of what caused what, as the original lists them.
@@ -518,7 +522,7 @@ impl<'a> Resolver<'a> {
             } else if !self.has_valid_choice() {
                 self.submit(act(A::EndFollowupAction));
             }
-        } else if root == A::EndTurnAction {
+        } else if self.state.turn_ended {
             if !done.drawn {
                 done.drawn = true;
                 let extra: i32 = self.state.general(self.state.current).modifiers.iter().filter(|m| m.active).map(|m| m.extra_draws).sum();
@@ -656,6 +660,7 @@ impl<'a> Resolver<'a> {
             causes: Vec::new(),
             from: request.source.map(|card| self.at(card)),
             slots: request.slots,
+            moved: Vec::new(),
             cost: request.cost,
             played_as: None,
             replaced: None,
@@ -977,13 +982,13 @@ impl<'a> Resolver<'a> {
 
     /// The turn has ended, and not because of the action running now. Units played since don't count.
     pub fn is_ending_turn(&self, card: Ix) -> bool {
-        let Some(&step) = self.submitted.first() else { return false };
+        if !self.running || !self.state.turn_ended {
+            return false;
+        }
+        // Usually the step itself, but a card can also end the turn.
+        let Some(&step) = self.submitted.iter().find(|&&a| self.action(a).ty == A::EndTurnAction) else { return false };
         let since = self.action(step).index;
-        self.running
-            && self.state.turn_ended
-            && self.action(step).ty == A::EndTurnAction
-            && self.executing.is_some_and(|executing| executing != step)
-            && self.card(card).played_by.is_none_or(|played_by| played_by < since)
+        self.executing.is_some_and(|executing| executing != step) && self.card(card).played_by.is_none_or(|played_by| played_by < since)
     }
 
     /// The card whose play this step began with, or the one that asked for this second choice.
