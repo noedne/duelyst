@@ -247,6 +247,9 @@ pub fn attach(r: &mut R, card: Ix, mut modifier: Modifier) {
         attaching(r, card, &m);
     }
     sync(r, card, m.index);
+    if let Some(attached) = &behaviour::of(m.ty).attached {
+        attached(r, card, &m);
+    }
 }
 
 pub fn unattach(r: &mut R, card: Ix, index: u32) {

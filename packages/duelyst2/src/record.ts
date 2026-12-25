@@ -30,6 +30,9 @@ function differences(reference: unknown, rust: unknown, path = ''): string[] {
   return [`${path}: reference ${JSON.stringify(reference)?.slice(0, 200)} / rust ${JSON.stringify(rust)?.slice(0, 200)}`];
 }
 
+const say = console.log;
+console.log = () => {}; // some cards write what they do, which would end up among the games
+
 if (args[0] === '--worker') {
   const { playRandomly } = await import('./reference.ts');
   const [first, step, end, ...only] = args.slice(1).map(Number) as [number, number, number, ...number[]];
@@ -43,25 +46,25 @@ if (args[0] === '--worker') {
   const { seenAt } = await import('./reference.ts');
   const script = JSON.parse(readFileSync(file, 'utf8').split('\n')[Number(line) - 1]!) as Recording;
   const seen = parse(seenAt(script, Number(at)));
-  console.log('command:', JSON.stringify(script.commands[Number(at) - 1]));
+  say('command:', JSON.stringify(script.commands[Number(at) - 1]));
   const show = ['--show', file, line, at];
   const rust = parse(execFileSync(join(ROOT, 'target/release/duelyst-parity'), show, { env: { ...env, CARDS: join(ROOT, 'out/duelyst2.json') }, encoding: 'utf8', maxBuffer: 1e9 }));
   const steps = (all: unknown) => ((all as unknown[])[1] as { event?: { type: string; source?: { id: number }; target?: { id: number } } }[]);
   if (Array.isArray(steps(seen))) {
     const names = (all: unknown) => steps(all).map(({ event }) => `${event?.type}(${event?.source?.id ?? ''}>${event?.target?.id ?? ''})`).join(' ');
-    console.log(`reference: ${names(seen)}\nrust:      ${names(rust)}`);
+    say(`reference: ${names(seen)}\nrust:      ${names(rust)}`);
   }
   if (Number(at) > 1) {
     const [, , , before] = parse(seenAt(script, Number(at) - 1)) as [unknown, unknown, unknown, { currentPlayer?: number; players: { hand: unknown[] }[] }];
-    console.log('hands before:', JSON.stringify(before.players.map(({ hand }) => hand)));
+    say('hands before:', JSON.stringify(before.players.map(({ hand }) => hand)));
   }
   const [[mine, theirs]] = [[seen, rust].map((all) => (all as unknown[])[0])];
   if (Array.isArray(mine) && Array.isArray(theirs)) {
     const only = (a: unknown[], b: unknown[]) => a.filter((move) => !b.includes(move)).slice(0, 10).join(' ');
-    console.log(`moves only the reference allows: ${only(mine, theirs)}\nmoves only rust allows:          ${only(theirs, mine)}`);
+    say(`moves only the reference allows: ${only(mine, theirs)}\nmoves only rust allows:          ${only(theirs, mine)}`);
     theirs.splice(0, theirs.length, ...mine);
   }
-  console.log(differences(seen, rust).slice(0, 12).join('\n'));
+  say(differences(seen, rust).slice(0, 12).join('\n'));
 } else {
   const [file = '', first = '1', games = '100', ...only] = args;
   const end = Number(first) + Number(games);
@@ -82,6 +85,6 @@ if (args[0] === '--worker') {
   found.sort((a, b) => a.recording.seed - b.recording.seed);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, found.map(({ recording }) => `${JSON.stringify(recording)}\n`).join(''));
-  for (const { recording, crash } of found) if (crash) console.log(`seed ${recording.seed}: the reference crashed after ${recording.commands.length} commands: ${crash}`);
-  console.log(`${found.length} games, ${found.reduce((sum, { recording }) => sum + recording.commands.length, 0)} commands, in ${file}`);
+  for (const { recording, crash } of found) if (crash) say(`seed ${recording.seed}: the reference crashed after ${recording.commands.length} commands: ${crash}`);
+  say(`${found.length} games, ${found.reduce((sum, { recording }) => sum + recording.commands.length, 0)} commands, in ${file}`);
 }

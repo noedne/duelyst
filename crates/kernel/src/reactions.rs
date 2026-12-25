@@ -201,7 +201,9 @@ fn summons(table: &mut Table) {
 }
 
 fn spells(table: &mut Table) {
-    table.set(T::ModifierSpellWatchApplyModifiers, casting_spell(t(buff_self)));
+    // Some of Duelyst II's wait for the opponent's.
+    let is_awaited = |r: &R, card: Ix, m: &M, a: Act| is_casting(r, r.action(a)) && r.is_mine(a, card) != m.affects.contains(&Who::Opponent);
+    table.set(T::ModifierSpellWatchApplyModifiers, after(Phase::Before, is_awaited, t(buff_self)));
     // Catalyst Quillbeast: every minion, itself included, before the spell lands.
     let quillbeast = casting_spell(|r, card, m, _| {
         for unit in all_units(r) {

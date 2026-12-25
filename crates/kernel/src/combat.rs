@@ -431,8 +431,9 @@ fn taking(table: &mut Table) {
     });
     table.set(T::ModifierTakeDamageWatchDamageNearbyEnemiesForSame, burst);
     let culprit = |r: &R, a: Act| unit_behind(r, r.source_of(a)).filter(|&unit| !r.is_general(unit));
-    let dispel = damaged(move |r, _, _, a| {
-        if let Some(unit) = culprit(r, a) {
+    let dispel = damaged(move |r, _, m, a| {
+        let unit = if m.also_generals { unit_behind(r, r.source_of(a)) } else { culprit(r, a) };
+        if let Some(unit) = unit {
             r.give(unit, &[Arc::new(ModifierSpec::new(T::ModifierSilence))]);
         }
     });

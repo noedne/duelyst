@@ -216,6 +216,11 @@ pub fn cost_of(ctx: &Context, card: &Card) -> i32 {
     if let Some(fixed) = fixed {
         return fixed.rare.as_ref().and_then(|r| r.cost).unwrap_or(0);
     }
+    // Krazed's, once its owner has enough mana. No other card changes what it costs from then on.
+    let krazed = card.modifiers.iter().find(|m| m.active && m.ty == T::ModifierCostBasedOnAvailableMana);
+    if let Some(cost) = krazed.and_then(|m| m.rare.as_ref()?.cost) {
+        return cost;
+    }
     stat_of(card, Stat::ManaCost, ctx.definition(card.id).cost, true)
 }
 

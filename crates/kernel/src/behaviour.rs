@@ -93,6 +93,8 @@ behaviour! {
         start_turn: TurnHook(),
         turn_ended: TurnHook(),
         attaching: TurnHook(),
+        // Once attached and working.
+        attached: TurnHook(),
         met: Condition() -> bool,
         expired: TurnHook(),
         owner_changed: TurnHook(),

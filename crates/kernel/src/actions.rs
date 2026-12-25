@@ -585,9 +585,12 @@ pub fn prepare(r: &mut R, action: Act) {
         }
         A::RandomDamageAction => {
             let owner = r.owner(r.source_of(action).expect("a source"));
-            let generals = r.action(action).option == Some(Opt::Generals);
+            let option = r.action(action).option;
+            let can_be = |unit: Ix| {
+                if r.is_general(unit) { matches!(option, Some(Opt::Generals | Opt::OnlyGenerals)) } else { option != Some(Opt::OnlyGenerals) }
+            };
             let units = r.ctx.all_tiles().filter_map(|tile| unit_still_at(r, tile));
-            let enemies: Vec<Ix> = units.filter(|&unit| r.owner(unit) != owner && (generals || !r.is_general(unit))).collect();
+            let enemies: Vec<Ix> = units.filter(|&unit| r.owner(unit) != owner && can_be(unit)).collect();
             let unit = if enemies.is_empty() { None } else { Some(r.pick(&enemies)) };
             let to = unit.map(|unit| r.at(unit));
             let a = r.action_mut(action);

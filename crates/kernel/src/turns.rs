@@ -56,7 +56,6 @@ pub fn fill(table: &mut Table) {
     ending(T::ModifierEndTurnWatchRefreshArtifacts, |r, card, _| {
         r.submit(act(A::RefreshArtifactChargesAction).by(r.owner(card)).from(card).on(r.my_general(card)));
     });
-    ending(T::ModifierEndTurnWatchApplyModifiers, buff_my_minions_near);
     ending(T::ModifierEndTurnWatchDamageAllMinions, |r, card, m| {
         for tile in r.ctx.all_tiles() {
             if let Some(unit) = unit_still_at(r, tile).filter(|&unit| unit != card && !r.is_general(unit)) {
@@ -113,6 +112,13 @@ pub fn fill(table: &mut Table) {
             r.submit(act(A::HealAction).from(card).on(unit).amount(m.amt()));
         }
     });
+    // Some of Duelyst II's do so on the opponent's turns too.
+    let ending_with_buffs = |r: &mut R, card: Ix, m: &M| {
+        if Some(r.state.current) == r.owner(card) || m.affects.contains(&Who::Opponent) {
+            buff_my_minions_near(r, card, m);
+        }
+    };
+    table.set(T::ModifierEndTurnWatchApplyModifiers, end_of_turn(buff_my_minions_near).end_turn(ending_with_buffs));
     let hurt_owner = |r: &mut R, card: Ix, m: &M| damage_my_general(r, card, m);
     table.set(T::ModifierEndEveryTurnWatchDamageOwner, end_of_every_turn(hurt_owner));
     table.set(T::ModifierEndTurnWatchGainTempBuff, crystal_arbiter());

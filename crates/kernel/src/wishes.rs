@@ -1,7 +1,7 @@
 //! Dying Wishes: what a minion does when it dies. As `wishes.ts`.
 
 use crate::behaviour::*;
-use crate::board::{create_card, is_blocked, is_doomed};
+use crate::board::{create_card, create_tile, is_blocked, is_doomed};
 use crate::lifecycle::identity_of;
 use crate::names::{ActionType as A, ModifierType as T};
 use crate::queries::*;
@@ -25,7 +25,16 @@ fn count_of(m: &M) -> usize {
 
 pub fn fill(table: &mut Table) {
     let mut wish = |ty: T, run: fn(&mut R, Ix, &M)| table.set(ty, dying_wish(t(run)));
-    wish(T::ModifierDyingWishSpawnEntity, summon_next);
+    wish(T::ModifierDyingWishSpawnEntity, |r, card, m| {
+        if !m.duelyst2 {
+            return summon_next(r, card, m);
+        }
+        // Mana Artificer: a mana tile that is nobody's.
+        for to in plan_beside(r, card, m) {
+            let tile = create_tile(r, m.summons(), ModifierSpec::new(T::ModifierCollectableBonusMana));
+            r.submit(act(A::PlayCardSilentlyAction).by(r.owner(card)).from(card).to(to).on(tile));
+        }
+    });
     wish(T::ModifierDyingWishDagona, |r, card, m| {
         if m.summon.is_some() {
             summon_beside(r, card, m, true);

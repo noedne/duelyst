@@ -7,6 +7,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { SDK, ROOT } = require('../../oracle/src/sdk');
+
+// The game swallows errors that nobody catches, and then all looks well.
+process.on('uncaughtExceptionMonitor', (error) => { fs.writeSync(2, `${error.stack}\n`); process.exit(1); });
 const { convert, Unknown } = require('./convert.cjs')(SDK);
 
 if (!process.env.DUELYST_REFERENCE) throw new Error('Set DUELYST_REFERENCE to a checkout of Duelyst II, and DUELYST_GAME_TYPE to Ranked');
@@ -103,9 +106,5 @@ function main() {
   console.log(`${lacking.length} have an ability that the kernel lacks`);
 }
 
-// The game swallows errors that nobody catches.
-try { main(); } catch (error) {
-  console.error(error);
-  process.exit(1);
-}
+main();
 process.exit();
