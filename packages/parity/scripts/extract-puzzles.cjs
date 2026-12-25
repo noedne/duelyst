@@ -2,7 +2,8 @@
 //
 // Writes packages/parity/puzzles.json: the original's own "win this turn" puzzles, from its CC0 source, each with the
 // solution its tests play. Runs those tests, notes the position at the first action, and writes down every
-// action as a command. A position is kept only if the original, given its description, sets up the same one.
+// action as a command. The puzzles that no test solves go to unsolved-puzzles.json, without a solution.
+// A position is kept only if the original, given its description, sets up the same one.
 
 const { globSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
@@ -63,6 +64,11 @@ function describe_({ view, worn }) {
   };
 }
 
+const seenIn = (session) => ({
+  view: snapshot(session),
+  worn: session.players.map((p) => session.getGeneralForPlayerId(p.getPlayerId()).getArtifactModifiersGroupedByArtifactCard().flatMap(wornFrom)),
+});
+
 const found = [];
 let current = null;
 globalThis.describe = (_, run) => run();
@@ -77,9 +83,7 @@ sessions.executeAction = function (action) {
   const byPlayer = current && this.getChallenge()?.getOpponentAgent() && !this.getExecutingAction(); // the agent comes last in the set-up
   if (byPlayer) {
     if (!current.view) {
-      current.view = snapshot(this);
-      current.worn = this.players.map((p) => this.getGeneralForPlayerId(p.getPlayerId()).getArtifactModifiersGroupedByArtifactCard()
-        .flatMap(wornFrom));
+      Object.assign(current, seenIn(this));
     }
     if (action.getTargetPosition()) current.solution.push(commandOf(action)); // one test attacks an empty tile, which does nothing
   }
@@ -99,23 +103,45 @@ current = null;
 /** All that has to be the same on the board. Which order things are listed in doesn't, nor whether a tile is tired. */
 const essence = (view) => view.board.map((c) => JSON.stringify([
   c.x, c.y, c.kind, c.id, c.owner, c.atk, c.hp, c.maxHp, c.kind === 'unit' && c.exhausted, c.speed, c.attacks,
-  // One puzzle has a unit that lasts one turn, without saying so on it.
-  (c.modifiers ?? []).filter((m) => m.type !== 'Modifier' && m.type !== 'ModifierEphemeral').map((m) => `${m.type} ${m.active}`).sort(),
+  // One puzzle has a unit that lasts one turn, without saying so on it. The count of shadow creep is only there to be read.
+  (c.modifiers ?? []).filter((m) => !['Modifier', 'ModifierEphemeral', 'ModifierCounterShadowCreep'].includes(m.type)).map((m) => `${m.type} ${m.active}`).sort(),
 ])).sort();
 
 const known = new Set(ALL_CARDS.map((card) => card.id));
+/** The position, or why there is none. */
+function positionOf(seen) {
+  const missing = [...seen.view.board, ...seen.view.players[0].hand.filter(Boolean)].filter((card) => !known.has(card.id));
+  if (missing.length > 0) return { why: `the engine doesn't have card ${missing.map((card) => card.id).join(', ')}` };
+  const position = describe_(seen);
+  const twin = essence(snapshot(new Oracle({ position, rng: new SeededRng(1) }).session));
+  const own = essence(seen.view);
+  if (isDeepStrictEqual(twin, own)) return { position };
+  return { why: `it can't be described: ${own.filter((c) => !twin.includes(c)).join(' ')} became ${twin.filter((c) => !own.includes(c)).join(' ')}` };
+}
+function write(name, puzzles) {
+  writeFileSync(path.join(__dirname, '..', name), `[\n${puzzles.map((p) => `  ${JSON.stringify(p)}`).join(',\n')}\n]\n`);
+  console.log(`${puzzles.length} in ${name}`);
+}
+
 const puzzles = found.flatMap(({ name, solution, error, ...seen }) => {
   if (error) throw error;
-  const position = describe_(seen);
-  const missing = seen.view.board.filter((card) => !known.has(card.id));
-  if (missing.length > 0) {
-    console.log(`${name} is left out. The engine doesn't have card ${missing.map((card) => card.id).join(', ')}, from the tutorials`);
-    return [];
-  }
-  const twin = snapshot(new Oracle({ position, rng: new SeededRng(1) }).session);
-  if (!isDeepStrictEqual(essence(twin), essence(seen.view))) throw new Error(`${name} can't be described`);
-  return { name, position, solution };
+  const { position, why } = positionOf(seen);
+  if (why) console.log(`${name} is left out: ${why}`);
+  return why ? [] : [{ name, position, solution }];
 });
-const file = path.join(__dirname, '../puzzles.json');
-writeFileSync(file, `[\n${puzzles.map((p) => `  ${JSON.stringify(p)}`).join(',\n')}\n]\n`);
-console.log(`${puzzles.length} puzzles`);
+write('puzzles.json', puzzles);
+
+// Those that no test solves.
+const solved = new Set(found.map(({ name }) => name));
+const unsolved = globSync(path.join(ROOT, 'app/sdk/challenges/*/*Challenge*.coffee')).sort().flatMap((file) => {
+  const name = path.basename(file, '.coffee');
+  if (solved.has(name)) return [];
+  SDK.GameSession.reset();
+  const session = SDK.GameSession.getInstance();
+  session.setUserId('challenge_player_id');
+  new (require(file))().setupSession(session);
+  const { position, why } = positionOf(seenIn(session));
+  if (why) console.log(`${name} is left out: ${why}`);
+  return why ? [] : [{ name, position }];
+});
+write('unsolved-puzzles.json', unsolved);
