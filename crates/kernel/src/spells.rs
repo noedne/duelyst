@@ -98,6 +98,8 @@ fn tiles_of_units(r: &R, player: Player, area: &UnitsArea, tile: Position) -> Ve
     let mine = r.state.general(player).at;
     let within: Vec<Position> = if area.square {
         square_from(ctx, tile).unwrap_or_default()
+    } else if area.block {
+        block_around(ctx, tile).unwrap_or_default()
     } else if area.around_general {
         ctx.all_tiles().filter(|&t| is_adjacent(t, mine)).collect()
     } else {
@@ -115,7 +117,13 @@ fn tiles_of_units(r: &R, player: Player, area: &UnitsArea, tile: Position) -> Ve
             && (!area.alone || !has_company(unit))
     };
     let places: Vec<Position> = all.iter().filter(|&&unit| is_there(unit)).map(|&unit| r.at(unit)).collect();
-    if area.by_tile { ctx.all_tiles().filter(|t| places.contains(t)).collect() } else { places }
+    if area.block {
+        within.into_iter().filter(|t| places.contains(t)).collect()
+    } else if area.by_tile {
+        ctx.all_tiles().filter(|t| places.contains(t)).collect()
+    } else {
+        places
+    }
 }
 
 const fn happens_once(does: &Does) -> bool {
@@ -257,7 +265,7 @@ fn revive(r: &mut R, player: Player, mut dead: Vec<Ix>, tiles: Vec<Position>, co
 fn recently_fallen(r: &R, fallen: &[Vec<Ix>]) -> Vec<Ix> {
     let turn = r.state.turn as usize;
     let turns = [Some(turn), turn.checked_sub(1)].into_iter().flatten().filter_map(|turn| fallen.get(turn));
-    turns.flatten().copied().filter(|&minion| r.card(minion).removed).collect()
+    turns.flatten().copied().filter(|&minion| r.card(minion).removed && !is_token(r.ctx, r.card(minion))).collect()
 }
 /// Your minions that died this turn or in the opponent's turn before it and are still gone, in the order
 /// they died, each straight after what killed it. A minion is there once for every Dying Wish it was made with.
@@ -1020,9 +1028,12 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
                 r.submit(act(A::PutCardInDeckAction).by(player).summon(r.card(unit).id).with(with));
             }
         }
-        &Does::CopyLastSpell { count } => {
+        &Does::CopyLastSpell { count, or_this } => {
+            let this = r.card(spell).index;
             let mut cast = r.state.spells_cast.iter().rev().map(|&cast| r.card(cast));
-            let last = cast.find(|cast| cast.owner == Some(player) && cast.id != r.card(spell).id).map(|cast| cast.id);
+            let last = cast
+                .find(|cast| cast.owner == Some(player) && if or_this { cast.index != this } else { cast.id != r.card(spell).id })
+                .map(|cast| cast.id);
             for _ in 0..last.map_or(0, |_| count) {
                 r.submit(act(A::PutCardInDeckAction).by(player).summon(last.expect("just seen")));
             }

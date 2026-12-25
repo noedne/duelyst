@@ -326,9 +326,10 @@ fn dealing(table: &mut Table) {
         }
     });
     table.set(T::ModifierDealDamageWatchHatchEggs, hatch_all);
-    // Mindlathe: any minion, even one of yours, which then goes to the opponent until the turn ends.
-    let mindlathe = dealing_damage(|r, card, _, a| {
-        let Some(target) = r.target_of(a).filter(|&target| !r.is_general(target)) else { return };
+    // Mindlathe: any minion, even one of yours, which then goes to the opponent until the turn ends. Duelyst II's only takes enemies.
+    let mindlathe = dealing_damage(|r, card, m, a| {
+        let wanted = |&target: &Ix| !r.is_general(target) && !(m.duelyst2 && r.is_friend(target, card));
+        let Some(target) = r.target_of(a).filter(wanted) else { return };
         r.submit(act(A::SwapUnitAllegianceAction).on(target));
         r.submit(act(A::RefreshExhaustionAction).on(target));
         let duration_end_turn = Some(if Some(r.state.current) == r.owner(card) { 1 } else { 2 });

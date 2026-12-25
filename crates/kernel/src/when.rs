@@ -138,7 +138,7 @@ pub fn end_of_every_turn(run: impl Fn(&mut R, Ix, &M) + S) -> Behaviour {
     let [first, second] = twice(run);
     acting_as_turn_ends(second).end_turn(first)
 }
-fn acting_as_turn_ends(run: impl Fn(&mut R, Ix, &M) + S) -> Behaviour {
+pub fn acting_as_turn_ends(run: impl Fn(&mut R, Ix, &M) + S) -> Behaviour {
     Behaviour::new().activated(move |r, card, m| {
         if r.is_ending_turn(card) {
             run(r, card, m);
@@ -200,7 +200,11 @@ pub fn of_card(r: &R, _card: Ix, m: &M, act: Act) -> bool {
 pub fn from_hand(r: &R, _card: Ix, _m: &M, act: Act) -> bool {
     r.action(act).ty == A::PlayCardFromHandAction
 }
-pub fn nearby(r: &R, card: Ix, _m: &M, act: Act) -> bool {
+/// Duelyst II looks at where it was summoned, even if it has moved since.
+pub fn nearby(r: &R, card: Ix, m: &M, act: Act) -> bool {
+    if m.duelyst2 {
+        return r.action(act).to.is_some_and(|to| is_adjacent(r.at(card), to));
+    }
     is_near(r, card, r.hit(act))
 }
 /// Next to it, or on the same tile.

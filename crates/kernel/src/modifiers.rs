@@ -15,6 +15,7 @@ use crate::resolver::{M, R, Request, act, is_from_hand, plays};
 use crate::spawning::summon_beside;
 use crate::types::*;
 use crate::what::{buff_self, egg_of};
+use crate::when::acting_as_turn_ends;
 use std::sync::Arc;
 
 /// Whether a player has just played a card that this made cheaper or dearer.
@@ -513,8 +514,20 @@ fn structures(table: &mut Table) {
     table.set(T::ModifierDoubleAttackStat, attack);
     let health = Behaviour::new().attaching(|r, card, m| double(r, card, m, Stat::MaxHp, r.stats(card).hp));
     table.set(T::ModifierDoubleHealthStat, health);
-    // Gone when either player's turn ends.
-    let ephemeral = single().lasting(true).end_turn(|r, card, _| r.submit(act(A::RemoveAction).from(card).on(card)));
+    // Gone when either player's turn ends. In Duelyst II only when its owner's does, or at once if it comes as that is ending.
+    fn vanish(r: &mut R, card: Ix) {
+        r.submit(act(A::RemoveAction).from(card).on(card));
+    }
+    let ephemeral = acting_as_turn_ends(|r, card, m| {
+        if m.duelyst2 {
+            vanish(r, card);
+        }
+    });
+    let ephemeral = ephemeral.limit(1).lasting(true).end_turn(|r, card, m| {
+        if !m.duelyst2 || Some(r.state.current) == r.owner(card) {
+            vanish(r, card);
+        }
+    });
     table.set(T::ModifierEphemeral, ephemeral);
 
     // ---- Walls ----

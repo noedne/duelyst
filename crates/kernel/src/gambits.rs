@@ -326,9 +326,15 @@ pub fn fill(table: &mut Table) {
         r.card_mut(general).spell = spell;
         r.submit(act(A::GenerateSignatureCardAction).by(r.owner(card)));
     });
-    gambit(T::ModifierOpeningGambitLifeGive, |r, card, _| {
+    // Duelyst II's also brings back tokens and what died this turn, the latest first.
+    gambit(T::ModifierOpeningGambitLifeGive, |r, card, m| {
         let theirs = r.state.turn - i32::from(Some(r.state.current) == r.owner(card));
-        let mut dead = usize::try_from(theirs).ok().and_then(|turn| r.state.fallen_by_cause.get(turn)).cloned().unwrap_or_default();
+        let of = |list: &[Vec<Ix>], turn: i32| usize::try_from(turn).ok().and_then(|turn| list.get(turn)).cloned().unwrap_or_default();
+        let mut dead: Vec<Ix> = if m.duelyst2 {
+            (theirs..=r.state.turn).rev().flat_map(|turn| of(&r.state.fallen, turn).into_iter().rev()).collect()
+        } else {
+            of(&r.state.fallen_by_cause, theirs)
+        };
         dead.retain(|&minion| r.card(minion).removed && r.is_friend(minion, card));
         shuffle(r, dead.len());
         for (to, minion) in pick_some(r, free_tiles(r), dead.len()).into_iter().zip(dead) {

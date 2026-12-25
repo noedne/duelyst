@@ -162,7 +162,10 @@ fn vetruvian_and_abyssian(table: &mut Table) {
         let mut held = r.state.hand_of(player);
         held.extend(&r.state.player(player).deck);
         for held in held {
-            if r.card(held).modifiers.iter().any(|m| is_dying_wish(m)) {
+            // A Snowchaser that would have one across the board counts too in Duelyst II.
+            let is_return = |spec: &Spec| spec.ty == T::ModifierDyingWishPutCardInHandClean;
+            let will_have = |other: &Modifier| m.duelyst2 && other.ty == T::ModifierInfiltrate && other.gives.iter().any(is_return);
+            if r.card(held).modifiers.iter().any(|m| is_dying_wish(m) || will_have(m)) {
                 r.give(held, &m.gives);
             }
         }

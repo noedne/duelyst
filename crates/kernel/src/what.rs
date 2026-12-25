@@ -175,11 +175,13 @@ pub fn affected(r: &R, card: Ix, m: &ModifierSpec) -> Vec<Ix> {
     m.affects.iter().map(|&who| if who == Who::Me { r.my_general(card) } else { r.enemy_general(card) }).collect()
 }
 
-/// One it hasn't had yet, out of those it can gain.
+/// One it hasn't had yet, out of those it can gain. Duelyst II's also passes over any that it has from elsewhere.
 pub fn gain_ability(r: &mut R, card: Ix, m: &M) {
-    let count = list_mut(r, m).len();
-    if count > 0 {
-        let place = r.random_int(count);
+    let left = list_mut(r, m).clone();
+    let is_new = |one: &Listed| !m.duelyst2 || !matches!(one, Listed::Spec(spec) if carries(r.card(card), spec.ty));
+    let places: Vec<usize> = left.iter().enumerate().filter(|(_, one)| is_new(one)).map(|(i, _)| i).collect();
+    if !places.is_empty() {
+        let place = places[r.random_int(places.len())];
         if let Listed::Spec(spec) = list_mut(r, m).remove(place) {
             apply(r, card, spec);
         }

@@ -130,9 +130,10 @@ pub fn creep_damage(state: &GameState, card: &Card) -> i32 {
     }
     // As many as its owner has, itself included. Abyssal Tormentors add to each other.
     let owned = state.board_cards().filter(|(_, c)| c.id == card.id && c.owner == card.owner).count() as i32;
+    let base = card.modifiers.iter().find(|m| m.ty == T::ModifierStackingShadows).and_then(|m| m.amount).unwrap_or(1);
     let active = || card.modifiers.iter().filter(|m| m.active);
     let more = active().filter(|m| m.ty == T::ModifierStackingShadowsBonusDamageEqualNumberTiles).count() as i32 * (owned - 1).max(0);
-    active().fold(1 + more, |total, m| if m.ty == T::ModifierStackingShadowsBonusDamage { total * m.amt() } else { total })
+    active().fold(base + more, |total, m| if m.ty == T::ModifierStackingShadowsBonusDamage { total * m.amt() } else { total })
 }
 
 /// A unit's Attack or health as its card or the latest thing to replace it says. The original leaves out buffs that
@@ -492,8 +493,9 @@ pub fn can_target(ctx: &Context, state: &GameState, player: Player, targets: &Ta
         Targets::Unit(_, t) => t.near,
         _ => None,
     };
-    if source.is_some_and(|s| s.at == tile) && near != Some(Near::EnemyGeneral) {
-        return false; // even where the card was aimed
+    // Nor where the cards that led to this choice were aimed. Only Rasha's Curse can be.
+    if near != Some(Near::EnemyGeneral) && std::iter::successors(source, |s| Some(state.card(s.follow_up_of?))).any(|s| s.at == tile) {
+        return false;
     }
     let those = |filter: &UnitFilter| state.board_cards().filter(|(_, c)| matches(ctx, c, filter, player)).count();
     let is_near = || match near {
@@ -632,8 +634,12 @@ pub fn fallen_minions(ctx: &Context, state: &GameState, player: Player, step: Op
     if ctx.rules.latest_death_first {
         turns.iter_mut().for_each(|turn| turn.reverse());
     }
-    let is_gone = |ix: &Ix| state.card(*ix).removed && state.card(*ix).owner == Some(player);
+    let is_gone = |ix: &Ix| state.card(*ix).removed && state.card(*ix).owner == Some(player) && !is_token(ctx, state.card(*ix));
     turns.into_iter().rev().flatten().filter(is_gone).collect()
+}
+
+pub fn is_token(ctx: &Context, card: &Card) -> bool {
+    card.kind == Kind::Unit && ctx.unit(card.id).token
 }
 
 /// The choice the current player has to make before doing anything else, if any.
