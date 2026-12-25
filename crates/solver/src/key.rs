@@ -131,6 +131,7 @@ impl Walk<'_> {
             damage_this_turn,
             spells_this_turn,
             cards_this_turn,
+            units_this_turn,
             summoned_this_turn,
             attackers,
             spells_cast,
@@ -150,7 +151,7 @@ impl Walk<'_> {
         }
         self.cards(neutral_receivers);
         self.flags(&[*turn_ended, *healed_this_turn, *buffering]);
-        for number in [*status as i32, *turn, i32::from(*current), *spells_this_turn, *cards_this_turn, heals[0], heals[1]] {
+        for number in [*status as i32, *turn, i32::from(*current), *spells_this_turn, *cards_this_turn, *units_this_turn, heals[0], heals[1]] {
             self.put(number);
         }
         self.flags(&[follow_up.is_some()]);

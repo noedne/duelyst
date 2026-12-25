@@ -133,7 +133,10 @@ pub fn creep_damage(state: &GameState, card: &Card) -> i32 {
     let base = card.modifiers.iter().find(|m| m.ty == T::ModifierStackingShadows).and_then(|m| m.amount).unwrap_or(1);
     let active = || card.modifiers.iter().filter(|m| m.active);
     let more = active().filter(|m| m.ty == T::ModifierStackingShadowsBonusDamageEqualNumberTiles).count() as i32 * (owned - 1).max(0);
-    active().fold(base + more, |total, m| if m.ty == T::ModifierStackingShadowsBonusDamage { total * m.amt() } else { total })
+    // The original's multiply, and Duelyst II's add.
+    let bonuses = || active().filter(|m| m.ty == T::ModifierStackingShadowsBonusDamage);
+    let added: i32 = bonuses().filter(|m| m.duelyst2).map(|m| m.amt()).sum();
+    bonuses().filter(|m| !m.duelyst2).fold(base + more + added, |total, m| total * m.amt())
 }
 
 /// A unit's Attack or health as its card or the latest thing to replace it says. The original leaves out buffs that

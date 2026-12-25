@@ -178,6 +178,11 @@ Object.assign(SPELLS, {
 
 export { SPELLS };
 
+SPELLS[20550] = { // Malice, from Skinsolder Amulet
+  targets: ALLY, effects: [KILL, { type: 'damageOwnGeneral', amount: 2 }],
+  followUp: { spell: HIDDEN.summon, targets: { empty: true, near: 'source' }, effects: [{ type: 'summon', card: 392 }] },
+};
+
 // Syzygy
 SPELLS[20441]!.followUp = {
   spell: HIDDEN.applyModifiers, targets: ALLY, effects: [apply(buff(0, 3))],

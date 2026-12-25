@@ -267,6 +267,9 @@ pub fn unattach(r: &mut R, card: Ix, index: u32) {
         Some(list.remove(place))
     });
     r.limbo.extend(gone.map(|gone| Modifier { removed: true, ..gone }));
+    if let Some(removed) = &behaviour::of(m.ty).removed {
+        removed(r, card, &m);
+    }
     sync(r, card, index);
     r.trigger(&m, |r| {
         // Whatever it gave goes with it, even if an aura has lost track.
@@ -338,6 +341,10 @@ pub fn should_be_active(r: &R, on: Ix, index: u32) -> bool {
         && !crate::duelyst2::giver_of(r, m).is_some_and(|giver| carries(r.card(giver), T::ModifierShield))
     {
         return false;
+    }
+    if m.just_one {
+        let earlier = card.modifiers.iter().take_while(|other| other.index != index);
+        return !earlier.into_iter().any(|other| other.active && other.ty == m.ty && other.buffs == m.buffs);
     }
     let behaviour = behaviour::of(m.ty);
     if behaviour.limit == 0 {
@@ -521,6 +528,9 @@ pub fn age(r: &mut R, card: Ix, index: u32, ending: bool) {
     let modifier = r.modifier(card, index);
     let active = modifier.active;
     if !active && !works_where(modifier, whereabouts(r.card(card))) {
+        return;
+    }
+    if modifier.own_turns && Some(r.state.current) != r.owner(card) {
         return;
     }
     let modifier = r.modifier_mut(card, index);

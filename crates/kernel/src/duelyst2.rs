@@ -44,6 +44,7 @@ pub fn fill(table: &mut Table) {
     units(table);
     for_players(table);
     sisters(table);
+    artifacts(table);
 }
 
 fn when_hurt(table: &mut Table) {
@@ -901,4 +902,160 @@ fn sisters(table: &mut Table) {
         }
     });
     table.set(T::ModifierOpeningGambitDrawCardFromDeck, lkian);
+}
+
+fn artifacts(table: &mut Table) {
+    let horn = Behaviour::new().attached(|r, card, m| {
+        for to in some_tiles(r, card, m) {
+            r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(to).summon(m.summons()));
+        }
+    });
+    table.set(T::ModifierOnApplySpawnEntities, horn);
+    let horn_lost = Behaviour::new().removed(|r, card, m| {
+        for to in some_tiles(r, card, m) {
+            r.submit(silently(r, card).to(to).summon(m.summons()));
+        }
+    });
+    // It picks tiles when the original throws its card away too, though nothing comes of it.
+    let horn_lost = horn_lost.thrown_away(|r, card, m, gone| {
+        let tiles = m.tiles.iter().map(|offset| at(r.at(card).x + offset.x, r.at(card).y + offset.y));
+        let tiles: Vec<Position> = tiles.filter(|&tile| r.ctx.on_board(tile) && is_free_without(r, tile, gone)).collect();
+        pick_some(r, tiles, m.count.unwrap_or(1) as usize);
+    });
+    table.set(T::ModifierOnRemoveSpawnEntities, horn_lost);
+    table.set(T::ModifierStartTurnWatchSpawnEntity, start_of_turn(play_next));
+    let snowpiercer = attacking(|r, card, m, a| {
+        let enemy = r.enemy_general(card);
+        if r.hit(a) != enemy {
+            r.submit(act(A::DamageAction).from(card).on(enemy).amount(m.amt()));
+        }
+    });
+    table.set(T::ModifierDamageGeneralOnAttackIce, snowpiercer);
+    let winterblade = Behaviour::new().active_in(Works::Everywhere).removed(|r, card, m| r.give(r.my_general(card), &m.gives));
+    table.set(T::ModifierOnRemoveApplyModifiersToGeneral, winterblade);
+    // Mercurian Pendant: another keyword for each hit it can still take.
+    fn change_keyword(r: &mut R, card: Ix, m: &M) {
+        let (before, now) = {
+            let rare = r.modifier(card, m.index).rare.as_ref();
+            rare.map_or((0, 0), |rare| (rare.counted_before.unwrap_or(0), rare.counted.unwrap_or(0)))
+        };
+        if before == now || !r.modifier(card, m.index).active {
+            return;
+        }
+        remove_given_to_self(r, m);
+        let keyword = match now {
+            1 => ModifierSpec { buffs: Some(Buffs::of(&[(Stat::Attacks, 1), (Stat::Moves, 1)])), ..ModifierSpec::new(T::ModifierTranscendance) },
+            2 => ModifierSpec::new(T::ModifierFrenzy),
+            3 => ModifierSpec::clone(&crate::keywords::provoke()),
+            _ => return,
+        };
+        apply_from(r, card, keyword, m);
+    }
+    let pendant = Behaviour::new().active_in(Works::Everywhere).counting(|r, card, m| {
+        let left = r.modifier(card, m.index).durability.unwrap_or(0);
+        let rare = r.modifier_mut(card, m.index).rare_mut();
+        rare.counted_before = Some(rare.counted.unwrap_or(0));
+        rare.counted = Some(left);
+    });
+    let pendant = pendant.aura_shrinks(change_keyword).aura_grows(change_keyword).deactivated(|r, card, m| {
+        let rare = r.modifier_mut(card, m.index).rare_mut();
+        (rare.counted_before, rare.counted) = (Some(0), Some(0));
+        remove_given_to_self(r, m);
+    });
+    table.set(T::ModifierDynamicMercurianPendant, pendant);
+    let clock = end_of_turn(|r, card, _| r.submit(act(A::DamageAction).by(r.owner(card)).on(r.enemy_general(card)).amount(1)));
+    table.set(T::ModifierEndTurnWatchDamageEnemyGeneral, clock);
+    let timekeeper = end_of_turn(|r, card, _| {
+        r.damage(card, r.my_general(card), 2);
+        for _ in 0..2 {
+            r.draw(r.owner(card));
+        }
+    });
+    table.set(T::ModifierEndTurnWatchTimekeeper, timekeeper);
+    // Hex Charm: leaves the enemy's creep under your own general.
+    let hex = start_of_turn(|r, card, m| {
+        let general = r.my_general(card);
+        let theirs = opponent_of(r.owner(card));
+        r.submit(act(A::PlayCardSilentlyAction).by(Some(theirs)).from(card).to(r.at(general)).summon(m.summons()));
+        r.damage(card, general, m.amt());
+    });
+    table.set(T::ModifierHexCharm, hex);
+    let standard = casting_spell(|r, card, m, a| {
+        let cost = cost_of(r.ctx, r.card(r.hit(a)));
+        let behind = in_front_of_tile(r, r.my_general(card), -1);
+        if cost > 0 && r.ctx.on_board(behind) && !is_blocked(r, behind) {
+            let stats = Buffs::of(&[(Stat::Atk, cost), (Stat::MaxHp, cost)]);
+            let stats = ModifierSpec { absolute: vec![Stat::Atk, Stat::MaxHp], removable: Some(false), ..ModifierSpec::buff(stats) };
+            r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(behind).summon(m.summons()).with(vec![Arc::new(stats)]));
+        }
+    });
+    table.set(T::ModifierSpellWatchDynastyStandard, standard);
+    let sensu = end_of_turn(|r, card, _| {
+        if r.state.spells_this_turn > 0 && r.state.units_this_turn > 0 {
+            r.draw(r.owner(card));
+        }
+    });
+    table.set(T::ModifierEndTurnWatchSensuOfEpochs, sensu);
+    let dominion = while_there(|r, card, _| unit_still_at(r, in_front_of_tile(r, card, -1)).is_some());
+    table.set(T::ModifierSituationalBuffSelfIfUnitBehind, dominion);
+    // Whoever's unit it is.
+    let has_moved = |r: &R, card: Ix, _: &M, a: Act| r.action(a).ty == A::MoveAction && r.action(a).source == Some(card);
+    let follow = after(Phase::Action, has_moved, |r, card, _, a| {
+        let action = r.action(a);
+        let is_free = action.option == Some(Opt::Free);
+        let Some(left) = action.from.filter(|&left| !is_free && !is_blocked(r, left)) else { return };
+        let back = if r.owner(card) == Some(0) { -1 } else { 1 };
+        let Some(unit) = unit_still_at(r, at(left.x + back, left.y)).filter(|&unit| unit != card && r.stats(unit).speed > 0) else { return };
+        if is_stunned(r.card(unit)) || has(r.card(unit), T::ModifierProvoked) {
+            return;
+        }
+        r.submit(act(A::MoveAction).by(r.owner(unit)).from(unit).on(unit).to(left).option(Opt::Free));
+    });
+    table.set(T::ModifierMyMoveWatchUnitBehindFollows, follow.limit(1));
+    table.set(T::ModifierOnApplyPutCardInHand, Behaviour::new().attached(|r, card, m| r.put_in_hand(card, m.summons())));
+    table.set(T::ModifierStartTurnWatchPutCardInHand, start_of_turn(|r, card, m| r.put_in_hand(card, m.summons())));
+    let obdurator = summoning(|r, card, m, a| {
+        let unit = r.hit(a);
+        let atk = base_atk_of(r.ctx, r.card(unit));
+        if belongs_to(r.ctx, r.card(unit), m.race.expect("a tribe")) && (1..=2).contains(&atk) {
+            let player = r.player_of(card);
+            r.submit(act(A::RemoveAction).by(player).on(unit));
+            let other = create_card(r, m.summons(), player, vec![as_tired_as(r.card(unit))]);
+            r.submit(act(A::PlayCardAsTransformAction).by(player).to(r.at(unit)).on(other));
+        }
+    });
+    table.set(T::ModifierSummonWatchTransformToDervish, obdurator);
+    let staff = Behaviour::new().active_in(Works::Everywhere).removed(|r, card, m| {
+        let id = r.card(r.modifier(card, m.index).source_card.expect("the artifact")).id;
+        for _ in 0..m.count.unwrap_or(1) {
+            let another = create_card(r, id, r.player_of(card), Vec::new());
+            r.submit(act(A::PutCardInDeckAction).on(another));
+        }
+    });
+    table.set(T::ModifierOnRemoveShuffleIntoDeck, staff);
+    table.set(T::ModifierAttackWithRedLasers, Behaviour::new().limit(1).active_in(Works::In(&[Location::Spell, Location::Board])));
+    let amulet = after(
+        Phase::Action,
+        |r, card, _, a| units_moved(r, a).any(|unit| unit == card),
+        |r, card, m, a| {
+            // After a swap the other unit is there.
+            if let Some(left) = r.action(a).from.filter(|&left| any_unit_still_at(r, left).is_none() && queued_unit_at(r, left).is_none()) {
+                r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(left).summon(m.summons()));
+            }
+        },
+    );
+    table.set(T::ModifierMyMoveWatchAnyReasonSpawnEntity, amulet);
+    let bulwark = end_of_turn(|r, card, m| {
+        if r.state.cards_this_turn < m.amt() {
+            return;
+        }
+        for offset in &m.tiles {
+            let here = at(r.at(card).x + offset.x, r.at(card).y + offset.y);
+            let Some(unit) = unit_still_at(r, here).filter(|&unit| r.is_friend(unit, card) && !r.is_general(unit)) else { continue };
+            r.submit(act(A::RemoveAction).by(r.owner(card)).on(unit).at_once());
+            let other = create_card(r, m.summons(), r.player_of(unit), vec![as_tired_as(r.card(unit))]);
+            r.submit(act(A::PlayCardAsTransformAction).by(r.owner(unit)).to(here).on(other).at_once());
+        }
+    });
+    table.set(T::ModifierEndTurnWatchTransformUnitsMatchingPattern, bulwark);
 }

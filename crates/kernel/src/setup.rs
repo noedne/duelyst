@@ -47,6 +47,7 @@ pub fn new_state(ctx: &Context, seed: u32, mana: [i32; 2]) -> GameState {
         damage_this_turn: Vec::new(),
         spells_this_turn: 0,
         cards_this_turn: 0,
+        units_this_turn: 0,
         summoned_this_turn: Vec::new(),
         attackers: Vec::new(),
         spells_cast: Vec::new(),

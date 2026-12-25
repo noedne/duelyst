@@ -17,8 +17,9 @@ const { Cards, CardSet, CardType, Rarity } = SDK;
 /** Boss battles and lessons. */
 const isForOnePlayer = (id) => id >= 100000 && id < 200000;
 
-/** Cards of the original that Duelyst II's still put into play. */
-const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide, Cards.Spell.TrueStrike]);
+/** Cards of the original, or of no set, that Duelyst II's put into play. */
+const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide, Cards.Spell.TrueStrike,
+  Cards.Spell.d2_Malice, Cards.Faction4.d2_Husk, Cards.Faction3.d2_IronDervish]);
 
 const NAMES = fs.readFileSync(path.join(__dirname, '../../../crates/kernel/src/names.rs'), 'utf8');
 const KNOWN = new Set(NAMES.slice(0, NAMES.indexOf('ActionType {')).match(/\b(?:\w*[mM]od\w+|OpeningGambit\w+)\b/g));
