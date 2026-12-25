@@ -574,6 +574,8 @@ pub enum Does {
         card: u32,
         #[serde(default)]
         just_as_tired: bool,
+        #[serde(default)]
+        tired_twice: bool,
         turns: Option<i32>,
         #[serde(default)]
         with: Vec<Spec>,
@@ -1254,6 +1256,7 @@ pub struct Action {
     pub bonus: i32,
     pub multiplier: i32,
     pub absorbed: i32,
+    pub redirected: i32,
     pub no_strikeback: bool,
     pub damage: Option<i32>,
     pub healed: i32,

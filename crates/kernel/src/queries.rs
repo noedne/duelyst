@@ -583,7 +583,10 @@ pub fn shrugs_off(ctx: &Context, state: &GameState, spell: u32, player: Player, 
     let definition = ctx.definition(spell);
     definition.kind == Kind::Spell
         && definition.direct
-        && state.unit_at(tile).map(|ix| state.card(ix)).is_some_and(|u| u.owner != Some(player) && has(u, T::ModifierImmuneToSpellsByEnemy))
+        && state
+            .unit_at(tile)
+            .map(|ix| state.card(ix))
+            .is_some_and(|unit| has(unit, T::ModifierImmuneToSpells) || (unit.owner != Some(player) && has(unit, T::ModifierImmuneToSpellsByEnemy)))
 }
 
 /// How far a player's MECHAZ0R is, in parts.

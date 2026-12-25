@@ -302,8 +302,9 @@ export type Effect = { when?: When } & (
     type: 'transform';
     card: number;
     /** Can act this turn only if the old unit still could. */
-    /** Twice in Duelyst II, for one that ends. Only the first works. */
-    justAsTired?: true | 'twice';
+    justAsTired?: true;
+    /** Duelyst II says so twice for one that ends. Only the first works. */
+    tiredTwice?: true;
     /** Turns back after this many turn ends. */
     turns?: number;
     with?: ModifierSpec[];

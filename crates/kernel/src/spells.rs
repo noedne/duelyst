@@ -489,7 +489,7 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
             r.submit(act(A::RemoveAction).by(player).on(source));
             r.submit(act(A::CloneEntityAsTransformAction).by(player).from(unit).to(r.at(source)).on(copy));
         }
-        Does::Transform { card, just_as_tired, turns, with } => {
+        Does::Transform { card, just_as_tired, tired_twice, turns, with } => {
             let unit = unit!();
             let mut all = Vec::new();
             if *just_as_tired {
@@ -500,6 +500,9 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
                 let summon_with = identity_of(r, unit);
                 let back = ModifierSpec::new(T::ModifierRemoveAndReplaceEntity);
                 all.push(Arc::new(ModifierSpec { summon: id, summon_with, duration_end_turn: *turns, original_card: id, ..back }));
+            }
+            if *tired_twice {
+                all.push(as_tired_as(r.card(unit)));
             }
             all.extend(with.iter().cloned());
             become_card(r, player, unit, *card, all);

@@ -10,7 +10,10 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 fn engine() -> Engine {
-    let cards = fs::read_to_string(root().join("out/cards.json")).expect("out/cards.json: run `npm run export-cards`");
+    engine_of("out/cards.json")
+}
+fn engine_of(file: &str) -> Engine {
+    let cards = fs::read_to_string(root().join(file)).unwrap_or_else(|why| panic!("{file}: {why}. `npm run test:rust` writes it"));
     Engine::from_json(&cards).expect("the cards as exported")
 }
 fn lines<T: serde::de::DeserializeOwned>(path: &str) -> Vec<T> {
@@ -26,6 +29,14 @@ fn recorded_games_are_the_same() {
     let games: Vec<(String, Recording)> = files.iter().flat_map(|file| named_games(file)).collect();
     assert!(games.len() > 1500, "only {} games", games.len());
     assert_eq!(replay(engine, &games), []);
+}
+/// As Duelyst II itself played them. See `packages/duelyst2/src/record.ts`.
+#[test]
+fn duelyst2_is_the_same() {
+    let files = fs::read_dir(root().join("packages/duelyst2/recorded")).unwrap().map(|file| file.unwrap().path());
+    let games: Vec<(String, Recording)> = files.flat_map(|file| named_games(&file)).collect();
+    assert!(games.len() > 100, "only {} games", games.len());
+    assert_eq!(replay(|| engine_of("out/duelyst2.json"), &games), []);
 }
 /// What those don't show, as the TypeScript kernel does it. See `packages/parity/src/record-rust.ts`.
 #[test]

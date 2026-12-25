@@ -47,7 +47,7 @@ export const SPELLS: SpellDefinition[] = [
     targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'apply', modifiers: [{ type: 'PlayerModifierStartTurnGainBonusMana', amount: 2, durationEndTurn: 3 }] }],
   }),
   spell(20484, 'Metamorphosis', 5, {
-    targets: 'anywhere', area: { units: { side: 'enemy' } }, effects: [{ type: 'transform', card: MAGMA, justAsTired: 'twice', turns: 2 }],
+    targets: 'anywhere', area: { units: { side: 'enemy' } }, effects: [{ type: 'transform', card: MAGMA, justAsTired: true, tiredTwice: true, turns: 2 }],
   }),
   spell(20504, 'Polarity', 0, { targets: { side: 'any' }, effects: [{ type: 'swapStats' }] }, true),
 ];

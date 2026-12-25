@@ -181,6 +181,7 @@ static BEHAVIOURS: LazyLock<Vec<Behaviour>> = LazyLock::new(|| {
         crate::coreshatter::fill,
         crate::trials::fill,
         crate::pools::fill,
+        crate::duelyst2::fill,
         crate::modifiers::fill,
     ] {
         fill(&mut table);

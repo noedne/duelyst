@@ -1,0 +1,76 @@
+// Random games of Duelyst II, recorded from the game itself, for the Rust kernel to replay.
+//
+//   DUELYST2=<checkout> node packages/duelyst2/src/record.ts <file> <first seed> <games> [card...]
+//       DUELYST2_COMMANDS is the most commands in a game, 200 if left out
+//   DUELYST2=<checkout> node packages/duelyst2/src/record.ts --why <file> <line> <command>
+//       what the Rust kernel does differently there, as `cargo run -p duelyst-parity` names it
+
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { Recording } from '../../parity/src/recording.ts';
+import type { Played } from './reference.ts';
+
+const { DUELYST2, DUELYST2_COMMANDS = '200' } = process.env;
+if (!DUELYST2) throw new Error('Set DUELYST2 to a checkout of Duelyst II');
+const ROOT = join(import.meta.dirname, '../../..');
+const env = { ...process.env, DUELYST_REFERENCE: DUELYST2, DUELYST_GAME_TYPE: 'Ranked' };
+const args = process.argv.slice(2);
+
+/** Text without quotes around its keys, as both sides write it. */
+const parse = (text: string): unknown => JSON.parse(text.replace(/([{,])([A-Za-z]\w*):/g, '$1"$2":'));
+
+function differences(reference: unknown, rust: unknown, path = ''): string[] {
+  if (Object.is(reference, rust)) return [];
+  if (reference && rust && typeof reference === 'object' && typeof rust === 'object') {
+    const [a, b] = [reference, rust] as Record<string, unknown>[];
+    return [...new Set([...Object.keys(a!), ...Object.keys(b!)])].flatMap((key) => differences(a![key], b![key], `${path}.${key}`));
+  }
+  return [`${path}: reference ${JSON.stringify(reference)?.slice(0, 200)} / rust ${JSON.stringify(rust)?.slice(0, 200)}`];
+}
+
+if (args[0] === '--worker') {
+  const { playRandomly } = await import('./reference.ts');
+  const [first, step, end, ...only] = args.slice(1).map(Number) as [number, number, number, ...number[]];
+  for (let seed = first; seed < end; seed += step) process.stdout.write(`${JSON.stringify(playRandomly(seed, only, Number(DUELYST2_COMMANDS)))}\n`);
+} else if (args[0] === '--why') {
+  const [, file = '', line = '1', at = '0'] = args;
+  if (env.DUELYST_REFERENCE !== process.env.DUELYST_REFERENCE) {
+    execFileSync(process.execPath, ['--stack-size=8000', import.meta.filename, ...args], { env, stdio: 'inherit' });
+    process.exit();
+  }
+  const { seenAt } = await import('./reference.ts');
+  const script = JSON.parse(readFileSync(file, 'utf8').split('\n')[Number(line) - 1]!) as Recording;
+  const seen = parse(seenAt(script, Number(at)));
+  console.log('command:', JSON.stringify(script.commands[Number(at) - 1]));
+  const show = ['--show', file, line, at];
+  const rust = parse(execFileSync(join(ROOT, 'target/release/duelyst-parity'), show, { env: { ...env, CARDS: join(ROOT, 'out/duelyst2.json') }, encoding: 'utf8', maxBuffer: 1e9 }));
+  const steps = (all: unknown) => ((all as unknown[])[1] as { event?: { type: string; source?: { id: number }; target?: { id: number } } }[]);
+  if (Array.isArray(steps(seen))) {
+    const names = (all: unknown) => steps(all).map(({ event }) => `${event?.type}(${event?.source?.id ?? ''}>${event?.target?.id ?? ''})`).join(' ');
+    console.log(`reference: ${names(seen)}\nrust:      ${names(rust)}`);
+  }
+  console.log(differences(seen, rust).slice(0, 12).join('\n'));
+} else {
+  const [file = '', first = '1', games = '100', ...only] = args;
+  const end = Number(first) + Number(games);
+  const workers = Math.min(availableParallelism() - 2, Number(games));
+  const found: Played[] = [];
+  await Promise.all(Array.from({ length: Math.max(1, workers) }, (_, i) => new Promise<void>((done, fail) => {
+    const range = [Number(first) + i, workers, end].map(String);
+    const run = spawn(process.execPath, ['--stack-size=8000', import.meta.filename, '--worker', ...range, ...only], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+    let text = '';
+    run.stdout.on('data', (data) => { text += data; });
+    run.on('exit', (status) => {
+      if (status !== 0) { fail(new Error(`A worker failed, with status ${status}`)); return; }
+      found.push(...text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Played));
+      done();
+    });
+  })));
+  found.sort((a, b) => a.recording.seed - b.recording.seed);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, found.map(({ recording }) => `${JSON.stringify(recording)}\n`).join(''));
+  for (const { recording, crash } of found) if (crash) console.log(`seed ${recording.seed}: the reference crashed after ${recording.commands.length} commands: ${crash}`);
+  console.log(`${found.length} games, ${found.reduce((sum, { recording }) => sum + recording.commands.length, 0)} commands, in ${file}`);
+}

@@ -22,6 +22,9 @@ pub struct Recording {
     pub commands: Vec<Command>,
     /// Rules that the original doesn't have. See `packages/parity/src/record-rust.ts`.
     pub rules: Option<Ruleset>,
+    /// Of random draws, only the values are in the hashes: the reference alone doesn't say what all of them were for.
+    #[serde(default)]
+    pub only_values: bool,
     #[serde(default)]
     pub hashes: String,
     /// Commands that can't be played after so many others, and why.
@@ -48,6 +51,7 @@ pub fn hash_of(seen: &str) -> String {
 
 struct Watching<'a> {
     ctx: &'a Context,
+    only_values: bool,
     draws: Vec<String>,
     steps: Vec<String>,
 }
@@ -64,7 +68,7 @@ impl Observer for Watching<'_> {
         self.steps.push(format!("{{event:{},view:{}}}", view::event(event), comparable(self.ctx, state)));
     }
     fn on_draw(&mut self, draw: RandomDraw) {
-        self.draws.push(view::draw(draw));
+        self.draws.push(if self.only_values { view::value_drawn(draw) } else { view::draw(draw) });
     }
 }
 
@@ -95,7 +99,7 @@ pub fn play(engine: &mut Engine, script: &Recording, mut keep: impl FnMut(String
 }
 fn play_on(engine: &Engine, script: &Recording, keep: &mut dyn FnMut(String) -> bool) -> Result<(), String> {
     let ctx = &engine.context;
-    let mut watching = Watching { ctx, draws: Vec::new(), steps: Vec::new() };
+    let mut watching = Watching { ctx, only_values: script.only_values, draws: Vec::new(), steps: Vec::new() };
     let mut state = if let Some(position) = &script.position {
         engine.create_position(&PositionSetup { seed: script.seed, ..position.clone() }, Some(&mut watching))?
     } else {

@@ -18,7 +18,7 @@
     "test:quick": "node scripts/test.ts --quick",
     "record": "node packages/parity/src/record.ts",
     "recorded": "node packages/parity/src/recorded.ts",
-    "test:rust": "node scripts/export-cards.ts && cargo test --release",
+    "test:rust": "node scripts/export-cards.ts && node scripts/export-cards.ts --duelyst2 && cargo test --release",
     "record:rust": "node packages/parity/src/record-rust.ts",
     "replay": "node packages/parity/src/replay.ts",
     "mutate": "node scripts/mutate.ts",

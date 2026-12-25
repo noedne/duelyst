@@ -52,6 +52,9 @@ pub fn why_cant_attack(ctx: &Context, state: &GameState, unit_ix: Ix, target: Ix
     if has(target, T::ModifierImmuneToAttacks) {
         return Some("That unit cannot be attacked");
     }
+    if target.damage == 0 && has(target, T::ModifierImmuneToAttackIfNotDamaged) {
+        return Some("That unit cannot be attacked while unhurt");
+    }
     if has(target, T::ModifierImmuneToAttacksByMinions) && !unit.general {
         return Some("That unit cannot be attacked by minions");
     }
