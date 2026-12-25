@@ -130,10 +130,10 @@ pub fn solve(engine: &Engine, start: &GameState, limits: Limits) -> Solution {
 }
 
 /// Gives the results wanted for the first random draws, and the first possible one for the rest.
-struct Dice<'a> {
-    wanted: &'a [usize],
+pub(crate) struct Dice<'a> {
+    pub wanted: &'a [usize],
     /// What was drawn, and from how many.
-    draws: Vec<(usize, usize)>,
+    pub draws: Vec<(usize, usize)>,
 }
 impl Observer for Dice<'_> {
     fn wants_events(&self) -> bool {
@@ -147,6 +147,14 @@ impl Observer for Dice<'_> {
         self.draws.push((drawn, max));
         Some(drawn)
     }
+}
+
+/// What to want after these, to go through all there can be, as on an odometer. None after the last.
+pub(crate) fn next_draws(draws: &[(usize, usize)]) -> Option<Vec<usize>> {
+    let last = draws.iter().rposition(|&(drawn, max)| drawn + 1 < max)?;
+    let mut wanted: Vec<usize> = draws[..=last].iter().map(|&(drawn, _)| drawn).collect();
+    wanted[last] += 1;
+    Some(wanted)
 }
 
 impl<'a, 'w> Solver<'a, 'w> {
@@ -242,10 +250,8 @@ impl<'a, 'w> Solver<'a, 'w> {
             if found.len() > most || tried > most * 10 {
                 return Ok(None);
             }
-            // On to the next, as on an odometer.
-            let Some(last) = draws.iter().rposition(|&(drawn, max)| drawn + 1 < max) else { return Ok(Some(found)) };
-            wanted = draws[..=last].iter().map(|&(drawn, _)| drawn).collect();
-            wanted[last] += 1;
+            let Some(next) = next_draws(&draws) else { return Ok(Some(found)) };
+            wanted = next;
         }
     }
 
@@ -383,7 +389,8 @@ fn impression(engine: &Engine, state: &GameState, me: Player, style: &Style) -> 
     hp(enemy) - threat + cards * style.card + guards
 }
 
-fn threat_of(engine: &Engine, state: &GameState, unit: &Card, enemy: &Card, style: &Style) -> f64 {
+/// The harm that a unit may still do to the enemy general this turn.
+pub(crate) fn threat_of(engine: &Engine, state: &GameState, unit: &Card, enemy: &Card, style: &Style) -> f64 {
     let stats = stats_of(&engine.context, unit);
     let hits = stats.attacks - unit.attacks_made;
     if unit.exhausted || hits <= 0 {

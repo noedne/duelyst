@@ -195,7 +195,7 @@ is the rule `decksInOrder`, which is off in an ordinary game.
 
 It goes about it in two ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
 more of a chance each time round. Only this one can prove that there is no win. The other (`practise.rs`) plays the turn over and over
-and learns from its best try. With 20 seconds each on eight cores they solve 33 of the 40, most in under a second.
+and learns from its best try. With 20 seconds each on eight cores they solve 36 of the 40, most in under a second.
 In code, a `Solver` answers several questions about a puzzle and remembers what it finds out in between.
 
 Its tests check the answers: plans are played, small positions with cards of every kind are also searched by trying everything in every order,
