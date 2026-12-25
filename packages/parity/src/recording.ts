@@ -22,13 +22,13 @@ export const FOLDER = join(import.meta.dirname, '../recorded');
 const SIZE = 4;
 
 /** As JSON, whatever order an object's fields were set in. */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
   if (Array.isArray(value)) return `[${value.map(canonical).join()}]`;
   const fields = value as Record<string, unknown>;
   return `{${Object.keys(fields).filter((key) => fields[key] !== undefined).sort().map((key) => `${key}:${canonical(fields[key])}`).join()}}`;
 }
-const hashOf = (...seen: unknown[]) => createHash('sha256').update(canonical(seen)).digest('base64url').slice(0, SIZE);
+export const hashOf = (...seen: unknown[]) => createHash('sha256').update(canonical(seen)).digest('base64url').slice(0, SIZE);
 
 /** Plays a script on the new engine alone, for as long as `keep` accepts each hash. `onCard` hears of each card looked up. */
 function play(

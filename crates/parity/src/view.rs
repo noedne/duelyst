@@ -84,6 +84,9 @@ pub fn command(command: &Command) -> String {
 pub fn draw(draw: RandomDraw) -> String {
     Fields::default().add("value", number(draw.value)).add("max", draw.max).add("result", number(draw.result)).end()
 }
+pub fn value_drawn(draw: RandomDraw) -> String {
+    Fields::default().add("value", number(draw.value)).end()
+}
 pub fn event(event: &GameEvent) -> String {
     let card = |card: Option<CardRef>| {
         or_null(card.map(|card| {

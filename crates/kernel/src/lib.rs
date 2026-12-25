@@ -16,6 +16,7 @@ mod building;
 mod combat;
 mod coreshatter;
 mod counter;
+mod duelyst2;
 mod events;
 mod gambits;
 mod intensify;

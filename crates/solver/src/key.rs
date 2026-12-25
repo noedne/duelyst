@@ -416,6 +416,7 @@ impl Walk<'_> {
             bonus,
             multiplier,
             absorbed,
+            redirected,
             no_strikeback,
             damage,
             healed,
@@ -431,7 +432,7 @@ impl Walk<'_> {
         let index = self.act(*index);
         let parent = parent.map(|Parent { index, ty }| (self.act(index), ty));
         let root = root.map(|root| self.act(root));
-        for number in [index, *ty as i32, i32::from(*player), *cost, *bonus, *multiplier, *absorbed, *healed] {
+        for number in [index, *ty as i32, i32::from(*player), *cost, *bonus, *multiplier, *absorbed, *redirected, *healed] {
             self.put(number);
         }
         let newest_then = newest_then.map(|newest| {

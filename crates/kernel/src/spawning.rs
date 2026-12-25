@@ -151,13 +151,13 @@ fn make_plans(mut plans: Vec<Plan>) -> Vec<Plan> {
     plans
 }
 
-/// Summons something next to a card for one of its abilities.
+/// Where to summon something next to a card for one of its abilities.
 ///
 /// If other copies of the ability are about to do the same, the original plans for all of
 /// them together so that they don't fight over tiles, then keeps only the first one's. The
 /// rest plan again in their turn. Each plan uses up random values for everyone in it.
 /// It never plans for fewer than one, even for a relic forged from a minion with no Attack.
-pub fn summon_beside(r: &mut R, card: Ix, m: &M, silent: bool) {
+pub fn plan_beside(r: &mut R, card: Ix, m: &M) -> Vec<Position> {
     let rank = |modifier: &Modifier| Ranked::new(modifier.applied_by, modifier.index);
     let mine = rank(r.modifier(card, m.index));
     let owner = r.owner(card);
@@ -175,12 +175,19 @@ pub fn summon_beside(r: &mut R, card: Ix, m: &M, silent: bool) {
 
     // Every plan picks its tiles, though only the first is used.
     let mut picked = plans.into_iter().map(|plan| pick_some(r, plan.tiles, plan.count)).collect::<Vec<_>>().into_iter();
+    picked.next().unwrap_or_default()
+}
+
+/// Does so.
+pub fn summon_beside(r: &mut R, card: Ix, m: &M, silent: bool) {
+    let owner = r.owner(card);
+    let tiles = plan_beside(r, card, m);
     let with = if m.ty == T::ModifierEndTurnWatchSpawnEgg {
         vec![Arc::new(ModifierSpec { summon: Some(r.card(card).id), ..ModifierSpec::new(T::ModifierEgg) })]
     } else {
         m.summon_with.clone()
     };
-    for to in picked.next().unwrap_or_default() {
+    for to in tiles {
         let ty = if silent { A::PlayCardSilentlyAction } else { A::PlayCardAction };
         let summon = card_for(r, m);
         r.submit(act(ty).by(m.summon_for.or(owner)).from(card).to(to).summon(summon).with(with.clone()));

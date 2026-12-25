@@ -657,6 +657,7 @@ impl<'a> Resolver<'a> {
             bonus: 0,
             multiplier: 1,
             absorbed: 0,
+            redirected: 0,
             no_strikeback: false,
             damage: None,
             healed: 0,
@@ -698,6 +699,9 @@ impl<'a> Resolver<'a> {
 
     /// Whether an ability on the target, or on what is acting, keeps it from happening.
     fn is_refused(&mut self, request: &Request) -> bool {
+        if request.ty == A::HealAction && self.is_anyone_active(T::ModifierPreventAllHealing) {
+            return true;
+        }
         if let Some(target) = request.target
             && request.ty == A::RemoveCardFromHandAction
             && is_stuck_in_hand(self, target)
@@ -726,6 +730,10 @@ impl<'a> Resolver<'a> {
         if self.is_general(unit) || self.triggering.last().is_none_or(|&(_, _, ty)| ty != T::ModifierFirstBlood) {
             return false;
         }
+        self.is_anyone_active(T::ModifierInvalidateRush)
+    }
+    /// Counts those that have died, until the dead are cleared away.
+    fn is_anyone_active(&self, ty: T) -> bool {
         let current = self.state.current;
         let hears = |player: Player| {
             let state = self.state.player(player);
@@ -734,7 +742,7 @@ impl<'a> Resolver<'a> {
         };
         let neutral = self.state.neutral_receivers.iter().take(if self.state.buffering { 1 } else { usize::MAX });
         let mut all = hears(current).chain(hears(opponent_of(current))).chain(neutral);
-        all.any(|&card| self.is_listening(card) && has(self.card(card), T::ModifierInvalidateRush))
+        all.any(|&card| self.is_listening(card) && has(self.card(card), ty))
     }
 
     fn execute(&mut self, act: Act) {

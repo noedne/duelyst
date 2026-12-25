@@ -207,7 +207,8 @@ pub fn execute(r: &mut R, action: Act) {
         A::DrawCardAction => {
             let held = r.state.player(player);
             if !r.ctx.rules.overdraw_burns && !held.hand.contains(&None) {
-                r.action_mut(action).target = None; // even if a card was chosen: it stays where it is
+                let action = r.action_mut(action);
+                (action.to, action.target) = (None, None); // even if a card was chosen: it stays where it is
                 return;
             }
             let Some(card) = target.or_else(|| next_from_deck(r, player)) else {
@@ -461,6 +462,7 @@ pub fn execute(r: &mut R, action: Act) {
             unattach(r, r.hit(action), index);
         }
 
+        A::Action => {}
         A::RevealHiddenCardAction => {} // only tells the opponent's client what the card was
         A::EndFollowupAction | A::StopBufferingEventsAction => stop_buffering(r),
         A::RollbackToSnapshotAction => r.request_rollback(),

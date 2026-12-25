@@ -72,9 +72,13 @@ fn blast() -> Behaviour {
     })
 }
 
-fn set_hatching(r: &mut R, card: Ix, m: &M) {
-    let turns = r.modifier(card, m.index).ends + if Some(r.state.current) == r.owner(card) { 2 } else { 1 };
-    set_end(r, card, m, turns);
+fn egg(turns: i32) -> Behaviour {
+    let set_hatching = move |r: &mut R, card: Ix, m: &M| {
+        let turns = r.modifier(card, m.index).ends + turns + i32::from(Some(r.state.current) == r.owner(card));
+        set_end(r, card, m, turns);
+    };
+    let egg = Behaviour::new().limit(1).identity(Identity::Yes).shares_list(true);
+    egg.attaching(set_hatching).activated(set_hatching).owner_changed(set_hatching).expired(hatch)
 }
 
 /// Replaces an egg with what is in it.
@@ -326,9 +330,8 @@ fn from_spells(table: &mut Table) {
     table.set(T::PlayerModifierSummonWatchApplyModifiers, watch);
 
     // Eggs hatch at the end of the opponent's next turn.
-    let egg = single().identity(Identity::Yes).shares_list(true);
-    let egg = egg.attaching(set_hatching).activated(set_hatching).owner_changed(set_hatching).expired(hatch);
-    table.set(T::ModifierEgg, egg);
+    table.set(T::ModifierEgg, egg(1));
+    table.set(T::ModifierD2Egg, egg(2)); // Duelyst II's take a turn longer
     // For units that turn into something else for a while. A temporary transform's is part of the card.
     // Thumping Wave's is applied like a buff.
     let replace = single().lasting(true).identity(Identity::IfOriginalCard).expired(|r, card, m| {

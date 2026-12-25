@@ -6,6 +6,7 @@ macro_rules! names {
     ($(#[$doc:meta])* $name:ident { $first:ident, $($variant:ident,)* }) => {
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Deserialize)]
+        #[allow(non_camel_case_types)]
         pub enum $name { #[default] $first, $($variant,)* }
         impl $name {
             pub const ALL: &'static [$name] = &[$name::$first, $($name::$variant,)*];
@@ -163,6 +164,11 @@ names! {
         PlayerModifierEmblemSummonWatchAbyssUndyingQuest, PlayerModifierEmblemSummonWatchVanarTokenQuest,
         PlayerModifierEmblemSummonWatchSingletonQuest, PlayerModifierEmblemSummonWatchFromHandMagmarBuffQuest, ModifierQuestBuffVanar,
         ModifierQuestBuffNeutral, ModifierQuestBuffAbyssian,
+        // Duelyst II's
+        ModifierTakeDamageWatchDrawSpell, ModifierDyingWishHealOrDealDamage, ModifierDyingWishTeleportGeneral, ModifierD2Rebirth, ModifierD2Egg,
+        ModifierImmuneToAttackIfNotDamaged, ModifierImmuneToSpells, ModifierPreventAllHealing, modifierRedirectDamageInfront,
+        ModifierOpeningGambitBuffBySpendingMana, ModifierOpeningGambitReplenishManaTiles, ModifierAdjustManaCostByMinionsOnBoard,
+        ModifierTakeDamageWatchCloneSelf, PlayerModifierStartTurnGainBonusMana,
     }
 }
 
@@ -178,5 +184,6 @@ names! {
         SwapUnitsAction, SwapGeneralAction, BonusManaCoreAction, RemoveManaCoreAction, DrawToXCardsAction, RefreshArtifactChargesAction,
         RemoveRandomArtifactAction, RemoveArtifactsAction, RollbackToSnapshotAction, RefreshExhaustionAction, ApplyExhaustionAction,
         RemoveCardFromHandAction, RemoveCardFromDeckAction, PutCardInDeckAction, BurnCardAction, RestoreChargeToAllArtifactsAction,
+        Action, // does nothing but cost mana
     }
 }
