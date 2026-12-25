@@ -4,7 +4,7 @@
 use duelyst_kernel::Engine;
 use duelyst_kernel::rules::next_random;
 use duelyst_kernel::types::*;
-use duelyst_solver::{Keys, Plan, Puzzle, read_puzzles};
+use duelyst_solver::{Keys, Plan, Puzzle, read_puzzles, use_challenge_rules};
 use serde::Deserialize;
 use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,7 +29,7 @@ pub fn engine() -> Engine {
 /// With the rules of the original's challenges, which its puzzles are.
 pub fn challenge_engine() -> Engine {
     let mut engine = engine();
-    engine.context.rules.decks_in_order = true;
+    use_challenge_rules(&mut engine);
     engine
 }
 /// With the rules of the original's challenges, and the puzzle's own cards.

@@ -24,7 +24,7 @@ pub enum Plan {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Verdict {
     Win,
-    /// A proof.
+    /// A proof. Without `ends_turn` it says nothing about what happens at the end of the turn.
     None,
     /// It ran out of time or commands, or left out something with too many random results.
     Unknown,
@@ -39,6 +39,8 @@ pub struct Solution {
     pub steps: u64,
     pub positions: usize,
     pub took: Duration,
+    /// It ran out while it checked commands that won every time so far, but have random results.
+    pub unchecked: bool,
 }
 
 /// What counts towards a first impression, in health of the enemy general. No style is best at every puzzle.
@@ -217,7 +219,7 @@ impl<'a, 'w> Solver<'a, 'w> {
                 Ok(Found::Unsure) => doubt += 1,
             }
         };
-        Solution { result, plan, steps: self.steps, positions: self.positions, took: self.began.elapsed() }
+        Solution { result, plan, steps: self.steps, positions: self.positions, took: self.began.elapsed(), unchecked: false }
     }
 
     /// The state after a command, and what was drawn on the way.

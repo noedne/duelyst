@@ -16,7 +16,7 @@ pub struct Puzzle {
     /// What is different about some cards, by number: fields to replace, or to leave out where null.
     #[serde(default)]
     pub cards: Map<String, Value>,
-    /// Whether the end of the turn still counts. Most of the original's challenges start over instead.
+    /// Whether what happens at the end of the turn counts. Most of the original's challenges start over instead.
     #[serde(default)]
     pub ends_turn: bool,
     /// A line that wins. Nothing if none is known.
@@ -43,9 +43,13 @@ pub fn benchmark(all: &[Puzzle]) -> Vec<Puzzle> {
 pub fn challenge_engine(cards: &str, puzzle: &Puzzle) -> Result<Engine, String> {
     let mut engine = if puzzle.cards.is_empty() { Engine::from_json(cards) } else { Engine::from_json(&with_changes(cards, &puzzle.cards)?) }
         .map_err(|why| why.to_string())?;
+    use_challenge_rules(&mut engine);
+    Ok(engine)
+}
+
+pub fn use_challenge_rules(engine: &mut Engine) {
     engine.context.rules.friendly_fire = false; // the game itself never offers it
     engine.context.rules.decks_in_order = true;
-    Ok(engine)
 }
 
 fn with_changes(cards: &str, changes: &Map<String, Value>) -> Result<String, String> {

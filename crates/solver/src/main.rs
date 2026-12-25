@@ -68,7 +68,7 @@ fn attempt(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<Solution,
         let tries: Vec<_> = tries.collect();
         tries.into_iter().map(|one| one.join().expect("a try that doesn't crash")).collect()
     });
-    found.sort_by_key(|solution| (solution.result == Verdict::Unknown, solution.took));
+    found.sort_by_key(|solution| (solution.result == Verdict::Unknown, !solution.unchecked, solution.took));
     Ok(found.swap_remove(0))
 }
 
@@ -92,7 +92,8 @@ fn show(mut plan: &Plan) {
 fn show_moves(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<(), String> {
     let start = engine.create_position(&puzzle.position, None)?;
     let each = Solver::new(engine, start.current, Limits { time, ends_turn: puzzle.ends_turn, ..Default::default() }).solve_each(&start);
-    for (result, meaning) in [(Verdict::Win, "win"), (Verdict::None, "don't"), (Verdict::Unknown, "had no answer in time")] {
+    let no_win = if puzzle.ends_turn { "don't" } else { "don't before the turn ends" };
+    for (result, meaning) in [(Verdict::Win, "win"), (Verdict::None, no_win), (Verdict::Unknown, "had no answer in time")] {
         let commands: Vec<&Command> = each.iter().filter(|(_, solution)| solution.result == result).map(|(command, _)| command).collect();
         println!("  {} of {} first commands {meaning}", commands.len(), each.len());
         if result == Verdict::Win {
@@ -112,11 +113,14 @@ fn main() {
     let puzzles: Vec<Puzzle> = if Path::new(name).is_file() {
         // A position, or a puzzle with a name and all.
         let text = read(name);
-        let puzzle = serde_json::from_str(&text).or_else(|_| {
-            let position = serde_json::from_str(&text)?;
-            Ok(Puzzle { name: name.into(), position, cards: Default::default(), ends_turn: false, solution: Vec::new() })
-        });
-        vec![puzzle.unwrap_or_else(|why: serde_json::Error| fail(&format!("{name}: {why}")))]
+        let is_puzzle = serde_json::from_str::<serde_json::Value>(&text).is_ok_and(|json| json.get("position").is_some());
+        let puzzle = if is_puzzle {
+            serde_json::from_str(&text)
+        } else {
+            let of = |position| Puzzle { name: name.into(), position, cards: Default::default(), ends_turn: false, solution: Vec::new() };
+            serde_json::from_str(&text).map(of)
+        };
+        vec![puzzle.unwrap_or_else(|why| fail(&format!("{name}: {why}")))]
     } else {
         let files = PUZZLES.map(read);
         let all = read_puzzles(&files.each_ref().map(String::as_str)).unwrap_or_else(|why| fail(&why));
@@ -138,11 +142,13 @@ fn main() {
             show_moves(&engine, puzzle, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
             continue;
         }
-        let Solution { result, plan, steps, positions, took } =
+        let Solution { result, plan, steps, positions, took, unchecked } =
             attempt(&engine, puzzle, Duration::from_secs_f64(seconds)).unwrap_or_else(|why| fail(&why));
         let answer = match result {
             Verdict::Win => "won",
-            Verdict::None => "there is no win that is certain",
+            Verdict::None if puzzle.ends_turn => "there is no win that is certain",
+            Verdict::None => "there is no win that is certain before the turn ends",
+            Verdict::Unknown if unchecked => "no answer in time, but it was checking a line that may win",
             Verdict::Unknown => "no answer in time",
         };
         println!("{name}: {answer}, {:.2} s, {steps} commands tried, {positions} positions", took.as_secs_f64());
