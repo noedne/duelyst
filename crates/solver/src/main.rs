@@ -8,9 +8,11 @@
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::Command;
-use duelyst_solver::{Limits, Plan, Practice, Puzzle, STYLES, Solution, Solver, Verdict, benchmark, challenge_engine, practise, read_puzzles, solve};
+use duelyst_solver::{
+    Limits, Plan, Practice, Puzzle, STYLES, Solution, Solver, Verdict, benchmark, challenge_engine, practise, read_puzzles, solve, wait_for,
+};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use std::{env, fs, process, thread};
 
@@ -38,18 +40,26 @@ const WAYS: [Way; 8] =
 fn attempt(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<Solution, String> {
     let ends_turn = puzzle.ends_turn;
     let start = engine.create_position(&puzzle.position, None)?;
-    let answered = AtomicBool::new(false);
+    let (answered, checking) = (AtomicBool::new(false), AtomicUsize::new(0));
     let mut found: Vec<Solution> = thread::scope(|scope| {
         let cores = thread::available_parallelism().map_or(4, |n| n.get());
         let tries = WAYS.iter().take(cores.max(4)).map(|way| {
-            let (start, answered) = (&start, &answered);
+            let (start, answered, checking) = (&start, &answered, &checking);
             scope.spawn(move || {
                 let mut watch = |_: &Command| answered.load(Ordering::Relaxed);
                 let found = match *way {
                     Way::Search(style) => {
+                        let mut watch = |command: &Command| {
+                            wait_for(checking);
+                            watch(command)
+                        };
                         solve(engine, start, Limits { style: STYLES[style], time, ends_turn, watch: Some(&mut watch), ..Default::default() })
                     }
-                    Way::Practise(seed) => practise(engine, start, Practice { seed, time, ends_turn, watch: Some(&mut watch), ..Default::default() }),
+                    Way::Practise(seed) => practise(
+                        engine,
+                        start,
+                        Practice { seed, time, ends_turn, cores, checking: Some(checking), watch: Some(&mut watch), ..Default::default() },
+                    ),
                 };
                 answered.fetch_or(found.result != Verdict::Unknown, Ordering::Relaxed);
                 found

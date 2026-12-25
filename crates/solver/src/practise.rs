@@ -9,8 +9,9 @@
 //! been left undone. Where something is drawn at random it goes on from one result, another each time. Such a try counts
 //! as good as the worst of several, and a win only if the same steps win whatever is drawn.
 
+use crate::check::{Check, Checked};
 use crate::key::{Key, Keys};
-use crate::solve::{Dice, Plan, STYLES, Solution, Stopped, Verdict, next_draws, threat_of};
+use crate::solve::{Plan, STYLES, Solution, Stopped, Verdict, threat_of};
 use duelyst_kernel::Engine;
 use duelyst_kernel::queries::stats_of;
 use duelyst_kernel::rules::next_random;
@@ -18,6 +19,8 @@ use duelyst_kernel::types::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 use std::time::{Duration, Instant};
 
 pub struct Practice<'a> {
@@ -28,14 +31,28 @@ pub struct Practice<'a> {
     pub commands: u64,
     /// Whether ending the turn counts as something to do, for what happens at its end.
     pub ends_turn: bool,
-    /// Told of every command it tries. Returning true ends the practice.
+    /// How many to use for checking that a win is certain. The rest is done on one.
+    pub cores: usize,
+    /// How many are going through all that can be drawn, if others practise too. The rest wait meanwhile, as that takes every
+    /// core and seldom fails.
+    pub checking: Option<&'a AtomicUsize>,
+    /// Told of the commands it tries, but for those on other cores. Returning true ends the practice.
     pub watch: Option<&'a mut dyn FnMut(&Command) -> bool>,
     /// Told of every place a try gets to, by luck or not.
     pub reached: Option<&'a mut dyn FnMut(&GameState)>,
 }
 impl Default for Practice<'_> {
     fn default() -> Self {
-        Practice { seed: 1, time: Duration::from_secs(60), commands: u64::MAX, ends_turn: false, watch: None, reached: None }
+        Practice {
+            seed: 1,
+            time: Duration::from_secs(60),
+            commands: u64::MAX,
+            ends_turn: false,
+            cores: 1,
+            checking: None,
+            watch: None,
+            reached: None,
+        }
     }
 }
 
@@ -61,6 +78,9 @@ const ROOM: usize = 5000;
 
 /// How often to play a try with random results again, to see how good it is without luck.
 const AGAIN: u32 = 8;
+/// And how often if it still wins, but a check with this few commands doesn't settle whether it always does.
+const MANY: u32 = 300;
+const FEW: u64 = 3000;
 
 /// A position on the way, with what can be done there. Kept, because the same steps are taken often.
 struct Place {
@@ -255,7 +275,7 @@ impl Practising<'_, '_> {
             }
         }
         if one.score == Score::Won {
-            match self.prove(&first.state, &line, &mut HashMap::new())? {
+            match self.prove(&first.state, &line)? {
                 Ok(plan) => one.plan = Some(plan),
                 Err(score) => one.score = score,
             }
@@ -277,46 +297,52 @@ impl Practising<'_, '_> {
         Ok(self.score_of(&state))
     }
 
-    /// How these steps win whatever is drawn, or else the score of a case in which they don't.
-    fn prove(&mut self, state: &GameState, line: &[Command], known: &mut HashMap<(Key, usize), Plan>) -> Result<Result<Plan, Score>, Stopped> {
-        let score = self.score_of(state);
-        if score == Score::Won {
-            return Ok(Ok(Plan::Won));
+    /// How these steps win whatever is drawn, or else the score of a case in which they don't. Going through all that can be
+    /// drawn may take millions of commands. So if a few don't settle it, more replays come first.
+    fn prove(&mut self, start: &GameState, line: &[Command]) -> Result<Result<Plan, Score>, Stopped> {
+        if let Some(settled) = self.check(start, line, FEW)? {
+            return Ok(settled);
         }
-        let [command, rest @ ..] = line else { return Ok(Err(score)) };
-        if state.status == Status::Over {
-            return Ok(Err(score));
+        for _ in 0..MANY {
+            let again = self.play_again(start, line)?;
+            if again != Score::Won {
+                return Ok(Err(again));
+            }
         }
-        let mut results: Vec<(Key, Plan)> = Vec::new();
-        let mut wanted = Vec::new();
-        loop {
-            self.count(command)?;
-            let mut dice = Dice { wanted: &wanted, draws: Vec::new() };
-            let Ok((after, _)) = self.engine.step(state, command, Some(&mut dice)) else { return self.prove(state, rest, known) };
-            let draws = dice.draws;
-            let key = self.keys.of(&after);
-            if results.iter().all(|(other, _)| *other != key) {
-                let plan = match known.get(&(key, rest.len())) {
-                    Some(plan) => plan.clone(),
-                    None => match self.prove(&after, rest, known)? {
-                        Ok(plan) => plan,
-                        Err(score) => return Ok(Err(score)),
-                    },
-                };
-                known.insert((key, rest.len()), plan.clone());
-                results.push((key, plan));
+        let checking = self.limits.checking;
+        checking.inspect(|checking| _ = checking.fetch_add(1, Ordering::Relaxed));
+        let checked = self.check(start, line, u64::MAX);
+        checking.inspect(|checking| _ = checking.fetch_sub(1, Ordering::Relaxed));
+        Ok(checked?.expect("no limit but that of the practice"))
+    }
+    /// None if it takes more commands than that.
+    fn check(&mut self, start: &GameState, line: &[Command], most: u64) -> Result<Option<Result<Plan, Score>>, Stopped> {
+        let left = self.limits.commands - self.steps;
+        let until = self.began.checked_add(self.limits.time);
+        let check = Check { engine: self.engine, me: self.me, line, cores: self.limits.cores, most: most.min(left), until };
+        let mut is_told_to = false;
+        let (checked, steps) = check.run(start, &mut |command| {
+            is_told_to |= self.limits.watch.as_mut().is_some_and(|watch| watch(command));
+            is_told_to
+        });
+        self.steps += steps;
+        match checked {
+            Checked::Wins(plan) => Ok(Some(Ok(plan))),
+            Checked::Fails(ends) => {
+                let worse = |one: Score, other: Score| if one < other { other } else { one };
+                Ok(Some(Err(ends.iter().map(|end| self.score_of(end)).reduce(worse).expect("a case"))))
             }
-            if draws.is_empty() {
-                let (_, plan) = results.pop().expect("just added");
-                return Ok(Ok(Plan::Then(command.clone(), Box::new(plan))));
-            }
-            let Some(next) = next_draws(&draws) else { return Ok(Ok(Plan::Random(command.clone(), results))) };
-            wanted = next;
+            Checked::TooMany => Ok(Some(Err(Score::Lost))),
+            Checked::Stopped if is_told_to || most >= left || self.began.elapsed() > self.limits.time => Err(Stopped),
+            Checked::Stopped => Ok(None),
         }
     }
 
     /// Counts a command that is about to be tried.
     fn count(&mut self, command: &Command) -> Result<(), Stopped> {
+        if let Some(checking) = self.limits.checking {
+            wait_for(checking);
+        }
         if self.steps >= self.limits.commands
             || self.began.elapsed() > self.limits.time
             || self.limits.watch.as_mut().is_some_and(|watch| watch(command))
@@ -415,6 +441,13 @@ impl Practising<'_, '_> {
             left < 0.0
         });
         found.unwrap_or(weights.len() - 1)
+    }
+}
+
+/// Until nobody is going through all that can be drawn.
+pub fn wait_for(checking: &AtomicUsize) {
+    while checking.load(Ordering::Relaxed) > 0 {
+        thread::sleep(Duration::from_millis(1));
     }
 }
 
