@@ -1235,6 +1235,7 @@ pub enum Opt {
     ChangingHands,
     Forced,
     FromDeck,
+    OnlyGenerals,
 }
 
 #[derive(Clone, Copy, Debug)]

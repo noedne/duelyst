@@ -166,12 +166,47 @@ module.exports = (SDK) => {
     ModifierOpeningGambitApplyModifiersToSelfByDynamicBoardCount: usually({ includeEnemy: true }, (left) => expect(tiles(flag(left, 'searchPattern')), AROUND)),
     ModifierOpeningGambitBuffSelfByHandCount: usually({ useOpponentHand: true }),
     ModifierOpeningGambitGainHighestAttack: usually({ allyOnly: true }),
+    ModifierEndTurnWatchApplyModifiers(left, spec) { if (flag(left, 'ownerTurnOnly') === false) spec.affects = ['me', 'opponent']; },
+    ModifierEndTurnWatchHealGenerals: usually({ ownerTurnOnly: false }),
+    ModifierSpellWatchApplyModifiers(left, spec) {
+      const [mine, theirs] = [flag(left, 'onOwnerCast') ?? true, flag(left, 'onOpponentCast') ?? false];
+      if (mine && theirs) throw new Unknown('spells of both players');
+      if (theirs) spec.affects = ['opponent'];
+    },
+    ModifierAdjustManaCostByMinionsOnBoard: usually({ friendlyCostAdjustment: 1, enemyCostAdjustment: -1 }, (_, spec) => { spec.buffs = { manaCost: 0 }; }),
+    ModifierTakeDamageWatchSpawnRandomToken(left, spec) { if (flag(left, 'useAllD2Tokens')) spec.summonOneOf = tokens(); },
+    ModifierTakeDamageWatchDispel(left, spec) { if (flag(left, 'includeGeneral')) spec.alsoGenerals = true; },
+    ModifierDyingWishSpawnEntity(left, spec) { if (flag(left, 'noOwner')) spec.duelyst2 = true; },
+    ModifierDyingWishApplyD2MechazorPlayerModifiers(left, spec) {
+      spec.gives = [{ type: 'PlayerModifierMechazorBuildProgress', amount: 1 }];
+      spec.summon = SDK.Cards.Neutral.d2_Mechaz0r;
+    },
+    ModifierReplaceWatchExecuteActions(left, spec) {
+      expect(JSON.stringify(flag(left, 'actionsToExecute')), '[{"type":"RandomDamageAction","generalsOnly":true,"opponentOnly":true,"damageAmount":1},{"type":"RandomDamageAction","canTargetGenerals":false,"opponentOnly":true,"damageAmount":1}]');
+      spec.amount = 1;
+    },
+    ModifierStartTurnWatchSwapGenerals: usually({ everyTurn: true }),
+    ModifierDealDamageWhileAttackingWatchTrampleGeneral: usually({ includeCounterAttack: true }),
+    ModifierMyAttackWatchKillPattern: usually({ centerOnTarget: true }, pattern),
+    ModifierOpeningGambitDealDamageAndSplash: usually({ ignoreEnemies: true, ignoreSelf: true }, (left, spec) => { spec.race = flag(left, 'tribe'); spec.amount = 3; }),
+    ModifierReplaceWatchDamagePattern: usually({ enemyOnly: true }, (left) => expect(tiles(flag(left, 'pattern')), tiles(SDK.CONFIG?.PATTERN_WHOLE_COLUMN ?? CONFIG.PATTERN_WHOLE_COLUMN))),
+    ModifierSpellWatchDamagePattern: usually({ enemyOnly: true }, (left) => expect(tiles(flag(left, 'pattern')), tiles(SDK.CONFIG?.PATTERN_WHOLE_COLUMN ?? CONFIG.PATTERN_WHOLE_COLUMN))),
+    ModifierSituationalBuffSelfIfHaveTribe: as('tribe', 'race'),
+    ModifierBuffSelfOnManaAmount: as('manaValue', 'amount'),
+    ModifierCostBasedOnAvailableMana(left, spec) { spec.absolute = ['manaCost']; },
+    ModifierEndTurnWatchUnspentManaApplyModifiers(left, spec) { spec.gives = flag(left, 'modifierContextObjects').map((context) => convert(context)); },
+    ModifierMyAttachWatchDamageUnits: usually({ aroundTarget: true, ignoreSelf: true, ignoreAllies: true }, (left) => expect(tiles(flag(left, 'pattern')), AROUND)),
+    ModifierSongweaver: as('numOfCardsToDraw', 'count'),
     ModifierBackupGeneral(left, spec) { worksIn(left, spec, ['board']); },
   };
 
   const expect = (found, wanted) => { if (found !== wanted) throw new Unknown(`${JSON.stringify(found)} in place of ${JSON.stringify(wanted)}`); };
   const tiles = (pattern) => pattern.map(({ x, y }) => `${x},${y}`).join(' ');
   const filtersOf = (left) => flag(left, 'filters').map(({ type, context }) => [type, ...Object.values(context)].join(' ')).join();
+  function pattern(left, spec) { spec.tiles = plain(flag(left, 'pattern')); }
+  /** All of Duelyst II's token units, in its own order. */
+  const tokens = () => SDK.GameSession.getCardCaches().getIsLegacy(false).getRarity(SDK.Rarity.TokenUnit).getIsPrismatic(false).getIsSkinned(false)
+    .getType(SDK.CardType.Unit).getIsGeneral(false).getCards().map((card) => card.getId());
   const stats = (atk, maxHP) => ({ type: 'Modifier', buffs: { ...(atk ? { atk } : {}), ...(maxHP ? { maxHP } : {}) } });
 
   function worksIn(left, spec, usual) {

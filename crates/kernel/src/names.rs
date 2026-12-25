@@ -180,6 +180,13 @@ names! {
         ModifierStartTurnWatchDamageBothGenerals, ModifierTakeDamageWatchApplyModifiers, ModifierDyingWishRespawnBehindGeneral,
         ModifierOpeningGambitAddRandomCardToHand, ModifierOpeningGambitApplyModifiersToSelfByDynamicBoardCount, ModifierOpeningGambitBuffSelfByHandCount,
         ModifierMyAttackWatchHealGeneral, ModiferMyCounterattackWatchDamageGeneral, ModifierOpeningGambitGainHighestAttack, ModifierFading,
+        ModifierDyingWishApplyD2MechazorPlayerModifiers, ModifierScreenshakeOnSummon, ModifierReplaceWatchExecuteActions,
+        ModifierStartTurnWatchSwapGenerals, ModifierSummonSelfBehindOnReplaceAndDamageGeneral, ModifierDealDamageWhileAttackingWatchTrampleGeneral,
+        ModifierOpeningGambitDamageClosestAdjacent, ModifierMyAttackWatchKillPattern, ModifierAttackWithBigX,
+        ModifierOpeningGambitDealDamageAndSplash, ModifierReplaceWatchDamagePattern, ModifierSpellWatchDamagePattern,
+        ModifierSituationalBuffSelfIfHaveTribe, ModifierEndTurnWatchHealGenerals, ModifierOpeningGambitFate, ModifierBuffSelfOnManaAmount,
+        ModifierCostBasedOnAvailableMana, ModifierSurroundedWatchKillAll, ModifierOpeningGambitRestoreChargeToArtifacts, ModifierPermuteHandCosts,
+        ModifierEndTurnWatchUnspentManaApplyModifiers, PlayerModifierAncestralPact, ModifierMyAttachWatchDamageUnits, ModifierSongweaver,
     }
 }
 

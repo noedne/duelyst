@@ -117,7 +117,9 @@ fn candidates(r: &R, card: Ix, m: &ModifierSpec, summon: u32) -> Vec<Position> {
         return tiles.filter(|&tile| if is_tile { !is_our_tile(r, tile, card) } else { !is_blocked(r, tile) }).collect();
     }
     if plans_as(m.ty) == PlansAs::Itself(T::ModifierDyingWishSpawnEntity) && !m.nearby {
-        return if is_blocked(r, here) { Vec::new() } else { vec![here] };
+        // A unit doesn't get in the way of a tile.
+        let is_taken = if r.ctx.definition(summon).kind == Kind::Tile { is_our_tile(r, here, card) } else { is_blocked(r, here) };
+        return if is_taken { Vec::new() } else { vec![here] };
     }
     if r.ctx.definition(summon).kind != Kind::Tile {
         return free_tiles_around(r, here);
