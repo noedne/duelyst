@@ -51,6 +51,11 @@ fn a_win_with_random_steps_counts_when_it_is_certain() {
     // Deaths here summon minions on random tiles, which are in the way of some lines.
     let engine = challenge_engine();
     let start = engine.create_position(&puzzle("BeginnerAbyssianChallenge3"), None).unwrap();
-    let plan = (1..=8).find_map(|seed| practise(&engine, &start, Practice { seed, commands: 300_000, ..Default::default() }).plan);
-    assert!(wins(&engine, &start, &plan.expect("a win")));
+    let attempt = |seed, cores| practise(&engine, &start, Practice { seed, commands: 300_000, cores, ..Default::default() });
+    let (seed, found) = (1..=8).map(|seed| (seed, attempt(seed, 1))).find(|(_, found)| found.plan.is_some()).expect("a win");
+    assert!(wins(&engine, &start, &found.plan.unwrap()));
+    // More cores only make it faster.
+    let shared = attempt(seed, 4);
+    assert_eq!(shared.steps, found.steps);
+    assert!(wins(&engine, &start, &shared.plan.expect("a win")));
 }
