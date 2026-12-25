@@ -5,11 +5,12 @@
 //! by Rosin, with a bias as in Cazenave's generalized version. It suits the puzzles that the search is slow at, where an
 //! early step only pays off much later.
 //!
-//! A try ends as soon as anything is drawn at random, so a win it finds never depends on luck. It counts as good as its
-//! best point, and only the steps up to there are learnt from: what came after could have been left undone.
+//! A try counts as good as its best point, and only the steps up to there are learnt from: what came after could have
+//! been left undone. Where something is drawn at random it goes on from one result, another each time. Such a try counts
+//! as good as the worst of several, and a win only if the same steps win whatever is drawn.
 
 use crate::key::{Key, Keys};
-use crate::solve::{Plan, Solution, Stopped, Verdict};
+use crate::solve::{Dice, Plan, STYLES, Solution, Stopped, Verdict, next_draws, threat_of};
 use duelyst_kernel::Engine;
 use duelyst_kernel::queries::stats_of;
 use duelyst_kernel::rules::next_random;
@@ -58,16 +59,18 @@ const SETTINGS: [Setting; 4] = [
 /// Places to keep before starting over. Each holds a whole game.
 const ROOM: usize = 5000;
 
+/// How often to play a try with random results again, to see how good it is without luck.
+const AGAIN: u32 = 8;
+
 /// A position on the way, with what can be done there. Kept, because the same steps are taken often.
 struct Place {
     state: GameState,
     /// How good it is to stop here.
     score: Score,
     choices: Vec<Choice>,
-    next: RefCell<HashMap<usize, Next>>,
+    /// Where the steps lead that aren't random.
+    next: RefCell<HashMap<usize, Rc<Place>>>,
 }
-/// Where a step leads. None if anything was drawn at random.
-type Next = Option<Rc<Place>>;
 struct Choice {
     command: Command,
     /// By which habits know it.
@@ -88,7 +91,8 @@ struct Name {
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Score {
     Won,
-    /// How far from won: the enemy general's health, and a little for each minion beside it.
+    /// How far from won, in health of the enemy general. That often doesn't move until the last blows, so what leads up to
+    /// them counts too: harm that is ready to be done, and enemy minions hurt or gone.
     Short(f64),
     /// Or the turn can't stop here, because a choice is open.
     Lost,
@@ -96,6 +100,10 @@ enum Score {
 #[derive(Clone)]
 struct Try {
     score: Score,
+    /// Whether anything on the way was drawn at random.
+    lucky: bool,
+    /// Only for a win.
+    plan: Option<Plan>,
     steps: Vec<(Rc<Place>, usize)>,
 }
 
@@ -141,15 +149,22 @@ struct Practising<'a, 'w> {
     known: HashMap<Key, Rc<Place>>,
 }
 
-/// Notes whether anything is drawn at random.
-struct Luck(bool);
+/// Draws at random, and notes whether it had to.
+struct Luck {
+    rng: u32,
+    used: bool,
+}
 impl Observer for Luck {
     fn wants_events(&self) -> bool {
         false
     }
     fn choose(&mut self, max: usize) -> Option<usize> {
-        self.0 |= max > 1;
-        Some(0)
+        if max < 2 {
+            return Some(0);
+        }
+        let (rng, random) = next_random(self.rng);
+        (self.rng, self.used) = (rng, true);
+        Some((random * max as f64) as usize)
     }
 }
 
@@ -165,8 +180,7 @@ impl Practising<'_, '_> {
             }
             let best = self.round(&first, &mut Habits::new(), SETTINGS[round % SETTINGS.len()], 2)?;
             if best.score == Score::Won {
-                let commands = best.steps.iter().rev().map(|(place, chosen)| place.choices[*chosen].command.clone());
-                return Ok(Some(commands.fold(Plan::Won, |next, command| Plan::Then(command, Box::new(next)))));
+                return Ok(best.plan);
             }
         }
         unreachable!("it goes on until it is stopped")
@@ -176,8 +190,12 @@ impl Practising<'_, '_> {
     fn round(&mut self, first: &Rc<Place>, habits: &mut Habits, setting: Setting, level: u32) -> Result<Try, Stopped> {
         let mut best: Option<Try> = None;
         for _ in 0..setting.tries {
-            let one =
-                if level == 1 { self.attempt(first, habits, setting.bias)? } else { self.round(first, &mut habits.clone(), setting, level - 1)? };
+            let one = if level == 1 {
+                let one = self.attempt(first, habits, setting.bias)?;
+                self.without_luck(first, one, best.as_ref().map(|best| best.score))?
+            } else {
+                self.round(first, &mut habits.clone(), setting, level - 1)?
+            };
             let best = match &mut best {
                 Some(best) if best.score < one.score => best,
                 best => best.insert(one),
@@ -193,30 +211,112 @@ impl Practising<'_, '_> {
     fn attempt(&mut self, first: &Rc<Place>, habits: &Habits, bias: f64) -> Result<Try, Stopped> {
         let mut steps = Vec::new();
         let mut place = first.clone();
-        let mut best = (first.score, 0); // and how many steps lead to it
+        let mut lucky = false;
+        let mut best = (first.score, 0, false); // and how many steps lead to it, and whether any was random
         while !place.choices.is_empty() {
             let weights: Vec<f64> = place.choices.iter().map(|choice| (inclined(habits, choice.name) + bias * choice.bias).exp()).collect();
             let chosen = self.pick(&weights);
             let next = self.take(&place, chosen)?;
             steps.push((place, chosen));
-            let Some(next) = next else { break };
-            place = next;
+            lucky |= next.1;
+            place = next.0;
             if place.score <= best.0 {
-                best = (place.score, steps.len());
+                best = (place.score, steps.len(), lucky);
             }
             if let Some(reached) = &mut self.limits.reached {
                 reached(&place.state);
             }
         }
         steps.truncate(best.1);
-        Ok(Try { score: best.0, steps })
+        Ok(Try { score: best.0, steps, lucky: best.2, plan: None })
     }
 
-    fn take(&mut self, place: &Place, chosen: usize) -> Result<Next, Stopped> {
-        if let Some(known) = place.next.borrow().get(&chosen) {
-            return Ok(known.clone());
+    /// The try with the score it deserves. That is only worked out as far as it matters: one that is worse than the best
+    /// may be worse still.
+    fn without_luck(&mut self, first: &Place, mut one: Try, best: Option<Score>) -> Result<Try, Stopped> {
+        let is_worse = |score: Score| best.is_some_and(|best| best < score);
+        if is_worse(one.score) {
+            return Ok(one);
         }
-        let command = &place.choices[chosen].command;
+        let line: Vec<Command> = one.steps.iter().map(|(place, chosen)| place.choices[*chosen].command.clone()).collect();
+        if !one.lucky {
+            if one.score == Score::Won {
+                one.plan = Some(line.into_iter().rev().fold(Plan::Won, |next, command| Plan::Then(command, Box::new(next))));
+            }
+            return Ok(one);
+        }
+        for _ in 0..AGAIN {
+            let again = self.play_again(&first.state, &line)?;
+            if one.score < again {
+                one.score = again;
+            }
+            if is_worse(one.score) {
+                return Ok(one);
+            }
+        }
+        if one.score == Score::Won {
+            match self.prove(&first.state, &line, &mut HashMap::new())? {
+                Ok(plan) => one.plan = Some(plan),
+                Err(score) => one.score = score,
+            }
+        }
+        Ok(one)
+    }
+
+    /// How good the same steps are with other luck. Those that aren't possible any more are left out.
+    fn play_again(&mut self, start: &GameState, line: &[Command]) -> Result<Score, Stopped> {
+        let mut state = start.clone();
+        for command in line {
+            if state.status == Status::Over {
+                break;
+            }
+            if let Some((after, _)) = self.run(&state, command)? {
+                state = after;
+            }
+        }
+        Ok(self.score_of(&state))
+    }
+
+    /// How these steps win whatever is drawn, or else the score of a case in which they don't.
+    fn prove(&mut self, state: &GameState, line: &[Command], known: &mut HashMap<(Key, usize), Plan>) -> Result<Result<Plan, Score>, Stopped> {
+        let score = self.score_of(state);
+        if score == Score::Won {
+            return Ok(Ok(Plan::Won));
+        }
+        let [command, rest @ ..] = line else { return Ok(Err(score)) };
+        if state.status == Status::Over {
+            return Ok(Err(score));
+        }
+        let mut results: Vec<(Key, Plan)> = Vec::new();
+        let mut wanted = Vec::new();
+        loop {
+            self.count(command)?;
+            let mut dice = Dice { wanted: &wanted, draws: Vec::new() };
+            let Ok((after, _)) = self.engine.step(state, command, Some(&mut dice)) else { return self.prove(state, rest, known) };
+            let draws = dice.draws;
+            let key = self.keys.of(&after);
+            if results.iter().all(|(other, _)| *other != key) {
+                let plan = match known.get(&(key, rest.len())) {
+                    Some(plan) => plan.clone(),
+                    None => match self.prove(&after, rest, known)? {
+                        Ok(plan) => plan,
+                        Err(score) => return Ok(Err(score)),
+                    },
+                };
+                known.insert((key, rest.len()), plan.clone());
+                results.push((key, plan));
+            }
+            if draws.is_empty() {
+                let (_, plan) = results.pop().expect("just added");
+                return Ok(Ok(Plan::Then(command.clone(), Box::new(plan))));
+            }
+            let Some(next) = next_draws(&draws) else { return Ok(Ok(Plan::Random(command.clone(), results))) };
+            wanted = next;
+        }
+    }
+
+    /// Counts a command that is about to be tried.
+    fn count(&mut self, command: &Command) -> Result<(), Stopped> {
         if self.steps >= self.limits.commands
             || self.began.elapsed() > self.limits.time
             || self.limits.watch.as_mut().is_some_and(|watch| watch(command))
@@ -224,13 +324,29 @@ impl Practising<'_, '_> {
             return Err(Stopped);
         }
         self.steps += 1;
-        let mut luck = Luck(false);
-        let (after, _) = self.engine.step_legal(&place.state, command, Some(&mut luck));
-        let next = if luck.0 { None } else { Some(self.known_place(after)) };
-        if self.kept < ROOM {
+        Ok(())
+    }
+    /// A result of a command and whether it was drawn at random, or None if the command isn't legal.
+    fn run(&mut self, state: &GameState, command: &Command) -> Result<Option<(GameState, bool)>, Stopped> {
+        self.count(command)?;
+        let mut luck = Luck { rng: self.rng, used: false };
+        let after = self.engine.step(state, command, Some(&mut luck)).ok();
+        let Luck { rng, used } = luck;
+        self.rng = rng;
+        Ok(after.map(|(after, _)| (after, used)))
+    }
+
+    /// Where a step leads, and whether that was drawn at random.
+    fn take(&mut self, place: &Place, chosen: usize) -> Result<(Rc<Place>, bool), Stopped> {
+        if let Some(known) = place.next.borrow().get(&chosen) {
+            return Ok((known.clone(), false));
+        }
+        let (after, random) = self.run(&place.state, &place.choices[chosen].command)?.expect("a legal command");
+        let next = self.known_place(after);
+        if self.kept < ROOM && !random {
             place.next.borrow_mut().insert(chosen, next.clone());
         }
-        Ok(next)
+        Ok((next, random))
     }
 
     fn known_place(&mut self, state: GameState) -> Rc<Place> {
@@ -277,8 +393,17 @@ impl Practising<'_, '_> {
             return Score::Won;
         }
         let Some(enemy) = self.enemy_of(state).filter(|_| state.status != Status::Over && state.follow_up.is_none()) else { return Score::Lost };
-        let theirs = state.board.iter().map(|&card| state.card(card)).filter(|card| card.kind == Kind::Unit && card.owner != Some(self.me));
-        Score::Short(f64::from(stats_of(&self.engine.context, enemy).hp) + 0.2 * (theirs.count() - 1) as f64)
+        let hp = |card: &Card| f64::from(stats_of(&self.engine.context, card).hp);
+        let others = state.board.iter().map(|&card| state.card(card)).filter(|card| card.kind == Kind::Unit && card.index != enemy.index);
+        Score::Short(others.fold(hp(enemy), |score, card| {
+            if card.owner != Some(self.me) {
+                score + (0.2 + 0.1 * hp(card))
+            } else if state.current == self.me {
+                score - 0.5 * threat_of(self.engine, state, card, enemy, &STYLES[0])
+            } else {
+                score // too late to do harm
+            }
+        }))
     }
 
     fn pick(&mut self, weights: &[f64]) -> usize {
