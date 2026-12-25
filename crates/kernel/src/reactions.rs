@@ -50,7 +50,7 @@ fn lash_out(r: &mut R, card: Ix, m: &M) {
     r.submit(act(A::RandomDamageAction).by(r.owner(card)).from(card).amount(m.amt()).option(Opt::Generals));
 }
 fn put_summon_in_hand(r: &mut R, card: Ix, m: &M) {
-    r.put_in_hand(card, m.summons());
+    r.submit(act(A::PutCardInHandAction).by(r.owner(card)).summon(m.summons()).with(m.summon_with.clone()));
 }
 fn give_target(r: &mut R, _: Ix, m: &M, a: Act) {
     r.give(r.hit(a), &m.gives);

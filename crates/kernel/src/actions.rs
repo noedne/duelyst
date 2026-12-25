@@ -33,7 +33,11 @@ fn deal_damage(r: &mut R, action: Act) {
 /// Puts a card in a hand slot (the first free one by default). Burns it if there is none.
 fn put_in_hand(r: &mut R, action: Act, card: Ix, slot: Option<usize>) {
     detach(r, card); // first, so a card drawn twice, as by two Nekomatas, can go back in the slot it was in
-    let hand = &mut r.state.players[r.state.actions[action.0 as usize].player as usize].hand;
+    let player = r.state.actions[action.0 as usize].player;
+    if r.owner(card) != Some(player) {
+        r.card_mut(card).owner = Some(player); // it can come out of the other player's deck
+    }
+    let hand = &mut r.state.players[player as usize].hand;
     let Some(slot) = slot.or_else(|| hand.iter().position(Option::is_none)) else {
         vanish(r, action, card);
         return notice_deck(r, card);
@@ -236,8 +240,12 @@ pub fn execute(r: &mut R, action: Act) {
 
         A::MoveAction => {
             let to = r.action(action).to.expect("a tile to move to");
+            let is_free = r.action(action).option == Some(Opt::Free);
             let unit = r.card_mut(source.expect("a unit to move"));
             unit.at = to;
+            if is_free {
+                return;
+            }
             unit.moves_made += 1;
             // Extra moves and attacks come in pairs, so a second move uses up an attack.
             unit.attacks_made = unit.attacks_made.max(unit.moves_made - 1);
@@ -276,7 +284,7 @@ pub fn execute(r: &mut R, action: Act) {
         A::SetDamageAction => r.card_mut(target.expect("a unit")).damage = amount.expect("an amount"),
         A::KillAction => {
             // There is nobody after random damage with nobody to hit.
-            if let Some(target) = target {
+            if let Some(target) = target.filter(|_| !r.action(action).ignored) {
                 r.submit(act(A::DieAction).from(source).on(target));
             }
         }
@@ -515,7 +523,9 @@ fn replace(r: &mut R, action: Act) {
     if !forced {
         r.state.player_mut(player).replaces_made += 1;
     }
-    let deck = r.state.player(player).deck.clone();
+    // Mindwarper: both players trade with each other's deck.
+    let from = replaces_from(&r.state, player);
+    let deck = r.state.player(from).deck.clone();
     let mut positions: Vec<usize> = (0..deck.len()).collect();
     let mut card = *deck.last().expect("a card to draw");
     while !positions.is_empty() {
@@ -525,7 +535,7 @@ fn replace(r: &mut R, action: Act) {
             break;
         }
     }
-    put_in_deck(r, old, player); // even if it is still the other player's, as a card a trial gave back is
+    put_in_deck(r, old, from); // even if it is still the other player's, as a card a trial gave back is
     put_in_hand(r, action, card, Some(slot));
     let a = r.action_mut(action);
     (a.target, a.replaced) = (Some(card), Some(old));

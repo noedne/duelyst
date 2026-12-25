@@ -114,6 +114,8 @@ export interface PoolEntry {
   mythron?: true;
   /** Can't be put in a deck. */
   hidden?: true;
+  /** Not among those that random choices pick from. For Duelyst II, and the Rust kernel only. */
+  neverRandom?: true;
 }
 
 /** Picks cards from the pool: those with all of these details. */
@@ -782,6 +784,8 @@ export interface Aura {
   besideGeneralsColumn?: true;
   /** Only units of some tribe. */
   tribal?: true;
+  /** Only cards that cost this much as printed. For Duelyst II, and the Rust kernel only. */
+  minCost?: number;
   /** Only these cards. */
   only?: number[];
   grants: ModifierSpec[];
@@ -829,6 +833,8 @@ export interface ModifierSpec {
   bonusMana?: number;
   /** How many more mana crystals its player can have. For Duelyst II, and the Rust kernel only. */
   bonusManaLimit?: number;
+  /** Changes all damage, and not only the first each turn. For Duelyst II, and the Rust kernel only. */
+  everyTime?: boolean;
   aura?: Aura;
   backstabBonus?: number;
   /** Damage or healing done, or damage absorbed. */

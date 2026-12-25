@@ -187,6 +187,15 @@ names! {
         ModifierSituationalBuffSelfIfHaveTribe, ModifierEndTurnWatchHealGenerals, ModifierOpeningGambitFate, ModifierBuffSelfOnManaAmount,
         ModifierCostBasedOnAvailableMana, ModifierSurroundedWatchKillAll, ModifierOpeningGambitRestoreChargeToArtifacts, ModifierPermuteHandCosts,
         ModifierEndTurnWatchUnspentManaApplyModifiers, PlayerModifierAncestralPact, ModifierMyAttachWatchDamageUnits, ModifierSongweaver,
+        ModifierBandingSpellWatchInstantReplay, ModifierEndTurnWatchCadenceCorporal, ModifierBandingWrapper, ModifierArmored, ModifierShield,
+        PlayerModifierManaModifierUseModifier, ModifierEndTurnWatchSummonMinionInFrontAndBehind, ModifierMeditate,
+        PlayerModifierManaModifierFourOrMoreCostUnits, ModifierOpeningGambitAbyssalBomber, ModifierReduceDamageToOne,
+        PlayerModifierManaModifierXPerTurn, PlayerModifierReplaceRedirection, PlayerModifierBuffSummonedAndPlayedMinions,
+        ModifierOpeningGambitSnek, ModifierKillWatchOmNom, ModifierMyAttackWatchDamageJoinedEnemiesAndSwapPositions,
+        ModifierOpeningGambitDrawCardFromOpponentDeck, ModifierCustomSpawnBlockRow, ModifierCustomSpawnBlockColumn,
+        ModifierDamageDealtAdjustment, ModifierIncreaseCostOfMinionsAndBuffThem, ModifierEnemyTakeDamageChangeValue,
+        ModifierTakeDamageWatchDamageNearbyEnemies, ModifierSummonWatchApplyModifiersOnOneSide, ModifierOpeningGambitDrawCardFromDeck,
+        ModifierEndTUrnWatchDebuffFromAfar, ModifierStrongestOfTribe, ModifierEndTurnWatchDispelNearbySpaces,
     }
 }
 

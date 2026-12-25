@@ -190,6 +190,8 @@ pub struct PoolEntry {
     pub mythron: bool,
     #[serde(default)]
     pub hidden: bool,
+    #[serde(default)]
+    pub never_random: bool,
 }
 
 /// Picks cards from the pool: those with all of these details.
@@ -945,6 +947,8 @@ pub struct Aura {
     #[serde(default)]
     pub tribal: bool,
     pub only: Option<Vec<u32>>,
+    /// Only cards that cost this much as printed. Only for Duelyst II.
+    pub min_cost: Option<i32>,
     #[serde(default)]
     pub grants: Vec<Spec>,
 }
@@ -1026,6 +1030,9 @@ pub struct ModifierSpec {
     /// How many more mana crystals its player can have. Only for Duelyst II.
     #[serde(default)]
     pub bonus_mana_limit: i32,
+    /// Changes all damage, and not only the first each turn. Only for Duelyst II.
+    #[serde(default)]
+    pub every_time: bool,
     pub aura: Option<Box<Aura>>,
     #[serde(default)]
     pub backstab_bonus: i32,
@@ -1236,6 +1243,8 @@ pub enum Opt {
     Forced,
     FromDeck,
     OnlyGenerals,
+    /// Doesn't use up a move.
+    Free,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1273,6 +1282,8 @@ pub struct Action {
     pub absorbed: i32,
     pub redirected: i32,
     pub no_strikeback: bool,
+    /// Does nothing.
+    pub ignored: bool,
     pub damage: Option<i32>,
     pub healed: i32,
     pub newest_then: Option<i64>,
@@ -1416,6 +1427,8 @@ pub struct GameState {
     pub healed_this_turn: bool,
     pub damage_this_turn: Vec<DamageRecord>,
     pub spells_this_turn: i32,
+    /// Of any kind, without second choices.
+    pub cards_this_turn: i32,
     pub summoned_this_turn: Vec<Ix>,
     pub attackers: Vec<Vec<Ix>>,
     pub spells_cast: Vec<Ix>,

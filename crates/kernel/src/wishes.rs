@@ -147,7 +147,9 @@ pub fn fill(table: &mut Table) {
         }
     });
     wish(T::ModifierDyingWishAddCardToDeck, |r, card, m| {
-        let added = create_card(r, m.summons(), r.player_of(card), Vec::new());
+        let player = if m.affects.contains(&Who::Opponent) { opponent_of(r.owner(card)) } else { r.player_of(card) };
+        let id = m.summon.unwrap_or(r.card(card).id); // itself, if it names no other
+        let added = create_card(r, id, player, Vec::new());
         r.submit(act(A::PutCardInDeckAction).on(added));
     });
     // Skyppy

@@ -137,7 +137,7 @@ fn modifier(m: &Modifier) -> String {
     }
     let is_label = m.ty.as_str().starts_with("ModifierQuestStatus");
     match m.ty {
-        T::ModifierAbsorbDamage => drop(f.add("canAbsorb", !m.used)),
+        T::ModifierAbsorbDamage if !m.duelyst2 => drop(f.add("canAbsorb", !m.used)),
         T::ModifierCounterIntensifyDescription if m.amount.is_some() => drop(f.add("level", m.amt())),
         T::PlayerModifierManaModifier if m.bonus_mana.is_some() => drop(f.add("bonusMana", m.bonus_mana.unwrap_or(0))),
         _ if is_label => {

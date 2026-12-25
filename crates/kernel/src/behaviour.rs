@@ -313,6 +313,7 @@ pub fn covered_by(r: &R, card: Ix, aura: &Aura) -> Vec<Ix> {
             && aura.race.is_none_or(|race| belongs_to(r.ctx, c, race))
             && aura.having.is_none_or(|ty| has(c, ty))
             && aura.having_kind.is_none_or(|ty| has_kind(c, ty))
+            && aura.min_cost.is_none_or(|cost| r.ctx.definition(c.id).cost >= cost)
             && (!aura.tribal || has_tribe(r.ctx, c))
             && column.is_none_or(|column| c.at.x == column.x && (c.at.y - column.y).abs() <= 1)
     };
