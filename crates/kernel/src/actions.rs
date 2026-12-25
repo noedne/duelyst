@@ -310,6 +310,8 @@ pub fn execute(r: &mut R, action: Act) {
             detach(r, card);
             r.card_mut(card).removed = true;
         }
+        // One that was drawn in the meantime stays.
+        A::RemoveCardFromDeckAction if r.card(r.hit(action)).location != Location::Deck => {}
         A::RemoveCardFromHandAction | A::RemoveCardFromDeckAction => discard(r, action),
 
         A::RefreshArtifactChargesAction => {

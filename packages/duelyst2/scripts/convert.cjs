@@ -69,6 +69,12 @@ module.exports = (SDK) => {
     type: 'PlayerModifierManaModifier', bonusMana: 0,
     aura: { to: 'allies', radius: 0, generals: false, kind, reaches: ['hand'], grants: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -by } }] },
   });
+  /** The turns on which damage wears out an artifact. */
+  function wear(left, spec) {
+    const wears = [flag(left, 'applyArtifactDamageOnYourTurn') ?? true, flag(left, 'applyArtifactDamageOnOpponentTurn') ?? true];
+    const safe = ['me', 'opponent'].filter((_, i) => !wears[i]);
+    if (safe.length) spec.safeOn = safe;
+  }
   const as = (from, to) => (left, spec) => { spec[to] = flag(left, from); };
 
   /** Rules for types whose fields mean something else. Each takes what it uses out of `left`. */
@@ -119,10 +125,37 @@ module.exports = (SDK) => {
     PlayerModifierManaModifierFourOrMoreCostUnits(left, spec) { spec.aura.minCost = 4; },
     PlayerModifierManaModifierXPerTurn: as('numPerTurn', 'count'),
     ModifierOpeningGambitAbyssalBomber(left, spec) { spec.card = SDK.Cards.Tile.d2_ShadowTimeless; spec.tiles = [{ x: -1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }, { x: 1, y: 0 }]; },
+    ModifierOnApplySpawnEntities: as('numSpawns', 'count'),
+    ModifierOnRemoveSpawnEntities: as('numSpawns', 'count'),
+    ModifierStartTurnWatchSpawnEntity: usually({ spawnForOpponent: false }),
+    ModifierHexCharm: usually({ spawnForOpponent: true, spawnCount: 1 }, (_, spec) => { expect(tiles(spec.tiles), HERE); delete spec.tiles; }),
+    ModifierSpellWatchDynastyStandard(left, spec) { spec.summon = SDK.Cards.Faction1.d2_Recruit; },
+    ModifierStartTurnWatchPutCardInHand(left, spec) { spec.summon = flag(left, 'cardData').id; },
+    ModifierSummonWatchTransformToDervish: usually({ watchForSelf: true }, (left, spec) => { spec.summon = SDK.Cards.Faction3.d2_IronDervish; spec.race = SDK.Races.Dervish; }),
+    ModifierOnRemoveShuffleIntoDeck: as('shuffleCount', 'count'),
+    ModifierMyMoveWatchAnyReasonSpawnEntity: usually({ spawnInOldSpace: true, spawnCount: 1 }, (left, spec) => { delete spec.tiles; }),
+    ModifierEndTurnWatchTransformUnitsMatchingPattern(left, spec) {
+      expect(filtersOf(left), 'isAlly,isMinion');
+      as('ifAtleastNumCardsPlayed', 'amount')(left, spec); pattern(left, spec);
+    },
+    ModifierStartTurnWatchDamageMyGeneral(left, spec) { if (left.managedModifiersContextObjects) spec.gives = flag(left, 'managedModifiersContextObjects').map((context) => convert(context)); },
+    ModifierCannotStrikeback(left, spec) {
+      expect(flag(left, 'generalsOnly') ?? false, false);
+      const [attacks, defends] = [flag(left, 'affectsSource') ?? false, flag(left, 'affectsTarget') ?? true];
+      expect(defends, true);
+      if (attacks) spec.duelyst2 = true;
+    },
+    ModifierStackingShadowsBonusDamage(left, spec) {
+      const [adds, times] = [flag(left, 'bonusDamageAmount'), flag(left, 'multiplierBonusDamage')];
+      if (adds) { expect(times, 1); spec.duelyst2 = true; }
+      spec.amount = adds || times;
+    },
+    Modifier(left, spec) { if (left.maxStacks === 1) { delete left.maxStacks; spec.justOne = true; } if (flag(left, 'canTargetGeneral')) spec.alsoGenerals = true; },
     ModifierKillWatchOmNom(left, spec) { if (flag(left, 'includeGenerals')) spec.alsoGenerals = true; if (flag(left, 'includeAllies')) spec.alsoAllies = true; },
     ModifierOpeningGambitDrawCardFromOpponentDeck: usually({ drawCount: 1 }),
     ModifierAbsorbDamage(left, spec) {
-      expect(flag(left, 'countPerTurn') ?? 1, 1); expect(flag(left, 'minionsOnly') ?? false, false);
+      expect(flag(left, 'countPerTurn') ?? 1, 1);
+      if (flag(left, 'minionsOnly')) spec.kind = 'unit';
       if (flag(left, 'isInfinite')) spec.everyTime = true;
     },
     ModifierDamageDealtAdjustment(left, spec) {
@@ -288,6 +321,8 @@ module.exports = (SDK) => {
       delete left.spawnPattern;
     }
     for (const key of Object.keys(left)) if (IGNORED.has(key) || TEXT.test(key) || left[key] == null) delete left[key];
+    wear(left, spec);
+    if (flag(left, 'durationOnlyOwnerTurn')) spec.ownTurns = true;
     SPECIAL[type]?.(left, spec);
     const mana = type.startsWith('PlayerModifierMana');
     if (mana && 'bonusMana' in left) {

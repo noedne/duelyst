@@ -835,6 +835,12 @@ export interface ModifierSpec {
   bonusManaLimit?: number;
   /** Changes all damage, and not only the first each turn. For Duelyst II, and the Rust kernel only. */
   everyTime?: boolean;
+  /** Whose turns don't wear out this artifact. For Duelyst II, and the Rust kernel only. */
+  safeOn?: ('me' | 'opponent')[];
+  /** Its duration counts only its owner's turns. For Duelyst II, and the Rust kernel only. */
+  ownTurns?: boolean;
+  /** Doesn't work next to another that changes the same by as much. For Duelyst II, and the Rust kernel only. */
+  justOne?: boolean;
   aura?: Aura;
   backstabBonus?: number;
   /** Damage or healing done, or damage absorbed. */

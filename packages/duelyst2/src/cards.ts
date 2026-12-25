@@ -2,6 +2,7 @@
 
 import type { ArtifactDefinition, CardDefinition, SpellDefinition, TileDefinition, UnitDefinition } from '../../kernel/src/index.ts';
 import { EXTRACTED, type Extracted } from './extracted.ts';
+import { HIDDEN } from '../../cards/src/printed.ts';
 import { SECOND_CHOICES, SPELLS } from './spells.ts';
 
 function whyMissing({ id, kind, lacks, followUps, class: own, does }: Extracted): string | null {
@@ -44,13 +45,14 @@ export function leadsTo(definition: CardDefinition): number[] {
   return found;
 }
 
+const KNOWN = new Set([...EXTRACTED.map((card) => card.id), ...Object.values(HIDDEN)]);
 const ready = EXTRACTED.filter((card) => !MISSING.has(card.id)).map(define);
 // One that leads to a missing card is missing too.
 for (let before = -1; before !== MISSING.size;) {
   before = MISSING.size;
   for (const card of ready) {
-    const lost = leadsTo(card).find((id) => MISSING.has(id));
-    if (lost !== undefined && !MISSING.has(card.id)) MISSING.set(card.id, `${card.name}: needs ${MISSING.get(lost)}`);
+    const lost = leadsTo(card).find((id) => MISSING.has(id) || !KNOWN.has(id));
+    if (lost !== undefined && !MISSING.has(card.id)) MISSING.set(card.id, `${card.name}: needs ${MISSING.get(lost) ?? lost}`);
   }
 }
 for (const card of ready) if (MISSING.size > 0 && isRandom(card)) MISSING.set(card.id, `${card.name}: needs every card`);

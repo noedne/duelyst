@@ -177,7 +177,12 @@ pub fn fill(table: &mut Table) {
         damage_enemy_general(r, card, m);
         buff_self(r, card, m);
     });
-    starting(T::ModifierStartTurnWatchDamageMyGeneral, damage_my_general);
+    starting(T::ModifierStartTurnWatchDamageMyGeneral, |r, card, m| {
+        damage_my_general(r, card, m);
+        for spec in &m.gives {
+            apply_from(r, r.my_general(card), spec.clone(), m); // Duelyst II's Rage Reactor
+        }
+    });
     // Anyone, itself included.
     starting(T::ModifierStartTurnWatchDamageRandom, |r, card, m| {
         for unit in pick_some(r, units_on_board(r), 1) {

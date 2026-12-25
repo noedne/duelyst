@@ -104,6 +104,8 @@ behaviour! {
         counting: TurnHook(),
         recount: TurnHook(),
         removing: TurnHook(),
+        // Once its card no longer has it.
+        removed: TurnHook(),
         thrown_away: ThrownAway(&[Ix]),
         activated: TurnHook(),
         deactivated: TurnHook(),

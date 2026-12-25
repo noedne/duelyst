@@ -121,8 +121,10 @@ fn attacks(table: &mut Table) {
         }
     });
     table.set(T::ModifierMirage, mirage);
-    let meek = Behaviour::new().modify(|r, card, _, a| {
-        if is_attack(r.action(a).ty) && r.target_of(a) == Some(card) {
+    // In Duelyst II also when it attacks.
+    let meek = Behaviour::new().modify(|r, card, m, a| {
+        let is_involved = r.target_of(a) == Some(card) || m.duelyst2 && r.source_of(a) == Some(card);
+        if is_attack(r.action(a).ty) && is_involved {
             r.action_mut(a).no_strikeback = true;
         }
     });

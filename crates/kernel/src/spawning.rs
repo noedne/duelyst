@@ -29,7 +29,10 @@ pub fn free_tiles_around(r: &R, centre: Position) -> Vec<Position> {
 }
 /// As `free_tiles_around`, but these units are no longer there.
 pub fn free_tiles_around_without(r: &R, centre: Position, gone: &[Ix]) -> Vec<Position> {
-    tiles_around(r, centre).filter(|&tile| !is_blocked(r, tile) || unit_still_at(r, tile).is_some_and(|unit| gone.contains(&unit))).collect()
+    tiles_around(r, centre).filter(|&tile| is_free_without(r, tile, gone)).collect()
+}
+pub fn is_free_without(r: &R, tile: Position, gone: &[Ix]) -> bool {
+    !is_blocked(r, tile) || unit_still_at(r, tile).is_some_and(|unit| gone.contains(&unit))
 }
 
 /// Picks up to this many at random, never the same one twice.
@@ -125,6 +128,12 @@ fn candidates(r: &R, card: Ix, m: &ModifierSpec, summon: u32) -> Vec<Position> {
         return free_tiles_around(r, here);
     }
     tiles_around(r, here).filter(|&tile| !is_our_tile(r, tile, card)).collect() // tiles and units don't get in each other's way
+}
+
+/// Some of the tiles an ability names, at random, without a thought for what else is about to summon.
+pub fn some_tiles(r: &mut R, card: Ix, m: &M) -> Vec<Position> {
+    let tiles = candidates(r, card, m, m.summons());
+    pick_some(r, tiles, m.count.unwrap_or(1) as usize)
 }
 
 /// One that is on its way counts only if there is none yet. The original never replaces its own tiles at random.

@@ -408,6 +408,7 @@ impl<'a> Resolver<'a> {
             self.state.damage_this_turn.clear();
             self.state.spells_this_turn = 0;
             self.state.cards_this_turn = 0;
+            self.state.units_this_turn = 0;
             self.state.summoned_this_turn.clear();
             return;
         }
@@ -420,7 +421,9 @@ impl<'a> Resolver<'a> {
         if self.is_spell_played() {
             self.state.spells_this_turn += 1;
         }
-        self.state.cards_this_turn += i32::from(self.card_played().is_some());
+        let played = self.card_played().map(|card| card.kind);
+        self.state.cards_this_turn += i32::from(played.is_some());
+        self.state.units_this_turn += i32::from(played == Some(Kind::Unit));
         self.state.damage_this_turn.extend(damage);
     }
 

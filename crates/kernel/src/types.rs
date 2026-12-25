@@ -1033,6 +1033,15 @@ pub struct ModifierSpec {
     /// Changes all damage, and not only the first each turn. Only for Duelyst II.
     #[serde(default)]
     pub every_time: bool,
+    /// Whose turns don't wear out this artifact. Only for Duelyst II.
+    #[serde(default)]
+    pub safe_on: Vec<Who>,
+    /// Its duration counts only its owner's turns. Only for Duelyst II.
+    #[serde(default)]
+    pub own_turns: bool,
+    /// Doesn't work next to another that changes the same by as much. Only for Duelyst II.
+    #[serde(default)]
+    pub just_one: bool,
     pub aura: Option<Box<Aura>>,
     #[serde(default)]
     pub backstab_bonus: i32,
@@ -1429,6 +1438,8 @@ pub struct GameState {
     pub spells_this_turn: i32,
     /// Of any kind, without second choices.
     pub cards_this_turn: i32,
+    /// Those that were units.
+    pub units_this_turn: i32,
     pub summoned_this_turn: Vec<Ix>,
     pub attackers: Vec<Vec<Ix>>,
     pub spells_cast: Vec<Ix>,

@@ -393,7 +393,10 @@ fn from_spells(table: &mut Table) {
 fn artifacts(table: &mut Table) {
     // Absorbs some of the first damage each turn. Used up even if there was none to absorb.
     let absorb = Behaviour::new().modify(|r, card, m, a| {
-        if !r.modifier(card, m.index).used && is_damage(r.action(a).ty) && r.target_of(a) == Some(card) {
+        // Duelyst II's can be for damage from minions only.
+        let is_minion = |r: &R| r.source_of(a).is_some_and(|source| r.is_unit(source) && !r.is_general(source));
+        let counts = m.kind.is_none() || is_minion(r);
+        if !r.modifier(card, m.index).used && is_damage(r.action(a).ty) && r.target_of(a) == Some(card) && counts {
             r.action_mut(a).absorbed += m.amount.unwrap_or(0);
             r.modifier_mut(card, m.index).used = !m.every_time;
         }
@@ -407,8 +410,10 @@ fn artifacts(table: &mut Table) {
 
     let mark = Behaviour::new().action(|r, card, m, a| {
         let Some(unit) = r.target_of(a).filter(|_| dealt_by(r.action(a), card)) else { return };
-        if !r.is_friend(unit, card) && !r.is_general(unit) {
-            r.give(unit, &m.gives);
+        if !r.is_friend(unit, card) {
+            // Duelyst II's can be for generals too.
+            let gives: Vec<Spec> = m.gives.iter().filter(|given| !r.is_general(unit) || given.also_generals).cloned().collect();
+            r.give(unit, &gives);
         }
     });
     table.set(T::ModifierDealDamageWatchModifyTarget, mark);

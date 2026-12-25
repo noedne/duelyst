@@ -49,7 +49,9 @@ fn emit_now(r: &mut R, event: PhaseEvent) {
 }
 
 fn react(r: &mut R, phase: Phase, action: Act, hurt: Option<Ix>, card: Ix, index: u32) {
-    if hurt == Some(card) && r.modifier(card, index).durability.is_some_and(|left| left != 0) {
+    let whose = if Some(r.state.current) == r.owner(card) { Who::Me } else { Who::Opponent };
+    let wears = |m: &Modifier| m.durability.is_some_and(|left| left != 0) && !m.safe_on.contains(&whose);
+    if hurt == Some(card) && wears(r.modifier(card, index)) {
         let spec = Arc::make_mut(&mut r.modifier_mut(card, index).spec);
         spec.durability = spec.durability.map(|left| left - 1); // however much damage it was
     }
