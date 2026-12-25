@@ -2,10 +2,13 @@
 //!
 //! It plays the turn again and again, at first almost at random, and grows ever more likely to do what the best try so
 //! far did. Then it forgets everything and starts over, with other settings. This is nested rollout policy adaptation,
-//! by Rosin. It suits the puzzles that the search is slow at, where an early step only pays off much later.
+//! by Rosin, with a bias as in Cazenave's generalized version. It suits the puzzles that the search is slow at, where an
+//! early step only pays off much later.
 //!
-//! A try ends as soon as anything is drawn at random, so a win it finds never depends on luck.
+//! A try ends as soon as anything is drawn at random, so a win it finds never depends on luck. It counts as good as its
+//! best point, and only the steps up to there are learnt from: what came after could have been left undone.
 
+use crate::key::{Key, Keys};
 use crate::solve::{Plan, Solution, Stopped, Verdict};
 use duelyst_kernel::Engine;
 use duelyst_kernel::queries::stats_of;
@@ -54,6 +57,8 @@ const ROOM: usize = 5000;
 /// A position on the way, with what can be done there. Kept, because the same steps are taken often.
 struct Place {
     state: GameState,
+    /// How good it is to stop here.
+    score: Score,
     choices: Vec<Choice>,
     next: RefCell<HashMap<usize, Next>>,
 }
@@ -75,12 +80,13 @@ struct Name {
     target: Option<Position>,
 }
 
-/// How a try ended, best first.
+/// How good a place is to stop at, best first.
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Score {
     Won,
     /// How far from won: the enemy general's health, and a little for each minion beside it.
     Short(f64),
+    /// Or the turn can't stop here, because a choice is open.
     Lost,
 }
 #[derive(Clone)]
@@ -97,7 +103,19 @@ fn inclined(habits: &Habits, name: usize) -> f64 {
 
 pub fn practise(engine: &Engine, start: &GameState, limits: Practice) -> Solution {
     let (began, seed) = (Instant::now(), limits.seed);
-    let mut practice = Practising { engine, me: start.current, limits, began, rng: seed, names: HashMap::new(), places: 0, kept: 0, steps: 0 };
+    let mut practice = Practising {
+        engine,
+        me: start.current,
+        limits,
+        began,
+        rng: seed,
+        names: HashMap::new(),
+        places: 0,
+        kept: 0,
+        steps: 0,
+        keys: Keys::default(),
+        known: HashMap::new(),
+    };
     let plan = practice.until_won(start).unwrap_or(None);
     let result = if plan.is_some() { Verdict::Win } else { Verdict::Unknown };
     Solution { result, plan, steps: practice.steps, positions: practice.places, took: began.elapsed() }
@@ -114,6 +132,9 @@ struct Practising<'a, 'w> {
     places: usize,
     kept: usize,
     steps: u64,
+    keys: Keys,
+    /// The places kept, since the same one is often reached in another order.
+    known: HashMap<Key, Rc<Place>>,
 }
 
 /// Notes whether anything is drawn at random.
@@ -133,6 +154,7 @@ impl Practising<'_, '_> {
     fn until_won(&mut self, start: &GameState) -> Result<Option<Plan>, Stopped> {
         for round in self.limits.seed as usize.. {
             self.kept = 0;
+            self.known.clear();
             let first = Rc::new(self.place_of(start.clone()));
             if first.choices.is_empty() {
                 return Ok(None);
@@ -159,7 +181,7 @@ impl Practising<'_, '_> {
             if best.score == Score::Won {
                 break;
             }
-            adapt(habits, best, setting.learn);
+            adapt(habits, best, setting);
         }
         Ok(best.expect("at least one try"))
     }
@@ -167,15 +189,20 @@ impl Practising<'_, '_> {
     fn attempt(&mut self, first: &Rc<Place>, habits: &Habits, bias: f64) -> Result<Try, Stopped> {
         let mut steps = Vec::new();
         let mut place = first.clone();
+        let mut best = (first.score, 0); // and how many steps lead to it
         while !place.choices.is_empty() {
             let weights: Vec<f64> = place.choices.iter().map(|choice| (inclined(habits, choice.name) + bias * choice.bias).exp()).collect();
             let chosen = self.pick(&weights);
             let next = self.take(&place, chosen)?;
             steps.push((place, chosen));
-            let Some(next) = next else { return Ok(Try { score: Score::Lost, steps }) };
+            let Some(next) = next else { break };
             place = next;
+            if place.score <= best.0 {
+                best = (place.score, steps.len());
+            }
         }
-        Ok(Try { score: self.score_of(&place.state), steps })
+        steps.truncate(best.1);
+        Ok(Try { score: best.0, steps })
     }
 
     fn take(&mut self, place: &Place, chosen: usize) -> Result<Next, Stopped> {
@@ -192,11 +219,23 @@ impl Practising<'_, '_> {
         self.steps += 1;
         let mut luck = Luck(false);
         let (after, _) = self.engine.step_legal(&place.state, command, Some(&mut luck));
-        let next = if luck.0 { None } else { Some(Rc::new(self.place_of(after))) };
+        let next = if luck.0 { None } else { Some(self.known_place(after)) };
         if self.kept < ROOM {
             place.next.borrow_mut().insert(chosen, next.clone());
         }
         Ok(next)
+    }
+
+    fn known_place(&mut self, state: GameState) -> Rc<Place> {
+        let key = self.keys.of(&state);
+        if let Some(known) = self.known.get(&key) {
+            return known.clone();
+        }
+        let place = Rc::new(self.place_of(state));
+        if self.kept < ROOM {
+            self.known.insert(key, place.clone());
+        }
+        place
     }
 
     fn place_of(&mut self, state: GameState) -> Place {
@@ -214,7 +253,8 @@ impl Practising<'_, '_> {
                 choices.push(Choice { name, bias: bias_of(&command, enemy), command });
             }
         }
-        Place { state, choices, next: RefCell::default() }
+        let score = self.score_of(&state);
+        Place { state, score, choices, next: RefCell::default() }
     }
 
     fn enemy_of<'s>(&self, state: &'s GameState) -> Option<&'s Card> {
@@ -224,7 +264,7 @@ impl Practising<'_, '_> {
         if state.player(self.me).winner {
             return Score::Won;
         }
-        let Some(enemy) = self.enemy_of(state).filter(|_| state.status != Status::Over) else { return Score::Lost };
+        let Some(enemy) = self.enemy_of(state).filter(|_| state.status != Status::Over && state.follow_up.is_none()) else { return Score::Lost };
         let theirs = state.board.iter().map(|&card| state.card(card)).filter(|card| card.kind == Kind::Unit && card.owner != Some(self.me));
         Score::Short(f64::from(stats_of(&self.engine.context, enemy).hp) + 0.2 * (theirs.count() - 1) as f64)
     }
@@ -268,11 +308,12 @@ fn bias_of(command: &Command, enemy: Position) -> f64 {
     }
 }
 
-/// Makes each step of a try more likely, and what else could have been done there less.
-fn adapt(habits: &mut Habits, one: &Try, learn: f64) {
+/// Makes each step of a try more likely, and what else could have been done there less. How likely each was counts the
+/// bias too, as `attempt` does: without it, what the bias likes is pushed too far and what it doesn't is learnt slowly.
+fn adapt(habits: &mut Habits, one: &Try, Setting { learn, bias, .. }: Setting) {
     let before = habits.clone();
     for (place, chosen) in &one.steps {
-        let weights: Vec<f64> = place.choices.iter().map(|choice| inclined(&before, choice.name).exp()).collect();
+        let weights: Vec<f64> = place.choices.iter().map(|choice| (inclined(&before, choice.name) + bias * choice.bias).exp()).collect();
         let total: f64 = weights.iter().sum();
         for (i, (choice, weight)) in place.choices.iter().zip(weights).enumerate() {
             if habits.len() <= choice.name {
