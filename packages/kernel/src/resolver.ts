@@ -22,7 +22,7 @@ import type {
   Observer, PlayerIndex, Position,
 } from './types.ts';
 import {
-  canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, unitDefinition, type Context,
+  canTarget, cardAt, definitionOf, fallenMinions, generalOf, MECHAZ0R_PARTS, mechaz0rProgress, pendingChoice, allTiles, spellOf, unitDefinition, type Context,
   deckOf, opponentOf,
 } from './queries.ts';
 import { damageOf, isDamage } from './behaviour.ts';
@@ -321,7 +321,7 @@ export class Resolver {
       const { current, turn, players } = state;
       if (!done.spellChecked) {
         done.spellChecked = true;
-        if (!players[current].spellActive && turnsUntilSpell(current, turn, true) <= 0) {
+        if (spellOf(this.ctx, generalOf(state, current)) !== undefined && !players[current].spellActive && turnsUntilSpell(current, turn, true) <= 0) {
           this.submit({ type: 'ActivateSignatureCardAction' });
         }
       }

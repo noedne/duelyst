@@ -37,6 +37,8 @@ class Watched {
     this.oracle.apply(command);
     const actions = this.oracle.trace.slice(this.past.trace).filter((entry): entry is ActionEntry => entry.type !== 'CommandSettled');
     this.past.trace = this.oracle.trace.length;
+    // Duelyst II names the card that leaves a deck. The original doesn't, and nor do the kernels.
+    for (const action of actions) if (action.type === 'RemoveCardFromDeckAction') Object.assign(action, { target: null, to: null });
     const steps = actions.map(({ command: _, state, ...event }) => (
       { event: { ...event, started: event.started - this.past.started }, view: comparable(state!) }));
     this.past.started = this.oracle.started;

@@ -492,7 +492,9 @@ impl<'a> Resolver<'a> {
 
     fn is_minion_lost(&self, card: Ix) -> bool {
         let card = self.card(card);
-        card.kind == Kind::Unit && !card.general && !card.was_general && !self.ctx.unit(card.id).token
+        // Only Duelyst II asks for dead tokens too.
+        let counts = self.ctx.rules.latest_death_first || !is_token(self.ctx, card);
+        card.kind == Kind::Unit && !card.general && !card.was_general && counts
     }
 
     fn when_queue_empty(&mut self, root: A, done: &mut TurnPhases) {
@@ -521,7 +523,8 @@ impl<'a> Resolver<'a> {
             if !done.spell_checked {
                 done.spell_checked = true;
                 let current = self.state.current;
-                if !self.state.player(current).spell_active && turns_until_spell(current, self.state.turn, true) <= 0 {
+                let has_spell = spell_of(self.ctx, self.state.general(current)).is_some();
+                if has_spell && !self.state.player(current).spell_active && turns_until_spell(current, self.state.turn, true) <= 0 {
                     self.submit(act(A::ActivateSignatureCardAction));
                 }
             }

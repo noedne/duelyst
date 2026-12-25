@@ -7,7 +7,7 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, freemem } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Recording } from '../../parity/src/recording.ts';
 import type { Played } from './reference.ts';
@@ -19,7 +19,7 @@ const env = { ...process.env, DUELYST_REFERENCE: DUELYST2, DUELYST_GAME_TYPE: 'R
 const args = process.argv.slice(2);
 
 /** Text without quotes around its keys, as both sides write it. */
-const parse = (text: string): unknown => JSON.parse(text.replace(/([{,])([A-Za-z]\w*):/g, '$1"$2":'));
+const parse = (text: string): unknown => JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|([A-Za-z]\w*):/g, (all, key?: string) => (key ? `"${key}":` : all)));
 
 function differences(reference: unknown, rust: unknown, path = ''): string[] {
   if (Object.is(reference, rust)) return [];
@@ -51,11 +51,22 @@ if (args[0] === '--worker') {
     const names = (all: unknown) => steps(all).map(({ event }) => `${event?.type}(${event?.source?.id ?? ''}>${event?.target?.id ?? ''})`).join(' ');
     console.log(`reference: ${names(seen)}\nrust:      ${names(rust)}`);
   }
+  if (Number(at) > 1) {
+    const [, , , before] = parse(seenAt(script, Number(at) - 1)) as [unknown, unknown, unknown, { currentPlayer?: number; players: { hand: unknown[] }[] }];
+    console.log('hands before:', JSON.stringify(before.players.map(({ hand }) => hand)));
+  }
+  const [[mine, theirs]] = [[seen, rust].map((all) => (all as unknown[])[0])];
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const only = (a: unknown[], b: unknown[]) => a.filter((move) => !b.includes(move)).slice(0, 10).join(' ');
+    console.log(`moves only the reference allows: ${only(mine, theirs)}\nmoves only rust allows:          ${only(theirs, mine)}`);
+    theirs.splice(0, theirs.length, ...mine);
+  }
   console.log(differences(seen, rust).slice(0, 12).join('\n'));
 } else {
   const [file = '', first = '1', games = '100', ...only] = args;
   const end = Number(first) + Number(games);
-  const workers = Math.min(availableParallelism() - 2, Number(games));
+  const EACH = 1e9; // bytes that a worker can come to need
+  const workers = Math.min(availableParallelism() - 2, Number(games), Math.floor((freemem() * 0.9) / EACH));
   const found: Played[] = [];
   await Promise.all(Array.from({ length: Math.max(1, workers) }, (_, i) => new Promise<void>((done, fail) => {
     const range = [Number(first) + i, workers, end].map(String);

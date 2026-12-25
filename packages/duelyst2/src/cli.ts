@@ -4,8 +4,8 @@
 
 import { playOut, shrink, WEIGHTS } from '../../parity/src/compare.ts';
 import { SeededRng } from '../../parity/src/oracle.ts';
-import { randomDecks } from './decks.ts';
-import { DUELYST2 } from './game.ts';
+import { trialDecks } from './decks.ts';
+import { TRIAL } from './game.ts';
 
 if (!process.env.DUELYST_REFERENCE || process.env.DUELYST_GAME_TYPE !== 'Ranked') throw new Error('Set DUELYST_REFERENCE to a checkout of Duelyst II, and DUELYST_GAME_TYPE to Ranked');
 const [from = 1, games = 5, ...only] = process.argv.slice(2).map(Number);
@@ -13,13 +13,13 @@ const played: Record<string, number> = {};
 let same = 0;
 for (let seed = from; seed < from + games; seed += 1) {
   const bot = new SeededRng(seed ^ 0x2d2d2d);
-  const setup = randomDecks(seed, bot, only);
-  const { mismatch, script, coverage } = playOut(setup, bot, { weights: { ...WEIGHTS, play: 14 }, sensible: seed % 2 === 0, maxTurns: 40, game: DUELYST2 });
+  const setup = trialDecks(seed, bot, only);
+  const { mismatch, script, coverage } = playOut(setup, bot, { weights: { ...WEIGHTS, play: 14 }, sensible: seed % 2 === 0, maxTurns: 40, game: TRIAL });
   for (const [type, count] of Object.entries(coverage.types)) played[type] = (played[type] ?? 0) + count;
   if (!mismatch) { same += 1; continue; }
   console.log(`DIFF ${seed}: ${mismatch.what} | ${mismatch.differences.slice(0, 3).join(' ; ')} | ${script.commands.length} commands`); // shortening can take minutes
   if (!process.env.SHORTEN) continue;
-  const small = shrink(script, mismatch, DUELYST2) ?? { script, mismatch };
+  const small = shrink(script, mismatch, TRIAL) ?? { script, mismatch };
   console.log(`  shortened: ${small.mismatch!.what} | ${small.mismatch!.differences.slice(0, 3).join(' ; ')} | ${small.script.commands.length} commands, last ${JSON.stringify(small.script.commands.slice(-2))}`);
 }
 console.log(`SAME ${same} of ${games}`);

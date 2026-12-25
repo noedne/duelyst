@@ -1,61 +1,53 @@
-// A first selection of Duelyst II's cards: some that only differ in numbers, and some that need new rules.
+// Duelyst II's cards: those that can be played as they should. MISSING says what the others need.
 
-import {
-  keywords, type CardDefinition, type Casting, type Effect, type ModifierSpec, type SpellDefinition, type UnitDefinition,
-} from '../../kernel/src/index.ts';
+import type { ArtifactDefinition, CardDefinition, SpellDefinition, TileDefinition, UnitDefinition } from '../../kernel/src/index.ts';
+import { EXTRACTED, type Extracted } from './extracted.ts';
+import { SECOND_CHOICES, SPELLS } from './spells.ts';
 
-const unit = (id: number, name: string, [cost, atk, hp]: [number, number, number], abilities: ModifierSpec[] = [], extra: Partial<UnitDefinition> = {}): UnitDefinition => ({
-  id, name, cost, atk, hp, speed: 2, reach: 1, ...(abilities.length ? { abilities } : {}), ...extra,
-});
-const spell = (id: number, name: string, cost: number, casting: Casting, direct = false): SpellDefinition => ({
-  kind: 'spell', id, name, cost, ...(direct ? { direct } : {}), ...casting,
-});
-const damage = (amount: number): Effect => ({ type: 'damage', amount });
-const GOLEM = 1;
-const ARCANYST = 2;
-const CHRYSALIS = 9;
-const EGG = 469;
-const MAGMA = 474;
+function whyMissing({ id, kind, lacks, followUps, class: own, does }: Extracted): string | null {
+  if (lacks) return lacks.join(', ');
+  if (own) return own;
+  if (kind === 'spell' && !SPELLS[id]) return does!;
+  return followUps && !(SPELLS[id]?.followUp ?? SECOND_CHOICES[id]) ? 'a second choice' : null;
+}
 
-export const MINIONS: UnitDefinition[] = [
-  unit(184, 'Rhythmweaver', [1, 1, 2], [{ type: 'ModifierTakeDamageWatchDrawSpell' }], { race: ARCANYST }),
-  unit(370, 'Blood Siren', [2, 3, 2], [{ type: 'ModifierDyingWishHealOrDealDamage', amount: 2 }]),
-  unit(379, 'Reaper of the Nine Moons', [4, 4, 3], [keywords.FLYING, { type: 'ModifierDyingWishTeleportGeneral' }]),
-  unit(471, 'Veteran Silithar', [4, 4, 5], [{ type: 'ModifierD2Rebirth', summon: EGG }]),
-  unit(11164, 'Sand Burrower', [3, 3, 3], [{ type: 'ModifierImmuneToAttackIfNotDamaged' }]),
-  unit(11169, 'Ephemeral Shroud', [2, 2, 2], [], { followUp: { spell: 20030, targets: { anyTile: true, near: 'source' }, effects: [{ type: 'dispel' }] } }),
-  unit(11190, 'Shield Oracle', [3, 1, 5], [{ type: 'modifierRedirectDamageInfront' }]),
-  unit(11244, 'Deathblighter', [6, 6, 8], [{ type: 'ModifierPreventAllHealing' }]),
-  unit(11252, 'Moebius', [0, 0, 1], [{ type: 'ModifierOpeningGambitBuffBySpendingMana', gives: [{ type: 'Modifier', buffs: { atk: 1, maxHP: 1 } }] }]),
-  unit(11281, 'Tethermancer', [4, 2, 6], [{ type: 'ModifierOpeningGambitReplenishManaTiles' }]),
-  unit(11286, 'Worldcore Golem', [9, 12, 12], [{ type: 'ModifierAdjustManaCostByMinionsOnBoard', buffs: { manaCost: 0 } }], { race: GOLEM }),
-  unit(11294, 'Decapotheosis', [4, 0, 6], [{ type: 'ModifierImmuneToSpells' }, { type: 'ModifierTakeDamageWatchCloneSelf', summon: 11294 }]),
-];
+function define(card: Extracted): CardDefinition {
+  const { id, name, kind, cost = 0, race, token, abilities } = card;
+  const more = { ...(race ? { race } : {}), ...(token ? { token } : {}), ...(abilities ? { abilities } : {}) };
+  if (kind === 'spell') return { kind, id, name, cost, ...(card.direct ? { direct: true } : {}), ...SPELLS[id]! } satisfies SpellDefinition;
+  if (kind === 'artifact') return { kind, id, name, cost, gives: card.gives ?? [] } satisfies ArtifactDefinition;
+  if (kind === 'tile') return { kind, id, name, abilities: abilities ?? [] } satisfies TileDefinition;
+  const followUp = SECOND_CHOICES[id];
+  return {
+    id, name, cost, atk: card.atk!, hp: card.hp!, speed: card.speed!, reach: card.reach!,
+    ...(card.general ? { general: true } : {}), ...more, ...(followUp ? { followUp } : {}),
+  } satisfies UnitDefinition;
+}
 
-export const SPELLS: SpellDefinition[] = [
-  spell(20406, 'Auryn Nexus', 1, { targets: { side: 'any' }, effects: [{ type: 'apply', modifiers: [{ type: 'Modifier', buffs: { maxHP: 4 } }] }] }, true),
-  spell(20410, 'Lionheart Blessing', 0, {
-    targets: { side: 'ally' },
-    effects: [{ type: 'apply', modifiers: [{ type: 'ModifierBandingDealDamageWatchDrawCard', gives: [{ type: 'ModifierDealDamageWatchDrawCard' }] }] }],
-  }, true),
-  spell(20435, 'Gotatsu', 1, {
-    targets: { side: 'any' },
-    effects: [damage(1), { type: 'applyToOwnGeneral', modifiers: [{ type: 'PlayerModifierCardDrawModifier', extraDraws: 1, durationStartTurn: 1 }] }],
-  }, true),
-  spell(20468, 'Dark Seed', 5, { targets: 'anywhere', area: 'enemyGeneral', effects: [{ type: 'damageByHand' }] }),
-  spell(20476, 'Flash Reincarnation', 1, {
-    targets: 'anywhere', area: 'ownGeneral', effects: [{ type: 'apply', modifiers: [{ type: 'PlayerModifierStartTurnGainBonusMana', amount: 2, durationEndTurn: 3 }] }],
-  }),
-  spell(20484, 'Metamorphosis', 5, {
-    targets: 'anywhere', area: { units: { side: 'enemy' } }, effects: [{ type: 'transform', card: MAGMA, justAsTired: true, tiredTwice: true, turns: 2 }],
-  }),
-  spell(20504, 'Polarity', 0, { targets: { side: 'any' }, effects: [{ type: 'swapStats' }] }, true),
-];
+/** What each card that isn't here yet needs, by its ID. */
+export const MISSING = new Map(EXTRACTED.flatMap((card) => {
+  const why = whyMissing(card);
+  return why === null ? [] : [[card.id, `${card.name}: ${why}`] as const];
+}));
 
-/** What only the cards above put into play. */
-export const TOKENS: UnitDefinition[] = [
-  unit(EGG, 'Egg', [0, 0, 1], [], { speed: 0, race: CHRYSALIS, token: true }),
-  unit(MAGMA, 'Magma', [0, 1, 1], [], { token: true }),
-];
+/** What a card can put into play or in a hand. */
+export function leadsTo(definition: CardDefinition): number[] {
+  const found: number[] = [];
+  (function look(value: unknown, key = '') {
+    if (Array.isArray(value)) value.forEach((part) => look(part, key));
+    else if (value && typeof value === 'object') Object.entries(value).forEach(([name, part]) => look(part, name));
+    else if (typeof value === 'number' && ['summon', 'summonOneOf', 'card', 'cards'].includes(key)) found.push(value);
+  }([{ ...definition, id: 0 }]));
+  return found;
+}
 
-export const TRIAL_CARDS: CardDefinition[] = [...MINIONS, ...SPELLS, ...TOKENS];
+const ready = EXTRACTED.filter((card) => !MISSING.has(card.id)).map(define);
+// One that leads to a missing card is missing too.
+for (let before = -1; before !== MISSING.size;) {
+  before = MISSING.size;
+  for (const card of ready) {
+    const lost = leadsTo(card).find((id) => MISSING.has(id));
+    if (lost !== undefined && !MISSING.has(card.id)) MISSING.set(card.id, `${card.name}: needs ${MISSING.get(lost)}`);
+  }
+}
+export const CARDS: CardDefinition[] = ready.filter((card) => !MISSING.has(card.id));

@@ -103,6 +103,11 @@ fn card_for(r: &mut R, m: &ModifierSpec) -> u32 {
 /// Tiles an ability could summon on. A Dying Wish summons where its unit died, unless it summons nearby.
 fn candidates(r: &R, card: Ix, m: &ModifierSpec, summon: u32) -> Vec<Position> {
     let here = r.at(card);
+    if !m.tiles.is_empty() {
+        let is_tile = r.ctx.definition(summon).kind == Kind::Tile;
+        let tiles = m.tiles.iter().map(|offset| at(here.x + offset.x, here.y + offset.y)).filter(|&tile| r.ctx.on_board(tile));
+        return tiles.filter(|&tile| if is_tile { !is_our_tile(r, tile, card) } else { !is_blocked(r, tile) }).collect();
+    }
     if plans_as(m.ty) == PlansAs::Itself(T::ModifierDyingWishSpawnEntity) && !m.nearby {
         return if is_blocked(r, here) { Vec::new() } else { vec![here] };
     }

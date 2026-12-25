@@ -1,0 +1,238 @@
+// Turns an ability as Duelyst's own code describes it (a "context object") into one of ours.
+//
+// It throws at anything it doesn't know, rather than leave it out. `check.cjs` compares what it makes of the original's
+// cards with what was written for them by hand.
+
+/** Texts, looks, and what the class of the ability implies anyway. */
+const IGNORED = new Set([
+  'type', 'isInherent', 'managedByCard', 'isHiddenToUI', 'hideAsModifierType', 'auraModifierId', 'durationRespectsBonusTurns',
+  'spawnSilently', 'bonusMaxManaLimit', 'manaCostModifierAttributes', 'relatedCards', 'keywordClassesToInclude', 'fxResource', 'isStacking',
+  'includeRandomness', 'prioritizeLastTile',
+]);
+const TEXT = /^(applied)?(name|description|def)|Name$|Description$|description|resource|fx|animId/i;
+
+const AMOUNTS = ['damageAmount', 'healAmount', 'healthChangeAmount', 'amountToGain', 'amountToRemove', 'amountToGive', 'reduceAmount', 'spellDamageChange', 'damageAbsorbAmount', 'bonusDamageAmount', 'growValue'];
+const SUMMONS = ['cardDataOrIndexToSpawn', 'cardDataOrIndexToPutInHand', 'cardToBecome'];
+const EVERYWHERE = 9;
+const KINDS = { 1: 'unit', 5: 'unit', 3: 'spell', 4: 'artifact', 2: 'tile' };
+const LOCATIONS = [['activeInDeck', 'deck'], ['activeInHand', 'hand'], ['activeInSignatureCards', 'spell'], ['activeOnBoard', 'board']];
+
+const plain = (value) => JSON.parse(JSON.stringify(value));
+
+class Unknown extends Error {}
+
+/** Those that do something else than the original's ability of that name. */
+const CHANGED = new Set(['ModifierDealDamageWatchControlEnemyMinionUntilEOT', 'ModifierEphemeral', 'ModifierOpeningGambitLifeGive', 'ModifierSpiritScribe',
+  'ModifierSummonWatchNearbyApplyModifiers', 'ModifierDyingWishReduceManaCostOfDyingWish']);
+/** Where these summon. The kernel knows, unless it is somewhere else than usual. */
+const HERE = '0,0';
+const AROUND = '-1,0 1,0 0,-1 0,1 -1,-1 1,1 1,-1 -1,1';
+const USUAL_TILES = { ModifierDyingWishSpawnEntity: HERE, ModifierD2Rebirth: HERE };
+
+const KEYWORDS = {
+  ModifierTranscendance: { buffs: { attacks: 1, moves: 1 } },
+  ModifierRanged: { buffs: { reach: 13 } },
+  ModifierFlying: { buffs: { speed: 14 } },
+  ModifierProvoke: { aura: { to: 'enemies', radius: 1, generals: true, grants: [{ type: 'ModifierProvoked' }] } },
+  PlayerModiferCanSummonAnywhere: {
+    aura: { to: 'allies', radius: 0, generals: false, kind: 'unit', reaches: ['hand'], grants: [{ type: 'ModifierAirdrop' }] },
+  },
+  ModifierSandPortal: { summon: 225 },
+  ModifierDyingWishGoldenGuide: { race: 3, summon: 260 },
+  PlayerModifierPreventSpellDamage: { aura: { to: 'everyone', radius: EVERYWHERE, generals: true, self: true, grants: [{ type: 'ModifierImmuneToSpellDamage' }] } },
+};
+
+/** @param {any} SDK */
+module.exports = (SDK) => {
+  const isSecond = Boolean(process.env.DUELYST_REFERENCE);
+  const kindOf = (type) => ({ [SDK.CardType.Unit]: 'unit', [SDK.CardType.Entity]: 'unit', [SDK.CardType.Spell]: 'spell', [SDK.CardType.Artifact]: 'artifact', [SDK.CardType.Tile]: 'tile' })[type] ?? KINDS[type];
+
+  /** The usual value of a flag, which ours don't mention. Another value is something new. */
+  const usually = (values, then) => (left, spec) => {
+    for (const [key, usual] of Object.entries(values)) {
+      if (key in left && left[key] !== usual) throw new Unknown(`${key} ${JSON.stringify(left[key])}`);
+      delete left[key];
+    }
+    then?.(left, spec);
+  };
+  const flag = (left, key) => {
+    const value = left[key];
+    delete left[key];
+    return value;
+  };
+  const affects = (mine, theirs) => (left, spec) => {
+    const both = [flag(left, mine), flag(left, theirs)];
+    spec.affects = ['me', 'opponent'].filter((_, i) => both[i]);
+  };
+  const cheaper = (by, kind) => ({
+    type: 'PlayerModifierManaModifier', bonusMana: 0,
+    aura: { to: 'allies', radius: 0, generals: false, kind, reaches: ['hand'], grants: [{ type: 'ModifierManaCostChange', buffs: { manaCost: -by } }] },
+  });
+  const as = (from, to) => (left, spec) => { spec[to] = flag(left, from); };
+
+  /** Rules for types whose fields mean something else. Each takes what it uses out of `left`. */
+  const SPECIAL = {
+    ModifierCardControlledPlayerModifiers(left, spec) {
+      affects('applyToOwnPlayer', 'applyToEnemyPlayer')(left, spec);
+      worksIn(left, spec, ['board']);
+    },
+    ModifierOpeningGambitApplyPlayerModifiers(left, spec) {
+      affects('applyToOwnPlayer', 'applyToEnemyPlayer')(left, spec);
+      for (const key of Object.keys(left)) if (/^\d+$/.test(key)) delete left[key]; // a text spread by mistake
+    },
+    ModifierOpeningGambitApplyModifiersToGeneral: affects('applyToOwnGeneral', 'applyToEnemyGeneral'),
+    ModifierDyingWishApplyModifiersToGenerals: affects('includeMyGeneral', 'includeOppGeneral'),
+    ModifierOpeningGambitDestroyManaCrystal(left, spec) { spec.affects = [flag(left, 'takeFromOwner') ? 'me' : 'opponent']; },
+    ModifierDyingWishDestroyManaCrystal(left, spec) { spec.affects = [flag(left, 'takeFromOwner') ? 'me' : 'opponent']; },
+    ModifierOpeningGambitBonusManaCrystal: usually({ giveToOwner: true, amountToGive: 1 }),
+    ModifierDyingWishBonusManaCrystal: usually({ giveToOwner: true, amountToGain: 1 }),
+    ModifierOpeningGambitDrawArtifactFromDeck: usually({ numArtifacts: 1 }),
+    ModifierMyGeneralDamagedWatchDamageNearby: usually({ includeAllies: false }),
+    ModifierEndTurnWatchDamageAllMinions: usually({ auraRadius: EVERYWHERE }),
+    ModifierEndTurnWatchDamageNearbyEnemy: usually({ damageGenerals: false }),
+    ModifierEndTurnWatchHealNearby: usually({ healGeneral: false }),
+    ModifierKillWatchHealSelf: usually({ includeAllies: false, includeGenerals: true }),
+    ModifierKillWatchRefreshExhaustion: usually({ includeAllies: false }, (left, spec) => { if (flag(left, 'includeGenerals')) spec.alsoGenerals = true; }),
+    ModifierGrow(left) { delete left.growValue; }, // the buff says so too
+    ModifierEndTurnWatchSpawnRandomEntity(left, spec) {
+      spec.summonOneOf = flag(left, 'cardDataOrIndicesToSpawn').map(({ id }) => id);
+      delete left.cardDataOrIndexToSpawn; // none
+    },
+    ModifierReduceCostOfMinionsAndDamageThem(left, spec) { spec.gives = [cheaper(flag(left, 'costChange'), 'unit')]; },
+    ModifierOpeningGambitApplyModifiersToHand: usually({ applyToOwnPlayer: true, applyToEnemyPlayer: false }, (left, spec) => {
+      const kind = flag(left, 'cardType');
+      if (kind != null) spec.kind = kindOf(kind);
+      as('raceId', 'race')(left, spec);
+    }),
+    ModifierSpiritScribe: usually({ smartApplication: true }, (left, spec) => { spec.gives = flag(left, 'allModifierContextObjects').map((context) => convert(context)); }),
+    ModifierDynamicCountModifySelfByShadowTilesOnBoard(left, spec) { spec.card = flag(left, 'tileCompareId') ?? 40004; },
+    ModifierOpeningGambitEquipArtifact(left, spec) { spec.summon = flag(left, 'cardDataOrIndexToEquip').id; },
+    ModifierSummonWatchIfLowAttackSummonedBuffSelf: as('maxAttackTrigger', 'amount'),
+    ModifierDyingWishAddCardToDeck(left, spec) { spec.summon = flag(left, 'cardData').id; },
+    ModifierDyingWishReduceManaCostOfDyingWish(left, spec) { spec.gives = [{ type: 'ModifierManaCostChange', buffs: { manaCost: -flag(left, 'reduceAmount') } }]; },
+    ModifierStartTurnWatchApplyTempArtifactModifier(left, spec) { spec.gives = [convert(flag(left, 'modifierContextObject'))]; },
+    PlayerModifierStartTurnGainBonusMana: as('manaAmount', 'amount'),
+    ModifierDyingWishPutCardInHandClean(left, spec) { spec.summon ??= owner; }, // itself, if it names no other
+    ModifierTakeDamageWatchCloneSelf(left, spec) { spec.summon = owner; },
+    ModifierBackupGeneral(left, spec) { worksIn(left, spec, ['board']); },
+  };
+
+  function worksIn(left, spec, usual) {
+    if (!LOCATIONS.some(([key]) => key in left)) return;
+    const places = LOCATIONS.filter(([key]) => left[key]).map(([, place]) => place);
+    for (const [key] of LOCATIONS) delete left[key];
+    if (places.join() !== usual.join()) spec.worksIn = places;
+  }
+
+  function aura(left, inside) {
+    const made = {
+      to: left.auraIncludeAlly ? (left.auraIncludeEnemy ? 'everyone' : 'allies') : 'enemies',
+      radius: left.auraRadius ?? 0,
+      generals: left.auraIncludeGeneral === true,
+    };
+    if (left.auraIncludeSelf) made.self = true;
+    const kind = left.auraFilterByCardType;
+    if (kind != null && !inside.unit) made.kind = kindOf(kind);
+    const reach = [...(left.auraIncludeBoard ?? true ? ['board'] : []), ...(left.auraIncludeHand ? ['hand'] : []), ...(left.auraIncludeSignatureCards ? ['spell'] : [])];
+    if (reach.length && reach.join() !== 'board') made.reaches = reach;
+    const races = left.auraFilterByRaceIds ?? [];
+    if (races.length > 1) throw new Unknown('an aura for several tribes');
+    if (races.length) [made.race] = races;
+    if (left.auraFilterByCardIds?.length) made.only = left.auraFilterByCardIds;
+    const having = left.auraFilterByModifierTypes ?? [];
+    if (having.length > 1) throw new Unknown('an aura for several abilities');
+    if (having.length) [made.having] = having;
+    if (left.additionalFilters?.length) throw new Unknown('an aura with a filter of its own');
+    made.grants = (left.modifiersContextObjects ?? []).map((context) => convert(context));
+    for (const key of Object.keys(left)) if (key.startsWith('aura')) delete left[key];
+    delete left.additionalFilters; delete left.modifiersContextObjects;
+    return made;
+  }
+
+  let owner;
+  /** `id` is the card that has the ability. */
+  function convert(context, id) {
+    if (id !== undefined) owner = id;
+    try { return converted(context); } catch (error) {
+      if (error instanceof TypeError) throw new Unknown(`${context.type}: ${Object.keys(context).join()}`); // without a field that its rule reads
+      if (error instanceof Unknown && !error.message.startsWith('Player') && !error.message.startsWith('Modifier')) error.message = `${context.type}: ${error.message}`;
+      throw error;
+    }
+  }
+  function converted(context) {
+    const left = { ...context };
+    const { type } = left;
+    const spec = { type, ...plain(KEYWORDS[type] ?? {}), ...(isSecond && CHANGED.has(type) ? { duelyst2: true } : {}) };
+    delete left.duelyst2Version;
+    if (left.spawnPattern) {
+      const tiles = plain(left.spawnPattern);
+      const usual = !isSecond || tiles.map(({ x, y }) => `${x},${y}`).join(' ') === (USUAL_TILES[type] ?? AROUND);
+      if (!usual) spec.tiles = tiles;
+      delete left.spawnPattern;
+    }
+    for (const key of Object.keys(left)) if (IGNORED.has(key) || TEXT.test(key) || left[key] == null) delete left[key];
+    SPECIAL[type]?.(left, spec);
+    const mana = type.startsWith('PlayerModifierMana');
+    if (mana && 'bonusMana' in left) {
+      const { bonusMana } = left;
+      spec.bonusMana = bonusMana;
+      delete left.bonusMana;
+      delete left.costChange;
+    }
+    if (left.isAura) {
+      delete left.isAura;
+      if (mana) Object.assign(left, { auraIncludeAlly: true, auraIncludeHand: true, auraIncludeBoard: false, auraRadius: 0 });
+      const onBoard = !mana && !left.auraIncludeHand && !left.auraIncludeSignatureCards;
+      spec.aura = aura(left, { unit: onBoard && left.auraFilterByCardType === SDK.CardType.Unit });
+      if (type === 'ModifierAuraAboveAndBelow') spec.aura.besideGeneralsColumn = true;
+    }
+    worksIn(left, spec, spec.aura ? ['board'] : ['deck', 'hand', 'spell', 'board']);
+    const move = (from, to, change = (value) => value) => {
+      if (!(from in left)) return;
+      const value = change(left[from]);
+      delete left[from];
+      if (value !== undefined) spec[to] = value;
+    };
+    move('attributeBuffs', 'buffs', plain);
+    move('attributeBuffsAbsolute', 'absolute');
+    move('attributeBuffsRebased', 'rebased');
+    move('attributeBuffsFixed', 'fixed');
+    move('durationEndTurn', 'durationEndTurn', (n) => n || undefined);
+    move('durationStartTurn', 'durationStartTurn', (n) => n || undefined);
+    move('isRemovable', 'removable', (is) => (is ? isSecond || undefined : false)); // some can't be by their nature, unless it says so
+    move('isCloneable', 'cloneable', (is) => (is ? undefined : false));
+    move('cardDrawChange', 'extraDraws');
+    move('replaceCardChange', 'extraReplaces');
+    move('resetsDamage', 'heals', (does) => does || undefined);
+    move('backstabBonus', 'backstabBonus');
+    move('modifiersContextObjects', 'gives', (list) => (list.length ? list.map((context) => convert(context)) : undefined));
+    for (const key of AMOUNTS) move(key, 'amount');
+    for (const key of SUMMONS) {
+      if (!(key in left)) continue;
+      const card = left[key];
+      delete left[key];
+      if (typeof card === 'number') { spec.summon = card; continue; }
+      spec.summon = card.id;
+      const { id: _, additionalModifiersContextObjects: more, ...rest } = card;
+      if (more?.length) spec.summonWith = more.map((context) => convert(context));
+      if (Object.keys(rest).length) throw new Unknown(`${type}: a card with ${Object.keys(rest).join()}`);
+    }
+    move('spawnCount', 'count', (n) => (n === 1 ? undefined : n));
+    move('numCards', 'count', (n) => (n === 1 ? undefined : n));
+    move('auraRadius', 'radius');
+    if ('auraIncludeAlly' in left) {
+      // Those that make a list once, rather than keep an aura going.
+      for (const [key, usual] of [['auraIncludeAlly', true], ['auraIncludeEnemy', false], ['auraIncludeGeneral', false], ['canTargetGeneral', false]]) {
+        if ((left[key] ?? usual) !== usual) throw new Unknown(`${type}: ${key} ${left[key]}`);
+        delete left[key];
+      }
+      if (left.auraIncludeSelf) spec.withSelf = true;
+      delete left.auraIncludeSelf;
+    }
+    move('targetRaceId', 'race');
+    const unknown = Object.keys(left);
+    if (unknown.length) throw new Unknown(`${type}: ${unknown.map((key) => `${key} ${JSON.stringify(left[key])}`).join(', ')}`);
+    return spec;
+  }
+  return { convert, Unknown };
+};

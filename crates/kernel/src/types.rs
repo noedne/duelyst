@@ -375,6 +375,9 @@ pub struct UnitsArea {
     pub units: UnitFilter,
     #[serde(default)]
     pub square: bool,
+    /// Only on the tile aimed at and the eight around it.
+    #[serde(default)]
+    pub block: bool,
     pub half: Option<Half>,
     #[serde(default)]
     pub away_from_generals: bool,
@@ -818,6 +821,8 @@ pub enum Does {
     },
     CopyLastSpell {
         count: i32,
+        #[serde(default)]
+        or_this: bool,
     },
     DrawAnother {},
     SummonEach {
@@ -1055,6 +1060,12 @@ pub struct ModifierSpec {
     pub build: Option<Token>,
     pub builds: Option<Builds>,
     pub reveal: Option<Reveal>,
+    /// As Duelyst II has it, where the original's ability of that name does something else.
+    #[serde(default)]
+    pub duelyst2: bool,
+    /// Where it summons, from where its card is, unless that is next to it. Only for Duelyst II.
+    #[serde(default)]
+    pub tiles: Vec<Position>,
 }
 impl ModifierSpec {
     pub fn new(ty: ModifierType) -> ModifierSpec {
@@ -1072,7 +1083,7 @@ impl ModifierSpec {
         self.amount.expect("an ability with an amount")
     }
     pub fn summons(&self) -> u32 {
-        self.summon.expect("an ability that names a card")
+        self.summon.unwrap_or_else(|| panic!("{:?} should name a card", self.ty))
     }
 }
 

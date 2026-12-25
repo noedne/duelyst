@@ -210,6 +210,8 @@ export type Area =
   | {
     units: UnitFilter;
     square?: boolean;
+    /** Only on the tile aimed at and the eight around it. For the Rust kernel only. */
+    block?: true;
     /** Only on one side of the board, without the middle column. */
     half?: 'mine' | 'theirs';
     awayFromGenerals?: true;
@@ -473,7 +475,8 @@ export type Effect = { when?: When } & (
   /** This many fresh copies of it into your deck. */
   | { type: 'copiesToDeck'; count: number }
   /** This many copies of your last spell into your deck, other than this one. */
-  | { type: 'copyLastSpell'; count: number }
+  /** Not this card, or with `orThis` only not this very copy of it, as in Duelyst II. That is for the Rust kernel only. */
+  | { type: 'copyLastSpell'; count: number; orThis?: true }
   /** The first card in your deck like it. */
   | { type: 'drawAnother' }
   /** Out of your deck, one of each of these cards there are, on random tiles. */
@@ -838,6 +841,10 @@ export interface ModifierSpec {
   at?: Position;
   /** How tired a unit that has been transformed starts out. */
   exhaustion?: Exhaustion;
+  /** As Duelyst II has it, where the original's ability of that name does something else. For the Rust kernel only. */
+  duelyst2?: true;
+  /** Where it summons, from where its card is, unless that is next to it. For the Rust kernel only. */
+  tiles?: Position[];
   /** Cards to choose from at random. */
   summonOneOf?: number[];
   /** Or a random card of the original's whose details match one of these, the matches listed in this order. */

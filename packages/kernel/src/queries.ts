@@ -389,7 +389,8 @@ export function canTarget(
 ): boolean {
   if (!onBoard(ctx, at)) return false;
   const aroundEnemy = typeof targets === 'object' && 'near' in targets && targets.near === 'enemyGeneral'; // even where the card was aimed
-  if (source && samePlace(source, at) && !aroundEnemy) return false;
+  // Nor where the cards that led to this choice were aimed.
+  for (let card = source; card && !aroundEnemy; card = card.followUpOf === undefined ? undefined : cardAt(state, card.followUpOf)) if (samePlace(card, at)) return false;
   if (targets === 'anywhere') return true;
   const unit = unitAt(state, at);
   if (targets === 'square') return squareFrom(ctx, at) !== null;
