@@ -94,7 +94,7 @@ pub fn fill(table: &mut Table) {
     });
     ending(T::ModifierEndTurnWatchHealNearby, |r, card, m| {
         for unit in friends_around(r, card) {
-            if !r.is_general(unit) {
+            if m.also_generals || !r.is_general(unit) {
                 r.heal(card, unit, m.amt());
             }
         }

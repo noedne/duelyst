@@ -14,7 +14,7 @@ function whyMissing({ id, kind, lacks, followUps, class: own, does }: Extracted)
 function define(card: Extracted): CardDefinition {
   const { id, name, kind, cost = 0, race, token, abilities } = card;
   const more = { ...(race ? { race } : {}), ...(token ? { token } : {}), ...(abilities ? { abilities } : {}) };
-  if (kind === 'spell') return { kind, id, name, cost, ...(card.direct ? { direct: true } : {}), ...SPELLS[id]! } satisfies SpellDefinition;
+  if (kind === 'spell') return { kind, id, name, cost, ...(card.direct ? { direct: true } : {}), ...(abilities ? { abilities } : {}), ...SPELLS[id]! } satisfies SpellDefinition;
   if (kind === 'artifact') return { kind, id, name, cost, gives: card.gives ?? [] } satisfies ArtifactDefinition;
   if (kind === 'tile') return { kind, id, name, abilities: abilities ?? [] } satisfies TileDefinition;
   const followUp = SECOND_CHOICES[id];
@@ -29,6 +29,9 @@ export const MISSING = new Map(EXTRACTED.flatMap((card) => {
   const why = whyMissing(card);
   return why === null ? [] : [[card.id, `${card.name}: ${why}`] as const];
 }));
+
+/** Picks a card out of so many that it needs them all. */
+const isRandom = (definition: CardDefinition) => JSON.stringify(definition).includes('"summonFrom"');
 
 /** What a card can put into play or in a hand. */
 export function leadsTo(definition: CardDefinition): number[] {
@@ -50,4 +53,5 @@ for (let before = -1; before !== MISSING.size;) {
     if (lost !== undefined && !MISSING.has(card.id)) MISSING.set(card.id, `${card.name}: needs ${MISSING.get(lost)}`);
   }
 }
+for (const card of ready) if (MISSING.size > 0 && isRandom(card)) MISSING.set(card.id, `${card.name}: needs every card`);
 export const CARDS: CardDefinition[] = ready.filter((card) => !MISSING.has(card.id));

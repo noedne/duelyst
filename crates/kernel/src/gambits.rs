@@ -77,7 +77,15 @@ pub fn fill(table: &mut Table) {
             }
         }
     });
-    gambit(T::ModifierOpeningGambitApplyModifiers, buff_my_minions_near);
+    // Those of Duelyst II can reach the other side, and generals.
+    gambit(T::ModifierOpeningGambitApplyModifiers, |r, card, m| {
+        let Some(reaching) = m.reaching.as_deref() else { return buff_my_minions_near(r, card, m) };
+        let mut units = covered_by(r, card, reaching);
+        units.retain(|&unit| !is_hidden(r.card(unit)));
+        for unit in units {
+            r.give(unit, &m.gives);
+        }
+    });
     gambit(T::ModifierOpeningGambitApplyModifiersRandomly, |r, card, m| {
         for unit in pick_some(r, my_minions_near(r, card, m), count_of(m)) {
             r.give(unit, &m.gives);
@@ -168,7 +176,13 @@ pub fn fill(table: &mut Table) {
     });
     gambit(T::ModifierOpeningGambitSpawnEntity, summon_next);
     gambit(T::ModifierOpeningGambitDrawCard, draw_for_me);
-    gambit(T::ModifierOpeningGambitPutCardInHand, |r, card, m| r.put_in_hand(card, m.summons())); // Rokadoptera
+    // Rokadoptera. Duelyst II's can give several, or with a count of 0 as many as there is room for.
+    gambit(T::ModifierOpeningGambitPutCardInHand, |r, card, m| {
+        let room = r.state.player(r.player_of(card)).hand.iter().filter(|slot| slot.is_none()).count();
+        for _ in 0..if m.count == Some(0) { room } else { count_of(m) } {
+            r.put_in_hand(card, m.summons());
+        }
+    });
     // Alabaster Titan: a full set of armor, if there are no spells in your deck.
     gambit(T::ModifierOpeningGambitAlabasterTitan, |r, card, m| {
         if !r.state.player(r.player_of(card)).deck.iter().any(|&held| r.card(held).kind == Kind::Spell) {

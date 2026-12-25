@@ -2,15 +2,16 @@
 
 use crate::behaviour::*;
 use crate::board::*;
-use crate::lifecycle::apply;
+use crate::lifecycle::{apply, apply_from, remove_modifier};
 use crate::names::{ActionType as A, ModifierType as T};
+use crate::ongoing::as_many_as;
 use crate::queries::*;
-use crate::resolver::{R, Request, act};
+use crate::resolver::{M, R, Request, act};
 use crate::rules::MANA_TILE_ID;
-use crate::spawning::{pick_from_deck, plan_beside};
+use crate::spawning::*;
 use crate::types::*;
-use crate::what::{buff_self, damage_enemy_general, heal_my_general, t};
-use crate::when::{damaged, dying, dying_wish, opening_gambit, start_of_turn};
+use crate::what::*;
+use crate::when::*;
 use std::sync::Arc;
 
 /// The unit a Shield Oracle takes damage for: a friend on the tile it faces.
@@ -29,6 +30,11 @@ pub fn fill(table: &mut Table) {
     deaths(table);
     gambits(table);
     mana(table);
+    attacks(table);
+    moves(table);
+    turns(table);
+    ongoing(table);
+    healing_and_spells(table);
 }
 
 fn when_hurt(table: &mut Table) {
@@ -89,6 +95,16 @@ fn deaths(table: &mut Table) {
         }
     });
     table.set(T::ModifierD2Rebirth, rebirth);
+    let shrike = dying_wish(|r, card, m, _| r.submit(silently(r, card).to(r.at(card)).summon(m.summons())));
+    table.set(T::ModifierDyingWishEquipArtifact, shrike);
+    let sarlac = dying_wish(|r, card, _, _| {
+        let general = r.at(r.my_general(card));
+        let behind = at(general.x + if r.owner(card) == Some(0) { -1 } else { 1 }, general.y);
+        if r.ctx.on_board(behind) {
+            r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(behind).summon(r.card(card).id));
+        }
+    });
+    table.set(T::ModifierDyingWishRespawnBehindGeneral, sarlac);
 }
 
 fn gambits(table: &mut Table) {
@@ -108,6 +124,51 @@ fn gambits(table: &mut Table) {
         }
     });
     table.set(T::ModifierOpeningGambitReplenishManaTiles, tethermancer);
+    // Aphotic Devourer: puts something in the place of each.
+    let devourer = opening_gambit(|r, card, m| {
+        let mut victims = friends_around(r, card);
+        victims.retain(|&unit| !r.is_general(unit));
+        for &unit in &victims {
+            r.submit(act(A::KillAction).by(r.owner(card)).from(card).on(unit));
+            r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(r.at(unit)).summon(m.summons()));
+        }
+        for _ in victims {
+            buff_self(r, card, m);
+        }
+    });
+    table.set(T::ModifierOpeningGambitSacrificeNearbyBuffSelfSpawnEntity, devourer);
+    let matron = opening_gambit(|r, card, m| {
+        for unit in units_beside(r, r.at(card)) {
+            if r.is_friend(unit, card) {
+                r.damage(card, unit, m.amt());
+                r.give(unit, &m.gives);
+            }
+        }
+    });
+    table.set(T::ModifierOpeningGambitDamageAndApplyModifiers, matron);
+    let sojourner = opening_gambit(|r, card, m| {
+        let id = pick_from_pool(r, &m.summon_from, None);
+        r.put_in_hand(card, id);
+    });
+    table.set(T::ModifierOpeningGambitAddRandomCardToHand, sojourner);
+    let defender = opening_gambit(|r, card, m| {
+        for _ in enemies_around(r, card) {
+            r.give(card, &m.gives);
+        }
+    });
+    table.set(T::ModifierOpeningGambitApplyModifiersToSelfByDynamicBoardCount, defender);
+    let high_hand = opening_gambit(|r, card, m| {
+        for _ in r.state.hand_of(opponent_of(r.owner(card))) {
+            buff_self(r, card, m);
+        }
+    });
+    table.set(T::ModifierOpeningGambitBuffSelfByHandCount, high_hand);
+    let mogwai = opening_gambit(|r, card, m| {
+        let friends = units_on_board(r).into_iter().filter(|&unit| r.is_friend(unit, card));
+        let highest = friends.map(|unit| r.stats(unit).atk).max().unwrap_or(0);
+        apply_from(r, card, Arc::new(ModifierSpec::buff(Buffs::without_zeros(highest, 0))), m);
+    });
+    table.set(T::ModifierOpeningGambitGainHighestAttack, mogwai);
 }
 
 fn mana(table: &mut Table) {
@@ -124,4 +185,189 @@ fn mana(table: &mut Table) {
         apply(r, card, ModifierSpec { bonus_mana: Some(m.amt()), duration_end_turn: Some(1), ..ModifierSpec::new(T::PlayerModifierManaModifier) });
     });
     table.set(T::PlayerModifierStartTurnGainBonusMana, flash.active_in(Works::Everywhere).lasting(true));
+}
+
+fn silently(r: &R, card: Ix) -> Request {
+    act(A::PlayCardSilentlyAction).by(r.owner(card)).from(card)
+}
+/// Whether this hasn't been used yet this turn. From now on it has.
+fn first_time(r: &mut R, card: Ix, m: &M) -> bool {
+    !std::mem::replace(&mut r.modifier_mut(card, m.index).used, true)
+}
+/// The unit that did this damage, if one did.
+fn blow_from(r: &R, card: Ix, a: Act) -> Option<Ix> {
+    let action = r.action(a);
+    action.source.filter(|&source| is_damage(action.ty) && action.target == Some(card) && r.is_unit(source))
+}
+
+fn attacks(table: &mut Table) {
+    // Thief of Moments: your general's attacks count too, and only the first of the turn.
+    let thief = Behaviour::new().start_turn(|r, card, m| r.modifier_mut(card, m.index).used = false);
+    let thief = thief.action(|r, card, m, a| {
+        let action = r.action(a);
+        let is_mine = action.source.is_some_and(|source| r.is_friend(source, card));
+        if action.ty == A::AttackAction && action.parent.is_none() && is_mine && first_time(r, card, m) {
+            r.put_in_hand(card, m.summons());
+        }
+    });
+    table.set(T::ModifierAttackWatchThiefOfMoments, thief);
+    let shade = Behaviour::new().active_in(Works::Everywhere).after(|r, card, _, a| {
+        if is_attack(r.action(a).ty) && r.target_of(a) == Some(card) {
+            r.submit(act(A::RemoveAction).by(r.owner(card)).from(card).on(card));
+        }
+    });
+    table.set(T::ModifierDisappearIfAttacked, shade);
+    let oserix = Behaviour::new().modify(|r, card, _, a| {
+        let is_my_general = |source: Ix| r.is_general(source) && r.is_friend(source, card);
+        if is_damage(r.action(a).ty) && r.source_of(a).is_some_and(is_my_general) {
+            r.action_mut(a).multiplier *= 2;
+        }
+    });
+    table.set(T::ModifierGeneralDealsDoubleDamage, oserix);
+    table.set(T::ModifierDealDamageWatchHealMyGeneralDynamic, dealing_damage(|r, card, _, a| r.heal(card, r.my_general(card), damage_of(r, a))));
+    let trail = dealing_damage(|r, card, m, a| r.submit(silently(r, card).to(r.at(r.hit(a))).summon(m.summons())));
+    table.set(T::ModifierDealDamageWatchSpawnEntityOnTarget, trail);
+    table.marks(&[T::ModifierCanOnlyAttackGeneral]); // enforced by legality.rs
+    table.set(T::ModifierMyAttackWatchHealGeneral, attacking(t(heal_my_general)));
+    let is_strike_back = |r: &R, card: Ix, _: &M, a: Act| {
+        let action = r.action(a);
+        action.ty == A::AttackAction && action.source == Some(card) && action.trigger == Some(T::ModifierStrikeback)
+    };
+    let purgatos = after(Phase::Action, is_strike_back, |r, card, m, _| {
+        r.submit(act(A::DamageAction).by(r.owner(card)).on(r.enemy_general(card)).amount(m.amt()));
+    });
+    table.set(T::ModiferMyCounterattackWatchDamageGeneral, purgatos);
+    // Wolfraven
+    let wolfraven = Behaviour::new().limit(1).modify(|r, card, m, a| {
+        if blow_from(r, card, a).is_some_and(|unit| r.stats(unit).atk >= m.amt()) {
+            r.action_mut(a).multiplier = 0;
+        }
+    });
+    table.set(T::ModifierImmuneToDamageFromHigherAttack, wolfraven);
+    let ice = Behaviour::new().limit(1).action(|r, card, _, a| {
+        if let Some(unit) = blow_from(r, card, a).filter(|&unit| !r.is_general(unit) && units_around(r, card).contains(&unit)) {
+            apply(r, unit, ModifierSpec::new(T::ModifierStunnedVanar));
+        }
+    });
+    table.set(T::ModifierStunWhenDamaged, ice);
+    table.set(T::ModifierTakeDamageWatchApplyModifiers, damaged(|r, card, m, _| r.give(card, &m.gives)));
+    // Blaze Hound: cheaper for the turn once the enemy general has been hurt.
+    let hound = Behaviour::new().active_in(Works::In(&[Location::Hand, Location::Deck])).action(|r, card, m, a| {
+        let is_enemy_general = |target: Ix| r.is_general(target) && !r.is_friend(target, card);
+        if hurts(r.action(a)) && r.target_of(a).is_some_and(is_enemy_general) && r.given_to_self(card, m.index).is_empty() {
+            buff_self(r, card, m);
+        }
+    });
+    table.set(T::ModifierApplyModifiersToSelfIfGeneralDamagedThisTurn, hound);
+}
+
+fn moves(table: &mut Table) {
+    fn moving_at_all(run: impl Fn(&mut R, Ix, &M) + S) -> Behaviour {
+        after(Phase::Action, |r, card, _, a| units_moved(r, a).any(|unit| unit == card), t(run))
+    }
+    let crane = moving_at_all(|r, card, _| {
+        if r.stats(card).atk <= 2 {
+            r.give_buff(card, &[(Stat::Atk, 2)]);
+        } else {
+            r.give_buff(card, &[(Stat::Atk, -2)]);
+            r.draw(r.owner(card));
+        }
+    });
+    table.set(T::ModifierMyMoveWatchAnyReasonCrane, crane);
+    table.set(T::ModifierMyMoveWatchAnyReasonApplyModifiers, moving_at_all(buff_my_minions_near));
+    // Timecloak Coiler's: a buff until it moves.
+    let still = moving_at_all(|r, card, m| remove_modifier(r, card, m.index)).activated(|r, card, m| {
+        for spec in &m.gives {
+            apply_from(r, r.my_general(card), spec.clone(), m);
+        }
+    });
+    table.set(T::ModifierMyMoveWatchAnyReasonRemoveModifier, still);
+}
+
+fn turns(table: &mut Table) {
+    table.set(T::ModifierGateway, start_of_turn(play_next));
+    // Gone from your hand or deck as your turn ends. Can't be replaced either: see legality.rs.
+    let fading = end_of_turn(|r, card, _| {
+        let ty = if r.card(card).location == Location::Hand { A::RemoveCardFromHandAction } else { A::RemoveCardFromDeckAction };
+        r.submit(act(ty).by(r.owner(card)).on(card));
+    });
+    table.set(T::ModifierFading, fading.active_in(Works::In(&[Location::Hand, Location::Deck])).limit(1).lasting(true));
+    let xerroloth = start_of_turn(|r, card, m| {
+        r.submit(act(A::DamageAction).by(r.owner(card)).on(r.my_general(card)).amount(m.amt()));
+        r.heal(card, card, m.amt());
+    });
+    table.set(T::ModifierStartTurnWatchStealGeneralHealth, xerroloth);
+    // Cinderbeast, on both players' turns.
+    let cinders = Behaviour::new().start_turn(|r, card, m| {
+        damage_my_general(r, card, m);
+        damage_enemy_general(r, card, m);
+    });
+    table.set(T::ModifierStartTurnWatchDamageBothGenerals, cinders);
+    // Unstable Leviathan: anyone, itself included.
+    let leviathan = end_of_turn(|r, card, m| {
+        let units = units_on_board(r);
+        let unit = r.pick(&units);
+        r.damage(card, unit, m.amt());
+        if r.is_friend(unit, card) {
+            r.give(unit, &m.gives);
+        }
+    });
+    table.set(T::ModifierEndTurnWatchDamageAndBuffRandom, leviathan);
+    table.set(T::ModifierEndTurnWatchSpawnD2Egg, end_of_turn(summon_next));
+    table.set(T::ModifierEndTurnWatchApplyModifiersToGeneral, end_of_turn(|r, card, m| r.give(r.my_general(card), &m.gives)));
+}
+
+fn ongoing(table: &mut Table) {
+    // An ability it looks for counts even while it isn't working.
+    let as_reached = as_many_as(|r, card, m| {
+        let whom = m.reaching.as_ref().expect("whom it counts");
+        let units = covered_by(r, card, &Aura { having: None, ..Aura::clone(whom) });
+        units.into_iter().filter(|&unit| whom.having.is_none_or(|ty| carries(r.card(unit), ty))).count()
+    });
+    table.set(T::ModifierApplyModifiersToSelfByDynamicBoardCount, as_reached);
+}
+
+fn healing_and_spells(table: &mut Table) {
+    let mending = |run: fn(&mut R, Ix, &M)| {
+        healing(move |r, card, m, a| {
+            if !r.is_general(r.hit(a)) {
+                run(r, card, m);
+            }
+        })
+    };
+    table.set(T::ModifierHealMinionWatchPutCardInHand, mending(|r, card, m| r.put_in_hand(card, m.summons())));
+    // Avatar of the Zenith: the original picks up to eight free tiles at random, then picks among those.
+    let zenith = mending(|r, card, m| {
+        let tiles = pick_some(r, free_tiles_around(r, r.at(card)), 8);
+        for to in pick_some(r, tiles, 1) {
+            r.submit(silently(r, card).to(to).summon(m.summons()));
+        }
+    });
+    table.set(T::ModifierHealMinionWatchSummonNearby, zenith);
+    let owlbeast = casting_spell(|r, card, m, _| {
+        for unit in friends_of(r, card) {
+            if belongs_to(r.ctx, r.card(unit), m.race.expect("a tribe")) {
+                r.give(unit, &m.gives);
+            }
+        }
+    });
+    table.set(T::ModifierSpellWatchBuffOtherAlliesByRace, owlbeast);
+    // Komodo Scavenger: however the artifact came.
+    let scavenger = Behaviour::new().action(|r, card, m, a| {
+        if is_play(r.action(a).ty) && r.target_is(a, Kind::Artifact) && r.is_mine(a, card) {
+            let cost = cost_of(r.ctx, r.card(r.hit(a)));
+            r.give_buff(card, &[(Stat::Atk, cost)]);
+            remove_modifier(r, card, m.index);
+        }
+    });
+    table.set(T::ModifierGiveStatsOnPlayArtifactSingleUse, scavenger);
+    // Vindicator. Despite the name it only ever does so once.
+    let vindicator = summoning_if(
+        |r, card, _, a| r.action(a).to.is_some_and(|to| is_adjacent(r.at(card), to)),
+        |r, card, m, a| {
+            r.give(r.hit(a), &m.gives);
+            remove_modifier(r, card, m.index);
+        },
+    );
+    table.set(T::ModifierSummonWatchNearbyApplyModifiersOncePerTurn, vindicator);
 }

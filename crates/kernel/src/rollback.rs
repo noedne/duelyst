@@ -69,6 +69,12 @@ fn forget(r: &mut R, card: Ix, i: usize, lists: &mut BTreeMap<u32, SharedList>) 
     let mut rare = modifier.rare.take().map(|rare| *rare).unwrap_or_default();
     let mut summon_with = modifier.summon_with.clone();
     (rare.counted, rare.cost, rare.pets, rare.fulfilled, rare.tally, rare.saved_from) = (None, None, None, false, None, None);
+    let modifier = r.modifier(card, index);
+    if modifier.duelyst2 {
+        // Duelyst II works out again how much it had counted, from what that gave.
+        let given = r.given_to_self(card, index).len() / modifier.gives.len().max(1);
+        (rare.counted, rare.counted_before) = (Some(given as i32), Some(given as i32));
+    }
     if let Some(from) = rare.list_from.take() {
         rare.list = Some(r.state.lists[&from].clone()); // no longer shared
     }

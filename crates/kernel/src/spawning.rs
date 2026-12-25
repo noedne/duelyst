@@ -20,6 +20,10 @@ fn tiles_around(r: &R, centre: Position) -> impl Iterator<Item = Position> + use
     let tiles = AROUND.into_iter().map(move |(dx, dy)| at(centre.x + dx, centre.y + dy));
     tiles.filter(move |t| t.x >= 0 && t.y >= 0 && t.x < board.columns && t.y < board.rows)
 }
+/// The units on them.
+pub fn units_beside(r: &R, centre: Position) -> Vec<Ix> {
+    tiles_around(r, centre).filter_map(|tile| any_unit_still_at(r, tile)).collect()
+}
 pub fn free_tiles_around(r: &R, centre: Position) -> Vec<Position> {
     tiles_around(r, centre).filter(|&tile| !is_blocked(r, tile)).collect()
 }
@@ -55,7 +59,10 @@ enum PlansAs {
 /// Some abilities plan together with others, not only with their own kind.
 fn plans_as(ty: T) -> PlansAs {
     match ty {
-        T::ModifierEndTurnWatchSpawnEgg | T::ModifierEndTurnWatchSpawnRandomEntity | T::ModifierEndTurnWatchSpawnTile => PlansAs::EndTurn,
+        T::ModifierEndTurnWatchSpawnEgg
+        | T::ModifierEndTurnWatchSpawnRandomEntity
+        | T::ModifierEndTurnWatchSpawnTile
+        | T::ModifierEndTurnWatchSpawnD2Egg => PlansAs::EndTurn,
         T::ModifierTakeDamageWatchSpawnRandomToken | T::ModifierTakeDamageWatchSpawnRandomBattlePet | T::ModifierTakeDamageWatchSpawnEntity => {
             PlansAs::Damaged
         }
@@ -105,7 +112,8 @@ fn candidates(r: &R, card: Ix, m: &ModifierSpec, summon: u32) -> Vec<Position> {
     let here = r.at(card);
     if !m.tiles.is_empty() {
         let is_tile = r.ctx.definition(summon).kind == Kind::Tile;
-        let tiles = m.tiles.iter().map(|offset| at(here.x + offset.x, here.y + offset.y)).filter(|&tile| r.ctx.on_board(tile));
+        let forwards = if m.ty == T::ModifierEndTurnWatchSpawnD2Egg && r.owner(card) == Some(1) { -1 } else { 1 };
+        let tiles = m.tiles.iter().map(|offset| at(here.x + forwards * offset.x, here.y + offset.y)).filter(|&tile| r.ctx.on_board(tile));
         return tiles.filter(|&tile| if is_tile { !is_our_tile(r, tile, card) } else { !is_blocked(r, tile) }).collect();
     }
     if plans_as(m.ty) == PlansAs::Itself(T::ModifierDyingWishSpawnEntity) && !m.nearby {
@@ -189,6 +197,8 @@ pub fn summon_beside(r: &mut R, card: Ix, m: &M, silent: bool) {
     let tiles = plan_beside(r, card, m);
     let with = if m.ty == T::ModifierEndTurnWatchSpawnEgg {
         vec![Arc::new(ModifierSpec { summon: Some(r.card(card).id), ..ModifierSpec::new(T::ModifierEgg) })]
+    } else if m.ty == T::ModifierEndTurnWatchSpawnD2Egg {
+        vec![Arc::new(ModifierSpec { summon: Some(r.card(card).id), ..ModifierSpec::new(T::ModifierD2Egg) })]
     } else {
         m.summon_with.clone()
     };

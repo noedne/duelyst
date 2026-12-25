@@ -61,6 +61,9 @@ pub fn why_cant_attack(ctx: &Context, state: &GameState, unit_ix: Ix, target: Ix
     if target.general && has(unit, T::ModifierCannotAttackGeneral) {
         return Some("That unit cannot attack generals");
     }
+    if !target.general && has(unit, T::ModifierCanOnlyAttackGeneral) {
+        return Some("That unit can only attack generals");
+    }
     unless(!must_attack_elsewhere(state, unit_ix, target), "That unit is provoked by something else")
 }
 
@@ -154,7 +157,7 @@ fn why_cant_play(ctx: &Context, state: &GameState, hand: usize, tile: Position) 
 fn why_cant_replace(ctx: &Context, state: &GameState, hand: usize) -> Why {
     let player = state.player(state.current);
     let Some(card) = player.hand.get(hand).copied().flatten() else { return Some("No card in that slot") };
-    if has(state.card(card), T::ModifierCannotBeReplaced) {
+    if has(state.card(card), T::ModifierCannotBeReplaced) || has(state.card(card), T::ModifierFading) {
         return Some("That card cannot be replaced");
     }
     if player.replaces_made >= replaces_allowed(ctx, state, state.current) {

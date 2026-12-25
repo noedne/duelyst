@@ -270,7 +270,13 @@ fn own_rules(table: &mut Table) {
     });
     table.set(T::ModifierBackupGeneral, backup);
 
-    // Counts when active states are refreshed, then catches up as auras are.
+    let tiles = as_many_as(|r, card, m| r.state.board_cards().filter(|(_, c)| Some(c.id) == m.card && c.owner == r.owner(card)).count());
+    table.set(T::ModifierDynamicCountModifySelfByShadowTilesOnBoard, tiles);
+}
+
+/// Its own card gets what this gives as many times as there are of something. Counts when active states are refreshed,
+/// then catches up as auras are.
+pub fn as_many_as(count: impl Fn(&R, Ix, &M) -> usize + S) -> Behaviour {
     fn counts(r: &R, card: Ix, m: &M) -> (i32, i32) {
         let rare = r.modifier(card, m.index).rare.as_ref();
         rare.map_or((0, 0), |rare| (rare.counted_before.unwrap_or(0), rare.counted.unwrap_or(0)))
@@ -279,26 +285,25 @@ fn own_rules(table: &mut Table) {
         let rare = r.modifier_mut(card, m.index).rare_mut();
         (rare.counted_before, rare.counted) = (Some(before), Some(now));
     }
-    let tiles = Behaviour::new().counting(|r, card, m| {
+    let copies = Behaviour::new().counting(move |r, card, m| {
         let (_, before) = counts(r, card, m);
-        let now = r.state.board_cards().filter(|(_, c)| Some(c.id) == m.card && c.owner == r.owner(card)).count();
+        let now = count(r, card, m);
         set_counts(r, card, m, before, now as i32);
     });
-    let tiles = tiles.aura_shrinks(|r, card, m| {
+    let copies = copies.aura_shrinks(|r, card, m| {
         let (before, now) = counts(r, card, m);
         for buff in r.given_to_self(card, m.index).into_iter().rev().take((before - now).max(0) as usize) {
             remove_modifier(r, card, buff);
         }
     });
-    let tiles = tiles.aura_grows(|r, card, m| {
+    let copies = copies.aura_grows(|r, card, m| {
         let (before, now) = counts(r, card, m);
         for _ in before..now {
             buff_self(r, card, m);
         }
     });
-    let tiles = tiles.deactivated(|r, card, m| {
+    copies.deactivated(|r, card, m| {
         set_counts(r, card, m, 0, 0);
         remove_given_to_self(r, m);
-    });
-    table.set(T::ModifierDynamicCountModifySelfByShadowTilesOnBoard, tiles);
+    })
 }
