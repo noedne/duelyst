@@ -108,8 +108,8 @@
   {
    "name": "curse exclusion",
    "file": "packages/kernel/src/queries.ts",
-   "from": " && !aroundEnemy) return false;",
-   "to": ") return false;"
+   "from": "card && !aroundEnemy; card =",
+   "to": "card; card ="
   },
   {
    "name": "curse crowded",
