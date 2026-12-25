@@ -4,18 +4,11 @@
 use duelyst_kernel::Engine;
 use duelyst_kernel::rules::next_random;
 use duelyst_kernel::types::*;
-use duelyst_solver::{Keys, Plan};
+use duelyst_solver::{Keys, Plan, Puzzle, read_puzzles};
 use serde::Deserialize;
 use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-#[derive(Deserialize)]
-pub struct Puzzle {
-    pub name: String,
-    pub position: PositionSetup,
-    /// What the original's tests play to win it.
-    pub solution: Vec<Command>,
-}
 /// A position whose answer is known.
 #[derive(Deserialize)]
 pub struct Answered {
@@ -39,8 +32,26 @@ pub fn challenge_engine() -> Engine {
     engine.context.rules.decks_in_order = true;
     engine
 }
+/// With the rules of the original's challenges, and the puzzle's own cards.
+pub fn engine_for(puzzle: &Puzzle) -> Engine {
+    duelyst_solver::challenge_engine(&read("out/cards.json"), puzzle).unwrap_or_else(|why| panic!("{}: {why}", puzzle.name))
+}
+fn puzzles_in(file: &str) -> Vec<Puzzle> {
+    read_puzzles(&[&read(&format!("packages/parity/{file}"))]).unwrap()
+}
 pub fn puzzles() -> Vec<Puzzle> {
-    serde_json::from_str(&read("packages/parity/puzzles.json")).unwrap()
+    puzzles_in("puzzles.json")
+}
+/// The original's puzzles that its tests don't solve, so nothing says that they can be won.
+pub fn unsolved_puzzles() -> Vec<Puzzle> {
+    puzzles_in("unsolved-puzzles.json")
+}
+/// Those of the original's that need older cards or another number on the board, with a line that wins.
+pub fn changed_puzzles() -> Vec<Puzzle> {
+    puzzles_in("changed-puzzles.json")
+}
+pub fn all_puzzles() -> Vec<Puzzle> {
+    [puzzles(), unsolved_puzzles(), changed_puzzles()].concat()
 }
 pub fn puzzle(name: &str) -> PositionSetup {
     puzzles().into_iter().find(|puzzle| puzzle.name == name).expect("a puzzle of that name").position
@@ -94,18 +105,23 @@ impl Observer for Wanted {
 /// The state after each possible draw, or None if there are more than so many.
 pub fn results(engine: &Engine, state: &GameState, command: &Command, most: usize) -> Option<Vec<GameState>> {
     let mut found = Vec::new();
+    each_result(engine, state, command, most, |after| found.push(after)).then_some(found)
+}
+/// The same one at a time, for when they are many. False if it stopped because there are more.
+pub fn each_result(engine: &Engine, state: &GameState, command: &Command, most: usize, mut look: impl FnMut(GameState)) -> bool {
     let mut wanted = Vec::new();
-    loop {
+    for tried in 1.. {
         let mut watch = Wanted { wanted, draws: Vec::new() };
-        found.push(engine.step(state, command, Some(&mut watch)).expect("a legal command").0);
+        look(engine.step(state, command, Some(&mut watch)).expect("a legal command").0);
         let draws = watch.draws;
-        let Some(last) = draws.iter().rposition(|&(drawn, max)| drawn + 1 < max) else { return Some(found) };
-        if found.len() == most {
-            return None;
+        let Some(last) = draws.iter().rposition(|&(drawn, max)| drawn + 1 < max) else { return true };
+        if tried == most {
+            return false;
         }
         wanted = draws[..=last].iter().map(|&(drawn, _)| drawn).collect();
         wanted[last] += 1;
     }
+    unreachable!("it goes on until it returns")
 }
 
 /// Whether a plan wins, whatever is drawn.

@@ -71,12 +71,14 @@ pub struct Limits<'a> {
     /// How many commands to remember, over all positions: a million take about 70 MB. When there are more it
     /// forgets them all, and works out again what it needs.
     pub room: usize,
+    /// Whether ending the turn counts as something to do, for what happens at its end. After that it is too late.
+    pub ends_turn: bool,
     /// Told of every command it tries. Returning true ends the search, as running out of time does.
     pub watch: Option<&'a mut dyn FnMut(&Command) -> bool>,
 }
 impl Default for Limits<'_> {
     fn default() -> Self {
-        Limits { style: STYLES[0], time: Duration::from_secs(60), commands: u64::MAX, outcomes: 60, room: 5_000_000, watch: None }
+        Limits { style: STYLES[0], time: Duration::from_secs(60), commands: u64::MAX, outcomes: 60, room: 5_000_000, ends_turn: false, watch: None }
     }
 }
 
@@ -182,8 +184,17 @@ impl<'a, 'w> Solver<'a, 'w> {
     /// The same for everything that can be done, which shows how many ways there are to begin, and how many that look good fail.
     pub fn solve_each(&mut self, state: &GameState) -> Vec<(Command, Solution)> {
         let mut commands = self.engine.legal_commands(state);
-        commands.retain(|command| !matches!(command, Command::EndTurn | Command::CancelFollowup));
+        commands.retain(|command| self.is_worth_trying(command));
         commands.into_iter().map(|command| (command.clone(), self.solve_after(state, &command))).collect()
+    }
+
+    /// Not going back on a choice, which leads nowhere new, nor usually ending the turn, when it is too late.
+    fn is_worth_trying(&self, command: &Command) -> bool {
+        match command {
+            Command::EndTurn => self.limits.ends_turn,
+            Command::CancelFollowup => false,
+            _ => true,
+        }
     }
 
     /// Searches with ever more doubt, until there is an answer or no more time.
@@ -245,8 +256,8 @@ impl<'a, 'w> Solver<'a, 'w> {
         let mut seen = HashSet::from([key]);
         let mut found: Vec<Choice> = Vec::new();
         for command in self.engine.legal_commands(state) {
-            if matches!(command, Command::EndTurn | Command::CancelFollowup) {
-                continue; // too late, and nowhere new
+            if !self.is_worth_trying(&command) {
+                continue;
             }
             let (after, draws) = self.run(state, &command, &[])?;
             let random = !draws.is_empty();
@@ -295,6 +306,9 @@ impl<'a, 'w> Solver<'a, 'w> {
     fn search(&mut self, state: &GameState, key: Key, doubt: Doubt) -> Result<Found, Stopped> {
         if state.status == Status::Over {
             return Ok(if state.player(self.me).winner { Found::Win(Plan::Won) } else { Found::None });
+        }
+        if state.current != self.me {
+            return Ok(Found::None); // the turn is over
         }
         if let Some(known) = self.verdict_so_far(key, doubt) {
             return Ok(known);

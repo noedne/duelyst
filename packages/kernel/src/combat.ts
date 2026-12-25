@@ -303,7 +303,7 @@ export const COMBAT = {
 
   // ---- Taking damage ----
   ModifierEnemyTakeDamageWatchHealMyGeneral: enemyDamaged(healMyGeneral),
-  ModifierTakeDamageWatchDamageEnemy: damaged((r, card, m) => damageRandomEnemy(r, card, m.amount!)),
+  ModifierTakeDamageWatchDamageEnemy: damaged((r, card, m) => damageRandomEnemy(r, card, m.amount!, m.alsoGenerals && 'generals')),
   ModifierTakeDamageWatchDamageEnemyGeneralForSame: damaged((r, card, _m, action) => {
     damage(r, card, enemyGeneral(r, card), action.damage!);
   }),

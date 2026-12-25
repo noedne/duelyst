@@ -120,7 +120,7 @@ fn summons(table: &mut Table) {
     table.set(T::ModifierSummonWatchIfLowAttackSummonedBuffSelf, summoning_if(is_weak, t(buff_self)));
     table.set(T::ModifierSummonWatchByEntityBuffSelf, summoning_if(of_card, t(buff_self)));
     table.set(T::ModifierSummonWatchByRaceBuffSelf, summoning_if(of_race, t(buff_self)));
-    let strike = summoning_if(of_race, |r, card, m, _| r.damage_random_enemy(card, m.amt()));
+    let strike = summoning_if(of_race, |r, card, m, _| r.damage_random_enemy(card, m.amt(), false));
     table.set(T::ModifierSummonWatchByRaceDamageEnemyMinion, strike);
     table.set(T::ModifierSummonWatchFromActionBarSpawnEntity, summoning_if(from_hand, t(play_next)));
     // Exhuming Sands: an Iron Dervish rises from it, unless the minion played is the one whose play brought the
