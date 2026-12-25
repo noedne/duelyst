@@ -25,8 +25,11 @@ function define(card: Extracted): CardDefinition {
   } satisfies UnitDefinition;
 }
 
+/** What no game here can have: Rasha's Curse's second choice, which is part of that card in ours, and a tile of a special mode. */
+const UNUSED = new Set([20452, 40026]);
 /** What each card that isn't here yet needs, by its ID. */
 export const MISSING = new Map(EXTRACTED.flatMap((card) => {
+  if (UNUSED.has(card.id)) return [];
   const why = whyMissing(card);
   return why === null ? [] : [[card.id, `${card.name}: ${why}`] as const];
 }));
@@ -46,7 +49,7 @@ export function leadsTo(definition: CardDefinition): number[] {
 }
 
 const KNOWN = new Set([...EXTRACTED.map((card) => card.id), ...Object.values(HIDDEN)]);
-const ready = EXTRACTED.filter((card) => !MISSING.has(card.id)).map(define);
+const ready = EXTRACTED.filter((card) => !MISSING.has(card.id) && !UNUSED.has(card.id)).map(define);
 // One that leads to a missing card is missing too.
 for (let before = -1; before !== MISSING.size;) {
   before = MISSING.size;

@@ -24,7 +24,8 @@ class Watched {
     this.oracle = new Oracle({ decks, startingMana, decksInOrder: false, rng: new SeededRng(seed) });
   }
   start(): Seen { return [this.draws(), this.oracle.state()]; }
-  moves(): string[] { return this.status() === 'active' ? this.oracle.legal().map(canonical).sort() : []; }
+  /** Each once. The game offers a tile twice for a choice if two units are on it. */
+  moves(): string[] { return this.status() === 'active' ? [...new Set(this.oracle.legal().map(canonical))].sort() : []; }
   status() { return this.oracle.state().status; }
 
   private draws() {

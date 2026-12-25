@@ -21,9 +21,9 @@ const isForOnePlayer = (id) => id >= 100000 && id < 200000;
 const OLDER = new Set([Cards.Tile.SandPortal, Cards.Faction3.IronDervish, Cards.Faction3.GoldenGuide, Cards.Spell.TrueStrike,
   Cards.Spell.d2_Malice, Cards.Spell.d2_DarkBargainMode1, Cards.Spell.d2_DarkBargainMode2, Cards.Spell.d2_DarkBargainMode3, Cards.Spell.d2_SpellDestroyOffBoard, Cards.Spell.d2_FollowupDraugarLord, Cards.Faction4.d2_Husk, Cards.Faction3.d2_IronDervish]);
 
-/** The hidden spells that carry out second choices the original doesn't have. */
+/** The hidden spells that carry out second choices the original doesn't have, and what a Spineback can be. */
 const CHOICES = new Set(['d2_FollowupOmnivorusCube', 'd2_FollowupGloomchaser', 'FollowupKillTargetByCost', 'FollowupKillAllyDrawTwo', 'FollowupSpawnHatchlingEggNearbyGeneral',
-  'ActivateTurnWatch', 'd2_FollowupDamageAndBuff', 'FollowupKillAndResummonEnemy', 'd2_AddMiniToHand'].map((name) => Cards.Spell[name]));
+  'ActivateTurnWatch', 'd2_FollowupDamageAndBuff', 'FollowupKillAndResummonEnemy', 'd2_AddMiniToHand', 'd2_SpinebackSpell'].map((name) => Cards.Spell[name]));
 
 const NAMES = fs.readFileSync(path.join(__dirname, '../../../crates/kernel/src/names.rs'), 'utf8');
 const KNOWN = new Set(NAMES.slice(0, NAMES.indexOf('ActionType {')).match(/\b(?:\w*[mM]od\w+|OpeningGambit\w+)\b/g));

@@ -17,6 +17,9 @@ const EVERYWHERE = 9;
 const KINDS = { 1: 'unit', 5: 'unit', 3: 'spell', 4: 'artifact', 2: 'tile' };
 const LOCATIONS = [['activeInDeck', 'deck'], ['activeInHand', 'hand'], ['activeInSignatureCards', 'spell'], ['activeOnBoard', 'board']];
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 class Unknown extends Error {}
@@ -89,6 +92,15 @@ module.exports = (SDK) => {
     },
     ModifierAttackEqualsHealth(left, spec) { spec.buffs = { atk: 0 }; }, // kept up to date by the ability itself
     ModifierCannotBePlayedCataclysm() {},
+    ModifierPlayWatchSwapPositions(left, spec) {
+      if (flag(left, 'triggerTiming') !== 'onCleanup' || flag(left, 'filters').length || !flag(left, 'triggerForOwner') || flag(left, 'triggerForOppoent')) throw new Unknown('another way to play');
+      delete left.repeatCount; // without end
+      spec.count = flag(left, 'triggerCount');
+    },
+    ModifierAugment(left, spec) { spec.summon = flag(left, 'augmentCardData').id; }, // what it gives is with the other spells
+    ModifierDynamicCountJoined(left) { joining(flag(left, 'filters')); }, // the same as those of the aura it gives
+    ModifierStealCardsOnDamage: usually({ enemyOnly: true, generalOnly: true }),
+    ModifierSummonWatchMechsShareKeywordsD2(left, spec) { spec.gives = basicKeywords().map((keyword) => convert(keyword.createContextObject())); },
     ModifierOpeningGambitActivateFollowupsOnlyIfSpellsPlayed() {}, // its card's second choice says so
     ModifierOpeningGambitExecuteSpellEffect(left, spec) { spec.summon = flag(left, 'spellId'); },
     ModifierOpeningGambitApplyModifiersToGeneral: affects('applyToOwnGeneral', 'applyToEnemyGeneral'),
@@ -126,7 +138,6 @@ module.exports = (SDK) => {
     ModifierEndTurnWatchCadenceCorporal: usually({ nearbyOnly: false }),
     ModifierEndTurnWatchSummonMinionInFrontAndBehind: usually({ summonFront: false, summonBehind: true, spawnNearEnemyGeneral: true }),
     PlayerModifierManaModifierUseModifier: usually({ useAllInstancesOfModifierType: true, modifierType: 'ModifierShield' }),
-    PlayerModifierManaModifierFourOrMoreCostUnits(left, spec) { spec.aura.minCost = 4; },
     PlayerModifierManaModifierXPerTurn: as('numPerTurn', 'count'),
     ModifierOpeningGambitAbyssalBomber(left, spec) { spec.card = SDK.Cards.Tile.d2_ShadowTimeless; spec.tiles = [{ x: -1, y: 0 }, { x: 0, y: -1 }, { x: 0, y: 1 }, { x: 1, y: 0 }]; },
     ModifierOnApplySpawnEntities: as('numSpawns', 'count'),
@@ -277,6 +288,18 @@ module.exports = (SDK) => {
     if (places.join() !== usual.join()) spec.worksIn = places;
   }
 
+  /** What joins units, from the only kind of filter there is for it. */
+  function joining([ally, { type, context }, ...rest]) {
+    if (ally.type !== 'isAlly' || type !== 'hasModifier' || rest.length) throw new Unknown('another filter for joined units');
+    return context.modifierType;
+  }
+  /** The classes that the game calls basic keywords. Only artifacts have Timeless. */
+  function basicKeywords() {
+    const folder = path.join(process.env.DUELYST_REFERENCE, 'app/sdk/modifiers');
+    const classes = fs.readdirSync(folder).filter((file) => file !== 'modifierBasicKeywordExplanation.js').map((file) => require(path.join(folder, file)));
+    return [...new Map(classes.filter((made) => made?.isBasicKeyword && made.type !== 'ModifierTimeless').map((made) => [made.type, made])).values()];
+  }
+
   function aura(left, inside, type) {
     const made = {
       to: left.auraIncludeAlly ? (left.auraIncludeEnemy ? 'everyone' : 'allies') : 'enemies',
@@ -291,6 +314,8 @@ module.exports = (SDK) => {
     if (kind === undefined && !inside.unit && reach.includes('hand') && type === 'Modifier') made.kind = 'unit'; // unless it says otherwise
     const isOnTile = owner !== undefined && SDK.GameSession.getCardCaches().getCardById(owner)?.getType() === SDK.CardType.Tile;
     if (kind === undefined && made.self && isOnTile) made.kind = 'unit'; // likewise, so not the tile itself
+    if (type === 'PlayerModifierManaModifierFourOrMoreCostUnits') Object.assign(made, { minCost: 4, kind: 'unit' });
+    if (left.auraFilter) Object.assign(made, { to: 'allies', radius: 1, having: joining(left.auraFilter), joined: true });
     const races = left.auraFilterByRaceIds ?? [];
     if (races.length > 1) throw new Unknown('an aura for several tribes');
     if (races.length) [made.race] = races;

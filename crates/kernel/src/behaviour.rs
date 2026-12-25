@@ -1,7 +1,7 @@
 //! What an ability can hook into, and questions abilities ask about the action in front of them. As `behaviour.ts`,
 //! which says when each hook is called.
 
-use crate::board::{any_unit_still_at, tile_at};
+use crate::board::{any_unit_still_at, tile_at, unit_still_at};
 use crate::names::{ActionType as A, ModifierType as T};
 use crate::queries::*;
 use crate::resolver::{M, R, Request};
@@ -287,8 +287,27 @@ pub const fn is_play(ty: A) -> bool {
     matches!(ty, A::PlayCardFromHandAction | A::PlayCardAction | A::PlayCardSilentlyAction | A::CloneEntityAction)
 }
 
+/// Friends that have an ability, working or not, and stand next to a card or to another of these. It can be one itself.
+pub fn joined_to(r: &R, card: Ix, having: T) -> Vec<Ix> {
+    let mut joined: Vec<Ix> = Vec::new();
+    let mut to_look_at = vec![card];
+    while let Some(next) = to_look_at.pop() {
+        for tile in r.ctx.all_tiles().filter(|&tile| is_adjacent(tile, r.at(next))) {
+            let friend = unit_still_at(r, tile).filter(|&unit| r.is_friend(unit, card) && carries(r.card(unit), having));
+            if let Some(unit) = friend.filter(|_| joined.iter().all(|&other| r.at(other) != tile)) {
+                joined.push(unit);
+                to_look_at.push(unit);
+            }
+        }
+    }
+    joined
+}
+
 /// Cards an aura reaches, in the order it reaches them.
 pub fn covered_by(r: &R, card: Ix, aura: &Aura) -> Vec<Ix> {
+    if aura.joined {
+        return joined_to(r, card, aura.having.expect("what joins them"));
+    }
     let reaches = |place| if aura.reaches.is_empty() { place == Location::Board } else { aura.reaches.contains(&place) };
     let me = r.card(card);
     let mut found: Vec<Ix> = Vec::new();

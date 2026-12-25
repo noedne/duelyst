@@ -206,7 +206,7 @@ pub fn cast(r: &mut R, action: Act, spell: Ix) {
         (None, Some(targets)) => Casting { targets, area: definition.area.as_ref(), effects: &definition.effects },
         _ => return,
     };
-    if r.card(spell).follow_up_of.is_none() {
+    if r.card(spell).follow_up_of.is_none() && r.owner(spell).is_some() {
         r.state.spells_cast.push(spell);
     }
     let (player, to) = (r.action(action).player, r.action(action).to.expect("a tile"));

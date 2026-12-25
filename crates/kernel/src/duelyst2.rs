@@ -3,13 +3,13 @@
 use crate::behaviour::*;
 use crate::board::*;
 use crate::combat::NEUTRAL;
-use crate::lifecycle::{apply, apply_from, remove_given_to_self, remove_modifier};
+use crate::lifecycle::{apply, apply_from, identity_of, remove_given_to_self, remove_modifier};
 use crate::modifiers::changed_cost_of;
 use crate::names::{ActionType as A, ModifierType as T};
 use crate::ongoing::as_many_as;
 use crate::queries::*;
 use crate::resolver::{M, R, Request, act};
-use crate::rules::MANA_TILE_ID;
+use crate::rules::{MANA_TILE_ID, MECH};
 use crate::spawning::*;
 use crate::types::*;
 use crate::what::*;
@@ -45,6 +45,7 @@ pub fn fill(table: &mut Table) {
     for_players(table);
     sisters(table);
     artifacts(table);
+    odd_ones(table);
 }
 
 fn when_hurt(table: &mut Table) {
@@ -544,7 +545,7 @@ fn healing_and_spells(table: &mut Table) {
     let scavenger = Behaviour::new().action(|r, card, m, a| {
         if is_play(r.action(a).ty) && r.target_is(a, Kind::Artifact) && r.is_mine(a, card) {
             let cost = cost_of(r.ctx, r.card(r.hit(a)));
-            r.give_buff(card, &[(Stat::Atk, cost)]);
+            apply(r, card, ModifierSpec::buff(Buffs::without_zeros(cost, 0)));
             remove_modifier(r, card, m.index);
         }
     });
@@ -552,7 +553,12 @@ fn healing_and_spells(table: &mut Table) {
     // Divine Bond's: read as a rebased stat, so all this does is keep up.
     fn follow_health(r: &mut R, card: Ix, m: &M) {
         let hp = r.stats(card).hp.max(0);
-        if r.modifier(card, m.index).buff_of(Stat::Atk) != Some(hp) {
+        let modifier = r.modifier(card, m.index);
+        if modifier.counted() != Some(hp) {
+            r.modifier_mut(card, m.index).rare_mut().counted = Some(hp);
+        }
+        let modifier = r.modifier(card, m.index);
+        if modifier.rebased.contains(&Stat::Atk) && modifier.buff_of(Stat::Atk) != Some(hp) {
             Arc::make_mut(&mut r.modifier_mut(card, m.index).spec).buffs = Some(Buffs::of(&[(Stat::Atk, hp)]));
         }
     }
@@ -819,8 +825,8 @@ fn units(table: &mut Table) {
     });
     table.set(T::ModifierStrongestOfTribe, omega);
     let dispel = end_of_turn(|r, card, _| {
-        let is_near = |c: &Card| c.kind != Kind::Spell && is_adjacent(c.at, r.at(card));
-        let near: Vec<Ix> = r.state.board_cards().filter(|&(ix, c)| ix != card && is_near(c)).map(|(ix, _)| ix).collect();
+        let tiles = r.ctx.all_tiles().filter(|&tile| is_adjacent(tile, r.at(card)));
+        let near: Vec<Ix> = tiles.flat_map(|tile| [any_unit_still_at(r, tile), tile_at(r, tile)]).flatten().collect();
         for there in near {
             apply(r, there, ModifierSpec::new(T::ModifierSilence));
         }
@@ -1076,4 +1082,198 @@ fn artifacts(table: &mut Table) {
         }
     });
     table.set(T::ModifierEndTurnWatchTransformUnitsMatchingPattern, bulwark);
+}
+
+/// Each like no other.
+fn odd_ones(table: &mut Table) {
+    // Ribbon Dancer: what is in front of it and what is behind it swap places, for every second card.
+    let played = |r: &R, card: Ix, _: &M, a: Act| crate::resolver::is_from_hand(r.action(a).ty) && r.is_mine(a, card);
+    let dancer = after(Phase::AfterCleanup, played, |r, card, m, _| {
+        let here = r.at(card);
+        if r.cards_played() % m.count.unwrap_or(1) == 0 && [1, -1].iter().all(|step| r.ctx.on_board(at(here.x + step, here.y))) {
+            r.submit(Request { around: Some(here), ..act(A::RotateSpacesAction).by(r.owner(card)).from(card).option(Opt::OneStep) });
+        }
+    });
+    table.set(T::ModifierPlayWatchSwapPositions, dancer);
+    table.set(T::ModifierSwapAttackHealthBuffs, end_of_turn(swap_buffs).limit(1));
+
+    // Marrowgrinder can move onto a friend: see `reachable_tiles`.
+    let grinder = Behaviour::new().active_in(Works::Everywhere).before(|r, card, _, a| {
+        let action = r.action(a);
+        if action.ty == A::MoveAction && action.source == Some(card) {
+            let eaten = action.to.and_then(|to| any_unit_still_at(r, to));
+            r.action_mut(a).aimed_at = eaten;
+        }
+    });
+    let grinder = grinder.action(|r, card, _, a| {
+        let action = r.action(a);
+        if action.ty == A::MoveAction && action.source == Some(card) && action.aimed_at.is_some() {
+            r.submit(act(A::KillAction).by(r.owner(card)).from(card).on(action.aimed_at));
+            r.submit(act(A::DrawCardAction).by(r.owner(card)));
+            r.submit(act(A::HealAction).by(r.owner(card)).on(r.my_general(card)).amount(2));
+        }
+    });
+    table.set(T::ModifierConsumeDrawAndHealGeneral, grinder);
+    // Spineback played onto a minion is a spell instead. See `can_summon_at`.
+    let augment = Behaviour::new().active_in(Works::Everywhere).modify(|r, card, m, a| {
+        let action = r.action(a);
+        if action.ty == A::PlayCardFromHandAction && action.target == Some(card) && action.to.is_some_and(|to| unit_still_at(r, to).is_some()) {
+            let spell = new_card(r, m.summons(), None, Kind::Spell, Vec::new()); // the original forgets whose it is
+            let action = r.action_mut(a);
+            (action.played_as, action.target) = (Some(card), Some(spell));
+        }
+    });
+    table.set(T::ModifierAugment, augment);
+
+    // Permafrost Paragon has an aura for each wall joined to it.
+    table.marks(&[T::ModifierAuraJoined]);
+    fn count_walls(r: &mut R, card: Ix, m: &M) {
+        let modifier = r.modifier(card, m.index);
+        if !modifier.active {
+            return;
+        }
+        let before = modifier.counted().unwrap_or(0);
+        let having = m.gives[0].aura.as_ref().and_then(|aura| aura.having).expect("what joins them");
+        let now = joined_to(r, card, having).len() as i32;
+        if now == before {
+            return;
+        }
+        r.modifier_mut(card, m.index).rare_mut().counted = Some(now);
+        for _ in before..now {
+            for spec in &m.gives {
+                apply_from(r, card, spec.clone(), m);
+            }
+        }
+        for given in r.given_to_self(card, m.index).into_iter().rev().take((before - now).max(0) as usize) {
+            remove_modifier(r, card, given);
+        }
+    }
+    let paragon = Behaviour::new().counting(count_walls).aura_shrinks(count_walls).aura_grows(count_walls).deactivated(|r, card, m| {
+        r.modifier_mut(card, m.index).rare_mut().counted = Some(0);
+        remove_given_to_self(r, m);
+    });
+    table.set(T::ModifierDynamicCountJoined, paragon);
+
+    // Silvertongue Corsair
+    let corsair = dealing_damage(|r, card, _, a| {
+        let general = r.enemy_general(card);
+        if r.target_of(a) != Some(general) {
+            return;
+        }
+        let deck = r.state.player(r.player_of(general)).deck.clone();
+        let mut shuffled = Vec::new();
+        for (i, stolen) in deck.into_iter().enumerate() {
+            let place = r.random_int(i + 1);
+            shuffled.push(stolen);
+            shuffled.swap(i, place);
+        }
+        shuffled.truncate(r.action(a).damage.unwrap_or(0).max(0) as usize);
+        for stolen in shuffled {
+            r.submit(act(A::RemoveCardFromDeckAction)); // the original forgets which card
+            r.submit(act(A::PutCardInDeckAction).from(card).on(stolen).option(Opt::IntoSourcesDeck));
+        }
+    });
+    table.set(T::ModifierStealCardsOnDamage, corsair);
+    // Deja-Vu Engineer
+    let engineer = opening_gambit(|r, card, _| {
+        let has_wish = |dead: &Card| r.ctx.unit(dead.id).abilities.iter().any(|spec| is_dying_wish(spec));
+        let Some(dead) = r.latest_dead(has_wish) else { return };
+        let mut with = identity_of(r, dead);
+        let stats = ModifierSpec::buff(Buffs::of(&[(Stat::Atk, 1), (Stat::MaxHp, 1)]));
+        with.push(Arc::new(ModifierSpec { absolute: vec![Stat::Atk, Stat::MaxHp], removable: Some(false), ..stats }));
+        let to = in_front_of_tile(r, card, -1);
+        if r.ctx.on_board(to) {
+            r.submit(act(A::PlayCardSilentlyAction).by(r.owner(card)).to(to).summon(r.card(dead).id).with(with));
+        }
+    });
+    table.set(T::ModifierOpeningGambitResummonLastDyingWishMinion, engineer);
+    // Eternity Sage
+    let sage = dying_wish(|r, card, _, _| {
+        let general = r.my_general(card);
+        if !worn_artifacts(&r.state, r.card(general)).is_empty() && !is_blocked(r, r.at(card)) {
+            r.submit(act(A::RemoveRandomArtifactAction).on(general));
+            let with = identity_of(r, card);
+            r.submit(act(A::PlayCardSilentlyAction).by(r.owner(card)).from(card).to(r.at(card)).summon(r.card(card).id).with(with));
+        }
+    });
+    table.set(T::ModifierDyingWishDestoryArtifactToRespawnEntity, sage);
+
+    // S.I.L.V.E.R.: `gives` has every keyword there is.
+    fn share(r: &mut R, card: Ix, m: &M) {
+        let mut mechs = all_units(r);
+        mechs.retain(|&unit| r.is_friend(unit, card) && !r.is_general(unit) && belongs_to(r.ctx, r.card(unit), MECH));
+        let mut found: Vec<Spec> = Vec::new();
+        for on in mechs.iter().flat_map(|&mech| &r.card(mech).modifiers).filter(|on| on.active) {
+            if let Some(keyword) = m.gives.iter().find(|keyword| keyword.ty == on.ty).filter(|keyword| found.iter().all(|f| f.ty != keyword.ty)) {
+                found.push(keyword.clone());
+            }
+        }
+        for mech in mechs {
+            for keyword in &found {
+                if !has_kind(r.card(mech), keyword.ty) {
+                    apply(r, mech, keyword.clone());
+                }
+            }
+        }
+    }
+    let is_mech = |r: &R, _: Ix, _: &M, a: Act| belongs_to(r.ctx, r.card(r.hit(a)), MECH);
+    table.set(T::ModifierSummonWatchMechsShareKeywordsD2, summoning_if(is_mech, |r, card, m, _| share(r, card, m)).activated(share));
+    // Null Reverence's friends, while they have no text of their own.
+    fn is_plain(r: &R, card: Ix) -> bool {
+        let c = r.card(card);
+        // Not what else it was summoned with.
+        let is_own = |m: &Modifier| m.inherent && matches!(m.ty, T::ModifierEgg | T::ModifierD2Egg | T::ModifierTransformed);
+        let has_text = !r.ctx.unit(c.id).abilities.is_empty() || r.ctx.definition(c.id).follow_up.is_some() || c.modifiers.iter().any(is_own);
+        carries(c, T::ModifierSilence) || !has_text
+    }
+    // Its buff works at once, where those of other abilities like it wait until abilities are next refreshed.
+    let plain = Behaviour::new().met(|r, card, _| is_plain(r, card)).attaching(|r, card, m| {
+        r.modifier_mut(card, m.index).met = is_plain(r, card);
+        buff_self(r, card, m);
+    });
+    table.set(T::ModifierSituationalBuffSelfIfNoAbilities, plain);
+}
+
+/// Soul Arbiter: every buff to a minion's Attack becomes one to its health, and the other way round.
+fn swap_buffs(r: &mut R, _: Ix, m: &M) {
+    let swap = |stats: &mut Vec<Stat>| {
+        for stat in stats {
+            *stat = match *stat {
+                Stat::Atk => Stat::MaxHp,
+                Stat::MaxHp => Stat::Atk,
+                other => other,
+            };
+        }
+    };
+    for unit in units_on_board(r).into_iter().filter(|&unit| !r.is_general(unit)).collect::<Vec<_>>() {
+        let on = &r.card(unit).modifiers;
+        let is_portals = |m: &Modifier| on.iter().any(|other| Some(other.index) == m.parent && other.ty == T::ModifierPortal);
+        let is_bond = |m: &Modifier| m.ty == T::ModifierAttackEqualsHealth;
+        let has_buff = |m: &Modifier| [Stat::Atk, Stat::MaxHp].iter().any(|&stat| m.buff_of(stat).is_some());
+        let is_swapped = |m: &&Modifier| is_bond(m) || (has_buff(m) && !is_portals(m));
+        let indices: Vec<u32> = on.iter().filter(is_swapped).map(|m| m.index).collect();
+        for index in indices {
+            let modifier = r.modifier_mut(unit, index);
+            let last_health = modifier.counted();
+            let before = modifier.spec.clone();
+            modifier.rare_mut().unswapped.get_or_insert(before);
+            let spec = Arc::make_mut(&mut modifier.spec);
+            if spec.ty == T::ModifierAttackEqualsHealth {
+                // It does nothing while it is for health, but still keeps count.
+                let is_back = !spec.rebased.contains(&Stat::Atk);
+                spec.buffs = last_health.filter(|_| is_back).map(|hp| Buffs::of(&[(Stat::Atk, hp)]));
+            } else if let Some(buffs) = &mut spec.buffs {
+                buffs.0.swap(Stat::Atk as usize, Stat::MaxHp as usize);
+            }
+            [&mut spec.absolute, &mut spec.fixed, &mut spec.rebased].into_iter().for_each(swap);
+            let mark = r.card(unit).modifiers.iter().find(|other| other.swapped == Some(index)).map(|mark| mark.index);
+            match mark {
+                Some(mark) => remove_modifier(r, unit, mark),
+                None => apply_from(r, unit, ModifierSpec { swapped: Some(index), ..ModifierSpec::new(T::Modifier) }, m),
+            }
+        }
+        if r.stats(unit).hp <= 0 && !is_doomed(r, unit) {
+            r.submit(act(A::DieAction).on(unit));
+        }
+    }
 }
