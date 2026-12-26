@@ -25,7 +25,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run record -- costs` | record a file's games again, on both engines: after adding scripts to it, or when a fix changes them. Also `-- corpus` and `-- themes`, or all of them with no name, in about five minutes |
 | `npm test` | everything, several minutes. Run before every commit that touches rules or cards. CI runs it on every push |
 | `npm run test:rust` | the recorded games on the Rust kernel, and the solver's tests, in seconds. Needs `cargo` |
-| `npm run record:rust` | record what only the Rust tests use: other rules, and why things are refused |
+| `npm run record:rust` | record what only the Rust tests use: other rules, extra turns, and why things are refused |
 | `npm run lint` | Biome, also run by both of the above. `biome.jsonc` says why some rules are off |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
@@ -73,7 +73,7 @@ seeds that haven't been used, on the exact code being committed.
   `building.ts` and shared keywords in `sharing.ts`, `legality.ts`
   decides what a player may do, `queries.ts` answers questions about a state.
 - `packages/cards/src` is data. No logic, and no card IDs in the kernel if it can be helped. `game.ts` bundles the cards, the
-  random-pick pool, the rules and the deck size as `DUELYST`: take that rather than its parts, and read hand and deck sizes from it. Rules the original doesn't use are in `Ruleset` too, and tested in `packages/kernel/test/rules.test.ts`. `shared.ts` has what several files are
+  random-pick pool, the rules and the deck size as `DUELYST`: take that rather than its parts, and read hand and deck sizes from it. Rules the original doesn't use are in `Ruleset` too, and tested in `packages/kernel/test/rules.test.ts`. Extra turns, which only an older card gives, are compared with the original in `extra-turns.test.ts`. `shared.ts` has what several files are
   written with, such as `minion()` and `buff()`, and `ids.ts` the tribes, factions and cards that several name.
 - `packages/oracle/src` wraps the original. Reading its state must never change it: see `observe()`. It is
   JavaScript that `tsc` checks through JSDoc. `views.d.ts` is what it gives the parity package, and

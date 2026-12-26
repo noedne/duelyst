@@ -434,6 +434,7 @@ pub fn execute(r: &mut R, action: Act) {
             announce(r, true);
         }
         A::StartTurnAction => start_turn(r),
+        A::TakeAnotherTurnAction => r.state.extra_turn = true,
 
         A::RefreshExhaustionAction => refresh(r.card_mut(target.expect("a unit"))),
         A::SetExhaustionAction => {
@@ -562,23 +563,25 @@ fn replace(r: &mut R, action: Act) {
 
 fn start_turn(r: &mut R) {
     r.state.healed_this_turn = false; // the original's turn starts here, so heals as it starts count
-    let ended = r.state.current;
-    r.state.current = opponent_of(ended);
+    if !std::mem::take(&mut r.state.extra_turn) {
+        r.state.current = opponent_of(r.state.current);
+    }
+    let (current, other) = (r.state.current, opponent_of(r.state.current));
     for card in r.state.board.clone() {
         let c = r.card(card);
         if c.exhausted || c.moves_made != 0 || c.attacks_made != 0 {
             refresh(r.card_mut(card));
         }
     }
-    let left = available_mana(&r.state, ended);
-    let (max_mana, turn) = (mana_limit(r.ctx, &r.state, opponent_of(ended)), r.state.turn);
-    let player = r.state.player_mut(opponent_of(ended));
+    let left = available_mana(&r.state, other);
+    let (max_mana, turn) = (mana_limit(r.ctx, &r.state, current), r.state.turn);
+    let player = r.state.player_mut(current);
     // Player 2 starts with an extra mana, so nobody gains any on the first turn change.
     if player.max_mana < max_mana && turn > 1 {
         player.max_mana += 1;
     }
     player.mana = player.max_mana;
-    let player = r.state.player_mut(ended);
+    let player = r.state.player_mut(other);
     player.mana = left.min(player.max_mana);
     announce(r, false);
 }

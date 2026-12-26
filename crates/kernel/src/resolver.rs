@@ -313,7 +313,8 @@ impl<'a> Resolver<'a> {
         // Also when a card ended it.
         if self.state.turn_ended && self.state.status != Status::Over {
             self.state.turn_ended = false;
-            self.steps.push_back((act(A::StartTurnAction), opponent_of(player)));
+            let next = if self.state.extra_turn { player } else { opponent_of(player) };
+            self.steps.push_back((act(A::StartTurnAction), next));
         }
         while let Some((request, player)) = self.steps.pop_front() {
             let ty = request.ty;

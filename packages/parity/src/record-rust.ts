@@ -1,7 +1,7 @@
 // npm run record:rust     write crates/parity/recorded again
 //
 // What the Rust kernel must do and the games in packages/parity/recorded don't show, as this kernel does it: rules that
-// the original doesn't have, why commands are refused, and what can't be set up. Needed only when one of those changes.
+// the original doesn't have, extra turns, why commands are refused, and what can't be set up. Needed only when one of those changes.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,6 +14,8 @@ import { THEMES } from './themes.ts';
 
 const FOLDER = join(import.meta.dirname, '../../../crates/parity/recorded');
 const GAMES = 42;
+/** After those, as many with extra turns. */
+const EXTRA = 14;
 const COMMANDS = 90;
 const TYPES = ['mulligan', 'move', 'attack', 'play', 'spell', 'followup', 'cancelFollowup', 'replace', 'endTurn'] as const;
 
@@ -66,6 +68,7 @@ function game(seed: number): string {
 
   const commands: Command[] = [];
   const refused: [number, Command, string][] = [];
+  const extraTurns: number[] = [];
   let state: GameState = engine.createGame({ decks, seed });
   const step = (command: Command, isTry = false) => {
     const result = engine.step(state, command);
@@ -74,13 +77,17 @@ function game(seed: number): string {
   };
   const opening = (player: 1 | 2): Command => ({ type: 'mulligan', player, indices: Array.from({ length: rules.mulligans }, (_, i) => i).filter(() => random() < 0.7) });
   while (commands.length < COMMANDS && state.status !== 'over') {
+    if (seed > GAMES && state.status === 'active' && !state.followUp && !state.extraTurn && random() < 0.15) {
+      state = { ...state, extraTurn: true };
+      extraTurns.push(commands.length);
+    }
     const legal: Command[] = state.status === 'new' ? [opening(1), opening(2)] : engine.legalCommands(state);
     for (let i = 0; i < 2; i += 1) step(anything(), true);
     if (state.status === 'active') step(nearlyLegal(legal), true);
     const type = pick([...new Set(legal.map((command) => command.type))]);
     step(pick(legal.filter((command) => command.type === type)));
   }
-  return line({ ...record({ decks, seed, rules, commands }), refused });
+  return line({ ...record({ decks, seed, rules, commands, ...(extraTurns.length ? { extraTurns } : {}) }), refused });
 }
 
 function badSetups(): string[] {
@@ -130,5 +137,5 @@ function badSetups(): string[] {
   });
 }
 
-save('rules', Array.from({ length: GAMES }, (_, i) => game(i + 1)));
+save('rules', Array.from({ length: GAMES + EXTRA }, (_, i) => game(i + 1)));
 save('setups', badSetups());

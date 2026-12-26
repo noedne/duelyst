@@ -310,7 +310,14 @@ function takeBack(r: Resolver, modifier: Modifier, from: number[]): void {
 
 export function age(r: Resolver, card: Card, modifier: Modifier, moment: 'start' | 'end'): void {
   if (!modifier.active && !worksWhere(modifier, whereabouts(card))) return;
-  if (moment === 'end') modifier.endTurnsElapsed += 1;
+  if (moment === 'end') {
+    modifier.endTurnsElapsed += 1;
+    // Before an extra turn, what is on your cards runs out a turn sooner, and what is on the opponent's a turn later.
+    if (r.state.extraTurn && modifier.durationEndTurn) {
+      if (card.owner !== r.state.current) modifier.durationEndTurn += 1;
+      else if (modifier.durationEndTurn > 1) modifier.durationEndTurn -= 1;
+    }
+  }
   else modifier.startTurnsElapsed += 1;
   const [elapsed, duration] = moment === 'end'
     ? [modifier.endTurnsElapsed, modifier.durationEndTurn]

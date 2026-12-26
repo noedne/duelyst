@@ -220,6 +220,7 @@ names! {
         SwapUnitsAction, SwapGeneralAction, BonusManaCoreAction, RemoveManaCoreAction, DrawToXCardsAction, RefreshArtifactChargesAction,
         RemoveRandomArtifactAction, RemoveArtifactsAction, RollbackToSnapshotAction, RefreshExhaustionAction, ApplyExhaustionAction,
         RemoveCardFromHandAction, RemoveCardFromDeckAction, PutCardInDeckAction, BurnCardAction, RestoreChargeToAllArtifactsAction, RotateSpacesAction,
+        TakeAnotherTurnAction,
         Action, // does nothing but cost mana
     }
 }

@@ -83,6 +83,10 @@ fn affected_tiles(r: &mut R, player: Player, casting: Casting, tile: Position) -
             let other = if which == WhichGeneral::OwnGeneral { mine } else { theirs };
             if other == tile { vec![other] } else { vec![tile, other] }
         }
+        NamedArea::NextToTiles(id) => {
+            let tiles: Vec<_> = r.state.board.iter().map(|&card| r.card(card)).filter(|c| c.kind == Kind::Tile && c.id == id).map(|c| c.at).collect();
+            ctx.all_tiles().filter(|&t| tiles.iter().any(|&tile| is_adjacent(t, tile))).collect()
+        }
         NamedArea::OwnTiles(id) => own_tiles(r, player, id).into_iter().map(|t| r.at(t)).collect(),
         NamedArea::RandomEnemies(count) => {
             let mut enemies = units_on_board(r);
@@ -679,6 +683,7 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
                 r.trigger(&egg, |r| hatch(r, unit, &egg));
             }
         }
+        Does::ExtraTurn {} => r.submit(act(A::TakeAnotherTurnAction).by(player)),
         Does::Ready {} => r.submit(act(A::RefreshExhaustionAction).by(player).on(unit!())),
         Does::HealFully {} => {
             let damage = r.card(unit!()).damage;

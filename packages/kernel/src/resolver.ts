@@ -157,7 +157,7 @@ export class Resolver {
     });
     if (request.type === 'EndTurnAction' && this.state.status !== 'over') {
       this.state.turnEnded = false;
-      this.steps.push({ request: { type: 'StartTurnAction' }, player: opponentOf(player) });
+      this.steps.push({ request: { type: 'StartTurnAction' }, player: this.state.extraTurn ? player : opponentOf(player) });
     }
     for (let next = this.steps.shift(); next; next = this.steps.shift()) {
       const step = { type: next.request.type, player: next.player };
