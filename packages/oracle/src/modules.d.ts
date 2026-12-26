@@ -9,5 +9,6 @@ declare module 'coffeescript' {
 declare module 'app/common/logger' { const logger: { enabled: boolean }; export = logger }
 declare module 'app/sdk' { const SDK: import('./original').SDK; export = SDK }
 declare module 'app/sdk/modifiers/modifierBond' { const cls: import('./original').ModifierClass; export = cls }
+declare module 'app/sdk/modifiers/modifierProvoke' { const cls: { createContextObject(): object }; export = cls }
 declare module 'app/sdk/modifiers/modifierIntensify' { const cls: import('./original').ModifierClass; export = cls }
 declare module 'app/sdk/modifiers/modifierOnSummonFromHand' { const cls: import('./original').ModifierClass; export = cls }

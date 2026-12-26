@@ -76,7 +76,7 @@ fn positions_with_the_same_key_have_the_same_future() {
             (2..8).flat_map(|x| (0..5).map(move |y| at(x, y))).filter(|&tile| tile != at(3, 2) && tile != at(6, 2)).collect();
         let board = [1, 2, 1, 2].map(|player| {
             let tile = tiles.swap_remove(dice.below(tiles.len()));
-            PlacedCard { id: dice.pick(&minions).id, player: Some(player), at: tile, health: Some(1), buffs: None, exhausted: None }
+            PlacedCard { id: dice.pick(&minions).id, player: Some(player), at: tile, health: Some(1), buffs: None, provoke: None, exhausted: None }
         });
         let mut player = |general_at, looks: usize| PlayerSetup {
             general: dice.pick(&generals).id,

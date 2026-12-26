@@ -1268,6 +1268,8 @@ export interface PlacedCard {
   health?: number;
   /** Lasting ones, on top of what auras give. Can be dispelled. */
   buffs?: { atk?: number; health?: number };
+  /** Set for a minion that was given Provoke, on top of any of its own. Can be dispelled. */
+  provoke?: boolean;
   /** Set for a minion that can't act this turn. */
   exhausted?: boolean;
 }

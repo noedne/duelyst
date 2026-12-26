@@ -171,7 +171,7 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
             wear(r, owner, worn.id, worn.durability, n as i32 - 10);
         }
     }
-    for PlacedCard { id, player, at, health: wanted, buffs, exhausted } in &setup.board {
+    for PlacedCard { id, player, at, health: wanted, buffs, provoke, exhausted } in &setup.board {
         let card = if *id == MANA_TILE_ID { create_mana_tile(r) } else { create_card(r, *id, u8::from(*player == Some(2)), Vec::new()) };
         place_on_board(r, card, *at, |_| {});
         if r.is_unit(card) {
@@ -179,6 +179,9 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
         }
         if let Some(PlacedBuffs { atk, health }) = buffs {
             apply(r, card, ModifierSpec::buff(Buffs::without_zeros(*atk, *health)));
+        }
+        if *provoke == Some(true) {
+            apply(r, card, crate::keywords::provoke());
         }
         health.extend(wanted.map(|wanted| (card, wanted)));
     }
@@ -278,7 +281,7 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
             check((1..=rules.artifact_durability).contains(&durability), || format!("an artifact with durability {durability}"))?;
         }
     }
-    for &PlacedCard { id, player, at, health, ref buffs, exhausted } in &setup.board {
+    for &PlacedCard { id, player, at, health, ref buffs, provoke, exhausted } in &setup.board {
         let kind = kind_of(id)?;
         check(matches!(kind, Kind::Unit | Kind::Tile), || format!("card {id} can't stay on the board"))?;
         check(kind != Kind::Unit || !is_general(id), || format!("a second general, card {id}"))?;
@@ -287,6 +290,7 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
         })?;
         check(player.is_none_or(|p| p == 1 || p == 2), || "a player other than 1 and 2".into())?;
         check(kind != Kind::Tile || (health.is_none() && buffs.is_none() && exhausted.is_none()), || format!("tile {id} has no stats"))?;
+        check(kind != Kind::Tile || provoke.is_none(), || format!("tile {id} can't provoke"))?;
         check(health.is_none_or(|n| n >= 1), || format!("card {id} has {} health", health.unwrap_or(0)))?;
         place(kind, at)?;
     }

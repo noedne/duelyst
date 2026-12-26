@@ -44,7 +44,7 @@ fn the_changed_puzzles_are_won_whatever_is_drawn() {
 #[test]
 fn the_benchmark_has_the_changed_version_of_a_puzzle_instead_of_the_original() {
     let names: Vec<String> = benchmark(&all_puzzles()).into_iter().map(|puzzle| puzzle.name).collect();
-    assert_eq!(names.len(), 40);
+    assert_eq!(names.len(), 43);
     assert!(names.iter().any(|name| name == "BeginnerSonghaiChallenge3Changed"));
     assert!(names.iter().all(|name| name != "BeginnerSonghaiChallenge3"));
     // The original says where ending the turn counts.

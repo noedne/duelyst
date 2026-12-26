@@ -7,6 +7,7 @@ import { MANA_TILE_ID } from './rules.ts';
 import { equip } from './actions.ts';
 import { arrive, arriveIn, createCard, createTile, placeOnBoard, readySpell, receiverList } from './board.ts';
 import { applyModifier, sync } from './lifecycle.ts';
+import { PROVOKE } from './keywords.ts';
 
 function newState({ rules }: Context, seed: number, mana: [number, number]): GameState {
   const player = (own: number): PlayerState => ({
@@ -116,11 +117,12 @@ export function createPosition(ctx: Context, { players, board = [], seed = 0 }: 
   ([0, 1] as const).forEach((owner) => {
     (players[owner].artifacts ?? []).forEach(({ id, durability }, n) => { wear(r, owner, id, durability, n - 10); });
   });
-  for (const { id, player, at, health: wanted, buffs, exhausted = false } of board) {
+  for (const { id, player, at, health: wanted, buffs, provoke = false, exhausted = false } of board) {
     const card = id === MANA_TILE_ID ? createTile(r, id, { type: 'ModifierCollectableBonusMana' }) : createCard(r, id, player === 2 ? 1 : 0);
     placeOnBoard(r, card, at);
     if (card.kind === 'unit') card.exhausted = exhausted;
     if (buffs) applyModifier(r, card, { type: 'Modifier', buffs: { ...(buffs.atk ? { atk: buffs.atk } : {}), ...(buffs.health ? { maxHP: buffs.health } : {}) } });
+    if (provoke) applyModifier(r, card, PROVOKE);
     remember(card, wanted);
   }
 
@@ -198,12 +200,13 @@ function checkPosition(ctx: Context, { players, board = [] }: PositionSetup): vo
       if (durability < 1 || durability > rules.artifactDurability) fail(`an artifact with durability ${durability}`);
     }
   }
-  for (const { id, player, at, health, buffs, exhausted } of board) {
+  for (const { id, player, at, health, buffs, provoke, exhausted } of board) {
     const kind = kindOf(id);
     if (kind !== 'unit' && kind !== 'tile') fail(`card ${id} can't stay on the board`);
     if (kind === 'unit' && isGeneral(ctx, id)) fail(`a second general, card ${id}`);
     if ((player === undefined) !== (id === MANA_TILE_ID)) fail(`card ${id} ${player === undefined ? 'belongs to nobody' : "can't belong to a player"}`);
     if (kind === 'tile' && (health !== undefined || buffs || exhausted !== undefined)) fail(`tile ${id} has no stats`);
+    if (kind === 'tile' && provoke !== undefined) fail(`tile ${id} can't provoke`);
     if (health !== undefined && health < 1) fail(`card ${id} has ${health} health`);
     place(kind, at);
     if (id === MANA_TILE_ID) mana.push(at);

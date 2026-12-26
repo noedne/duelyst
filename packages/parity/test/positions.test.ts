@@ -61,6 +61,16 @@ test('minions can act unless exhausted', () => {
   assert.deepEqual([...movers].sort(), ['2,2', '4,0']);
 });
 
+test('a minion that was given Provoke holds its enemies, until it is dispelled', () => {
+  const golem = { id: CARD.SkyrockGolem, player: 2 as const, at: at(3, 2), buffs: { health: 1 }, provoke: true };
+  const setup = position({ hand: [CARD.EphemeralShroud] }, {}, [golem, { id: CARD.SilverguardSquire, player: 1, at: at(3, 3) }]);
+  const mayLeave = (state: GameState) => engine.legalCommands(state).some((c) => c.type === 'move' && c.from.x === 3 && c.from.y === 3);
+  assert.ok(!mayLeave(engine.createPosition(setup)));
+  const { state } = play(setup, { type: 'play', hand: 0, at: at(4, 3) }, { type: 'followup', at: at(3, 2) });
+  assert.ok(mayLeave(state));
+  assert.equal(stats(state, at(3, 2)), '3/2 of 2');
+});
+
 test('what a card does as it is played has been done', () => {
   const quiet = [CARD.BloodtearAlchemist, CARD.Lightbender, CARD.Legion, CARD.Coalfist, CARD.SunElemental, CARD.Nightshroud];
   const board = quiet.map((id, i): PlacedCard => ({ id, player: 1, at: at(i, 4) }));
@@ -190,6 +200,7 @@ test('what no game could contain is refused', () => {
     [/can't belong to a player/, position({}, {}, [{ id: 40001, player: 1, at: at(3, 3) }])],
     [/taken the mana/, position({}, {}, [{ id: 40001, at: at(2, 2) }])],
     [/has no stats/, position({}, {}, [{ id: 40001, at: at(3, 3), health: 1 }])],
+    [/can't provoke/, position({}, {}, [{ id: 40001, at: at(3, 3), provoke: true }])],
     [/Unknown card/, position({ hand: [999999] }, {})],
   ];
   engine.createPosition(position({ health: 1, mana: 0 }, { maxHealth: 1 })); // the least there can be
