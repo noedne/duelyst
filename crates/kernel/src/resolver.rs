@@ -257,6 +257,13 @@ impl<'a> Resolver<'a> {
     pub fn m(&self, on: Ix, index: u32) -> M {
         M { on, index, spec: self.modifier(on, index).spec.clone() }
     }
+    /// Whether an ability that is only there because of an aura did this itself.
+    pub fn is_by_aura(&self, act: Act) -> bool {
+        let action = self.action(act);
+        let Some(&by) = action.causes.first().filter(|_| action.trigger.is_some()) else { return false };
+        let mut attached = self.state.cards.iter().flat_map(|card| card.modifiers.iter().chain(&card.dropped));
+        attached.find(|m| m.index == by).or_else(|| self.limbo.iter().rfind(|m| m.index == by)).is_some_and(|m| m.from_aura)
+    }
     /// The first ability of a kind on a card, working or not.
     pub fn find(&self, on: Ix, ty: T) -> Option<M> {
         self.card(on).modifiers.iter().find(|m| m.ty == ty).map(|m| M { on, index: m.index, spec: m.spec.clone() })
