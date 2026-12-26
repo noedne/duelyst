@@ -30,7 +30,7 @@ fn all_after(engine: &Engine, puzzle: &Puzzle, commands: &[Command]) -> Vec<Game
 #[test]
 fn the_changed_puzzles_are_won_whatever_is_drawn() {
     let changed = changed_puzzles();
-    assert_eq!(changed.len(), 11);
+    assert_eq!(changed.len(), 14);
     for puzzle in &changed {
         // Chaos Control has three million results to look at, so the cores share those.
         let engine = engine_for(puzzle);
@@ -66,7 +66,7 @@ fn says_when_it_had_no_time_to_check_a_line() {
 
 #[test]
 fn ends_the_turn_only_where_that_can_win() {
-    for puzzle in changed_puzzles().iter().filter(|puzzle| puzzle.ends_turn) {
+    for puzzle in changed_puzzles().iter().filter(|puzzle| puzzle.solution.last() == Some(&Command::EndTurn)) {
         let engine = engine_for(puzzle);
         // Everything is done but ending the turn.
         let [ready] = &all_after(&engine, puzzle, &puzzle.solution[..puzzle.solution.len() - 1])[..] else { panic!("nothing is random") };

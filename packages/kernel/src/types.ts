@@ -282,6 +282,8 @@ export type Area =
   | { randomOnTheirSide: number }
   /** Your tiles of one kind. */
   | { ownTiles: number }
+  /** The tiles next to any tile of one kind, whoever owns it. */
+  | { nextToTiles: number }
   | 'nowhere';
 
 /** Limits an effect to some of the units it reaches. */
@@ -414,6 +416,8 @@ export type Effect = { when?: When } & (
   /** If you have one of these in play. */
   | { type: 'drawIfInPlay'; card: number; count?: number }
   | { type: 'ready' }
+  /** You take the next turn as well. Two in one turn give no more than one. */
+  | { type: 'extraTurn' }
   /** Makes a Battle Pet act now, or readies anything else. */
   | { type: 'callPet' }
   /** Adds its Attack and current Health again. */
@@ -1186,6 +1190,8 @@ export interface GameState {
   /** Completed turns, by either player. */
   turn: number;
   turnEnded: boolean;
+  /** The next turn is the same player's again. Left out otherwise. */
+  extraTurn?: true;
   current: PlayerIndex;
   players: [PlayerState, PlayerState];
   cards: Record<number, Card>;
@@ -1319,7 +1325,7 @@ export type ActionType =
   | 'RefreshArtifactChargesAction' | 'RemoveRandomArtifactAction' | 'RemoveArtifactsAction'
   | 'RollbackToSnapshotAction' | 'RefreshExhaustionAction' | 'ApplyExhaustionAction'
   | 'RemoveCardFromHandAction' | 'RemoveCardFromDeckAction' | 'PutCardInDeckAction'
-  | 'BurnCardAction' | 'RestoreChargeToAllArtifactsAction'
+  | 'BurnCardAction' | 'RestoreChargeToAllArtifactsAction' | 'TakeAnotherTurnAction'
   | 'Action'; // does nothing but cost mana
 
 /** `total` is unknown after a cancelled choice, and worked out again when next asked for. */

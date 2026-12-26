@@ -41,7 +41,7 @@ const CHANGED = JSON.parse(readFileSync(new URL('../changed-puzzles.json', impor
   { name: string; position: PositionSetup; cards: Record<string, Record<string, unknown>>; solution: Command[] }[];
 
 test('the solutions of the changed puzzles win, with their own cards', () => {
-  assert.equal(CHANGED.length, 11);
+  assert.equal(CHANGED.length, 14);
   for (const { name, position, cards, solution } of CHANGED) {
     const change = (card: (typeof DUELYST.cards)[number]) => {
       const fields = Object.entries({ ...card, ...cards[card.id] }).filter(([, value]) => value !== null);

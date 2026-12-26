@@ -114,6 +114,7 @@ impl Walk<'_> {
             status,
             turn,
             turn_ended,
+            extra_turn,
             current,
             players,
             cards: _, // written where they are met. No rule can find one that nothing refers to
@@ -152,7 +153,7 @@ impl Walk<'_> {
             self.player(player);
         }
         self.cards(neutral_receivers);
-        self.flags(&[*turn_ended, *healed_this_turn, *buffering]);
+        self.flags(&[*turn_ended, *extra_turn, *healed_this_turn, *buffering]);
         for number in [*status as i32, *turn, i32::from(*current), *spells_this_turn, *cards_this_turn, *units_this_turn, heals[0], heals[1]] {
             self.put(number);
         }

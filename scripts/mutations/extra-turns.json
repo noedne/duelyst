@@ -1,0 +1,41 @@
+{
+ "themes": [],
+ "mutations": [
+  {
+   "name": "an extra turn goes to the opponent",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "if (state.extraTurn) delete state.extraTurn;\n    else state.current",
+   "to": "delete state.extraTurn;\n    state.current"
+  },
+  {
+   "name": "extra turns never end",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "if (state.extraTurn) delete state.extraTurn;\n    else state.current",
+   "to": "if (!state.extraTurn) state.current"
+  },
+  {
+   "name": "the opponent starts an extra turn",
+   "file": "packages/kernel/src/resolver.ts",
+   "from": "this.state.extraTurn ? player : opponentOf(player)",
+   "to": "opponentOf(player)"
+  },
+  {
+   "name": "an extra turn doesn't shorten your own buffs",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "else if (modifier.durationEndTurn > 1) modifier.durationEndTurn -= 1;",
+   "to": ""
+  },
+  {
+   "name": "an extra turn makes buffs of one turn last forever",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "else if (modifier.durationEndTurn > 1) modifier.durationEndTurn -= 1;",
+   "to": "else modifier.durationEndTurn -= 1;"
+  },
+  {
+   "name": "an extra turn doesn't lengthen the opponent's buffs",
+   "file": "packages/kernel/src/lifecycle.ts",
+   "from": "modifier.durationEndTurn += 1;",
+   "to": "modifier.durationEndTurn += 0;"
+  }
+ ]
+}

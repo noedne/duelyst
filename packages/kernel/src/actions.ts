@@ -393,9 +393,10 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   StartTurnAction(r) {
     const { state, ctx } = r;
     state.healedThisTurn = false; // the original's turn starts here, so heals as it starts count
-    state.current = opponentOf(state.current);
+    if (state.extraTurn) delete state.extraTurn;
+    else state.current = opponentOf(state.current);
     for (const card of boardCards(state)) refresh(card);
-    const left = availableMana(state, opponentOf(state.current));
+    const left = availableMana(state, opponentOf(state.current)); // after an extra turn, what they already had
     state.players.forEach((player, i) => {
       if (i === state.current) {
         // Player 2 starts with an extra mana, so nobody gains any on the first turn change.
@@ -407,6 +408,9 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
     });
     announce(r, 'startTurn');
   },
+
+  /** The final cards don't use it, but the original still has it. */
+  TakeAnotherTurnAction(r) { r.state.extraTurn = true; },
 
   RefreshExhaustionAction(r, action) { refresh(targetOf(r, action)); },
   SetExhaustionAction(r, action) {

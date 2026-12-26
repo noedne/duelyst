@@ -14,8 +14,11 @@ import type { Script } from './compare.ts';
 import { comparable, viewOf } from './view.ts';
 
 export interface Recording extends Script { hashes: string }
-/** A game with other rules than the original's. Only the engines of this repository can play it. */
-export interface OtherRules extends Script { rules?: Ruleset }
+/**
+ * A game with other rules than the original's, or with an extra turn given before some commands, by their place in the list.
+ * Only the engines of this repository can play it.
+ */
+export interface OtherRules extends Script { rules?: Ruleset; extraTurns?: number[] }
 
 export const FOLDER = join(import.meta.dirname, '../recorded');
 /** Characters for each hash. One change in 16 million would go unnoticed. */
@@ -32,7 +35,7 @@ export const hashOf = (...seen: unknown[]) => createHash('sha256').update(canoni
 
 /** Plays a script on the new engine alone, for as long as `keep` accepts each hash. `onCard` hears of each card looked up. */
 function play(
-  { decks, seed, rules = DUELYST.rules, startingMana = rules.startingMana, position, commands }: OtherRules,
+  { decks, seed, rules = DUELYST.rules, startingMana = rules.startingMana, position, commands, extraTurns = [] }: OtherRules,
   keep: (hash: string) => boolean, onCard?: (id: number) => void,
 ): void {
   const engine = createEngine({ ...DUELYST, rules: { ...rules, startingMana } });
@@ -51,7 +54,8 @@ function play(
 
   let state = position ? engine.createPosition({ ...position, seed }, observer) : engine.createGame({ decks, seed }, observer);
   if (!keep(hashOf(draws, viewOf(engine.context, state)))) return;
-  for (const command of commands) {
+  for (const [i, command] of commands.entries()) {
+    if (extraTurns.includes(i)) state = { ...state, extraTurn: true };
     const before = moves(state);
     [draws, steps] = [[], []];
     const result = engine.step(state, command, observer);

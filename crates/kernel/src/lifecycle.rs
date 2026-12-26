@@ -533,9 +533,13 @@ pub fn age(r: &mut R, card: Ix, index: u32, ending: bool) {
     if modifier.own_turns && Some(r.state.current) != r.owner(card) {
         return;
     }
+    let (is_extra, is_mine) = (r.state.extra_turn, Some(r.state.current) == r.owner(card));
     let modifier = r.modifier_mut(card, index);
     let (elapsed, duration) = if ending {
         modifier.ends += 1;
+        if let Some(duration) = modifier.spec.duration_end_turn.filter(|&duration| is_extra && duration > 0) {
+            Arc::make_mut(&mut modifier.spec).duration_end_turn = Some(if is_mine { (duration - 1).max(1) } else { duration + 1 });
+        }
         (modifier.ends, modifier.spec.duration_end_turn)
     } else {
         modifier.starts += 1;

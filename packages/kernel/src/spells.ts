@@ -95,6 +95,10 @@ function affectedTiles(r: Resolver, { player }: Action, { targets, area }: Casti
       if ('ownTiles' in area) {
         return boardCards(state).filter((c) => c.kind === 'tile' && c.id === area.ownTiles && c.owner === player).map(place);
       }
+      if ('nextToTiles' in area) {
+        const tiles = boardCards(state).filter((c) => c.kind === 'tile' && c.id === area.nextToTiles);
+        return allTiles(ctx).filter((t) => tiles.some((tile) => isAdjacent(t, tile)));
+      }
       if ('randomEnemies' in area) {
         return pickSome(r, unitsOnBoard(r).filter((unit) => unit.owner !== player && !unit.general), area.randomEnemies).map(place);
       }
@@ -475,6 +479,7 @@ const EFFECTS: Effects = {
     const egg = unit?.modifiers.find((m) => m.type === 'ModifierEgg' && !m.removed);
     if (unit && egg) r.trigger(unit, egg, () => hatch(r, unit, egg));
   },
+  extraTurn({ r, player }) { r.submit({ type: 'TakeAnotherTurnAction', player }); },
   ready({ r, player, unit }) { if (unit) r.submit({ type: 'RefreshExhaustionAction', player, target: unit }); },
   healFully({ r, player, unit }) { if (unit && unit.damage > 0) r.submit({ type: 'HealAction', player, target: unit, amount: unit.damage }); },
   damageByHand({ r, action, player, unit, missed }, effect) {

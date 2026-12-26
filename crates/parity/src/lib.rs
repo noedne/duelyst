@@ -22,6 +22,9 @@ pub struct Recording {
     pub commands: Vec<Command>,
     /// Rules that the original doesn't have. See `packages/parity/src/record-rust.ts`.
     pub rules: Option<Ruleset>,
+    /// The commands before which the next turn is made an extra one, by their place in the list.
+    #[serde(default)]
+    pub extra_turns: Vec<usize>,
     /// Of random draws, only the values are in the hashes: the reference alone doesn't say what all of them were for.
     #[serde(default)]
     pub only_values: bool,
@@ -114,6 +117,7 @@ fn play_on(engine: &Engine, script: &Recording, keep: &mut dyn FnMut(String) -> 
                 return Err(format!("{refused:?} should be refused: {why}"));
             }
         }
+        state.extra_turn |= script.extra_turns.contains(&played);
         let before = moves(engine, &state);
         watching.steps.clear();
         let result = engine.step(&state, command, Some(&mut watching));

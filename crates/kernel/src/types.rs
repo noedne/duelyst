@@ -470,6 +470,7 @@ pub enum NamedArea {
     RandomNearEnemyGeneral(usize),
     RandomOnTheirSide(usize),
     OwnTiles(u32),
+    NextToTiles(u32),
     Nowhere,
 }
 
@@ -678,6 +679,7 @@ pub enum Does {
         count: i32,
     },
     Ready {},
+    ExtraTurn {},
     CallPet {},
     DoubleStats {},
     Hatch {},
@@ -1531,6 +1533,7 @@ pub struct GameState {
     pub status: Status,
     pub turn: i32,
     pub turn_ended: bool,
+    pub extra_turn: bool,
     pub current: Player,
     pub players: [PlayerState; 2],
     /// In the order they were made. None ever goes.

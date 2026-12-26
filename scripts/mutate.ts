@@ -4,7 +4,7 @@
 // npm run mutate -- --part 2/8          the second of eight equal shares, as the weekly workflow does
 //
 // Plants one bug at a time in a throwaway copy of the project and checks that something notices:
-// first the recorded games of the test file the list is named after, then every recorded game, then that test file,
+// first the recorded games of the test file the list is named after, if it has any, then every recorded game, then that test file,
 // then 20 games from the list's themes. Recorded games come first because they leave the slow original out.
 // A bug nothing notices means a rule nothing checks. Write a script that shows it, or if no card can, mark it
 // `known` and say so in docs/unproven.md.
@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inCopies, RECORDED, trouble } from './copies.ts';
 import { lists, plant } from './plant.ts';
+import { recorded } from '../packages/parity/src/recording.ts';
 
 const args = process.argv.slice(2);
 const [part, parts] = args[0] === '--part' ? (args.splice(0, 2)[1] ?? '').split('/').map(Number) : [1, 1];
@@ -33,7 +34,8 @@ await inCopies(queue, async (copy, bug) => {
   const bad = plant(good, bug);
   if (bad === null) return report('stale', 'the code it changes is not there exactly once');
   writeFileSync(path, bad);
-  let found = await trouble(copy, [RECORDED, bug.test, '--brief']);
+  // Asking for recordings that don't exist fails, which would look like a bug noticed.
+  let found = recorded().includes(bug.test) ? await trouble(copy, [RECORDED, bug.test, '--brief']) : null;
   found ??= await trouble(copy, [RECORDED, '--brief']);
   found ??= await trouble(copy, ['--test', '--test-reporter=tap', `packages/parity/test/${bug.test}.test.ts`]);
   for (const theme of bug.themes) found ??= await trouble(copy, ['packages/parity/src/cli.ts', theme, String(Math.ceil(20 / bug.themes.length)), '--brief']);

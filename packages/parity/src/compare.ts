@@ -213,8 +213,10 @@ export function themedGame(seed: number, theme?: string, game = DUELYST): Result
 }
 
 /** Plays random legal commands until the game ends or the engines disagree. */
-export function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, game = DUELYST }: {
+export function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { weights, sensible, maxTurns, game = DUELYST, meddle }: {
   weights: Record<string, number>; sensible: boolean; maxTurns: number; game?: Game;
+  /** Does something to both engines before a command. */
+  meddle?: (pair: Pair) => void;
 }): Result {
   const pair = new Pair(setup, game);
 
@@ -223,6 +225,7 @@ export function playOut(setup: Setup, bot: InstanceType<typeof SeededRng>, { wei
     if (!pair.mismatch) pair.apply({ type: 'mulligan', player, indices: held.filter(() => bot.next() < 0.4).slice(0, game.rules.mulligans) });
   }
   while (!pair.mismatch && !pair.coverage.crashed && !pair.oracle.over && pair.state.turn < maxTurns) {
+    meddle?.(pair);
     let commands = pair.legal();
     if (sensible) {
       const { board } = viewOf(pair.engine.context, pair.state);

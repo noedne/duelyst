@@ -1,4 +1,4 @@
-// Rules that the final version of Duelyst doesn't use, but a later version of the game does.
+// Rules that the final version of Duelyst doesn't use, but another version of the game does.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +12,9 @@ const unit = (id: number, extra: Partial<UnitDefinition> = {}): UnitDefinition =
 const CARDS: CardDefinition[] = [
   unit(1, { general: true, hp: 25, cost: 0 }), unit(2), unit(3), unit(4), unit(5), unit(6),
   { kind: 'spell', id: 7, name: 'Draw two minions', cost: 0, targets: 'anywhere', area: 'nowhere', effects: [{ type: 'drawKind', kind: 'unit', count: 2 }] },
+  { kind: 'spell', id: 8, name: 'Take an extra turn', cost: 0, targets: 'anywhere', effects: [{ type: 'extraTurn' }] },
+  { kind: 'spell', id: 9, name: 'Burn around tiles', cost: 0, targets: 'anywhere', area: { nextToTiles: 10 }, effects: [{ type: 'damage', amount: 1, when: { minion: true } }] },
+  { kind: 'tile', id: 10, name: 'Tile', abilities: [] },
 ];
 const withRules = (rules: Partial<Ruleset>) => createEngine({ cards: CARDS, rules: { ...FINAL_RULES, ...rules } });
 type Engine = ReturnType<typeof withRules>;
@@ -98,4 +101,31 @@ test('the dead of a turn can be listed latest first', () => {
     for (const y of [3, 4]) state = play(engine, state, { type: 'attack', from: { x: 4, y }, to: { x: 3, y } }).state;
     assert.deepEqual(fallenMinions(engine.context, state, 0).map((c) => c.id), latestDeathFirst ? [5, 4, 3, 2] : [4, 5, 2, 3]);
   }
+});
+
+test('two extra turns in one turn are no more than one', () => {
+  const engine = withRules({});
+  let state = position(engine, [8, 8], []);
+  for (const hand of [0, 1]) ({ state } = play(engine, state, { type: 'play', hand, at: { x: 4, y: 2 } }));
+  const seen = [state.current];
+  for (let i = 0; i < 3; i += 1) {
+    ({ state } = play(engine, state, END));
+    seen.push(state.current);
+  }
+  assert.deepEqual(seen, [0, 0, 1, 0]);
+});
+
+test('a spell can reach what is next to tiles of a kind, but not what is on them', () => {
+  const engine = withRules({});
+  const start = engine.createPosition({
+    seed: 1,
+    players: [{ general: 1, at: { x: 3, y: 1 }, mana: 9, hand: [9] }, { general: 1, at: { x: 8, y: 2 }, mana: 9 }],
+    board: [
+      { id: 10, player: 1, at: { x: 4, y: 2 } },
+      ...[[4, 2], [4, 3], [5, 1], [6, 2]].map(([x, y]) => ({ id: 2, player: 2 as const, at: { x: x!, y: y! } })),
+    ],
+  });
+  const { state } = play(engine, start, { type: 'play', hand: 0, at: { x: 0, y: 0 } });
+  const hurt = state.board.map((i) => state.cards[i]!).filter((card) => card.damage > 0).map(({ x, y }) => [x, y]);
+  assert.deepEqual(hurt, [[4, 3], [5, 1]]);
 });
