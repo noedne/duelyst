@@ -69,14 +69,14 @@ if (args[0] === '--worker') {
   const [file = '', first = '1', games = '100', ...only] = args;
   const end = Number(first) + Number(games);
   const EACH = 1e9; // bytes that a worker can come to need
-  const workers = Math.min(availableParallelism() - 2, Number(games), Math.floor((freemem() * 0.9) / EACH));
+  const workers = Math.max(1, Math.min(availableParallelism() - 2, Number(games), Math.floor((freemem() * 0.9) / EACH)));
   const found: Played[] = [];
-  await Promise.all(Array.from({ length: Math.max(1, workers) }, (_, i) => new Promise<void>((done, fail) => {
+  await Promise.all(Array.from({ length: workers }, (_, i) => new Promise<void>((done, fail) => {
     const range = [Number(first) + i, workers, end].map(String);
     const run = spawn(process.execPath, ['--stack-size=8000', import.meta.filename, '--worker', ...range, ...only], { env, stdio: ['ignore', 'pipe', 'inherit'] });
     let text = '';
     run.stdout.on('data', (data) => { text += data; });
-    run.on('exit', (status) => {
+    run.on('close', (status) => {
       if (status !== 0) { fail(new Error(`A worker failed, with status ${status}`)); return; }
       found.push(...text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Played));
       done();
