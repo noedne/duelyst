@@ -108,10 +108,11 @@ fn deaths(table: &mut Table) {
     table.set(T::ModifierD2Rebirth, rebirth);
     let shrike = dying_wish(|r, card, m, _| r.submit(silently(r, card).to(r.at(card)).summon(m.summons())));
     table.set(T::ModifierDyingWishEquipArtifact, shrike);
-    let sarlac = dying_wish(|r, card, _, _| {
+    // Sarlac: stays dead if an aura there killed it, as it would again.
+    let sarlac = dying_wish(|r, card, _, a| {
         let general = r.at(r.my_general(card));
         let behind = at(general.x + if r.owner(card) == Some(0) { -1 } else { 1 }, general.y);
-        if r.ctx.on_board(behind) {
+        if r.ctx.on_board(behind) && !(behind == r.at(card) && r.is_by_aura(a)) {
             r.submit(act(A::PlayCardAction).by(r.owner(card)).from(card).to(behind).summon(r.card(card).id));
         }
     });
