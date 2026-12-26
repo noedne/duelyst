@@ -39,11 +39,12 @@ export function randomPosition(bot: InstanceType<typeof SeededRng>, theme: numbe
       ...(maybe(0.3) && hasHealth(id) ? { health: 1 } : {}),
       ...(maybe(0.2) ? { exhausted: true } : {}),
       ...(maybe(0.1) ? { provoke: true } : {}),
+      ...(maybe(0.1) ? { rooted: true } : {}),
     };
   };
   const tile = (): PlacedCard => {
     const id = bot.pick(TILES);
-    return { id, at: spot(), ...(id === MANA_TILE ? {} : { player: maybe(0.5) ? 1 : 2 }) };
+    return { id, at: spot(), ...(id !== MANA_TILE ? { player: maybe(0.5) ? 1 : 2 } : maybe(0.3) ? { spent: true } : {}) };
   };
   return {
     players: [player(), player()],

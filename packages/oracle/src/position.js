@@ -7,6 +7,7 @@ const { SDK } = require('./sdk');
 const Bond = require('app/sdk/modifiers/modifierBond');
 const Intensify = require('app/sdk/modifiers/modifierIntensify');
 const Provoke = require('app/sdk/modifiers/modifierProvoke');
+const DeathWatchBuffSelf = require('app/sdk/modifiers/modifierDeathWatchBuffSelf');
 const SummonFromHand = require('app/sdk/modifiers/modifierOnSummonFromHand');
 
 /**
@@ -50,29 +51,38 @@ function setUpPosition(session, { players, board = [] }) {
   });
   session.players.forEach((p, i) => {
     const general = /** @type {Card} */ (generals[i]);
-    for (const [n, { id, durability }] of (players[/** @type {0 | 1} */ (i)].artifacts ?? []).entries()) {
+    for (const [n, { id, durability, triggered = 0 }] of (players[/** @type {0 | 1} */ (i)].artifacts ?? []).entries()) {
       const card = create(id, p.getPlayerId());
       const { x, y } = general.getPosition();
       session.applyCardToBoard(card, x, y);
       card.appliedToBoardByActionIndex = n - 10; // tells artifacts apart, and says which is oldest. Below 0, no action is looked up
+      for (const modifier of general.getModifiers()) {
+        if (!(modifier instanceof DeathWatchBuffSelf) || modifier.getSourceCardIndex() !== card.getIndex()) continue;
+        for (let times = 0; times < triggered; times += 1) modifier.applyManagedModifiersFromModifiersContextObjects(modifier.modifiersContextObjects, general);
+      }
       if (durability === undefined) continue;
       for (const modifier of general.getModifiers()) {
         if (modifier && modifier.getMaxDurability() > 0 && modifier.getSourceCardIndex() === card.getIndex()) modifier.setDurability(durability);
       }
     }
   });
-  for (const { id, player: owner, at, health: wanted, buffs, provoke = false, exhausted = false } of board) {
+  for (const { id, player: owner, at, health: wanted, buffs, provoke = false, rooted = false, spent = false, exhausted = false } of board) {
     const card = create(id, owner === undefined ? null : `p${owner}`);
     session.applyCardToBoard(card, at.x, at.y);
+    if (spent) card.getModifierByType('ModifierCollectableBonusMana').onDepleted(); // as the original's own puzzle does
     if (!exhausted && card.getType() === SDK.CardType.Unit) card.refreshExhaustion();
     if (buffs) session.applyModifierContextObject(SDK.Modifier.createContextObjectWithAttributeBuffs(buffs.atk, buffs.health), card);
     if (provoke) session.applyModifierContextObject(Provoke.createContextObject(), card);
+    if (rooted) { // as Sand Trap does
+      const stuck = { attributeBuffs: { speed: 0 }, attributeBuffsAbsolute: ['speed'], attributeBuffsFixed: ['speed'] };
+      session.applyModifierContextObject({ ...SDK.Modifier.createContextObjectOnBoard(), ...stuck }, card);
+    }
     if (wanted !== undefined) health.push({ card, wanted });
   }
 
   // What these do, they did when their unit arrived. The original's puzzles let them go off again.
   for (const modifier of Object.values(session.modifiersByIndex)) {
-    if (!modifier || !modifier.getCard().getIsPlayed()) continue;
+    if (!modifier || modifier.isRemoved || !modifier.getCard().getIsPlayed()) continue; // a spent tile's is gone
     if ([SDK.ModifierOpeningGambit, SummonFromHand].some((once) => modifier instanceof once)) modifier.triggered = true;
     if ([Bond, Intensify].some((starting) => modifier instanceof starting)) modifier._private.cachedIsActive = true;
   }

@@ -29,7 +29,7 @@ test('the solutions of the original win its puzzles in both engines', () => {
 });
 
 test('both engines play the unsolved puzzles alike', () => {
-  assert.equal(UNSOLVED.length, 14);
+  assert.equal(UNSOLVED.length, 17);
   for (const { name, position } of UNSOLVED) {
     const { mismatch } = playOut({ seed: 1, decks: [[], []], position }, new SeededRng(1), { weights: WEIGHTS, sensible: true, maxTurns: 2, game: CHALLENGE });
     assert.equal(mismatch, null, name);
