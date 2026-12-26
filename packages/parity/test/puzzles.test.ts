@@ -19,7 +19,7 @@ const UNSOLVED = JSON.parse(readFileSync(new URL('../unsolved-puzzles.json', imp
 const CHALLENGE = { ...DUELYST, rules: { ...DUELYST.rules, decksInOrder: true } };
 
 test('the solutions of the original win its puzzles in both engines', () => {
-  assert.equal(PUZZLES.length, 28);
+  assert.equal(PUZZLES.length, 29);
   for (const { name, position, solution } of PUZZLES) {
     const pair = new Pair({ seed: 1, decks: [[], []], position }, CHALLENGE);
     for (const command of solution) pair.apply(command);
@@ -29,7 +29,7 @@ test('the solutions of the original win its puzzles in both engines', () => {
 });
 
 test('both engines play the unsolved puzzles alike', () => {
-  assert.equal(UNSOLVED.length, 12);
+  assert.equal(UNSOLVED.length, 14);
   for (const { name, position } of UNSOLVED) {
     const { mismatch } = playOut({ seed: 1, decks: [[], []], position }, new SeededRng(1), { weights: WEIGHTS, sensible: true, maxTurns: 2, game: CHALLENGE });
     assert.equal(mismatch, null, name);

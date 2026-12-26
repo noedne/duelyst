@@ -138,6 +138,12 @@
    "file": "packages/kernel/src/resolver.ts",
    "from": "target !== null && cardAt(state, target).kind === 'unit' ? [target] : []",
    "to": "target !== null ? [target] : []"
+  },
+  {
+   "name": "a minion placed with Provoke doesn't have it",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (provoke) applyModifier",
+   "to": "if (false) applyModifier"
   }
  ]
 }

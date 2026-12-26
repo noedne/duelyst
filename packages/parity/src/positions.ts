@@ -38,6 +38,7 @@ export function randomPosition(bot: InstanceType<typeof SeededRng>, theme: numbe
       ...(maybe(0.3) ? { buffs: { atk: bot.int(4), health: bot.int(4) } } : {}),
       ...(maybe(0.3) && hasHealth(id) ? { health: 1 } : {}),
       ...(maybe(0.2) ? { exhausted: true } : {}),
+      ...(maybe(0.1) ? { provoke: true } : {}),
     };
   };
   const tile = (): PlacedCard => {

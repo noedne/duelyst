@@ -100,7 +100,7 @@ const puzzle = engine.createPosition({
 
 Player 1 is to move, on the first turn. Health is what is left after buffs and auras. Cards already on the
 board don't count as played or summoned, so their Opening Gambits, Bonds and the like don't go off.
-A position can't yet describe emblems, buffs other than attack and health, or anything the game remembers, such as
+A position can't yet describe emblems, buffs other than attack and health, granted keywords other than Provoke, or anything the game remembers, such as
 cards played earlier or minions that have died. Most that no game could contain are refused, with the reason.
 
 ## In Rust
@@ -176,10 +176,11 @@ half a minute, where the comparison takes minutes. A recording can only be made 
 ## Solving puzzles
 
 `crates/solver` finds a way to win this turn, or proves that there is none. A win must work whatever is drawn at random.
-`npm run solve` tries it on 40 of the original's own puzzles, all of which can be won:
+`npm run solve` tries it on 43 of the original's own puzzles. All of them can be won, except perhaps AdvancedVanarChallenge1, where nobody has
+found a win yet:
 
-- 28 are in `packages/parity/puzzles.json` with the solutions the original's tests play, which win in both engines.
-- 12 have no such solution, and are in `unsolved-puzzles.json`. The original changed cards after making them, so that some can't be
+- 29 are in `packages/parity/puzzles.json` with the solutions the original's tests play, which win in both engines.
+- 14 have no such solution, and are in `unsolved-puzzles.json`. The original changed cards after making them, so that some can't be
   won any more, or have a shortcut. 11 of them have a changed version in `changed-puzzles.json`, used instead, with older cards or
   another number on the board, and a line that wins whatever is drawn. What the older cards did is from memory, and the original
   can't confirm it. To try one as it was, give its whole name.
@@ -196,8 +197,8 @@ is the rule `decksInOrder`, which is off in an ordinary game.
 
 It goes about it in two ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
 more of a chance each time round. Only this one can prove that there is no win. The other (`practise.rs`) plays the turn over and over
-and learns from its best try. With 20 seconds each on a laptop with 22 threads they solve 36 of the 40,
-most in under a second, and with two minutes all but AdvancedAbyssianChallenge1Changed. A slower computer needs longer for some.
+and learns from its best try. With 20 seconds each on a laptop with 22 threads they solve 38 of the 43,
+most in under a second, and with two minutes all but AdvancedAbyssianChallenge1Changed and AdvancedVanarChallenge1. A slower computer needs longer for some.
 In code, a `Solver` answers several questions about a puzzle and remembers what it finds out in between.
 
 Its tests check the answers: plans are played, small positions with cards of every kind are also searched by trying everything in every order,

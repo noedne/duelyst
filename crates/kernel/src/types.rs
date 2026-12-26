@@ -1615,6 +1615,7 @@ pub struct PlacedCard {
     pub at: Position,
     pub health: Option<i32>,
     pub buffs: Option<PlacedBuffs>,
+    pub provoke: Option<bool>,
     pub exhausted: Option<bool>,
 }
 /// A game to start in the middle, with player 1 to move.

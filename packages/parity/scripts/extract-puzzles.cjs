@@ -14,7 +14,7 @@ const { Oracle } = require('../../oracle/src/oracle');
 const { snapshot } = require('../../oracle/src/snapshot');
 const { SeededRng } = require('../../oracle/src/rng');
 
-const { ALL_CARDS } = require('../../cards/src/index.ts');
+const { ALL_CARDS, CARD } = require('../../cards/src/index.ts');
 
 const xy = ({ x, y }) => ({ x, y });
 
@@ -39,6 +39,14 @@ function buffsOf({ modifiers = [] }) {
   return atk || health ? { buffs: { ...(atk ? { atk } : {}), ...(health ? { health } : {}) } } : {};
 }
 
+const definitions = new Map(ALL_CARDS.map((card) => [card.id, card]));
+
+/** Whether a minion was given Provoke, on top of any of its own. */
+function provokeOf({ id, modifiers = [] }) {
+  const count = (abilities) => abilities.filter(({ type, fromAura }) => type === 'ModifierProvoke' && !fromAura).length;
+  return count(modifiers) > count(definitions.get(id).abilities ?? []) ? { provoke: true } : {};
+}
+
 /** The original can't tell apart artifacts that no action put on, so they come as one group. */
 function wornFrom(modifiers) {
   const cards = new Map(modifiers.map((m) => [m.getSourceCardIndex(), m]));
@@ -60,14 +68,21 @@ function describe_({ view, worn }) {
     players: view.players.map(player),
     board: view.board.filter((c) => !c.general).map((c) => ({
       id: c.id, ...(c.owner === null ? {} : { player: c.owner }), at: xy(c),
-      ...(c.kind === 'unit' ? { ...(c.damage ? { health: c.hp } : {}), ...buffsOf(c), ...(c.exhausted ? { exhausted: true } : {}) } : {}),
+      ...(c.kind === 'unit' ? { ...(c.damage ? { health: c.hp } : {}), ...buffsOf(c), ...provokeOf(c), ...(c.exhausted ? { exhausted: true } : {}) } : {}),
     })),
   };
 }
 
+/** The enemy general of a tutorial is an ordinary one that has no Bloodbound Spell, which the enemy never gets to cast. */
+const TUTORIAL_GENERAL = 100027;
+function withOrdinaryGeneral(view) {
+  for (const card of view.board) if (card.id === TUTORIAL_GENERAL) card.id = CARD.ArgeonHighmayne;
+  return view;
+}
+
 const seenIn = (session, challenge = session.getChallenge()) => ({
   endsTurn: challenge.usesResetTurn ? undefined : true,
-  view: snapshot(session),
+  view: withOrdinaryGeneral(snapshot(session)),
   worn: session.players.map((p) => session.getGeneralForPlayerId(p.getPlayerId()).getArtifactModifiersGroupedByArtifactCard().flatMap(wornFrom)),
 });
 
@@ -106,13 +121,14 @@ current = null;
 const essence = (view) => view.board.map((c) => JSON.stringify([
   c.x, c.y, c.kind, c.id, c.owner, c.atk, c.hp, c.maxHp, c.kind === 'unit' && c.exhausted, c.speed, c.attacks,
   // One puzzle has a unit that lasts one turn, without saying so on it. The count of shadow creep is only there to be read.
-  (c.modifiers ?? []).filter((m) => !['Modifier', 'ModifierEphemeral', 'ModifierCounterShadowCreep'].includes(m.type)).map((m) => `${m.type} ${m.active}`).sort(),
+  // What Lady Locke gives the enemy's next minions ends with this turn, and nothing summons one for them before that.
+  (c.modifiers ?? []).filter((m) => !['Modifier', 'ModifierEphemeral', 'ModifierCounterShadowCreep'].includes(m.type)
+    && !(m.type === 'PlayerModifierSummonWatchApplyModifiers' && c.owner === 2)).map((m) => `${m.type} ${m.active}`).sort(),
 ])).sort();
 
-const known = new Set(ALL_CARDS.map((card) => card.id));
 /** The position, or why there is none. */
 function positionOf(seen) {
-  const missing = [...seen.view.board, ...seen.view.players[0].hand.filter(Boolean)].filter((card) => !known.has(card.id));
+  const missing = [...seen.view.board, ...seen.view.players[0].hand.filter(Boolean)].filter((card) => !definitions.has(card.id));
   if (missing.length > 0) return { why: `the engine doesn't have card ${missing.map((card) => card.id).join(', ')}` };
   const position = describe_(seen);
   const twin = essence(snapshot(new Oracle({ position, rng: new SeededRng(1) }).session));

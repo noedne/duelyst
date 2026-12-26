@@ -6,6 +6,7 @@
 const { SDK } = require('./sdk');
 const Bond = require('app/sdk/modifiers/modifierBond');
 const Intensify = require('app/sdk/modifiers/modifierIntensify');
+const Provoke = require('app/sdk/modifiers/modifierProvoke');
 const SummonFromHand = require('app/sdk/modifiers/modifierOnSummonFromHand');
 
 /**
@@ -60,11 +61,12 @@ function setUpPosition(session, { players, board = [] }) {
       }
     }
   });
-  for (const { id, player: owner, at, health: wanted, buffs, exhausted = false } of board) {
+  for (const { id, player: owner, at, health: wanted, buffs, provoke = false, exhausted = false } of board) {
     const card = create(id, owner === undefined ? null : `p${owner}`);
     session.applyCardToBoard(card, at.x, at.y);
     if (!exhausted && card.getType() === SDK.CardType.Unit) card.refreshExhaustion();
     if (buffs) session.applyModifierContextObject(SDK.Modifier.createContextObjectWithAttributeBuffs(buffs.atk, buffs.health), card);
+    if (provoke) session.applyModifierContextObject(Provoke.createContextObject(), card);
     if (wanted !== undefined) health.push({ card, wanted });
   }
 
