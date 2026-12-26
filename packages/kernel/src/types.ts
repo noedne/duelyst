@@ -1252,8 +1252,11 @@ export interface PlayerSetup {
   hand?: number[];
   /** IDs. Cards are drawn at random, whatever their order. */
   deck?: number[];
-  /** Worn, oldest first. `durability` is how many hits each can still take: all of them if not given. */
-  artifacts?: { id: number; durability?: number }[];
+  /**
+   * Worn, oldest first. `durability` is how many hits each can still take: all of them if not given. `triggered` is how often
+   * one like Soul Grimwar has given its buff already, which is lost with it.
+   */
+  artifacts?: { id: number; durability?: number; triggered?: number }[];
   /** Whether the Bloodbound Spell can be cast now. */
   spellReady?: boolean;
 }
@@ -1270,6 +1273,10 @@ export interface PlacedCard {
   buffs?: { atk?: number; health?: number };
   /** Set for a minion that was given Provoke, on top of any of its own. Can be dispelled. */
   provoke?: boolean;
+  /** Set for a minion that can't move, as after Sand Trap. Can be dispelled. */
+  rooted?: boolean;
+  /** Set for a mana tile that has been used. */
+  spent?: boolean;
   /** Set for a minion that can't act this turn. */
   exhausted?: boolean;
 }

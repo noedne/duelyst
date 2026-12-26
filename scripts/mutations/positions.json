@@ -64,7 +64,7 @@
   {
    "name": "a unit may stand on mana it never took",
    "file": "packages/kernel/src/setup.ts",
-   "from": "if (id === MANA_TILE_ID) mana.push(at);",
+   "from": "if (id === MANA_TILE_ID && !spent) mana.push(at);",
    "to": ""
   },
   {
@@ -144,6 +144,30 @@
    "file": "packages/kernel/src/setup.ts",
    "from": "if (provoke) applyModifier",
    "to": "if (false) applyModifier"
+  },
+  {
+   "name": "a rooted minion can move",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (rooted) applyModifier",
+   "to": "if (false) applyModifier"
+  },
+  {
+   "name": "a spent mana tile still holds mana",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (spent) card.unattached = [];",
+   "to": ""
+  },
+  {
+   "name": "what an artifact has given outlasts it",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "applyModifier(r, general, spec, modifier);",
+   "to": "applyModifier(r, general, spec);"
+  },
+  {
+   "name": "an artifact has given nothing yet",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "n < triggered; n += 1",
+   "to": "n < 0; n += 1"
   }
  ]
 }

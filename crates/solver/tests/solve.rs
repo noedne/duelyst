@@ -45,7 +45,17 @@ fn small_position(engine: &Engine, seed: u32) -> PositionSetup {
     let mut tiles: Vec<Position> = (3..7).flat_map(|x| (1..4).map(move |y| at(x, y))).filter(|&tile| tile != at(3, 2) && tile != at(5, 2)).collect();
     let mut place = |dice: &mut Dice, player| {
         let tile = tiles.swap_remove(dice.below(tiles.len()));
-        PlacedCard { id: dice.pick(&minions).id, player: Some(player), at: tile, health: Some(1), buffs: None, provoke: None, exhausted: None }
+        PlacedCard {
+            id: dice.pick(&minions).id,
+            player: Some(player),
+            at: tile,
+            health: Some(1),
+            buffs: None,
+            provoke: None,
+            rooted: None,
+            spent: None,
+            exhausted: None,
+        }
     };
     let board = vec![place(&mut dice, 1), place(&mut dice, 2)];
     let mut player = |general, tile, health, hand| PlayerSetup {
@@ -135,7 +145,17 @@ fn a_win_that_needs_spells_in_a_certain_order_is_not_ruled_out_by_the_other_orde
     let engine = engine();
     let id = |name: &str| engine.context.cards.values().find(|card| card.name == name).unwrap().id;
     let around = [(0, 1), (1, 0), (1, 1), (0, 2), (1, 2), (2, 1), (2, 2), (3, 1), (4, 0), (4, 1), (7, 4), (8, 3), (7, 3)];
-    let place = |name, player, (x, y)| PlacedCard { id: id(name), player: Some(player), at: at(x, y), health: None, buffs: None, provoke: None, exhausted: None };
+    let place = |name, player, (x, y)| PlacedCard {
+        id: id(name),
+        player: Some(player),
+        at: at(x, y),
+        health: None,
+        buffs: None,
+        provoke: None,
+        rooted: None,
+        spent: None,
+        exhausted: None,
+    };
     let mut position = small_position(&engine, 1);
     let [mine, theirs] = &mut position.players;
     (mine.at, mine.mana, mine.hand) = (at(0, 0), 6, vec![id("GreaterFortitude"), id("MistWalking"), id("AlcuinLoremaster")]);
@@ -197,7 +217,17 @@ fn a_win_must_work_whatever_is_drawn() {
         let [mine, theirs] = &mut position.players;
         (mine.mana, mine.hand) = (3, vec![twin_strike]);
         (theirs.at, theirs.health) = (at(4, 2), Some(2));
-        let place = |id, tile, health| PlacedCard { id, player: Some(2), at: tile, health, buffs: None, provoke: None, exhausted: None };
+        let place = |id, tile, health| PlacedCard {
+            id,
+            player: Some(2),
+            at: tile,
+            health,
+            buffs: None,
+            provoke: None,
+            rooted: None,
+            spent: None,
+            exhausted: None,
+        };
         position.board = vec![place(17, at(3, 1), Some(2)), place(14, at(8, 0), None), place(14, at(8, 4), None)];
         position.board.truncate(minions);
         engine.create_position(&position, None).unwrap()

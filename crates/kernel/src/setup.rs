@@ -2,7 +2,7 @@
 
 use crate::actions::equip;
 use crate::board::*;
-use crate::lifecycle::{apply, sync};
+use crate::lifecycle::{apply, apply_from, sync};
 use crate::names::ModifierType as T;
 use crate::queries::*;
 use crate::resolver::R;
@@ -119,6 +119,16 @@ pub fn create_game(r: &mut R, decks: &[Vec<u32>; 2]) -> Result<(), String> {
     Ok(())
 }
 
+/// As after Sand Trap.
+fn stuck() -> ModifierSpec {
+    ModifierSpec {
+        absolute: vec![Stat::Speed],
+        fixed: vec![Stat::Speed],
+        works_in: vec![Location::Board],
+        ..ModifierSpec::buff(Buffs::of(&[(Stat::Speed, 0)]))
+    }
+}
+
 fn create_mana_tile(r: &mut R) -> Ix {
     create_tile(r, MANA_TILE_ID, ModifierSpec::new(T::ModifierCollectableBonusMana))
 }
@@ -168,11 +178,14 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
     }
     for owner in [0, 1] {
         for (n, worn) in players[owner as usize].artifacts.iter().enumerate() {
-            wear(r, owner, worn.id, worn.durability, n as i32 - 10);
+            wear(r, owner, worn, n as i32 - 10);
         }
     }
-    for PlacedCard { id, player, at, health: wanted, buffs, provoke, exhausted } in &setup.board {
+    for PlacedCard { id, player, at, health: wanted, buffs, provoke, rooted, spent, exhausted } in &setup.board {
         let card = if *id == MANA_TILE_ID { create_mana_tile(r) } else { create_card(r, *id, u8::from(*player == Some(2)), Vec::new()) };
+        if *spent == Some(true) {
+            r.card_mut(card).unattached.clear();
+        }
         place_on_board(r, card, *at, |_| {});
         if r.is_unit(card) {
             r.card_mut(card).exhausted = exhausted.unwrap_or(false);
@@ -182,6 +195,9 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
         }
         if *provoke == Some(true) {
             apply(r, card, crate::keywords::provoke());
+        }
+        if *rooted == Some(true) {
+            apply(r, card, stuck());
         }
         health.extend(wanted.map(|wanted| (card, wanted)));
     }
@@ -230,9 +246,12 @@ fn wake(r: &mut R) {
     }
 }
 
+/// What an artifact has that buffs its general more and more.
+const GROWING: T = T::ModifierDeathWatchBuffSelf;
+
 /// Gives a general an artifact it has been wearing. The card itself is gone, as after playing it, and counts as
 /// played, by an action before the first: that says which is oldest, and lets Metalmeld remake it.
-fn wear(r: &mut R, owner: Player, id: u32, durability: Option<i32>, played_by: i32) {
+fn wear(r: &mut R, owner: Player, &WornSetup { id, durability, triggered }: &WornSetup, played_by: i32) {
     let card = create_card(r, id, owner, Vec::new());
     r.card_mut(card).played_by = Some(played_by);
     let general = r.state.general_of(owner);
@@ -241,6 +260,13 @@ fn wear(r: &mut R, owner: Player, id: u32, durability: Option<i32>, played_by: i
     remove_from(receiver_list(r, card), card);
     let c = r.card_mut(card);
     (c.removed, c.location) = (true, Location::Void);
+    let given = r.card(general).modifiers.iter().filter(|m| m.source_card == Some(card) && m.ty == GROWING).map(|m| m.index);
+    for index in given.collect::<Vec<_>>() {
+        let growing = r.m(general, index);
+        for spec in (0..triggered.unwrap_or(0)).flat_map(|_| &growing.gives) {
+            apply_from(r, general, spec.clone(), &growing);
+        }
+    }
     if durability.is_some() {
         for modifier in &mut r.card_mut(general).modifiers {
             if modifier.source_card == Some(card) && modifier.durability.is_some() {
@@ -275,13 +301,16 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
             check(kind_of(id)? != Kind::Tile && !is_general(id), || format!("card {id} can't be in a hand or deck"))?;
         }
         check(own.artifacts.len() <= rules.max_artifacts, || format!("{} artifacts", own.artifacts.len()))?;
-        for &WornSetup { id, durability } in &own.artifacts {
+        for &WornSetup { id, durability, triggered } in &own.artifacts {
             check(kind_of(id)? == Kind::Artifact, || format!("card {id} is not an artifact"))?;
+            let grows = ctx.definition(id).gives.iter().any(|spec| spec.ty == GROWING);
+            check(triggered.is_none() || grows, || format!("artifact {id} has nothing to trigger"))?;
+            check(triggered.is_none_or(|n| n >= 0), || format!("an artifact triggered {} times", triggered.unwrap_or(0)))?;
             let durability = durability.unwrap_or(1);
             check((1..=rules.artifact_durability).contains(&durability), || format!("an artifact with durability {durability}"))?;
         }
     }
-    for &PlacedCard { id, player, at, health, ref buffs, provoke, exhausted } in &setup.board {
+    for &PlacedCard { id, player, at, health, ref buffs, provoke, rooted, spent, exhausted } in &setup.board {
         let kind = kind_of(id)?;
         check(matches!(kind, Kind::Unit | Kind::Tile), || format!("card {id} can't stay on the board"))?;
         check(kind != Kind::Unit || !is_general(id), || format!("a second general, card {id}"))?;
@@ -290,11 +319,12 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
         })?;
         check(player.is_none_or(|p| p == 1 || p == 2), || "a player other than 1 and 2".into())?;
         check(kind != Kind::Tile || (health.is_none() && buffs.is_none() && exhausted.is_none()), || format!("tile {id} has no stats"))?;
-        check(kind != Kind::Tile || provoke.is_none(), || format!("tile {id} can't provoke"))?;
+        check(kind != Kind::Tile || (provoke.is_none() && rooted.is_none()), || format!("tile {id} can't provoke or move"))?;
+        check(spent.is_none() || id == MANA_TILE_ID, || format!("card {id} holds no mana to use"))?;
         check(health.is_none_or(|n| n >= 1), || format!("card {id} has {} health", health.unwrap_or(0)))?;
         place(kind, at)?;
     }
-    for tile in setup.board.iter().filter(|placed| placed.id == MANA_TILE_ID).map(|placed| placed.at) {
+    for tile in setup.board.iter().filter(|placed| placed.id == MANA_TILE_ID && placed.spent != Some(true)).map(|placed| placed.at) {
         check(!taken.contains(&("unit", tile)), || format!("a unit on {},{} would have taken the mana there", tile.x, tile.y))?;
     }
     Ok(())

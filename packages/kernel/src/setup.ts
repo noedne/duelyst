@@ -1,6 +1,6 @@
 // How games begin: dealt from two decks, or set up in the middle from a description of the position.
 
-import type { Card, CardDefinition, GameState, Observer, PlayerIndex, PlayerState, Position, PositionSetup } from './types.ts';
+import type { Card, CardDefinition, GameState, ModifierSpec, Observer, PlayerIndex, PlayerSetup, PlayerState, Position, PositionSetup } from './types.ts';
 import { definitionOf, generalOf, onBoard, spellOf, statsOf, unitDefinition, type Context } from './queries.ts';
 import { Resolver } from './resolver.ts';
 import { MANA_TILE_ID } from './rules.ts';
@@ -8,6 +8,8 @@ import { equip } from './actions.ts';
 import { arrive, arriveIn, createCard, createTile, placeOnBoard, readySpell, receiverList } from './board.ts';
 import { applyModifier, sync } from './lifecycle.ts';
 import { PROVOKE } from './keywords.ts';
+
+const ROOTED: ModifierSpec = { type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] };
 
 function newState({ rules }: Context, seed: number, mana: [number, number]): GameState {
   const player = (own: number): PlayerState => ({
@@ -115,14 +117,16 @@ export function createPosition(ctx: Context, { players, board = [], seed = 0 }: 
     Object.assign(player, { hasStartingHand: true, noTwoAlike: new Set(all).size === all.length });
   });
   ([0, 1] as const).forEach((owner) => {
-    (players[owner].artifacts ?? []).forEach(({ id, durability }, n) => { wear(r, owner, id, durability, n - 10); });
+    (players[owner].artifacts ?? []).forEach((worn, n) => { wear(r, owner, worn, n - 10); });
   });
-  for (const { id, player, at, health: wanted, buffs, provoke = false, exhausted = false } of board) {
+  for (const { id, player, at, health: wanted, buffs, provoke = false, rooted = false, spent = false, exhausted = false } of board) {
     const card = id === MANA_TILE_ID ? createTile(r, id, { type: 'ModifierCollectableBonusMana' }) : createCard(r, id, player === 2 ? 1 : 0);
+    if (spent) card.unattached = [];
     placeOnBoard(r, card, at);
     if (card.kind === 'unit') card.exhausted = exhausted;
     if (buffs) applyModifier(r, card, { type: 'Modifier', buffs: { ...(buffs.atk ? { atk: buffs.atk } : {}), ...(buffs.health ? { maxHP: buffs.health } : {}) } });
     if (provoke) applyModifier(r, card, PROVOKE);
+    if (rooted) applyModifier(r, card, ROOTED);
     remember(card, wanted);
   }
 
@@ -157,11 +161,15 @@ function wake(r: Resolver): void {
   for (const { card, modifier } of all.sort((a, b) => a.modifier.index - b.modifier.index)) if (!modifier.removed) sync(r, card, modifier);
 }
 
+type Worn = NonNullable<PlayerSetup['artifacts']>[number];
+/** What an artifact has that buffs its general more and more. */
+const GROWING = 'ModifierDeathWatchBuffSelf';
+
 /**
  * Gives a general an artifact it has been wearing. The card itself is gone, as after playing it, and counts as
  * played, by an action before the first: that says which is oldest, and lets Metalmeld remake it.
  */
-function wear(r: Resolver, owner: PlayerIndex, id: number, durability: number | undefined, playedBy: number): void {
+function wear(r: Resolver, owner: PlayerIndex, { id, durability, triggered = 0 }: Worn, playedBy: number): void {
   const { state } = r;
   const card = createCard(r, id, owner);
   card.playedBy = playedBy;
@@ -171,8 +179,12 @@ function wear(r: Resolver, owner: PlayerIndex, id: number, durability: number | 
   const receivers = receiverList(r, card);
   receivers.splice(receivers.indexOf(card.index), 1);
   Object.assign(card, { removed: true, location: 'void' });
+  const given = general.modifiers.filter((modifier) => modifier.sourceCard === card.index);
+  for (const modifier of given.filter(({ type }) => type === GROWING)) {
+    for (let n = 0; n < triggered; n += 1) for (const spec of modifier.gives ?? []) applyModifier(r, general, spec, modifier);
+  }
   if (durability === undefined) return;
-  for (const modifier of general.modifiers) if (modifier.sourceCard === card.index && modifier.durability !== undefined) modifier.durability = durability;
+  for (const modifier of given) if (modifier.durability !== undefined) modifier.durability = durability;
 }
 
 /** Refuses what no game could contain. */
@@ -195,21 +207,26 @@ function checkPosition(ctx: Context, { players, board = [] }: PositionSetup): vo
     if (hand.length > rules.handSize) fail(`${hand.length} cards in a hand`);
     for (const id of [...hand, ...deck]) if (kindOf(id) === 'tile' || isGeneral(ctx, id)) fail(`card ${id} can't be in a hand or deck`);
     if (artifacts.length > rules.maxArtifacts) fail(`${artifacts.length} artifacts`);
-    for (const { id, durability = 1 } of artifacts) {
+    for (const { id, durability = 1, triggered } of artifacts) {
       if (kindOf(id) !== 'artifact') fail(`card ${id} is not an artifact`);
+      const definition = definitionOf(ctx, id);
+      const grows = definition.kind === 'artifact' && definition.gives.some(({ type }) => type === GROWING);
+      if (triggered !== undefined && !grows) fail(`artifact ${id} has nothing to trigger`);
+      if (triggered !== undefined && triggered < 0) fail(`an artifact triggered ${triggered} times`);
       if (durability < 1 || durability > rules.artifactDurability) fail(`an artifact with durability ${durability}`);
     }
   }
-  for (const { id, player, at, health, buffs, provoke, exhausted } of board) {
+  for (const { id, player, at, health, buffs, provoke, rooted, spent, exhausted } of board) {
     const kind = kindOf(id);
     if (kind !== 'unit' && kind !== 'tile') fail(`card ${id} can't stay on the board`);
     if (kind === 'unit' && isGeneral(ctx, id)) fail(`a second general, card ${id}`);
     if ((player === undefined) !== (id === MANA_TILE_ID)) fail(`card ${id} ${player === undefined ? 'belongs to nobody' : "can't belong to a player"}`);
     if (kind === 'tile' && (health !== undefined || buffs || exhausted !== undefined)) fail(`tile ${id} has no stats`);
-    if (kind === 'tile' && provoke !== undefined) fail(`tile ${id} can't provoke`);
+    if (kind === 'tile' && (provoke !== undefined || rooted !== undefined)) fail(`tile ${id} can't provoke or move`);
+    if (spent !== undefined && id !== MANA_TILE_ID) fail(`card ${id} holds no mana to use`);
     if (health !== undefined && health < 1) fail(`card ${id} has ${health} health`);
     place(kind, at);
-    if (id === MANA_TILE_ID) mana.push(at);
+    if (id === MANA_TILE_ID && !spent) mana.push(at);
   }
   for (const { x, y } of mana) if (taken.has(`unit ${x},${y}`)) fail(`a unit on ${x},${y} would have taken the mana there`);
 }

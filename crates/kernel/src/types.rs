@@ -1578,6 +1578,7 @@ pub struct GameState {
 pub struct WornSetup {
     pub id: u32,
     pub durability: Option<i32>,
+    pub triggered: Option<i32>,
 }
 /// What a player has in a position.
 #[derive(Clone, Debug, Deserialize)]
@@ -1616,6 +1617,8 @@ pub struct PlacedCard {
     pub health: Option<i32>,
     pub buffs: Option<PlacedBuffs>,
     pub provoke: Option<bool>,
+    pub rooted: Option<bool>,
+    pub spent: Option<bool>,
     pub exhausted: Option<bool>,
 }
 /// A game to start in the middle, with player 1 to move.

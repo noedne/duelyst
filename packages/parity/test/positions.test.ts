@@ -71,6 +71,27 @@ test('a minion that was given Provoke holds its enemies, until it is dispelled',
   assert.equal(stats(state, at(3, 2)), '3/2 of 2');
 });
 
+test('a rooted minion stays where it is, until it is dispelled', () => {
+  const setup = position({ hand: [CARD.EphemeralShroud] }, {}, [{ id: CARD.SilverguardSquire, player: 1, at: at(4, 3), rooted: true }]);
+  const mayMove = (state: GameState) => engine.legalCommands(state).some((c) => c.type === 'move' && c.from.x === 4);
+  assert.ok(!mayMove(engine.createPosition(setup)));
+  assert.ok(mayMove(play(setup, { type: 'play', hand: 0, at: at(3, 3) }, { type: 'followup', at: at(4, 3) }).state));
+});
+
+test('a spent mana tile gives nothing, and a unit may stand on it', () => {
+  const setup = position({ mana: 3 }, {}, [
+    { id: 40001, at: at(3, 2), spent: true }, { id: 40001, at: at(4, 4), spent: true }, { id: CARD.SilverguardSquire, player: 1, at: at(4, 4) },
+  ]);
+  assert.equal(play(setup, { type: 'move', from: at(2, 2), to: at(3, 2) }).state.players[0].mana, 3);
+});
+
+test('what Soul Grimwar has given is lost with it', () => {
+  const grimwar = { id: CARD.SoulGrimwar, durability: 1, triggered: 2 };
+  const setup = position({ at: at(5, 2), hand: [CARD.PhoenixFire] }, { artifacts: [grimwar] });
+  assert.equal(stats(engine.createPosition(setup), at(6, 2)), '6/25 of 25');
+  assert.equal(stats(play(setup, { type: 'play', hand: 0, at: at(6, 2) }).state, at(6, 2)), '2/22 of 25');
+});
+
 test('what a card does as it is played has been done', () => {
   const quiet = [CARD.BloodtearAlchemist, CARD.Lightbender, CARD.Legion, CARD.Coalfist, CARD.SunElemental, CARD.Nightshroud];
   const board = quiet.map((id, i): PlacedCard => ({ id, player: 1, at: at(i, 4) }));
@@ -200,6 +221,10 @@ test('what no game could contain is refused', () => {
     [/can't belong to a player/, position({}, {}, [{ id: 40001, player: 1, at: at(3, 3) }])],
     [/taken the mana/, position({}, {}, [{ id: 40001, at: at(2, 2) }])],
     [/has no stats/, position({}, {}, [{ id: 40001, at: at(3, 3), health: 1 }])],
+    [/can't provoke or move/, position({}, {}, [{ id: 40001, at: at(3, 3), rooted: true }])],
+    [/holds no mana/, position({}, {}, [{ ...squire, spent: true }])],
+    [/nothing to trigger/, position({ artifacts: [{ id: CARD.SunstoneBracers, triggered: 1 }] }, {})],
+    [/triggered -1 times/, position({ artifacts: [{ id: CARD.SoulGrimwar, triggered: -1 }] }, {})],
     [/can't provoke/, position({}, {}, [{ id: 40001, at: at(3, 3), provoke: true }])],
     [/Unknown card/, position({ hand: [999999] }, {})],
   ];

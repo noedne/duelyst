@@ -76,7 +76,17 @@ fn positions_with_the_same_key_have_the_same_future() {
             (2..8).flat_map(|x| (0..5).map(move |y| at(x, y))).filter(|&tile| tile != at(3, 2) && tile != at(6, 2)).collect();
         let board = [1, 2, 1, 2].map(|player| {
             let tile = tiles.swap_remove(dice.below(tiles.len()));
-            PlacedCard { id: dice.pick(&minions).id, player: Some(player), at: tile, health: Some(1), buffs: None, provoke: None, exhausted: None }
+            PlacedCard {
+                id: dice.pick(&minions).id,
+                player: Some(player),
+                at: tile,
+                health: Some(1),
+                buffs: None,
+                provoke: None,
+                rooted: None,
+                spent: None,
+                exhausted: None,
+            }
         });
         let mut player = |general_at, looks: usize| PlayerSetup {
             general: dice.pick(&generals).id,
@@ -176,7 +186,7 @@ fn positions_that_differ_in_anything_that_matters_have_different_keys() {
     let engine = engine();
     let mut position = puzzle("AdvancedLyonarChallenge2");
     let bracers = engine.context.cards.values().find(|card| card.name == "SunstoneBracers").unwrap().id;
-    position.players[0].artifacts = vec![WornSetup { id: bracers, durability: None }];
+    position.players[0].artifacts = vec![WornSetup { id: bracers, durability: None, triggered: None }];
     position.players[0].deck = vec![bracers, bracers];
     let start = engine.create_position(&position, None).unwrap();
     let mut keys = Keys::default();

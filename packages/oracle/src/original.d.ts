@@ -44,6 +44,12 @@ export interface Modifier {
   getCard(): Card;
 }
 
+/** Gives its card a buff each time something dies. The buffs go when it does. */
+export interface GrowingModifier extends Modifier {
+  modifiersContextObjects: object[];
+  applyManagedModifiersFromModifiersContextObjects(gives: object[], card: Card): void;
+}
+
 /** For telling which kind a modifier is. */
 export type ModifierClass = new () => Modifier;
 
@@ -56,6 +62,8 @@ export interface Card {
   movesMade: number;
   attacksMade: number;
   isGeneral: boolean;
+  /** Only asked of a mana tile, which has it until it is used. */
+  getModifierByType(type: 'ModifierCollectableBonusMana'): { onDepleted(): void };
   getId(): number;
   /** Without what marks a prismatic or skinned copy. */
   getBaseCardId(): number;
@@ -221,7 +229,7 @@ export interface SDK {
   };
   GameSetup: { setupNewSession(session: Session, player1: PlayerSetup, player2: PlayerSetup, withoutManaTiles?: boolean): void };
   ModifierOpeningGambit: ModifierClass;
-  Modifier: { createContextObjectWithAttributeBuffs(atk?: number, maxHP?: number): object };
+  Modifier: { createContextObjectWithAttributeBuffs(atk?: number, maxHP?: number): object; createContextObjectOnBoard(): object };
   GameType: Record<string, string>;
   CardType: { Unit: number; Spell: number; Artifact: number; Tile: number };
   Factions: { Neutral: number };

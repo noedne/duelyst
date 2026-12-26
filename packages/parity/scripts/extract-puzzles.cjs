@@ -16,6 +16,7 @@ const { SeededRng } = require('../../oracle/src/rng');
 
 const { ALL_CARDS, CARD } = require('../../cards/src/index.ts');
 
+const MANA_TILE = 40001;
 const xy = ({ x, y }) => ({ x, y });
 
 /** The command that a player's action came from. */
@@ -47,10 +48,18 @@ function provokeOf({ id, modifiers = [] }) {
   return count(modifiers) > count(definitions.get(id).abilities ?? []) ? { provoke: true } : {};
 }
 
+/** Whether something holds a minion in its place, as Sand Trap does. A wall does that to itself. */
+const rootedOf = ({ modifiers = [] }) => (
+  !modifiers.some((m) => m.type === 'ModifierWall') && modifiers.some((m) => m.buffs?.speed === 0 && m.attributeBuffsAbsolute?.includes('speed') && !m.fromAura) ? { rooted: true } : {}
+);
+
 /** The original can't tell apart artifacts that no action put on, so they come as one group. */
 function wornFrom(modifiers) {
   const cards = new Map(modifiers.map((m) => [m.getSourceCardIndex(), m]));
-  return [...cards.values()].map((m) => ({ id: m.getSourceCard().getBaseCardId(), durability: m.durability }));
+  return [...cards.values()].map((m) => {
+    const triggered = m.type === 'ModifierDeathWatchBuffSelf' ? m.getSubModifiers().length / m.modifiersContextObjects.length : 0;
+    return { id: m.getSourceCard().getBaseCardId(), durability: m.durability, ...(triggered ? { triggered } : {}) };
+  });
 }
 
 function describe_({ view, worn }) {
@@ -68,7 +77,8 @@ function describe_({ view, worn }) {
     players: view.players.map(player),
     board: view.board.filter((c) => !c.general).map((c) => ({
       id: c.id, ...(c.owner === null ? {} : { player: c.owner }), at: xy(c),
-      ...(c.kind === 'unit' ? { ...(c.damage ? { health: c.hp } : {}), ...buffsOf(c), ...provokeOf(c), ...(c.exhausted ? { exhausted: true } : {}) } : {}),
+      ...(c.kind === 'unit' ? { ...(c.damage ? { health: c.hp } : {}), ...buffsOf(c), ...provokeOf(c), ...rootedOf(c), ...(c.exhausted ? { exhausted: true } : {}) } : {}),
+      ...(c.id === MANA_TILE && !c.modifiers?.length ? { spent: true } : {}),
     })),
   };
 }
