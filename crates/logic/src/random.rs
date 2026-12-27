@@ -19,6 +19,8 @@ type ByAbility = Vec<Vec<u32>>;
 /// The cards that the model accepts when they are alone.
 pub struct Accepted {
     generals: Vec<(u32, u32)>,
+    /// The Generals whose Bloodbound Spell is accepted too.
+    spells: BTreeSet<u32>,
     ours: ByAbility,
     theirs: ByAbility,
     in_hand: ByAbility,
@@ -79,9 +81,10 @@ impl Accepted {
         let cards = game["cards"].as_array().ok_or("no list of cards")?;
         let id_of = |card: &Value| card["id"].as_u64().map(|id| id as u32).ok_or("a card without an id");
         let (ours_at, theirs_at, between) = (0, TILES - 1, TILES / 2);
-        let accepts = |us: u32, them: u32, hand: &[u32], board: Vec<Value>| {
+        let accepts = |us: u32, them: u32, hand: &[u32], board: Vec<Value>, spell: bool| {
             let mut me = general(us, ours_at, 20);
             me["hand"] = json!(hand);
+            me["spellReady"] = json!(spell);
             start_of(engine, &puzzle([me, general(them, theirs_at, 20)], board)).is_ok_and(|start| Position::read(engine, &start).is_ok())
         };
         let mut all = Vec::new();
@@ -89,8 +92,9 @@ impl Accepted {
             all.push(id_of(card)?);
         }
         let pairs = all.iter().flat_map(|&us| all.iter().map(move |&them| (us, them)));
-        let generals: Vec<(u32, u32)> = pairs.filter(|&(us, them)| us != them && accepts(us, them, &[], Vec::new())).collect();
+        let generals: Vec<(u32, u32)> = pairs.filter(|&(us, them)| us != them && accepts(us, them, &[], Vec::new(), false)).collect();
         let &(us, them) = generals.first().ok_or("no Generals that the model accepts")?;
+        let spells = generals.iter().filter(|&&(us, them)| accepts(us, them, &[], Vec::new(), true)).map(|&(us, _)| us).collect();
 
         let mut by: [BTreeMap<String, Vec<u32>>; 3] = Default::default();
         let mut count = 0;
@@ -102,9 +106,9 @@ impl Accepted {
                 does.insert(String::new());
             }
             let is = [
-                accepts(us, them, &[], vec![unit(id, 1, between)]),
-                accepts(us, them, &[], vec![unit(id, 2, between)]),
-                accepts(us, them, &[id], Vec::new()),
+                accepts(us, them, &[], vec![unit(id, 1, between)], false),
+                accepts(us, them, &[], vec![unit(id, 2, between)], false),
+                accepts(us, them, &[id], Vec::new(), false),
             ];
             count += usize::from(is.contains(&true));
             for (by, _) in by.iter_mut().zip(is).filter(|(_, is)| *is) {
@@ -115,7 +119,7 @@ impl Accepted {
             return Err("no cards that the model accepts".into());
         }
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { generals, ours, theirs, in_hand, count })
+        Ok(Accepted { generals, spells, ours, theirs, in_hand, count })
     }
 
     /// Whether a card is one of them, in hand or on the board.
@@ -150,6 +154,7 @@ impl Accepted {
         let hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
         let deck: Vec<u32> = (0..random.below(3)).map(|_| random.card(&self.in_hand)).collect();
         (me["hand"], me["deck"]) = (json!(hand), json!(deck));
+        me["spellReady"] = json!(self.spells.contains(&us) && random.below(2) == 0);
         puzzle([me, enemy], board)
     }
 }

@@ -56,6 +56,10 @@ pub struct Unit {
     pub max_hp: i64,
     pub moved: bool,
     pub attacked: bool,
+    /// With Celerity: it can move and attack once more after this.
+    pub again: bool,
+    /// It still makes a card cheaper this turn.
+    pub fresh: bool,
     /// The most that these can become.
     pub most_atk: i64,
     pub most_hp: i64,
@@ -96,6 +100,8 @@ pub struct Position {
     pub most_mana: i64,
     pub mana_tiles: Vec<Tile>,
     pub worn: Vec<Worn>,
+    /// The kind that is our Bloodbound Spell, if it is ready.
+    pub bloodbound: Option<usize>,
     /// Of an artifact that has just been played.
     pub full_durability: i64,
     /// Whether a card could be replaced. The model leaves that out, so then it can't say that there is no win.
@@ -121,6 +127,8 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         max_hp: base.hp,
         moved: !traits.rush,
         attacked: !traits.rush,
+        again: traits.celerity,
+        fresh: traits.forges_once,
         most_atk: 0,
         most_hp: 0,
     })
@@ -131,7 +139,9 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     let definition = ctx.definition(card.id);
     let mut traits = Traits::default();
     for m in card.modifiers.iter().filter(|m| m.active) {
-        if m.durability.is_none() {
+        // What Zeal gives is worked out from where the unit stands.
+        let is_from_zeal = m.ty == T::ModifierDealDamageWatchDrawCard && m.parent.is_some();
+        if m.durability.is_none() && !is_from_zeal {
             traits.learn(m).map_err(|why| format!("{}: {why}", definition.name))?;
         }
     }
@@ -142,7 +152,8 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     let stats = stats_of(ctx, card);
     let usual_reach = if traits.ranged { stats.reach > 8 } else { stats.reach == 1 };
     let usual_speed = if traits.flying { 16 } else { 2 };
-    if (stats.speed, stats.moves, stats.attacks, usual_reach) != (usual_speed, 1, 1, true) {
+    let rounds = if traits.celerity { 2 } else { 1 };
+    if (stats.speed, stats.moves, stats.attacks, usual_reach) != (usual_speed, rounds, rounds, true) {
         return Err(format!("{}: unusual stats: {stats:?}", definition.name));
     }
     let banded: i32 = card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierBanded).filter_map(|m| m.buff_of(Stat::Atk)).sum();
@@ -150,7 +161,15 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     let has_backing = state.board_cards().any(|(_, other)| other.kind == Kind::Unit && is_behind(other.at, card));
     let backed = card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierSituationalBuffSelfIfUnitBehind && has_backing);
     let backed: i32 = backed.flat_map(|m| &m.gives).filter_map(|spec| spec.buff_of(Stat::Atk)).sum();
+    // The aura of an artifact only reaches minions. What a General has like it is counted above.
+    let from_artifact = card.modifiers.iter().filter(|m| m.active && m.from_aura && m.ty == T::Modifier && !card.general);
+    let from_artifact: i32 = from_artifact.filter_map(|m| m.buff_of(Stat::Atk)).sum();
     let ready = !card.exhausted && mine && state.current == me;
+    // A move counts as an attack given up, unless it is the first, and an attack as a move. So there are two rounds.
+    let again = traits.celerity && card.attacks_made == 0 && card.moves_made <= 1;
+    let rounds_over = if again { 0 } else { rounds - 1 };
+    let once = |m: &&duelyst_kernel::types::Modifier| m.active && m.ty == T::PlayerModifierManaModifierOncePerTurn && !m.triggered;
+    let fresh = traits.forges_once && mine && state.general(me).modifiers.iter().any(|m| once(&m));
     Ok(Unit {
         id: card.id,
         name: definition.name.clone(),
@@ -161,12 +180,14 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         arrives: Arrives::Already,
         at: Some(tile_at(card.at)),
         mine,
-        atk: (stats.atk - banded - worn - backed - if traits.bonded { stats.hp - definition.atk } else { 0 }).into(),
+        atk: (stats.atk - banded - worn - backed - from_artifact - if traits.bonded { stats.hp - definition.atk } else { 0 }).into(),
         hp: stats.hp.into(),
         max_hp: stats.max_hp.into(),
         // The enemy's can only become ours too tired to do anything.
-        moved: !ready || card.moves_made > 0 || card.attacks_made > 0,
-        attacked: !ready || card.attacks_made > 0,
+        moved: !ready || card.moves_made > rounds_over || card.attacks_made > rounds_over,
+        attacked: !ready || card.attacks_made > rounds_over,
+        again,
+        fresh,
         most_atk: 0,
         most_hp: 0,
     })
@@ -193,9 +214,6 @@ impl Position {
             return Err("a choice that is still open".into());
         }
         let us = state.player(me);
-        if us.spell_active && us.spell.is_some() {
-            return Err("a Bloodbound Spell".into());
-        }
         let (mut units, mut mana_tiles) = (Vec::new(), Vec::new());
         for (_, card) in state.board_cards() {
             match card.kind {
@@ -237,13 +255,14 @@ impl Position {
             kinds.push(Copies { rule: Rc::new(rule_of(ctx, id)?), in_hand: 0, most: 0, units: Vec::new() });
             Ok(kinds.len() - 1)
         };
+        let fresh = units.iter().filter(|unit| unit.fresh).count() as i32;
         let forges = units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i32;
         let mut coming = Vec::new();
         for card in state.hand_of(me) {
             let card = state.card(card);
             let kind = place_of(&mut kinds, card.id)?;
             let rule = &kinds[kind].rule;
-            let discount = if rule.is_unit { 0 } else { forges.min(rule.cost as i32) };
+            let discount = if rule.is_spell() { (forges + fresh).min(rule.cost as i32) } else { 0 };
             if i64::from(cost_of(ctx, card) + discount) != rule.cost {
                 return Err(format!("{}: a changed cost", rule.name));
             }
@@ -251,9 +270,28 @@ impl Position {
             coming.push(kind);
         }
         let hand = coming.len() as i64;
+        // The Bloodbound Spell is played like a card from the hand, but takes no place in it.
+        let mut bloodbound = None;
+        if let Some(spell) = us.spell.filter(|_| us.spell_active) {
+            let card = state.card(spell);
+            let before = kinds.len();
+            let kind = place_of(&mut kinds, card.id)?;
+            if kind < before || i64::from(cost_of(ctx, card)) != kinds[kind].rule.cost {
+                return Err(format!("{}: a Bloodbound Spell with a changed cost, or also in hand", kinds[kind].rule.name));
+            }
+            kinds[kind].in_hand += 1;
+            coming.push(kind);
+            bloodbound = Some(kind);
+        }
         let deck = us.deck.iter().rev().map(|&card| place_of(&mut kinds, state.card(card).id)).collect::<Known<Vec<usize>>>()?;
         // Only those that can be drawn, by cards that may themselves have to be drawn.
         let (mut played, mut drawn, mut draws, mut largest_hand) = (0, 0, 0, hand);
+        // Blows can draw the whole deck. After that they draw nothing.
+        let mut all_drawn = units.iter().any(|unit| unit.traits.scholar && unit.mine);
+        if all_drawn {
+            coming.extend(&deck);
+            drawn = deck.len();
+        }
         while played < coming.len() {
             let kind = coming[played];
             let rule = kinds[kind].rule.clone();
@@ -263,6 +301,7 @@ impl Position {
                 return Err(format!("{}: no end of cards", rule.name));
             }
             draws += rule.draws();
+            all_drawn |= rule.does().any(|does| *does == Does::Scholar);
             let mut added = rule.draws();
             for (id, count) in rule.gives() {
                 let kind = place_of(&mut kinds, id)?;
@@ -270,13 +309,16 @@ impl Position {
                 added += count;
             }
             largest_hand += (added - 1).max(0);
-            while drawn < deck.len().min(draws as usize) {
+            while drawn < if all_drawn { deck.len() } else { deck.len().min(draws as usize) } {
                 coming.push(deck[drawn]);
                 drawn += 1;
             }
         }
         if draws as usize > deck.len() {
             return Err("drawing from an empty deck".into());
+        }
+        if all_drawn {
+            largest_hand += deck.len() as i64;
         }
         if largest_hand > rules.hand_size as i64 {
             return Err("a hand that can get too full".into());
@@ -288,6 +330,9 @@ impl Position {
         for (kind, copies) in kinds.iter_mut().enumerate() {
             let rule = copies.rule.clone();
             if let Some(gives) = rule.artifact {
+                if copies.most > 1 {
+                    return Err(format!("{}: more than one", rule.name));
+                }
                 artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind) }));
             }
             if rule.is_unit {
@@ -337,6 +382,7 @@ impl Position {
             most_mana,
             mana_tiles,
             worn: artifacts,
+            bloodbound,
             full_durability: rules.artifact_durability.into(),
             could_replace,
         };
@@ -367,17 +413,20 @@ impl Position {
         let readies: i64 = self.does().filter(|(_, does)| **does == Does::Ready).map(|(copies, _)| copies.most).sum();
         let added: i64 = self.does().filter(|(_, does)| **does == Does::AddHealthToAttack).map(|(copies, _)| copies.most).sum();
         let equal = self.has(|does| *does == Does::HealthBecomesAttack);
+        let banners: i64 = self.worn.iter().map(|worn| worn.gives.banner).sum();
         let others = self.units.len() as i64;
         let summons = self.units.iter().filter(|unit| unit.arrives != Arrives::Already).count() as i64;
         for unit in &mut self.units {
             let t = &unit.traits;
-            let grows = |part: fn(&Buff) -> i64| (1 + readies) * part(&t.by_attacking) + others * part(&t.by_deaths) + summons * part(&t.by_summons);
+            let grows = |part: fn(&Buff) -> i64| {
+                (1 + readies) * (1 + i64::from(t.celerity)) * part(&t.by_attacking) + others * part(&t.by_deaths) + summons * part(&t.by_summons)
+            };
             unit.most_atk = unit.atk.max(unit.base.atk) + given.atk + grows(|buff| buff.atk);
             let grown = given.hp + grows(|buff| buff.hp);
             unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
             unit.most_atk += added * unit.most_hp;
             if equal {
-                unit.most_hp = unit.most_hp.max(unit.most_atk + t.zeal + grown);
+                unit.most_hp = unit.most_hp.max(unit.most_atk + t.zeal + banners + grown);
             }
         }
     }
@@ -466,15 +515,28 @@ impl Position {
         if self.worn.iter().any(|worn| worn.gives.leads) && (mine(|t| t.provoke) || exchange || !self.mana_tiles.is_empty() || all(|t| t.restless)) {
             return refuse("a unit that follows our General, with something that hasn't been tried");
         }
-        if self.worn.len() > 1 {
-            return refuse("more than one artifact");
+        const MOST_WORN: usize = 3; // the next takes the place of the oldest
+        if self.worn.len() > MOST_WORN {
+            return refuse("too many artifacts");
+        }
+        if (exchange || copies) && (all(|t| t.celerity || t.forges_once || t.scholar) || self.has(|does| *does == Does::Scholar)) {
+            return refuse("an ability that hasn't been tried with copies or units that change sides");
+        }
+        let scholars = self.units.iter().filter(|unit| unit.traits.scholar).count() as i64;
+        let more_scholars: i64 = self.does().filter(|(_, does)| **does == Does::Scholar).map(|(copies, _)| copies.most).sum();
+        if scholars + more_scholars > 1 {
+            return refuse("two units that draw a card for each blow");
+        }
+        if scholars + more_scholars > 0 && mine(|t| t.trample || t.joined) {
+            return refuse("a card for each blow, with an attack that does more");
         }
         let silence = self.has(|does| *does == Does::Silence);
         let on_ours = |stage: &Stage| {
             let is_theirs = matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. });
             stage.does.contains(&Does::Silence) && !is_theirs
         };
-        let attacks_apart = |t: &Traits| t.ranged || t.frenzy || t.joined || t.trample || t.backstab > 0 || t.by_attacking != Buff::default();
+        let attacks_apart =
+            |t: &Traits| t.celerity || t.ranged || t.frenzy || t.joined || t.trample || t.backstab > 0 || t.by_attacking != Buff::default();
         if self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_ours)) && mine(attacks_apart) {
             return refuse("silence for a unit of ours with its own way to attack");
         }
@@ -482,7 +544,16 @@ impl Position {
             return refuse("silence with changed health or sides");
         }
         let spells = self.kinds.iter().filter(|copies| !copies.rule.is_unit);
-        if self.units.iter().filter(|unit| unit.traits.forges).count() > 1 && spells.clone().any(|copies| copies.rule.cost > 0) {
+        if self.bloodbound.is_some() && self.any_unit(|unit| unit.traits.forges) {
+            return refuse("a Bloodbound Spell that may be cheaper");
+        }
+        let forging = self.units.iter().filter(|unit| unit.traits.forges || unit.traits.forges_once).count();
+        if forging > 1 && self.any_unit(|unit| unit.traits.forges_once) {
+            return refuse("cards made cheaper more than once");
+        }
+        if self.units.iter().filter(|unit| unit.traits.forges || unit.traits.forges_once).count() > 1
+            && spells.clone().any(|copies| copies.rule.cost > 0)
+        {
             return refuse("spells made cheaper more than once");
         }
         Ok(())
@@ -494,17 +565,25 @@ impl Position {
         let cost = |copies: &Copies| if forges && !copies.rule.is_unit { (copies.rule.cost - 1).max(0) } else { copies.rule.cost };
         let mut costs: Vec<i64> = self.kinds.iter().flat_map(|copies| std::iter::repeat_n(cost(copies), copies.most as usize)).collect();
         costs.sort_unstable();
-        let mut mana = self.mana + self.mana_tiles.len() as i64;
+        let once = self.units.iter().filter(|unit| unit.traits.forges_once && unit.mine).count() as i64;
+        let mut mana = self.mana + self.mana_tiles.len() as i64 + once;
         let cards = costs.into_iter().take_while(|cost| {
             mana -= cost;
             mana >= 0
         });
         let cards = cards.count();
-        let readies = self.does().filter(|(_, does)| **does == Does::Ready).map(|(copies, _)| 2 * copies.most as usize).sum::<usize>();
+        let rounds = if self.any_unit(|unit| unit.traits.celerity) { 2 } else { 1 };
+        let readies = self.does().filter(|(_, does)| **does == Does::Ready).map(|(copies, _)| 2 * rounds * copies.most as usize).sum::<usize>();
         // Whoever has Rush is ready as soon as it changes sides.
         let rushing = self.units.iter().filter(|unit| unit.traits.rush && !unit.general).count();
         let exchanges = self.does().filter(|(_, does)| **does == Does::Exchange).map(|(copies, _)| copies.most as usize).sum::<usize>();
         let readies = readies + 2 * rushing * exchanges;
-        cards + readies + self.units.iter().map(|unit| usize::from(!unit.moved) + usize::from(!unit.attacked)).sum::<usize>()
+        cards
+            + readies
+            + self
+                .units
+                .iter()
+                .map(|unit| usize::from(!unit.moved) + usize::from(!unit.attacked) + if unit.again && !unit.attacked { 2 } else { 0 })
+                .sum::<usize>()
     }
 }

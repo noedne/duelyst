@@ -42,8 +42,9 @@ pub struct SeenUnit {
     pub max_hp: i64,
     pub can_move: bool,
     pub can_attack: bool,
-    /// Blast, Flying, attack that follows health, and no fear of Generals.
-    pub given: [bool; 4],
+    /// Blast, Flying, attack that follows health, no fear of Generals, a card for each blow, another round to come, and
+    /// a card still to be made cheaper.
+    pub given: [bool; 7],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -150,9 +151,17 @@ impl Game<'_> {
                     atk: s.atk[u].value(values),
                     hp: s.hp[u].value(values),
                     max_hp: s.max_hp[u].value(values),
-                    can_move: ready && !is(s.moved[u]),
+                    can_move: ready && (!is(s.moved[u]) || is(s.again[u])),
                     can_attack: ready,
-                    given: [s.blast[u], s.flying[u], s.bonded[u], s.unafraid[u]].map(is),
+                    given: [
+                        is(s.blast[u]),
+                        is(s.flying[u]),
+                        is(s.bonded[u]),
+                        is(s.unafraid[u]),
+                        is(s.scholar[u]),
+                        ready && is(s.again[u]),
+                        mine && is(s.fresh[u]) && !is(s.silenced[u]),
+                    ],
                 }
             })
             .collect();
@@ -164,7 +173,7 @@ impl Game<'_> {
             hand: sorted(hand.filter(|(_, held)| *held > 0)),
             mana: s.mana.value(values),
             tiles: sorted(tiles),
-            durability: s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0).collect(),
+            durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
         })
     }
 }
@@ -184,9 +193,12 @@ impl Position {
                 atk: unit.atk,
                 hp: unit.hp,
                 max_hp: unit.max_hp,
-                can_move: unit.mine && !unit.moved && !unit.attacked,
+                can_move: unit.mine && (!unit.moved || unit.again) && !unit.attacked,
                 can_attack: unit.mine && !unit.attacked,
-                given: [unit.traits.blast, unit.traits.flying, unit.traits.bonded, unit.traits.unafraid],
+                given: {
+                    let t = &unit.traits;
+                    [t.blast, t.flying, t.bonded, t.unafraid, t.scholar, unit.mine && !unit.attacked && unit.again, unit.fresh]
+                },
             })
         });
         Seen {
@@ -194,7 +206,7 @@ impl Position {
             hand: sorted(self.kinds.iter().filter(|copies| copies.in_hand > 0).map(|copies| (copies.rule.id, copies.in_hand))),
             mana: self.mana,
             tiles: sorted(self.mana_tiles.iter().copied()),
-            durability: self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0).collect(),
+            durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
         }
     }
 }
@@ -257,8 +269,10 @@ pub fn orders(engine: &Engine, state: &GameState) -> Known<BTreeMap<Order, Vec<G
             Command::Attack { from, to } => {
                 all.insert(Order::Attack(on(from), on(to)), results(engine, state, &command));
             }
-            Command::Play { hand, at } => {
-                let card = state.player(state.current).hand[hand].expect("a card in hand");
+            Command::Play { at, .. } | Command::Spell { at } => {
+                let us = state.player(state.current);
+                let card = if let Command::Play { hand, .. } = command { us.hand[hand] } else { us.spell };
+                let card = card.expect("a card to play");
                 let rule = rule_of(&engine.context, state.card(card).id)?;
                 let is_free = rule.artifact.is_some() || matches!(rule.stages.first(), Some(Stage { pick: Pick::Anywhere, .. }));
                 let tiles = if is_free && !rule.is_unit { Vec::new() } else { vec![on(at)] };
@@ -301,13 +315,22 @@ pub fn commands(engine: &Engine, state: &GameState, order: &Order) -> Option<Vec
         Order::Attack(from, to) => vec![Command::Attack { from: at(*from), to: at(*to) }],
         Order::Play(id, tiles) => {
             let held = &state.player(state.current).hand;
-            let hand = held.iter().position(|card| card.is_some_and(|card| state.card(card).id == *id))?;
+            let hand = held.iter().position(|card| card.is_some_and(|card| state.card(card).id == *id));
+            if hand.is_none() {
+                state.player(state.current).spell.filter(|&spell| state.card(spell).id == *id)?;
+            }
+            let is_it = |command: &Command| match command {
+                Command::Play { hand: other, .. } => Some(*other) == hand,
+                Command::Spell { .. } => hand.is_none(),
+                _ => false,
+            };
             let mut tiles = tiles.iter().copied();
             let first = match tiles.next() {
-                Some(tile) => Command::Play { hand, at: at(tile) },
-                None => {
-                    engine.legal_commands(state).into_iter().find(|command| matches!(command, Command::Play { hand: other, .. } if *other == hand))?
-                }
+                Some(tile) => match hand {
+                    Some(hand) => Command::Play { hand, at: at(tile) },
+                    None => Command::Spell { at: at(tile) },
+                },
+                None => engine.legal_commands(state).into_iter().find(is_it)?,
             };
             [first].into_iter().chain(tiles.map(|tile| Command::Followup { at: at(tile) })).collect()
         }

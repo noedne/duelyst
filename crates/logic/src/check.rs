@@ -53,6 +53,7 @@ pub fn read_line(line: &str) -> Known<Vec<Command>> {
         };
         Some(match words[..] {
             ["play", hand, to] => Command::Play { hand: hand.parse().ok()?, at: at(to)? },
+            ["spell", to] => Command::Spell { at: at(to)? },
             ["choose", to] => Command::Followup { at: at(to)? },
             ["move", from, to] => Command::Move { from: at(from)?, to: at(to)? },
             ["attack", from, to] => Command::Attack { from: at(from)?, to: at(to)? },
@@ -121,6 +122,12 @@ pub fn parts_of(engine: &Engine, start: &GameState, line: &[Command]) -> Known<(
             Command::Play { hand, at } => {
                 let card = state.player(state.current).hand.get(*hand).copied().flatten().ok_or("a card that isn't in hand")?;
                 let id = state.card(card).id;
+                let first = choose(id, 0, None, *at)?;
+                playing = Some((id, 1, first));
+                add(Part::Play(id));
+            }
+            Command::Spell { at } => {
+                let id = state.card(state.player(state.current).spell.ok_or("no Bloodbound Spell")?).id;
                 let first = choose(id, 0, None, *at)?;
                 playing = Some((id, 1, first));
                 add(Part::Play(id));
