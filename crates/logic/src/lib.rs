@@ -8,4 +8,5 @@ pub mod cpsat;
 pub mod model;
 pub mod play;
 pub mod position;
+pub mod random;
 pub mod rules;

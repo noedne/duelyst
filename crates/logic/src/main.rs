@@ -7,6 +7,9 @@
 //!     whether each thing that the line does is needed, or a win without it; --seconds is for each
 //! `logic compare <puzzle.json> <cards.json>`   random lines, to see whether the rules are the engine's
 //!     --seconds=40 --threads=10 --seed=1
+//! `logic random <cards.json>`                  the same, on random positions of all the cards that it accepts
+//!     --seconds=40 --threads=10 --seed=1
+//!     --with=20381                            with this card in each of them, after a change to its rule
 //!
 //! Needs OR-Tools. Unzip its Python package, `pip download --no-deps ortools==10.0.0rc1`, into target/ortools, or set
 //! ORTOOLS to a library with its C interface. Version 9.15 works too, but took ten times as long for one of the proofs.
@@ -18,8 +21,11 @@ use duelyst_logic::compare::{Tally, random_lines};
 use duelyst_logic::cpsat::{Settings, Status, solve};
 use duelyst_logic::play::*;
 use duelyst_logic::position::Position;
+use duelyst_logic::random::{Accepted, Outcome, compare_one};
 use duelyst_logic::rules::{Game, Luck};
-use duelyst_solver::{Puzzle, challenge_engine};
+use duelyst_solver::{Puzzle, challenge_engine, use_challenge_rules};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use std::{env, fs, process, thread};
 
@@ -46,8 +52,13 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     let (options, plain): (Vec<_>, Vec<_>) = args.into_iter().partition(|arg| arg.starts_with("--"));
     let options = Options(options);
-    let [what, puzzle, cards] = &plain[..] else { fail("logic solve|check|compare <puzzle.json> <cards.json>") };
     let read = |path: &str| fs::read_to_string(path).unwrap_or_else(|why| fail(format!("{path}: {why}")));
+    if let [what, cards] = &plain[..]
+        && what == "random"
+    {
+        return compare_random(&read(cards), &options);
+    }
+    let [what, puzzle, cards] = &plain[..] else { fail("logic solve|check|compare <puzzle.json> <cards.json>, or logic random <cards.json>") };
     let mut puzzle: Puzzle = serde_json::from_str(&read(puzzle)).unwrap_or_else(|why| fail(why));
     if puzzle.ends_turn {
         fail("a puzzle where the end of the turn counts");
@@ -185,6 +196,57 @@ fn compare(engine: &Engine, start: &GameState, options: &Options) {
     }
     println!("RESULT {} differences", all.wrong.len());
     if !all.wrong.is_empty() {
+        process::exit(1);
+    }
+}
+
+fn compare_random(cards: &str, options: &Options) {
+    let mut engine = Engine::from_json(cards).unwrap_or_else(|why| fail(why));
+    use_challenge_rules(&mut engine);
+    let accepted = Accepted::read(&engine, cards).unwrap_or_else(|why| fail(why));
+    println!("{} cards are accepted.", accepted.count);
+    let wanted = options.number("with").map(|id| id as u32);
+    if wanted.is_some_and(|id| !accepted.has(id)) {
+        fail("the card of --with isn't accepted");
+    }
+    let time = Duration::from_secs(options.number("seconds").unwrap_or(40) as u64);
+    let threads = options.number("threads").unwrap_or(10);
+    // Seeds are far apart, so that another one gives other positions.
+    let next = AtomicU64::new(options.number("seed").unwrap_or(1) as u64 * 1_000_000);
+    let began = Instant::now();
+    let outcomes: Vec<Outcome> = thread::scope(|scope| {
+        let lane = || {
+            let mut outcomes = Vec::new();
+            while began.elapsed() < time {
+                outcomes.push(compare_one(&engine, &accepted, wanted, next.fetch_add(1, Ordering::Relaxed)));
+            }
+            outcomes
+        };
+        let each: Vec<_> = (0..threads).map(|_| scope.spawn(lane)).collect();
+        each.into_iter().flat_map(|one| one.join().expect("a comparison that doesn't crash")).collect()
+    });
+    let (mut same, mut places, mut orders, mut different) = (0, 0, 0, 0);
+    let mut refused: BTreeMap<String, usize> = BTreeMap::new();
+    for outcome in outcomes {
+        match outcome {
+            Outcome::Same(tally) => {
+                same += 1;
+                places += tally.positions;
+                orders += tally.orders;
+            }
+            Outcome::Refused(why) => *refused.entry(why).or_default() += 1,
+            Outcome::Different(puzzle, why) => {
+                different += 1;
+                if different <= 6 {
+                    println!("{puzzle}\n{why}\n");
+                }
+            }
+        }
+    }
+    println!("refused: {refused:?}");
+    println!("{same} random positions are the same, at {places} places on their lines, {orders} orders compared");
+    println!("RESULT {different} differences");
+    if different > 0 {
         process::exit(1);
     }
 }
