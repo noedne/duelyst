@@ -1,0 +1,76 @@
+{
+ "name": "Stormchasers",
+ "position": {
+  "players": [
+   {
+    "general": 60,
+    "at": {
+     "x": 0,
+     "y": 2
+    },
+    "health": 20,
+    "maxHealth": 25,
+    "mana": 8,
+    "hand": [
+     11165,
+     20406,
+     20415,
+     20419
+    ],
+    "deck": []
+   },
+   {
+    "general": 568,
+    "at": {
+     "x": 7,
+     "y": 4
+    },
+    "health": 8,
+    "maxHealth": 25,
+    "mana": 5
+   }
+  ],
+  "board": [
+   {
+    "id": 11292,
+    "player": 1,
+    "at": {
+     "x": 2,
+     "y": 1
+    }
+   },
+   {
+    "id": 11292,
+    "player": 1,
+    "at": {
+     "x": 2,
+     "y": 3
+    }
+   },
+   {
+    "id": 11192,
+    "player": 2,
+    "at": {
+     "x": 3,
+     "y": 2
+    }
+   },
+   {
+    "id": 61,
+    "player": 2,
+    "at": {
+     "x": 5,
+     "y": 2
+    }
+   },
+   {
+    "id": 11213,
+    "player": 2,
+    "at": {
+     "x": 6,
+     "y": 3
+    }
+   }
+  ]
+ }
+}
