@@ -395,7 +395,7 @@ impl Practising<'_, '_> {
         self.places += 1;
         self.kept += 1;
         let mut choices = Vec::new();
-        if let Some(enemy) = self.enemy_of(&state).map(|enemy| enemy.at).filter(|_| state.current == self.me) {
+        if let Some(enemy) = enemy_of(&state, self.me).map(|enemy| enemy.at).filter(|_| state.current == self.me) {
             for command in self.engine.legal_commands(&state) {
                 let is_worth_trying = match command {
                     Command::EndTurn => self.limits.ends_turn,
@@ -415,14 +415,11 @@ impl Practising<'_, '_> {
         Place { state, score, choices, next: RefCell::default() }
     }
 
-    fn enemy_of<'s>(&self, state: &'s GameState) -> Option<&'s Card> {
-        state.board.iter().map(|&card| state.card(card)).find(|card| card.kind == Kind::Unit && card.general && card.owner != Some(self.me))
-    }
     fn score_of(&self, state: &GameState) -> Score {
         if state.player(self.me).winner {
             return Score::Won;
         }
-        match self.enemy_of(state) {
+        match enemy_of(state, self.me) {
             Some(enemy) if state.status != Status::Over && state.follow_up.is_none() => Score::Short(rate(self.engine, state, self.me, enemy)),
             _ => Score::Lost,
         }
@@ -438,6 +435,11 @@ impl Practising<'_, '_> {
         });
         found.unwrap_or(weights.len() - 1)
     }
+}
+
+/// The other player's general. Looked up each time, since another unit can take over as one.
+pub(crate) fn enemy_of(state: &GameState, me: Player) -> Option<&Card> {
+    state.board.iter().map(|&card| state.card(card)).find(|card| card.kind == Kind::Unit && card.general && card.owner != Some(me))
 }
 
 /// How far from won a position looks, in health of the enemy general.

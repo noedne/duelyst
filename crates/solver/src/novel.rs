@@ -2,11 +2,11 @@
 //!
 //! Best-first width search, by Lipovetzky and Geffner: positions with a fact never seen before come first, then those
 //! with a new pair of facts, then the rest, counted apart for each health of the enemy general. Among equals the one that
-//! practice would rate best comes first. Nothing is cut off.
+//! practice would rate best comes first. Nothing is cut off until there are too many to keep.
 
 use crate::check::{Check, Checked};
-use crate::key::Keys;
-use crate::practise::{Luck, rate, wait_for};
+use crate::key::{Key, Keys};
+use crate::practise::{Luck, enemy_of, rate, wait_for};
 use crate::solve::{Solution, Verdict};
 use duelyst_kernel::Engine;
 use duelyst_kernel::names::ModifierType;
@@ -18,6 +18,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
+use xxhash_rust::xxh3::xxh3_128;
 
 pub struct Novel<'a> {
     /// Only decides between equals and what is drawn, so another seed seldom wins another puzzle.
@@ -26,12 +27,14 @@ pub struct Novel<'a> {
     pub time: Duration,
     pub commands: u64,
     pub ends_turn: bool,
+    /// How many positions to keep for later, at about 400 bytes each. When there are more it drops the worse half.
+    pub room: usize,
     pub checking: Option<&'a AtomicUsize>,
     pub watch: Option<&'a mut dyn FnMut(&Command) -> bool>,
 }
 impl Default for Novel<'_> {
     fn default() -> Self {
-        Novel { seed: 1, time: Duration::from_secs(60), commands: u64::MAX, ends_turn: false, checking: None, watch: None }
+        Novel { seed: 1, time: Duration::from_secs(60), commands: u64::MAX, ends_turn: false, room: 1_000_000, checking: None, watch: None }
     }
 }
 
@@ -97,6 +100,12 @@ impl Seen {
     }
 }
 
+/// Which commands on the way drew something at random, and where, as one number. 0 if none did.
+type Draws = u128;
+fn with_draw(before: Draws, position: Key, command: &Command) -> Draws {
+    xxh3_128(format!("{before} {position} {command:?}").as_bytes())
+}
+
 /// The commands that led somewhere, last first.
 struct Line(Option<(Rc<Line>, Command)>);
 impl Line {
@@ -115,6 +124,7 @@ struct Node {
     from: Rc<GameState>,
     by: Option<Command>,
     line: Rc<Line>,
+    draws: Draws,
     facts: Vec<u16>,
     health: i32,
 }
@@ -169,20 +179,23 @@ pub fn explore(engine: &Engine, start: &GameState, mut limits: Novel) -> Solutio
     let me = start.current;
     let mut solution = Solution { result: Verdict::Unknown, plan: None, steps: 0, positions: 0, took: Duration::ZERO, unchecked: false };
     let units = || start.board.iter().copied().filter(|&index| start.card(index).kind == Kind::Unit);
-    let Some(enemy) = units().find(|&index| start.card(index).general && start.card(index).owner != Some(me)) else { return solution };
-    let health_in = |state: &GameState| stats_of(&engine.context, state.card(enemy)).hp;
+    let Some(enemy) = enemy_of(start, me) else { return solution };
+    let health_of = |enemy: &Card| stats_of(&engine.context, enemy).hp;
     let mut rng = limits.seed.wrapping_mul(7919).wrapping_add(1);
     let mut keys = Keys::default();
     let mut facts = Facts { engine, me, first: units().collect(), known: HashMap::new() };
-    let mut seen: HashMap<i32, Seen> = HashMap::new();
-    let mut known = HashSet::from([keys.of(start)]);
-    let first = Node { from: Rc::new(start.clone()), by: None, line: Rc::new(Line(None)), facts: facts.of(start), health: health_in(start) };
-    seen.entry(first.health).or_default().novelty(&first.facts, None);
-    let mut nodes = vec![Some(first)];
+    let mut seen: HashMap<(i32, bool), Seen> = HashMap::new();
+    // The same position with other draws behind it may be certain where this one was lucky, so both count.
+    let mut known: HashSet<(Key, Draws)> = HashSet::from([(keys.of(start), 0)]);
+    let first =
+        Node { from: Rc::new(start.clone()), by: None, line: Rc::new(Line(None)), draws: 0, facts: facts.of(start), health: health_of(enemy) };
+    seen.entry((first.health, false)).or_default().novelty(&first.facts, None);
+    let mut nodes = HashMap::from([(0, first)]);
+    let mut made = 1;
     // By novelty, then rating, then commands so far, then at random.
     let mut open = BinaryHeap::from([Reverse((1, 0, 0, 0, 0))]);
     'search: while let Some(Reverse((_, _, depth, _, place))) = open.pop() {
-        let Node { from, by, line, facts: before, health } = nodes[place].take().expect("opened once");
+        let Node { from, by, line, draws: earlier, facts: before, health } = nodes.remove(&place).expect("opened once");
         solution.positions += 1;
         let (state, line) = match by {
             None => (from, line),
@@ -222,20 +235,33 @@ pub fn explore(engine: &Engine, start: &GameState, mut limits: Novel) -> Solutio
                 }
                 continue;
             }
-            if after.status == Status::Over || after.current != me || !known.insert(keys.of(&after)) {
+            let Some(enemy) = enemy_of(&after, me).filter(|_| after.status != Status::Over && after.current == me) else { continue };
+            let draws = if luck.used { with_draw(earlier, keys.of(&state), &command) } else { earlier };
+            let key = keys.of(&after);
+            if known.contains(&(key, 0)) || !known.insert((key, draws)) {
                 continue;
             }
-            let (now, facts) = (health_in(&after), facts.of(&after));
-            let novelty = seen.entry(now).or_default().novelty(&facts, (now == health).then_some(&before));
-            let rating = (rate(engine, &after, me, after.card(enemy)) * 20.0) as i64;
+            let (now, facts) = (health_of(enemy), facts.of(&after));
+            let novelty =
+                seen.entry((now, draws != 0)).or_default().novelty(&facts, (now == health && (earlier != 0) == (draws != 0)).then_some(&before));
+            let rating = (rate(engine, &after, me, enemy) * 20.0) as i64;
             let (next, _) = next_random(rng);
             rng = next;
-            open.push(Reverse((novelty, rating, depth + 1, rng, nodes.len())));
-            nodes.push(Some(if luck.used {
-                Node { from: Rc::new(after), by: None, line: Rc::new(Line(Some((line.clone(), command)))), facts, health: now }
+            open.push(Reverse((novelty, rating, depth + 1, rng, made)));
+            let node = if luck.used {
+                Node { from: Rc::new(after), by: None, line: Rc::new(Line(Some((line.clone(), command)))), draws, facts, health: now }
             } else {
-                Node { from: state.clone(), by: Some(command), line: line.clone(), facts, health: now }
-            }));
+                Node { from: state.clone(), by: Some(command), line: line.clone(), draws, facts, health: now }
+            };
+            nodes.insert(made, node);
+            made += 1;
+            if open.len() > limits.room {
+                let mut best = open.into_sorted_vec(); // the worst first, as they are reversed
+                for Reverse((.., place)) in best.drain(..limits.room / 2) {
+                    nodes.remove(&place);
+                }
+                open = best.into();
+            }
         }
     }
     solution.took = began.elapsed();

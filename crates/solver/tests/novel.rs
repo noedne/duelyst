@@ -1,6 +1,6 @@
 mod common;
 
-use common::{engine, held_back, second_engine, second_puzzles, wins};
+use common::{answered, engine, held_back, second_engine, second_puzzles, wins};
 use duelyst_solver::{Novel, Verdict, explore};
 
 #[test]
@@ -44,4 +44,18 @@ fn stops_at_its_limit_of_commands_or_when_told_to() {
     };
     let found = explore(&engine, &start, Novel { watch: Some(&mut watch), ..Default::default() });
     assert_eq!((found.result, found.steps), (Verdict::Unknown, 9));
+}
+
+#[test]
+fn answers_small_positions_right_with_little_room_too() {
+    let engine = engine();
+    for puzzle in answered() {
+        let start = engine.create_position(&puzzle.position, None).unwrap();
+        for room in [100, 1_000_000] {
+            let found = explore(&engine, &start, Novel { commands: 20_000, room, ..Default::default() });
+            if let Some(plan) = found.plan {
+                assert!(puzzle.wins && wins(&engine, &start, &plan), "{}", puzzle.name);
+            }
+        }
+    }
 }
