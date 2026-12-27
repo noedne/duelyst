@@ -78,6 +78,33 @@ test('a rooted minion stays where it is, until it is dispelled', () => {
   assert.ok(mayMove(play(setup, { type: 'play', hand: 0, at: at(3, 3) }, { type: 'followup', at: at(4, 3) }).state));
 });
 
+test('a minion that was given Frenzy hits all around it, until it is dispelled', () => {
+  const squire = (x: number, y: number) => ({ id: CARD.SkyrockGolem, player: 2 as const, at: at(x, y) });
+  const setup = position({ hand: [CARD.EphemeralShroud] }, {}, [{ id: CARD.SilverguardSquire, player: 1, at: at(4, 3), frenzy: true }, squire(5, 3), squire(4, 4)]);
+  const attack: Command = { type: 'attack', from: at(4, 3), to: at(5, 3) };
+  assert.equal(stats(play(setup, attack).state, at(4, 4)), '3/1 of 2');
+  const dispel: Command[] = [{ type: 'play', hand: 0, at: at(3, 3) }, { type: 'followup', at: at(4, 3) }];
+  assert.equal(stats(play(setup, ...dispel, attack).state, at(4, 4)), '3/2 of 2');
+});
+
+test('a minion that was given a Dying Wish summons that, unless it is dispelled', () => {
+  const doomed = { id: CARD.SilverguardSquire, player: 2 as const, at: at(4, 3), health: 1, dyingWish: CARD.SkyrockGolem };
+  const setup = position({ hand: [CARD.PhoenixFire, CARD.EphemeralShroud] }, {}, [doomed]);
+  const fire: Command = { type: 'play', hand: 0, at: at(4, 3) };
+  assert.equal(unitAt(play(setup, fire).state, at(4, 3))!.id, CARD.SkyrockGolem);
+  assert.equal(unitAt(play(setup, { type: 'play', hand: 1, at: at(3, 3) }, { type: 'followup', at: at(4, 3) }, fire).state, at(4, 3)), undefined);
+});
+
+test('spells that cost more do so until the turn ends', () => {
+  const setup = position({ mana: 6, hand: [CARD.PhoenixFire, CARD.PhoenixFire, CARD.SilverguardSquire], spellCost: 2, spellReady: true }, {});
+  const fire = (hand: number): Command => ({ type: 'play', hand, at: at(6, 2) });
+  const { state } = play(setup, fire(0));
+  assert.equal(state.players[0].mana, 6 - 4);
+  assert.ok(!engine.legalCommands(state).some((c) => c.type === 'spell' || (c.type === 'play' && c.hand === 1)));
+  assert.ok(engine.legalCommands(state).some((c) => c.type === 'play' && c.hand === 2));
+  assert.equal(play(setup, fire(0), { type: 'endTurn' }, { type: 'endTurn' }, fire(1)).state.players[0].mana, 7 - 2);
+});
+
 test('a spent mana tile gives nothing, and a unit may stand on it', () => {
   const setup = position({ mana: 3 }, {}, [
     { id: 40001, at: at(3, 2), spent: true }, { id: 40001, at: at(4, 4), spent: true }, { id: CARD.SilverguardSquire, player: 1, at: at(4, 4) },
@@ -222,6 +249,11 @@ test('what no game could contain is refused', () => {
     [/taken the mana/, position({}, {}, [{ id: 40001, at: at(2, 2) }])],
     [/has no stats/, position({}, {}, [{ id: 40001, at: at(3, 3), health: 1 }])],
     [/can't provoke or move/, position({}, {}, [{ id: 40001, at: at(3, 3), rooted: true }])],
+    [/can't attack or die/, position({}, {}, [{ id: 40001, at: at(3, 3), frenzy: true }])],
+    [/can't attack or die/, position({}, {}, [{ id: 40001, at: at(3, 3), dyingWish: CARD.SilverguardSquire }])],
+    [/can't be summoned by a Dying Wish/, position({}, {}, [{ ...squire, dyingWish: CARD.TrueStrike }])],
+    [/can't be summoned by a Dying Wish/, position({}, {}, [{ ...squire, dyingWish: CARD.KaleosXaan }])],
+    [/cost 0 more/, position({ spellCost: 0 }, {})],
     [/holds no mana/, position({}, {}, [{ ...squire, spent: true }])],
     [/nothing to trigger/, position({ artifacts: [{ id: CARD.SunstoneBracers, triggered: 1 }] }, {})],
     [/triggered -1 times/, position({ artifacts: [{ id: CARD.SoulGrimwar, triggered: -1 }] }, {})],

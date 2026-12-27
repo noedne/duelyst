@@ -13,7 +13,7 @@
     "test": "node scripts/test.ts",
     "parity": "node packages/parity/src/cli.ts",
     "extract-cards": "node packages/cards/scripts/extract.cjs",
-    "solve": "node scripts/export-cards.ts && cargo run --release -p duelyst-solver --",
+    "solve": "node scripts/export-cards.ts && node scripts/export-cards.ts --duelyst2 && cargo run --release -p duelyst-solver --",
     "export-cards": "node scripts/export-cards.ts",
     "test:quick": "node scripts/test.ts --quick",
     "record": "node packages/parity/src/record.ts",

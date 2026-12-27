@@ -33,7 +33,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run mutate:random` | make up small bugs on the lines changed since main, plant them, and list those that nothing notices. `-- 50` for 50 from anywhere, `-- spells.ts:120` for one line |
 | `npm run bench` | time the kernel by itself. Its fingerprint must not change when only speed should |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
-| `npm run solve -- Magmar 20` | solve the original's puzzles with this in their name, for at most 20 seconds each. Needs `cargo` |
+| `npm run solve -- Magmar 20` | solve the original's puzzles with this in their name, for at most 20 seconds each, or Duelyst II's with `--duelyst2`. Needs `cargo` |
 | `npm run export-cards` | write the cards, the random-pick pool and the rules to `out/cards.json`, for tools that aren't TypeScript |
 | `npm run extract-cards` | refresh printed stats and the card names in `names.ts` after adding IDs to `packages/cards/scripts/extract.cjs` |
 

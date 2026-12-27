@@ -1601,6 +1601,7 @@ pub struct PlayerSetup {
     pub artifacts: Vec<WornSetup>,
     #[serde(default)]
     pub spell_ready: bool,
+    pub spell_cost: Option<i32>,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1612,7 +1613,7 @@ pub struct PlacedBuffs {
 }
 /// A minion, a building or a tile.
 #[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlacedCard {
     pub id: u32,
     /// 1 or 2. Left out for a mana tile, which is nobody's.
@@ -1622,6 +1623,8 @@ pub struct PlacedCard {
     pub buffs: Option<PlacedBuffs>,
     pub provoke: Option<bool>,
     pub rooted: Option<bool>,
+    pub frenzy: Option<bool>,
+    pub dying_wish: Option<u32>,
     pub spent: Option<bool>,
     pub exhausted: Option<bool>,
 }

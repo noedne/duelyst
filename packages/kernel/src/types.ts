@@ -1270,6 +1270,8 @@ export interface PlayerSetup {
   artifacts?: { id: number; durability?: number; triggered?: number }[];
   /** Whether the Bloodbound Spell can be cast now. */
   spellReady?: boolean;
+  /** How much more each of its spells costs until its turn ends, as after Keshrai Fanblade. */
+  spellCost?: number;
 }
 
 /** A minion, a building or a tile. */
@@ -1286,6 +1288,10 @@ export interface PlacedCard {
   provoke?: boolean;
   /** Set for a minion that can't move, as after Sand Trap. Can be dispelled. */
   rooted?: boolean;
+  /** Set for a minion that was given Frenzy. Can be dispelled. */
+  frenzy?: boolean;
+  /** ID of what it summons in its place as it dies, for a minion that was given such a Dying Wish. Can be dispelled. */
+  dyingWish?: number;
   /** Set for a mana tile that has been used. */
   spent?: boolean;
   /** Set for a minion that can't act this turn. */

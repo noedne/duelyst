@@ -8,6 +8,9 @@ const Bond = require('app/sdk/modifiers/modifierBond');
 const Intensify = require('app/sdk/modifiers/modifierIntensify');
 const Provoke = require('app/sdk/modifiers/modifierProvoke');
 const DeathWatchBuffSelf = require('app/sdk/modifiers/modifierDeathWatchBuffSelf');
+const DyingWishSpawnEntity = require('app/sdk/modifiers/modifierDyingWishSpawnEntity');
+const Frenzy = require('app/sdk/modifiers/modifierFrenzy');
+const ManaModifier = require('app/sdk/playerModifiers/playerModifierManaModifier');
 const SummonFromHand = require('app/sdk/modifiers/modifierOnSummonFromHand');
 
 /**
@@ -66,7 +69,7 @@ function setUpPosition(session, { players, board = [] }) {
       }
     }
   });
-  for (const { id, player: owner, at, health: wanted, buffs, provoke = false, rooted = false, spent = false, exhausted = false } of board) {
+  for (const { id, player: owner, at, health: wanted, buffs, provoke = false, rooted = false, frenzy = false, dyingWish, spent = false, exhausted = false } of board) {
     const card = create(id, owner === undefined ? null : `p${owner}`);
     session.applyCardToBoard(card, at.x, at.y);
     if (spent) card.getModifierByType('ModifierCollectableBonusMana').onDepleted(); // as the original's own puzzle does
@@ -77,8 +80,16 @@ function setUpPosition(session, { players, board = [] }) {
       const stuck = { attributeBuffs: { speed: 0 }, attributeBuffsAbsolute: ['speed'], attributeBuffsFixed: ['speed'] };
       session.applyModifierContextObject({ ...SDK.Modifier.createContextObjectOnBoard(), ...stuck }, card);
     }
+    if (frenzy) session.applyModifierContextObject(Frenzy.createContextObject(), card);
+    if (dyingWish !== undefined) session.applyModifierContextObject(DyingWishSpawnEntity.createContextObject({ id: dyingWish }), card);
     if (wanted !== undefined) health.push({ card, wanted });
   }
+  session.players.forEach((_, i) => {
+    const { spellCost } = players[/** @type {0 | 1} */ (i)];
+    if (spellCost === undefined) return;
+    const dearer = ManaModifier.createCostChangeContextObject(spellCost, SDK.CardType.Spell); // as Keshrai Fanblade does
+    session.applyModifierContextObject({ ...dearer, durationEndTurn: 1, auraIncludeSignatureCards: true }, /** @type {Card} */ (generals[i]));
+  });
 
   // What these do, they did when their unit arrived. The original's puzzles let them go off again.
   for (const modifier of Object.values(session.modifiersByIndex)) {

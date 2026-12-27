@@ -131,6 +131,19 @@ fn stuck() -> ModifierSpec {
     }
 }
 
+/// As Keshrai Fanblade does. This is the turn that it ends with.
+fn dearer_spells(more: i32) -> ModifierSpec {
+    let change = ModifierSpec { buffs: Some(Buffs::of(&[(Stat::ManaCost, more)])), ..ModifierSpec::new(T::ModifierManaCostChange) };
+    let aura = Aura {
+        to: Side::Ally,
+        kind: Some(Kind::Spell),
+        reaches: vec![Location::Hand, Location::Spell],
+        grants: vec![Arc::new(change)],
+        ..Aura::default()
+    };
+    ModifierSpec { bonus_mana: Some(0), duration_end_turn: Some(1), aura: Some(Box::new(aura)), ..ModifierSpec::new(T::PlayerModifierManaModifier) }
+}
+
 fn create_mana_tile(r: &mut R) -> Ix {
     create_tile(r, MANA_TILE_ID, ModifierSpec::new(T::ModifierCollectableBonusMana))
 }
@@ -183,7 +196,7 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
             wear(r, owner, worn, n as i32 - 10);
         }
     }
-    for PlacedCard { id, player, at, health: wanted, buffs, provoke, rooted, spent, exhausted } in &setup.board {
+    for PlacedCard { id, player, at, health: wanted, buffs, provoke, rooted, frenzy, dying_wish, spent, exhausted } in &setup.board {
         let card = if *id == MANA_TILE_ID { create_mana_tile(r) } else { create_card(r, *id, u8::from(*player == Some(2)), Vec::new()) };
         if *spent == Some(true) {
             r.card_mut(card).unattached.clear();
@@ -201,7 +214,19 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
         if *rooted == Some(true) {
             apply(r, card, stuck());
         }
+        if *frenzy == Some(true) {
+            apply(r, card, crate::keywords::frenzy());
+        }
+        if dying_wish.is_some() {
+            apply(r, card, ModifierSpec { summon: *dying_wish, ..ModifierSpec::new(T::ModifierDyingWishSpawnEntity) });
+        }
         health.extend(wanted.map(|wanted| (card, wanted)));
+    }
+    for owner in [0, 1] {
+        if let Some(more) = players[owner as usize].spell_cost {
+            let general = r.state.general_of(owner);
+            apply(r, general, dearer_spells(more));
+        }
     }
     for card in r.state.all_cards().filter(|&card| r.card(card).played).collect::<Vec<_>>() {
         // Bond and Intensify act as they start working, so they have done that already. Opening Gambits see to this themselves.
@@ -297,6 +322,7 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
         check(is_general(own.general), || format!("card {} is not a general", own.general))?;
         place(Kind::Unit, own.at)?;
         check(own.health.is_none_or(|n| n >= 1) && own.max_health.is_none_or(|n| n >= 1), || "a general needs at least 1 health".into())?;
+        check(own.spell_cost.is_none_or(|n| n >= 1), || format!("spells that cost {} more", own.spell_cost.unwrap_or(0)))?;
         check((0..=rules.max_mana).contains(&own.mana), || format!("{} mana", own.mana))?;
         check(own.hand.len() <= rules.hand_size, || format!("{} cards in a hand", own.hand.len()))?;
         for &id in own.hand.iter().chain(&own.deck) {
@@ -312,7 +338,7 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
             check((1..=rules.artifact_durability).contains(&durability), || format!("an artifact with durability {durability}"))?;
         }
     }
-    for &PlacedCard { id, player, at, health, ref buffs, provoke, rooted, spent, exhausted } in &setup.board {
+    for &PlacedCard { id, player, at, health, ref buffs, provoke, rooted, frenzy, dying_wish, spent, exhausted } in &setup.board {
         let kind = kind_of(id)?;
         check(matches!(kind, Kind::Unit | Kind::Tile), || format!("card {id} can't stay on the board"))?;
         check(kind != Kind::Unit || !is_general(id), || format!("a second general, card {id}"))?;
@@ -322,6 +348,10 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
         check(player.is_none_or(|p| p == 1 || p == 2), || "a player other than 1 and 2".into())?;
         check(kind != Kind::Tile || (health.is_none() && buffs.is_none() && exhausted.is_none()), || format!("tile {id} has no stats"))?;
         check(kind != Kind::Tile || (provoke.is_none() && rooted.is_none()), || format!("tile {id} can't provoke or move"))?;
+        check(kind != Kind::Tile || (frenzy.is_none() && dying_wish.is_none()), || format!("tile {id} can't attack or die"))?;
+        if let Some(wish) = dying_wish {
+            check(kind_of(wish)? == Kind::Unit && !is_general(wish), || format!("card {wish} can't be summoned by a Dying Wish"))?;
+        }
         check(spent.is_none() || id == MANA_TILE_ID, || format!("card {id} holds no mana to use"))?;
         check(health.is_none_or(|n| n >= 1), || format!("card {id} has {} health", health.unwrap_or(0)))?;
         place(kind, at)?;

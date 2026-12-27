@@ -2,15 +2,18 @@
 //
 //   DUELYST2=<checkout> node packages/duelyst2/src/record.ts <file> <first seed> <games> [card...]
 //       DUELYST2_COMMANDS is the most commands in a game, 200 if left out
+//   DUELYST2=<checkout> node packages/duelyst2/src/record.ts --puzzles <games>
+//       recorded/puzzles.jsonl again: the solution of each puzzle, and so many random games from where it starts.
+//       Also recorded/scenes.jsonl, from scenes.ts
 //   DUELYST2=<checkout> node packages/duelyst2/src/record.ts --why <file> <line> <command>
 //       what the Rust kernel does differently there, as `cargo run -p duelyst-parity` names it
 
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { availableParallelism, freemem } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Recording } from '../../parity/src/recording.ts';
-import type { Played } from './reference.ts';
+import type { Played, Puzzle } from './reference.ts';
 
 const { DUELYST2, DUELYST2_COMMANDS = '200' } = process.env;
 if (!DUELYST2) throw new Error('Set DUELYST2 to a checkout of Duelyst II');
@@ -30,10 +33,25 @@ function differences(reference: unknown, rust: unknown, path = ''): string[] {
   return [`${path}: reference ${JSON.stringify(reference)?.slice(0, 200)} / rust ${JSON.stringify(rust)?.slice(0, 200)}`];
 }
 
+// The game swallows errors that nobody catches, and then all looks well.
+process.on('uncaughtExceptionMonitor', (error) => { writeSync(2, `${error.stack}\n`); process.exit(1); });
 const say = console.log;
 console.log = () => {}; // some cards write what they do, which would end up among the games
 
-if (args[0] === '--worker') {
+const puzzles = () => ['puzzles', 'unsolved-puzzles'].flatMap((name) => JSON.parse(readFileSync(join(import.meta.dirname, `../${name}.json`), 'utf8')) as Puzzle[]);
+
+if (args[0] === '--scene-worker') {
+  const [{ playScene }, { SCENES }] = [await import('./reference.ts'), await import('./scenes.ts')];
+  for (const scene of SCENES) process.stdout.write(`${JSON.stringify(playScene(scene).recording)}\n`);
+} else if (args[0] === '--puzzle-worker') {
+  const { playPuzzle } = await import('./reference.ts');
+  const [first, step, games] = args.slice(1).map(Number) as [number, number, number];
+  for (const [i, puzzle] of puzzles().entries()) {
+    if (i % step !== first) continue;
+    // Seeds are different for each puzzle, and in its order.
+    for (let n = 0; n <= games; n += 1) process.stdout.write(`${JSON.stringify({ ...playPuzzle(puzzle, n && i * 1000 + n), at: i * 1000 + n })}\n`);
+  }
+} else if (args[0] === '--worker') {
   const { playRandomly } = await import('./reference.ts');
   const [first, step, end, ...only] = args.slice(1).map(Number) as [number, number, number, ...number[]];
   for (let seed = first; seed < end; seed += step) process.stdout.write(`${JSON.stringify(playRandomly(seed, only, Number(DUELYST2_COMMANDS)))}\n`);
@@ -66,23 +84,28 @@ if (args[0] === '--worker') {
   }
   say(differences(seen, rust).slice(0, 12).join('\n'));
 } else {
-  const [file = '', first = '1', games = '100', ...only] = args;
+  const isPuzzles = args[0] === '--puzzles';
+  if (isPuzzles) {
+    const scenes = execFileSync(process.execPath, ['--stack-size=8000', import.meta.filename, '--scene-worker'], { env });
+    writeFileSync(join(import.meta.dirname, '../recorded/scenes.jsonl'), scenes);
+  }
+  const [file = '', first = '1', games = '100', ...only] = isPuzzles ? [join(import.meta.dirname, '../recorded/puzzles.jsonl'), '0', args[1] ?? '3'] : args;
   const end = Number(first) + Number(games);
   const EACH = 1e9; // bytes that a worker can come to need
-  const workers = Math.max(1, Math.min(availableParallelism() - 2, Number(games), Math.floor((freemem() * 0.9) / EACH)));
-  const found: Played[] = [];
+  const workers = Math.max(1, Math.min(availableParallelism() - 2, isPuzzles ? puzzles().length : Number(games), Math.floor((freemem() * 0.9) / EACH)));
+  const found: (Played & { at?: number })[] = [];
   await Promise.all(Array.from({ length: workers }, (_, i) => new Promise<void>((done, fail) => {
-    const range = [Number(first) + i, workers, end].map(String);
-    const run = spawn(process.execPath, ['--stack-size=8000', import.meta.filename, '--worker', ...range, ...only], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+    const range = [isPuzzles ? '--puzzle-worker' : '--worker', ...[Number(first) + i, workers, isPuzzles ? Number(games) : end].map(String)];
+    const run = spawn(process.execPath, ['--stack-size=8000', import.meta.filename, ...range, ...only], { env, stdio: ['ignore', 'pipe', 'inherit'] });
     let text = '';
     run.stdout.on('data', (data) => { text += data; });
     run.on('close', (status) => {
       if (status !== 0) { fail(new Error(`A worker failed, with status ${status}`)); return; }
-      found.push(...text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Played));
+      found.push(...text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Played & { at?: number }));
       done();
     });
   })));
-  found.sort((a, b) => a.recording.seed - b.recording.seed);
+  found.sort((a, b) => (a.at ?? a.recording.seed) - (b.at ?? b.recording.seed));
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, found.map(({ recording }) => `${JSON.stringify(recording)}\n`).join(''));
   for (const { recording, crash } of found) if (crash) say(`seed ${recording.seed}: the reference crashed after ${recording.commands.length} commands: ${crash}`);

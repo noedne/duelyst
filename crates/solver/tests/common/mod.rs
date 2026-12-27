@@ -37,18 +37,25 @@ pub fn engine_for(puzzle: &Puzzle) -> Engine {
     duelyst_solver::challenge_engine(&read("out/cards.json"), puzzle).unwrap_or_else(|why| panic!("{}: {why}", puzzle.name))
 }
 fn puzzles_in(file: &str) -> Vec<Puzzle> {
-    read_puzzles(&[&read(&format!("packages/parity/{file}"))]).unwrap()
+    read_puzzles(&[&read(&format!("packages/{file}"))]).unwrap()
 }
 pub fn puzzles() -> Vec<Puzzle> {
-    puzzles_in("puzzles.json")
+    puzzles_in("parity/puzzles.json")
 }
 /// The original's puzzles that its tests don't solve, so nothing says that they can be won.
 pub fn unsolved_puzzles() -> Vec<Puzzle> {
-    puzzles_in("unsolved-puzzles.json")
+    puzzles_in("parity/unsolved-puzzles.json")
 }
 /// Those of the original's that need older cards or another number on the board, with a line that wins.
 pub fn changed_puzzles() -> Vec<Puzzle> {
-    puzzles_in("changed-puzzles.json")
+    puzzles_in("parity/changed-puzzles.json")
+}
+/// Duelyst II's, those with a line that wins first.
+pub fn second_puzzles() -> Vec<Puzzle> {
+    [puzzles_in("duelyst2/puzzles.json"), puzzles_in("duelyst2/unsolved-puzzles.json")].concat()
+}
+pub fn second_engine(puzzle: &Puzzle) -> Engine {
+    duelyst_solver::challenge_engine(&read("out/duelyst2.json"), puzzle).unwrap_or_else(|why| panic!("{}: {why}", puzzle.name))
 }
 pub fn all_puzzles() -> Vec<Puzzle> {
     [puzzles(), unsolved_puzzles(), changed_puzzles()].concat()

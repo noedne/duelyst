@@ -53,6 +53,8 @@ fn small_position(engine: &Engine, seed: u32) -> PositionSetup {
             buffs: None,
             provoke: None,
             rooted: None,
+            frenzy: None,
+            dying_wish: None,
             spent: None,
             exhausted: None,
         }
@@ -68,6 +70,7 @@ fn small_position(engine: &Engine, seed: u32) -> PositionSetup {
         deck: vec![dice.pick(&cards).id],
         artifacts: Vec::new(),
         spell_ready: false,
+        spell_cost: None,
     };
     let mine = player(101, at(3, 2), 20, Vec::new());
     let theirs = player(1, at(5, 2), 2, Vec::new());
@@ -153,6 +156,8 @@ fn a_win_that_needs_spells_in_a_certain_order_is_not_ruled_out_by_the_other_orde
         buffs: None,
         provoke: None,
         rooted: None,
+        frenzy: None,
+        dying_wish: None,
         spent: None,
         exhausted: None,
     };
@@ -225,6 +230,8 @@ fn a_win_must_work_whatever_is_drawn() {
             buffs: None,
             provoke: None,
             rooted: None,
+            frenzy: None,
+            dying_wish: None,
             spent: None,
             exhausted: None,
         };
