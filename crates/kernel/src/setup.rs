@@ -131,8 +131,8 @@ fn stuck() -> ModifierSpec {
     }
 }
 
-/// As Keshrai Fanblade does. This is the turn that it ends with.
-fn dearer_spells(more: i32) -> ModifierSpec {
+/// As Keshrai Fanblade does. It ends with its owner's first turn, and the second player's comes after the other's.
+fn dearer_spells(owner: Player, more: i32) -> ModifierSpec {
     let change = ModifierSpec { buffs: Some(Buffs::of(&[(Stat::ManaCost, more)])), ..ModifierSpec::new(T::ModifierManaCostChange) };
     let aura = Aura {
         to: Side::Ally,
@@ -141,7 +141,7 @@ fn dearer_spells(more: i32) -> ModifierSpec {
         grants: vec![Arc::new(change)],
         ..Aura::default()
     };
-    ModifierSpec { bonus_mana: Some(0), duration_end_turn: Some(1), aura: Some(Box::new(aura)), ..ModifierSpec::new(T::PlayerModifierManaModifier) }
+    ModifierSpec { bonus_mana: Some(0), duration_end_turn: Some(i32::from(owner) + 1), aura: Some(Box::new(aura)), ..ModifierSpec::new(T::PlayerModifierManaModifier) }
 }
 
 fn create_mana_tile(r: &mut R) -> Ix {
@@ -225,7 +225,7 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
     for owner in [0, 1] {
         if let Some(more) = players[owner as usize].spell_cost {
             let general = r.state.general_of(owner);
-            apply(r, general, dearer_spells(more));
+            apply(r, general, dearer_spells(owner, more));
         }
     }
     for card in r.state.all_cards().filter(|&card| r.card(card).played).collect::<Vec<_>>() {

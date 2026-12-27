@@ -1270,7 +1270,7 @@ export interface PlayerSetup {
   artifacts?: { id: number; durability?: number; triggered?: number }[];
   /** Whether the Bloodbound Spell can be cast now. */
   spellReady?: boolean;
-  /** How much more each of its spells costs until its turn ends, as after Keshrai Fanblade. */
+  /** How much more each of its spells costs until its first turn ends, as after Keshrai Fanblade. */
   spellCost?: number;
 }
 
