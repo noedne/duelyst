@@ -259,6 +259,27 @@ fn curses_and_creep_are_the_same() {
     same_as_the_engine(&puzzle, FIRST);
 }
 #[test]
+fn curses_that_do_more_are_refused() {
+    const GRASP_OF_AGONY: u32 = 20469; // on any unit, also ours
+    const LIONHEART_BLESSING: u32 = 20410;
+    const FIREWHIRL: u32 = 20557;
+    const FROSTBONE_NAGA: u32 = 11207;
+    const CELESTIAL_PHANTOM: u32 = 171;
+    let read = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small((8, 4, 20), hand, board);
+        (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+        let (engine, start) = set_up(&puzzle, SECOND);
+        Position::read(&engine, &start).map(|_| ())
+    };
+    assert_eq!(read(&[GRASP_OF_AGONY], &[]), Ok(()));
+    for (other, why) in [(LIONHEART_BLESSING, "a card for each blow"), (FIREWHIRL, "turn before"), (FROSTBONE_NAGA, "hurts as it arrives")] {
+        assert_eq!(read(&[other], &[]), Ok(()));
+        let refused = read(&[GRASP_OF_AGONY, other], &[]).unwrap_err();
+        assert!(refused.contains("curse") && refused.contains(why), "{refused}");
+    }
+    assert!(read(&[GRASP_OF_AGONY], &[(CELESTIAL_PHANTOM, 2, 4, 2)]).unwrap_err().contains("whose blows kill"));
+}
+#[test]
 fn creep_and_curses_kill_as_the_turn_ends() {
     if is_missing() {
         return;

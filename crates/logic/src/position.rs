@@ -583,6 +583,10 @@ impl Position {
             stage.does.iter().any(|does| matches!(does, Does::Curse(_))) && !matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. })
         };
         let can_be_ours = mine(|t| t.curse > 0) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_ours));
+        // It would draw a card for each neighbour that its curse hurts.
+        if can_be_ours && (mine(|t| t.scholar) || self.has(|does| *does == Does::Scholar)) {
+            return refuse("a curse on our own unit, with a card for each blow");
+        }
         let hurts = |does: &Does| matches!(does, Does::Damage(_) | Does::DamageAround(_) | Does::Kill);
         let hurts = |rule: &Rule| rule.is_unit && (matches!(rule.gambit, Some(Gambit::DamageNearby(_))) || rule.does().any(hurts));
         if can_be_ours && self.kinds.iter().any(|copies| hurts(&copies.rule)) {
