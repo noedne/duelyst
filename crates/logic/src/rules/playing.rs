@@ -1,0 +1,407 @@
+//! Playing a card: its choices, and what each of its effects adds to the step.
+
+use super::*;
+
+impl Game<'_> {
+    /// A card with its choices, all in one step. Gives what was picked for each choice of a unit.
+    pub(super) fn play(&mut self, kind: usize, s: &State, seen: &Seen, step: &mut Step, live: &[Lit], c: &mut Changes) -> Vec<Vec<Lit>> {
+        let play = step.plays[kind];
+        let position = self.position;
+        let copies = &position.kinds[kind];
+        let rule = copies.rule.clone();
+        if play == FALSE {
+            return rule.stages.iter().map(|_| Vec::new()).collect();
+        }
+        self.model.at_least(&s.hand[kind], 1, &[play]);
+        for (id, count) in rule.gives() {
+            let given = position.kinds.iter().position(|copies| copies.rule.id == id).expect("a kind for each card given");
+            c.given[given] += Sum::from(play) * count;
+        }
+        c.draws += Sum::from(play) * rule.draws();
+        if rule.is_unit {
+            self.arrive(kind, s, seen, step, c);
+        }
+        let nobody = Vec::new();
+        if let Some(Gambit::DamageNearby(amount)) = rule.gambit {
+            for v in 0..self.count() {
+                let near = self.near_spot(s, step, play, v);
+                c.damage[v] += Sum::from(near) * amount;
+            }
+        }
+        let mut picks: Vec<Vec<Lit>> = Vec::new();
+        for (place, stage) in rule.stages.iter().enumerate() {
+            let picked = self.pick(&stage.pick, place, play, &picks, s, seen, step, rule.is_unit);
+            c.room = TRUE;
+            if let Pick::Tile { within: Some(within) } = stage.pick {
+                c.room = self.stay_within(within, play, stage.does[0] == Does::GeneralGoes, picks.last(), s, seen, step);
+                if place == 0 && !rule.is_unit {
+                    // The tile is what the card is played on.
+                    self.model.any([!play, c.room]);
+                }
+            }
+            for (does, &only) in stage.does.iter().zip(&stage.only) {
+                let group = stage.group.map(|group| self.members(group, only, play, s, seen));
+                self.effect(does, play, group.as_ref().unwrap_or(&picked), picks.last().unwrap_or(&nobody), &rule, s, seen, step, live, c);
+            }
+            picks.push(picked);
+        }
+        picks
+    }
+
+    /// The units that something happens to without a choice.
+    fn members(&mut self, group: Group, only: Side, play: Lit, s: &State, seen: &Seen) -> Vec<Lit> {
+        let units = self.position.units.iter().enumerate();
+        let m = &mut self.model;
+        units
+            .map(|(u, unit)| {
+                if if unit.general { !group.generals } else { !group.minions } {
+                    return FALSE;
+                }
+                let on = |side: Side| match side {
+                    Side::Ally => seen.own[u],
+                    Side::Enemy => seen.foe[u],
+                    Side::Any => s.live[u],
+                };
+                m.and([play, on(group.side), on(only)])
+            })
+            .collect()
+    }
+
+    /// A minion comes from the hand onto a free tile next to one of ours.
+    fn arrive(&mut self, kind: usize, s: &State, seen: &Seen, step: &mut Step, c: &mut Changes) {
+        let m = &mut self.model;
+        if c.spot_used.is_empty() {
+            step.spot = std::array::from_fn(|_| m.lit());
+            for p in 0..TILES {
+                m.at_most(&(seen.taken[p].clone() + step.spot[p]), 1, &[]);
+            }
+        }
+        if !self.position.kinds[kind].rule.airdrop {
+            for p in 0..TILES {
+                m.implies(&[step.plays[kind], step.spot[p]], around(p).map(|q| seen.own_at[q]));
+            }
+        }
+        c.spot_used.push(step.plays[kind]);
+        // Copies are used in order. With only one there is nothing to choose.
+        let units = &self.position.kinds[kind].units;
+        for (copy, &u) in units.iter().enumerate() {
+            c.arrives[u] = if units.len() == 1 {
+                step.plays[kind]
+            } else {
+                let before = if copy == 0 { TRUE } else { !s.waiting[units[copy - 1]] };
+                m.and([step.plays[kind], s.waiting[u], before])
+            };
+        }
+    }
+    /// Whether a unit stands next to where the minion played now arrives.
+    fn near_spot(&mut self, s: &State, step: &Step, play: Lit, v: usize) -> Lit {
+        let m = &mut self.model;
+        if s.live[v] == FALSE {
+            return FALSE;
+        }
+        let near = m.lit();
+        m.implies(&[near], [play]);
+        m.implies(&[near], [s.live[v]]);
+        for p in 0..TILES {
+            m.implies(&[near, step.spot[p]], around(p).map(|q| s.on[v][q]));
+            for q in around(p) {
+                m.implies(&[play, step.spot[p], s.on[v][q]], [near]);
+            }
+        }
+        near
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pick(
+        &mut self,
+        pick: &Pick,
+        place: usize,
+        play: Lit,
+        before: &[Vec<Lit>],
+        s: &State,
+        seen: &Seen,
+        step: &mut Step,
+        is_unit: bool,
+    ) -> Vec<Lit> {
+        let position = self.position;
+        match pick {
+            Pick::Anywhere | Pick::Tile { .. } => Vec::new(),
+            Pick::Middle => {
+                let m = &mut self.model;
+                let is_inside = |p: Tile| (1..COLUMNS - 1).contains(&xy(p).0) && (1..ROWS - 1).contains(&xy(p).1);
+                if step.centre.iter().all(|&lit| lit == FALSE) {
+                    step.centre = std::array::from_fn(|p| if is_inside(p) { m.lit() } else { FALSE });
+                    m.exactly_one(step.centre.into_iter().chain([!play]));
+                    Vec::new()
+                } else {
+                    unreachable!("two cards that turn the board are refused with the position")
+                }
+            }
+            &Pick::Unit { side, generals, race, near, weakest, most_atk, side_of_source, into_front } => {
+                let mut joined = seen.joined.clone();
+                let can: Vec<Lit> = (0..self.count())
+                    .map(|u| {
+                        let unit = &position.units[u];
+                        if unit.general && !generals || race.is_some_and(|race| unit.race != Some(race)) {
+                            return FALSE;
+                        }
+                        let there = match side {
+                            Side::Ally => seen.own[u],
+                            Side::Enemy => seen.foe[u],
+                            Side::Any => s.live[u],
+                        };
+                        let near = match near {
+                            None => TRUE,
+                            Some(Beside::Source) => self.near_spot(s, step, play, u),
+                            Some(Beside::OurGeneral) => self.next_to(s, &mut joined, u, position.general),
+                        };
+                        let again: Vec<Lit> = before.iter().filter_map(|picks| picks.get(u)).map(|&lit| !lit).collect();
+                        self.model.and(again.into_iter().chain([play, there, near]))
+                    })
+                    .collect();
+                let m = &mut self.model;
+                let picked: Vec<Lit> = can.iter().map(|&can| if can == FALSE { FALSE } else { m.lit() }).collect();
+                for (&pick, &can) in picked.iter().zip(&can) {
+                    m.implies(&[pick], [can]);
+                }
+                for u in (0..picked.len()).filter(|&u| picked[u] != FALSE) {
+                    if let Some(most) = most_atk {
+                        m.at_most(&seen.atk[u], most, &[picked[u]]);
+                    }
+                    for v in (0..picked.len()).filter(|&v| weakest && v != u) {
+                        m.at_least(&(seen.atk[v].clone() - seen.atk[u].clone()), 0, &[picked[u], can[v]]);
+                    }
+                }
+                // The first choice of a spell and the second of a pair have to be made, others only if they can be.
+                let is_needed = place == 0 && !is_unit || side_of_source;
+                let any = if is_needed { play } else { m.or(can.iter().copied()) };
+                m.exactly_one(picked.iter().copied().chain([!any]));
+                if side_of_source {
+                    for a in 0..picked.len() {
+                        for b in 0..picked.len() {
+                            if a < b {
+                                m.implies(&[before[0][a], picked[b], s.mine[a]], [s.mine[b]]);
+                                m.implies(&[before[0][a], picked[b], s.mine[b]], [s.mine[a]]);
+                            } else {
+                                m.any([!before[0][a], !picked[b]]); // the other way around is the same
+                            }
+                        }
+                    }
+                }
+                if into_front {
+                    for p in 0..TILES {
+                        let to = beside(p, 1).map(|q| step.to[q]);
+                        m.implies(&[play, s.on[position.general][p]], to);
+                    }
+                }
+                picked
+            }
+        }
+    }
+
+    /// The chosen tile is no farther than this from the unit that goes there.
+    /// If none is free, nobody goes, and the answer is false. The card can be played all the same.
+    #[allow(clippy::too_many_arguments)]
+    fn stay_within(&mut self, within: i32, play: Lit, is_general: bool, before: Option<&Vec<Lit>>, s: &State, seen: &Seen, step: &Step) -> Lit {
+        let one = [play];
+        let who: Vec<(usize, Lit)> = match before {
+            Some(picks) if !is_general => picks.iter().copied().enumerate().collect(),
+            _ => one.iter().map(|&play| (self.position.general, play)).collect(),
+        };
+        let room = self.model.lit();
+        self.model.any([play, room]);
+        for (u, goes) in who.into_iter().filter(|(_, lit)| *lit != FALSE) {
+            for p in (0..TILES).filter(|&p| s.on[u][p] != FALSE) {
+                let near: Vec<Tile> = (0..TILES).filter(|&q| q != p && distance(p, q) <= within).collect();
+                let m = &mut self.model;
+                let free: Vec<Lit> = near.iter().map(|&q| m.and([!seen.own_at[q], !seen.foe_at[q]])).collect();
+                let free = m.or(free);
+                m.implies(&[goes, s.on[u][p], room], [free]);
+                m.implies(&[goes, s.on[u][p], !room], [!free]);
+                m.implies(&[goes, s.on[u][p], room], near.iter().map(|&q| step.to[q]));
+            }
+        }
+        room
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn effect(
+        &mut self,
+        does: &Does,
+        play: Lit,
+        picked: &[Lit],
+        first: &[Lit],
+        rule: &Rule,
+        s: &State,
+        seen: &Seen,
+        step: &Step,
+        live: &[Lit],
+        c: &mut Changes,
+    ) {
+        let position = self.position;
+        let targets: Vec<(usize, Lit)> = picked.iter().copied().enumerate().filter(|(_, lit)| *lit != FALSE).collect();
+        match *does {
+            Does::Damage(amount) => targets.iter().for_each(|&(u, is)| c.damage[u] += Sum::from(is) * amount),
+            Does::Buff(buff) => {
+                for (u, is) in targets {
+                    c.atk[u] += Sum::from(is) * buff.atk;
+                    c.hp[u] += Sum::from(is) * buff.hp;
+                }
+            }
+            Does::Heal(amount) => {
+                for (u, is) in targets {
+                    let m = &mut self.model;
+                    let lost = s.max_hp[u].clone() - s.hp[u].clone();
+                    let lost = m.when(s.live[u], &lost);
+                    let healed = m.min(&[lost, amount.into()]);
+                    c.healing[u] += m.when(is, &healed);
+                }
+            }
+            Does::Silence => targets.iter().for_each(|&(u, is)| c.silenced[u].push(is)),
+            Does::Blast => targets.iter().for_each(|&(u, is)| c.blast[u].push(is)),
+            Does::Fly => targets.iter().for_each(|&(u, is)| c.flying[u].push(is)),
+            Does::AttackFollowsHealth => targets.iter().for_each(|&(u, is)| c.bonded[u].push(is)),
+            Does::Unafraid => targets.iter().for_each(|&(u, is)| c.unafraid[u].push(is)),
+            Does::Scholar => targets.iter().for_each(|&(u, is)| c.scholar[u].push(is)),
+            Does::Ready => targets.iter().for_each(|&(u, is)| c.ready[u].push(is)),
+            Does::Curse(_) => targets.iter().for_each(|&(u, is)| c.cursed[u].push(is)),
+            Does::Kill | Does::Consume => targets.iter().for_each(|&(u, is)| c.killed[u].push(is)),
+            Does::AddHealthToAttack => targets.iter().for_each(|&(u, is)| c.atk[u] += self.model.when(is, &s.hp[u])),
+            Does::Martyr => {
+                for general in [position.general, position.enemy] {
+                    let m = &mut self.model;
+                    let mut given = Sum::default();
+                    for &(u, is) in &targets {
+                        if position.units[u].mine == position.units[general].mine {
+                            given += m.when(is, &s.hp[u]);
+                        }
+                    }
+                    let lost = s.max_hp[general].clone() - s.hp[general].clone();
+                    let lost = m.when(s.live[general], &lost);
+                    c.healing[general] += m.min(&[given, lost]);
+                }
+                targets.iter().for_each(|&(u, is)| c.killed[u].push(is));
+            }
+            Does::SourceBecomesCopy => {
+                let own = position.kinds.iter().find(|copies| copies.rule.id == rule.id).expect("its own kind").units[0];
+                let chosen = self.model.or(picked.iter().copied());
+                c.arrives[own] = self.model.and([play, !chosen]);
+                for (new, unit) in position.units.iter().enumerate() {
+                    if let Arrives::CopyOf { unit: like, .. } = unit.arrives {
+                        c.arrives[new] = picked[like];
+                    }
+                }
+            }
+            Does::HealthBecomesAttack => targets.iter().for_each(|&(u, is)| c.equal[u].push(is)),
+            Does::DamageAround(amount) => {
+                let mut joined = seen.joined.clone();
+                for v in (0..self.count()).filter(|&v| seen.foe[v] != FALSE) {
+                    let mut each = Vec::new();
+                    for &(u, is) in targets.iter().filter(|(u, _)| *u != v) {
+                        let near = self.next_to(s, &mut joined, u, v);
+                        each.push(self.model.and([is, near]));
+                    }
+                    let any = self.model.or(each);
+                    let hurt = self.model.and([any, seen.foe[v]]);
+                    c.damage[v] += Sum::from(hurt) * amount;
+                }
+            }
+            Does::Exchange => {
+                let mut joined = seen.joined.clone();
+                for &(u, is) in &targets {
+                    c.sides[u].push(is);
+                    for v in 0..self.count() {
+                        if v == u || position.units[v].general || seen.foe[v] == FALSE {
+                            continue;
+                        }
+                        let near = self.next_to(s, &mut joined, u, v);
+                        let m = &mut self.model;
+                        let weaker = m.is_at_least(&(seen.atk[u].clone() - seen.atk[v].clone()), 1);
+                        let turned = m.and([is, near, seen.foe[v], weaker]);
+                        c.sides[v].push(turned);
+                    }
+                }
+            }
+            Does::SwapWithSource => {
+                for (a, &first) in first.iter().enumerate() {
+                    for &(b, second) in targets.iter().filter(|(b, _)| a < *b) {
+                        let swap = self.model.and([first, second]);
+                        c.takes_place.extend([(a, b, swap), (b, a, swap)].into_iter().filter(|(_, _, lit)| *lit != FALSE));
+                    }
+                }
+            }
+            Does::ToFrontOfGeneral => targets.iter().for_each(|&(u, is)| c.goes[u].push(is)),
+            Does::ToBehindGeneral => {
+                // It stays where it is if there is no such tile, or someone on it.
+                let m = &mut self.model;
+                let mut free = Vec::new();
+                for p in 0..TILES {
+                    let here = s.on[position.general][p];
+                    if let Some(q) = beside(p, -1).filter(|_| here != FALSE) {
+                        let is_free = m.or([seen.own_at[q], seen.foe_at[q]]);
+                        free.push(m.and([here, !is_free]));
+                        m.implies(&[play, here, !is_free], [step.to[q]]);
+                    }
+                }
+                let free = m.or(free);
+                for (u, is) in targets {
+                    c.goes[u].push(m.and([is, free]));
+                }
+            }
+            Does::GeneralGoes => {
+                let goes = self.model.and([play, c.room]);
+                c.goes[position.general].push(goes);
+            }
+            Does::SourceGoes => {
+                let is_hurt = rule.stages[0].does.iter().any(|does| matches!(does, Does::Damage(_)));
+                for (u, &is) in first.iter().enumerate().filter(|(_, lit)| **lit != FALSE) {
+                    let goes = self.model.and([is, c.room, if is_hurt { live[u] } else { TRUE }]);
+                    c.goes[u].push(goes);
+                }
+            }
+            Does::Rotate(amount) => {
+                c.turns = play;
+                for u in 0..self.count() {
+                    if s.live[u] == FALSE {
+                        continue;
+                    }
+                    let m = &mut self.model;
+                    let inside = m.lit();
+                    m.implies(&[inside], [play]);
+                    m.implies(&[inside], [s.live[u]]);
+                    for centre in (0..TILES).filter(|&p| step.centre[p] != FALSE) {
+                        for p in (0..TILES).filter(|&p| s.on[u][p] != FALSE) {
+                            let is_in = p == centre || is_adjacent(p, centre);
+                            m.implies(&[step.centre[centre], s.on[u][p]], [if is_in { inside } else { !inside }]);
+                        }
+                    }
+                    c.damage[u] += Sum::from(inside) * amount;
+                }
+            }
+            Does::SummonInFrontOfEnemies(_) => {
+                let m = &mut self.model;
+                for (new, unit) in position.units.iter().enumerate() {
+                    let Arrives::InFrontOf { kind, unit: v } = unit.arrives else { continue };
+                    if position.kinds[kind].rule.id != rule.id {
+                        continue;
+                    }
+                    let arrives = m.lit();
+                    m.implies(&[arrives], [play]);
+                    m.implies(&[arrives], [seen.foe[v]]);
+                    for p in (0..TILES).filter(|&p| s.on[v][p] != FALSE) {
+                        match beside(p, -1) {
+                            None => m.any([!arrives, !s.on[v][p]]),
+                            Some(q) => {
+                                let taken = m.or([seen.own_at[q], seen.foe_at[q]]);
+                                m.any([!arrives, !s.on[v][p], !taken]);
+                                m.implies(&[play, s.on[v][p]], [arrives, taken]);
+                            }
+                        }
+                    }
+                    c.arrives[new] = arrives;
+                }
+            }
+            Does::PutInHand(_) | Does::Draw(_) => {} // counted in play()
+        }
+    }
+}

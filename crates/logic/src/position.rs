@@ -211,6 +211,151 @@ fn is_creep(definition: &Definition) -> bool {
     definition.kind == Kind::Tile && has && definition.abilities.iter().all(|spec| known(spec.ty))
 }
 
+fn worn_by(state: &GameState, player: Player) -> Known<Vec<Worn>> {
+    let general = state.general(player);
+    let each = worn_artifacts(state, general).into_iter().map(|(_, parts)| {
+        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None };
+        for (place, m) in general.modifiers.iter().filter(|m| parts.contains(&m.index)).enumerate() {
+            one.durability = one.durability.min(m.durability.expect("durability").into());
+            learn_artifact(&mut one.gives, m, place == 0)?;
+        }
+        Ok(one)
+    });
+    each.collect()
+}
+
+/// Every kind of card that can come to hand, those that are drawn, and which kind is the Bloodbound Spell.
+fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(Vec<Copies>, Vec<usize>, Option<usize>)> {
+    let (ctx, me) = (&engine.context, state.current);
+    let us = state.player(me);
+    let mut kinds: Vec<Copies> = Vec::new();
+    let place_of = |kinds: &mut Vec<Copies>, id: u32| -> Known<usize> {
+        if let Some(place) = kinds.iter().position(|kind| kind.rule.id == id) {
+            return Ok(place);
+        }
+        kinds.push(Copies { rule: Rc::new(rule_of(ctx, id)?), in_hand: 0, most: 0, units: Vec::new() });
+        Ok(kinds.len() - 1)
+    };
+    let fresh = units.iter().filter(|unit| unit.fresh).count() as i32;
+    let forges = units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i32;
+    let mut coming = Vec::new();
+    for card in state.hand_of(me) {
+        let card = state.card(card);
+        let kind = place_of(&mut kinds, card.id)?;
+        let rule = &kinds[kind].rule;
+        let discount = if rule.is_spell() { (forges + fresh).min(rule.cost as i32) } else { 0 };
+        if i64::from(cost_of(ctx, card) + discount) != rule.cost {
+            return Err(format!("{}: a changed cost", rule.name));
+        }
+        kinds[kind].in_hand += 1;
+        coming.push(kind);
+    }
+    let hand = coming.len() as i64;
+    // The Bloodbound Spell is played like a card from the hand, but takes no place in it.
+    let mut bloodbound = None;
+    if let Some(spell) = us.spell.filter(|_| us.spell_active) {
+        let card = state.card(spell);
+        let before = kinds.len();
+        let kind = place_of(&mut kinds, card.id)?;
+        if kind < before || i64::from(cost_of(ctx, card)) != kinds[kind].rule.cost {
+            return Err(format!("{}: a Bloodbound Spell with a changed cost, or also in hand", kinds[kind].rule.name));
+        }
+        kinds[kind].in_hand += 1;
+        coming.push(kind);
+        bloodbound = Some(kind);
+    }
+    let deck = us.deck.iter().rev().map(|&card| place_of(&mut kinds, state.card(card).id)).collect::<Known<Vec<usize>>>()?;
+    // Only those that can be drawn, by cards that may themselves have to be drawn.
+    let (mut played, mut drawn, mut draws, mut largest_hand) = (0, 0, 0, hand);
+    // Blows can draw the whole deck. After that they draw nothing.
+    let mut all_drawn = units.iter().any(|unit| unit.traits.scholar && unit.mine);
+    if all_drawn {
+        coming.extend(&deck);
+        drawn = deck.len();
+    }
+    while played < coming.len() {
+        let kind = coming[played];
+        let rule = kinds[kind].rule.clone();
+        played += 1;
+        kinds[kind].most += 1;
+        if played > 40 {
+            return Err(format!("{}: no end of cards", rule.name));
+        }
+        draws += rule.draws();
+        all_drawn |= rule.does().any(|does| *does == Does::Scholar);
+        let mut added = rule.draws();
+        for (id, count) in rule.gives() {
+            let kind = place_of(&mut kinds, id)?;
+            coming.extend(std::iter::repeat_n(kind, count as usize));
+            added += count;
+        }
+        // Every card but the Bloodbound Spell leaves a free place.
+        let freed = i64::from(bloodbound != Some(kind));
+        largest_hand += (added - freed).max(0);
+        while drawn < if all_drawn { deck.len() } else { deck.len().min(draws as usize) } {
+            coming.push(deck[drawn]);
+            drawn += 1;
+        }
+    }
+    if draws as usize > deck.len() {
+        return Err("drawing from an empty deck".into());
+    }
+    if all_drawn {
+        largest_hand += deck.len() as i64;
+    }
+    if largest_hand > ctx.rules.hand_size as i64 {
+        return Err("a hand that can get too full".into());
+    }
+    Ok((kinds, deck[..drawn].to_vec(), bloodbound))
+}
+
+/// The units that the cards can bring, and their artifacts.
+fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], artifacts: &mut Vec<Worn>) -> Known<()> {
+    let ctx = &engine.context;
+    let already = units.len();
+    for (kind, copies) in kinds.iter_mut().enumerate() {
+        let rule = copies.rule.clone();
+        if let Some(gives) = rule.artifact {
+            if copies.most > 1 {
+                return Err(format!("{}: more than one", rule.name));
+            }
+            artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind) }));
+        }
+        if rule.is_unit {
+            for copy in 0..copies.most as usize {
+                copies.units.push(units.len());
+                units.push(newcomer(ctx.definition(rule.id), Arrives::Played { kind, copy })?);
+            }
+        }
+        for does in rule.does() {
+            if *does == Does::SourceBecomesCopy {
+                if copies.most > 1 {
+                    return Err(format!("{}: more than one", rule.name));
+                }
+                for unit in 0..already {
+                    if !units[unit].mine && !units[unit].general {
+                        let like = units[unit].clone();
+                        let ready = like.traits.rush;
+                        let arrives = Arrives::CopyOf { kind, unit };
+                        units.push(Unit { arrives, at: None, mine: true, hp: 0, moved: !ready, attacked: !ready, ..like });
+                    }
+                }
+            }
+            if let Does::SummonInFrontOfEnemies(id) = does {
+                if copies.most > 1 {
+                    return Err(format!("{}: more than one", rule.name));
+                }
+                for unit in 0..already {
+                    if !units[unit].mine {
+                        units.push(newcomer(ctx.definition(*id), Arrives::InFrontOf { kind, unit })?);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Position {
     /// Reads a state of the engine, for the player whose turn it is.
     pub fn read(engine: &Engine, state: &GameState) -> Known<Position> {
@@ -249,146 +394,13 @@ impl Position {
             return Err("more than two Generals".into());
         }
 
-        let worn = |player: Player| -> Known<Vec<Worn>> {
-            let general = state.general(player);
-            let each = worn_artifacts(state, general).into_iter().map(|(_, parts)| {
-                let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None };
-                for (place, m) in general.modifiers.iter().filter(|m| parts.contains(&m.index)).enumerate() {
-                    one.durability = one.durability.min(m.durability.expect("durability").into());
-                    learn_artifact(&mut one.gives, m, place == 0)?;
-                }
-                Ok(one)
-            });
-            each.collect()
-        };
-        let mut artifacts = worn(me)?;
-        if !worn(1 - me)?.is_empty() {
+        let mut artifacts = worn_by(state, me)?;
+        if !worn_by(state, 1 - me)?.is_empty() {
             return Err("an artifact on the enemy General".into());
         }
 
-        // Every copy of a card that can come to hand.
-        let mut kinds: Vec<Copies> = Vec::new();
-        let place_of = |kinds: &mut Vec<Copies>, id: u32| -> Known<usize> {
-            if let Some(place) = kinds.iter().position(|kind| kind.rule.id == id) {
-                return Ok(place);
-            }
-            kinds.push(Copies { rule: Rc::new(rule_of(ctx, id)?), in_hand: 0, most: 0, units: Vec::new() });
-            Ok(kinds.len() - 1)
-        };
-        let fresh = units.iter().filter(|unit| unit.fresh).count() as i32;
-        let forges = units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i32;
-        let mut coming = Vec::new();
-        for card in state.hand_of(me) {
-            let card = state.card(card);
-            let kind = place_of(&mut kinds, card.id)?;
-            let rule = &kinds[kind].rule;
-            let discount = if rule.is_spell() { (forges + fresh).min(rule.cost as i32) } else { 0 };
-            if i64::from(cost_of(ctx, card) + discount) != rule.cost {
-                return Err(format!("{}: a changed cost", rule.name));
-            }
-            kinds[kind].in_hand += 1;
-            coming.push(kind);
-        }
-        let hand = coming.len() as i64;
-        // The Bloodbound Spell is played like a card from the hand, but takes no place in it.
-        let mut bloodbound = None;
-        if let Some(spell) = us.spell.filter(|_| us.spell_active) {
-            let card = state.card(spell);
-            let before = kinds.len();
-            let kind = place_of(&mut kinds, card.id)?;
-            if kind < before || i64::from(cost_of(ctx, card)) != kinds[kind].rule.cost {
-                return Err(format!("{}: a Bloodbound Spell with a changed cost, or also in hand", kinds[kind].rule.name));
-            }
-            kinds[kind].in_hand += 1;
-            coming.push(kind);
-            bloodbound = Some(kind);
-        }
-        let deck = us.deck.iter().rev().map(|&card| place_of(&mut kinds, state.card(card).id)).collect::<Known<Vec<usize>>>()?;
-        // Only those that can be drawn, by cards that may themselves have to be drawn.
-        let (mut played, mut drawn, mut draws, mut largest_hand) = (0, 0, 0, hand);
-        // Blows can draw the whole deck. After that they draw nothing.
-        let mut all_drawn = units.iter().any(|unit| unit.traits.scholar && unit.mine);
-        if all_drawn {
-            coming.extend(&deck);
-            drawn = deck.len();
-        }
-        while played < coming.len() {
-            let kind = coming[played];
-            let rule = kinds[kind].rule.clone();
-            played += 1;
-            kinds[kind].most += 1;
-            if played > 40 {
-                return Err(format!("{}: no end of cards", rule.name));
-            }
-            draws += rule.draws();
-            all_drawn |= rule.does().any(|does| *does == Does::Scholar);
-            let mut added = rule.draws();
-            for (id, count) in rule.gives() {
-                let kind = place_of(&mut kinds, id)?;
-                coming.extend(std::iter::repeat_n(kind, count as usize));
-                added += count;
-            }
-            // Every card but the Bloodbound Spell leaves a free place.
-            let freed = i64::from(bloodbound != Some(kind));
-            largest_hand += (added - freed).max(0);
-            while drawn < if all_drawn { deck.len() } else { deck.len().min(draws as usize) } {
-                coming.push(deck[drawn]);
-                drawn += 1;
-            }
-        }
-        if draws as usize > deck.len() {
-            return Err("drawing from an empty deck".into());
-        }
-        if all_drawn {
-            largest_hand += deck.len() as i64;
-        }
-        if largest_hand > rules.hand_size as i64 {
-            return Err("a hand that can get too full".into());
-        }
-        let deck = deck[..drawn].to_vec();
-
-        // The units that these can bring.
-        let already = units.len();
-        for (kind, copies) in kinds.iter_mut().enumerate() {
-            let rule = copies.rule.clone();
-            if let Some(gives) = rule.artifact {
-                if copies.most > 1 {
-                    return Err(format!("{}: more than one", rule.name));
-                }
-                artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind) }));
-            }
-            if rule.is_unit {
-                for copy in 0..copies.most as usize {
-                    copies.units.push(units.len());
-                    units.push(newcomer(ctx.definition(rule.id), Arrives::Played { kind, copy })?);
-                }
-            }
-            for does in rule.does() {
-                if *does == Does::SourceBecomesCopy {
-                    if copies.most > 1 {
-                        return Err(format!("{}: more than one", rule.name));
-                    }
-                    for unit in 0..already {
-                        if !units[unit].mine && !units[unit].general {
-                            let like = units[unit].clone();
-                            let ready = like.traits.rush;
-                            let arrives = Arrives::CopyOf { kind, unit };
-                            units.push(Unit { arrives, at: None, mine: true, hp: 0, moved: !ready, attacked: !ready, ..like });
-                        }
-                    }
-                }
-                if let Does::SummonInFrontOfEnemies(id) = does {
-                    if copies.most > 1 {
-                        return Err(format!("{}: more than one", rule.name));
-                    }
-                    for unit in 0..already {
-                        if !units[unit].mine {
-                            units.push(newcomer(ctx.definition(*id), Arrives::InFrontOf { kind, unit })?);
-                        }
-                    }
-                }
-            }
-        }
+        let (mut kinds, deck, bloodbound) = cards_to_come(engine, state, &units)?;
+        add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
         for unit in &units {
             if let Some(tile) = unit.traits.leaves
                 && (!is_creep(ctx.definition(tile)) || !unit.mine)
