@@ -393,7 +393,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   StartTurnAction(r) {
     const { state, ctx } = r;
     state.healedThisTurn = false; // the original's turn starts here, so heals as it starts count
-    if (state.extraTurn) delete state.extraTurn;
+    if (state.extraTurn) state.extraTurn = false; // not deleted: see GameState
     else state.current = opponentOf(state.current);
     for (const card of boardCards(state)) refresh(card);
     const left = availableMana(state, opponentOf(state.current)); // after an extra turn, what they already had

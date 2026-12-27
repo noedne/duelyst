@@ -434,7 +434,7 @@ pub fn execute(r: &mut R, action: Act) {
             announce(r, true);
         }
         A::StartTurnAction => start_turn(r),
-        A::TakeAnotherTurnAction => r.state.extra_turn = true,
+        A::TakeAnotherTurnAction => r.state.extra_turn = Some(true),
 
         A::RefreshExhaustionAction => refresh(r.card_mut(target.expect("a unit"))),
         A::SetExhaustionAction => {
@@ -563,7 +563,9 @@ fn replace(r: &mut R, action: Act) {
 
 fn start_turn(r: &mut R) {
     r.state.healed_this_turn = false; // the original's turn starts here, so heals as it starts count
-    if !std::mem::take(&mut r.state.extra_turn) {
+    if r.state.extra_turn == Some(true) {
+        r.state.extra_turn = Some(false);
+    } else {
         r.state.current = opponent_of(r.state.current);
     }
     let (current, other) = (r.state.current, opponent_of(r.state.current));

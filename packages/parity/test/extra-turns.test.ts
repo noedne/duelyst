@@ -23,7 +23,7 @@ test('themed games with extra turns are the same', () => {
     const bot = new SeededRng(i + 1);
     const deck = () => [bot.pick(GENERALS), ...Array.from({ length: DUELYST.deckSize - 1 }, () => bot.pick(cards))];
     const meddle = (pair: Pair) => {
-      if (pair.state.followUp || pair.state.extraTurn || bot.next() > 0.08) return;
+      if (pair.state.extraTurn || bot.next() > 0.08) return;
       giveExtraTurn(pair);
       extra += 1;
     };
@@ -51,6 +51,31 @@ test('an extra turn is a whole turn, and only one', () => {
   pair.apply({ type: 'move', from: { x: 3, y: 2 }, to: { x: 4, y: 2 } });
   pair.apply({ type: 'endTurn' });
   assert.equal(pair.state.current, 1);
-  assert.equal(pair.state.extraTurn, undefined);
+  assert.equal(pair.state.extraTurn, false);
   assert.equal(pair.mismatch, null);
+});
+
+test('cancelling a choice takes back an extra turn only if there has been one before', () => {
+  for (const before of [false, true]) {
+    const pair = new Pair({
+      seed: 1, decks: [[], []],
+      position: {
+        players: [
+          { general: CARD.ArgeonHighmayne, at: { x: 2, y: 2 }, mana: 9, hand: [CARD.EphemeralShroud], deck: [CARD.SilverguardSquire, CARD.SilverguardSquire] },
+          { general: CARD.KaleosXaan, at: { x: 4, y: 2 }, mana: 9, deck: [CARD.PhoenixFire] },
+        ],
+      },
+    });
+    if (before) {
+      giveExtraTurn(pair);
+      pair.apply({ type: 'endTurn' });
+    }
+    pair.apply({ type: 'play', hand: 0, at: { x: 3, y: 2 } });
+    assert.ok(pair.state.followUp);
+    giveExtraTurn(pair);
+    pair.apply({ type: 'cancelFollowup' });
+    pair.apply({ type: 'endTurn' });
+    assert.equal(pair.mismatch, null);
+    assert.equal(pair.state.current, before ? 1 : 0);
+  }
 });

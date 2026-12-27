@@ -77,7 +77,7 @@ function game(seed: number): string {
   };
   const opening = (player: 1 | 2): Command => ({ type: 'mulligan', player, indices: Array.from({ length: rules.mulligans }, (_, i) => i).filter(() => random() < 0.7) });
   while (commands.length < COMMANDS && state.status !== 'over') {
-    if (seed > GAMES && state.status === 'active' && !state.followUp && !state.extraTurn && random() < 0.15) {
+    if (seed > GAMES && state.status === 'active' && !state.extraTurn && random() < 0.15) {
       state = { ...state, extraTurn: true };
       extraTurns.push(commands.length);
     }
@@ -88,6 +88,21 @@ function game(seed: number): string {
     step(pick(legal.filter((command) => command.type === type)));
   }
   return line({ ...record({ decks, seed, rules, commands, ...(extraTurns.length ? { extraTurns } : {}) }), refused });
+}
+
+/** An extra turn given just before a choice is cancelled: the first of the game, and a later one. */
+function cancelledExtraTurns(): string[] {
+  const position = {
+    players: [
+      { general: CARD.ArgeonHighmayne, at: { x: 2, y: 2 }, mana: 9, hand: [CARD.EphemeralShroud], deck: [CARD.SilverguardSquire, CARD.SilverguardSquire] },
+      { general: CARD.KaleosXaan, at: { x: 4, y: 2 }, mana: 9, deck: [CARD.PhoenixFire] },
+    ],
+  } satisfies Omit<PositionSetup, 'seed'>;
+  const cancelled: Command[] = [{ type: 'play', hand: 0, at: { x: 3, y: 2 } }, { type: 'cancelFollowup' }, { type: 'endTurn' }];
+  return [
+    line(record({ decks: [[], []], seed: 1, position, commands: cancelled, extraTurns: [1] })),
+    line(record({ decks: [[], []], seed: 1, position, commands: [{ type: 'endTurn' }, ...cancelled], extraTurns: [0, 2] })),
+  ];
 }
 
 function badSetups(): string[] {
@@ -137,5 +152,5 @@ function badSetups(): string[] {
   });
 }
 
-save('rules', Array.from({ length: GAMES + EXTRA }, (_, i) => game(i + 1)));
+save('rules', [...Array.from({ length: GAMES + EXTRA }, (_, i) => game(i + 1)), ...cancelledExtraTurns()]);
 save('setups', badSetups());

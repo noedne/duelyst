@@ -2,15 +2,27 @@
  "themes": [],
  "mutations": [
   {
+   "name": "cancelling a choice never takes back an extra turn",
+   "file": "packages/kernel/src/actions.ts",
+   "from": "if (state.extraTurn) state.extraTurn = false;",
+   "to": "if (state.extraTurn) delete state.extraTurn;"
+  },
+  {
+   "name": "cancelling a choice always takes back an extra turn",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "turnEnded: false, current: 0,",
+   "to": "turnEnded: false, extraTurn: false, current: 0,"
+  },
+  {
    "name": "an extra turn goes to the opponent",
    "file": "packages/kernel/src/actions.ts",
-   "from": "if (state.extraTurn) delete state.extraTurn;\n    else state.current",
-   "to": "delete state.extraTurn;\n    state.current"
+   "from": "if (state.extraTurn) state.extraTurn = false; // not deleted: see GameState\n    else state.current",
+   "to": "state.extraTurn = false;\n    state.current"
   },
   {
    "name": "extra turns never end",
    "file": "packages/kernel/src/actions.ts",
-   "from": "if (state.extraTurn) delete state.extraTurn;\n    else state.current",
+   "from": "if (state.extraTurn) state.extraTurn = false; // not deleted: see GameState\n    else state.current",
    "to": "if (!state.extraTurn) state.current"
   },
   {

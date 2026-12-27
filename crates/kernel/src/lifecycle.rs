@@ -533,7 +533,7 @@ pub fn age(r: &mut R, card: Ix, index: u32, ending: bool) {
     if modifier.own_turns && Some(r.state.current) != r.owner(card) {
         return;
     }
-    let (is_extra, is_mine) = (r.state.extra_turn, Some(r.state.current) == r.owner(card));
+    let (is_extra, is_mine) = (r.state.extra_turn == Some(true), Some(r.state.current) == r.owner(card));
     let modifier = r.modifier_mut(card, index);
     let (elapsed, duration) = if ending {
         modifier.ends += 1;
