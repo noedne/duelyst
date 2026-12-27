@@ -595,11 +595,12 @@ impl<'a> Game<'a> {
             }
             if traits[v].trample && answers[v] != FALSE {
                 let attackers = (0..units).filter(|&u| step.attacks[u] != FALSE);
-                let most = attackers.clone().map(|u| m.range(&s.hp[u]).1).max().unwrap_or(0);
+                let most = attackers.clone().map(|u| m.range(&s.hp[u]).1 + traits[u].by_attacking.hp).max().unwrap_or(0);
                 let health = m.int(0, most);
                 m.equal(health.clone(), 0, &[!hits]);
                 for u in attackers {
-                    m.equal(health.clone(), s.hp[u].clone(), &[step.attacks[u]]);
+                    // What it gains by attacking comes first.
+                    m.equal(health.clone(), s.hp[u].clone() + traits[u].by_attacking.hp, &[step.attacks[u]]);
                 }
                 let over = m.max(&[strikes[v].clone() - health, 0.into()]);
                 let over_us = m.and([minion, !s.silenced[v]]);
