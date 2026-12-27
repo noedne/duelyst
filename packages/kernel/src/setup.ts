@@ -7,9 +7,14 @@ import { MANA_TILE_ID } from './rules.ts';
 import { equip } from './actions.ts';
 import { arrive, arriveIn, createCard, createTile, placeOnBoard, readySpell, receiverList } from './board.ts';
 import { applyModifier, sync } from './lifecycle.ts';
-import { PROVOKE } from './keywords.ts';
+import { FRENZY, PROVOKE } from './keywords.ts';
 
 const ROOTED: ModifierSpec = { type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] };
+/** As Keshrai Fanblade does. This is the turn that it ends with. */
+const dearerSpells = (manaCost: number): ModifierSpec => ({
+  type: 'PlayerModifierManaModifier', bonusMana: 0, durationEndTurn: 1,
+  aura: { to: 'allies', radius: 0, generals: false, kind: 'spell', reaches: ['hand', 'spell'], grants: [{ type: 'ModifierManaCostChange', buffs: { manaCost } }] },
+});
 
 function newState({ rules }: Context, seed: number, mana: [number, number]): GameState {
   const player = (own: number): PlayerState => ({
@@ -119,7 +124,7 @@ export function createPosition(ctx: Context, { players, board = [], seed = 0 }: 
   ([0, 1] as const).forEach((owner) => {
     (players[owner].artifacts ?? []).forEach((worn, n) => { wear(r, owner, worn, n - 10); });
   });
-  for (const { id, player, at, health: wanted, buffs, provoke = false, rooted = false, spent = false, exhausted = false } of board) {
+  for (const { id, player, at, health: wanted, buffs, provoke = false, rooted = false, frenzy = false, dyingWish, spent = false, exhausted = false } of board) {
     const card = id === MANA_TILE_ID ? createTile(r, id, { type: 'ModifierCollectableBonusMana' }) : createCard(r, id, player === 2 ? 1 : 0);
     if (spent) card.unattached = [];
     placeOnBoard(r, card, at);
@@ -127,8 +132,14 @@ export function createPosition(ctx: Context, { players, board = [], seed = 0 }: 
     if (buffs) applyModifier(r, card, { type: 'Modifier', buffs: { ...(buffs.atk ? { atk: buffs.atk } : {}), ...(buffs.health ? { maxHP: buffs.health } : {}) } });
     if (provoke) applyModifier(r, card, PROVOKE);
     if (rooted) applyModifier(r, card, ROOTED);
+    if (frenzy) applyModifier(r, card, FRENZY);
+    if (dyingWish !== undefined) applyModifier(r, card, { type: 'ModifierDyingWishSpawnEntity', summon: dyingWish });
     remember(card, wanted);
   }
+  ([0, 1] as const).forEach((owner) => {
+    const { spellCost } = players[owner];
+    if (spellCost !== undefined) applyModifier(r, generalOf(state, owner), dearerSpells(spellCost));
+  });
 
   for (const { played, modifiers } of Object.values(state.cards)) {
     // Bond and Intensify act as they start working, so they have done that already. Opening Gambits see to this themselves.
@@ -199,10 +210,11 @@ function checkPosition(ctx: Context, { players, board = [] }: PositionSetup): vo
     if (taken.has(`${kind} ${x},${y}`)) fail(`two ${kind}s on ${x},${y}`);
     taken.add(`${kind} ${x},${y}`);
   };
-  for (const { general, at, health, maxHealth, mana: own, hand = [], deck = [], artifacts = [] } of players) {
+  for (const { general, at, health, maxHealth, mana: own, hand = [], deck = [], artifacts = [], spellCost = 1 } of players) {
     if (!unitDefinition(ctx, general).general) fail(`card ${general} is not a general`);
     place('unit', at);
     if ((health !== undefined && health < 1) || (maxHealth !== undefined && maxHealth < 1)) fail('a general needs at least 1 health');
+    if (spellCost < 1) fail(`spells that cost ${spellCost} more`);
     if (own < 0 || own > rules.maxMana) fail(`${own} mana`);
     if (hand.length > rules.handSize) fail(`${hand.length} cards in a hand`);
     for (const id of [...hand, ...deck]) if (kindOf(id) === 'tile' || isGeneral(ctx, id)) fail(`card ${id} can't be in a hand or deck`);
@@ -216,13 +228,15 @@ function checkPosition(ctx: Context, { players, board = [] }: PositionSetup): vo
       if (durability < 1 || durability > rules.artifactDurability) fail(`an artifact with durability ${durability}`);
     }
   }
-  for (const { id, player, at, health, buffs, provoke, rooted, spent, exhausted } of board) {
+  for (const { id, player, at, health, buffs, provoke, rooted, frenzy, dyingWish, spent, exhausted } of board) {
     const kind = kindOf(id);
     if (kind !== 'unit' && kind !== 'tile') fail(`card ${id} can't stay on the board`);
     if (kind === 'unit' && isGeneral(ctx, id)) fail(`a second general, card ${id}`);
     if ((player === undefined) !== (id === MANA_TILE_ID)) fail(`card ${id} ${player === undefined ? 'belongs to nobody' : "can't belong to a player"}`);
     if (kind === 'tile' && (health !== undefined || buffs || exhausted !== undefined)) fail(`tile ${id} has no stats`);
     if (kind === 'tile' && (provoke !== undefined || rooted !== undefined)) fail(`tile ${id} can't provoke or move`);
+    if (kind === 'tile' && (frenzy !== undefined || dyingWish !== undefined)) fail(`tile ${id} can't attack or die`);
+    if (dyingWish !== undefined && (kindOf(dyingWish) !== 'unit' || isGeneral(ctx, dyingWish))) fail(`card ${dyingWish} can't be summoned by a Dying Wish`);
     if (spent !== undefined && id !== MANA_TILE_ID) fail(`card ${id} holds no mana to use`);
     if (health !== undefined && health < 1) fail(`card ${id} has ${health} health`);
     place(kind, at);

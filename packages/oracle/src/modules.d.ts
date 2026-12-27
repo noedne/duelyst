@@ -11,5 +11,8 @@ declare module 'app/sdk' { const SDK: import('./original').SDK; export = SDK }
 declare module 'app/sdk/modifiers/modifierBond' { const cls: import('./original').ModifierClass; export = cls }
 declare module 'app/sdk/modifiers/modifierDeathWatchBuffSelf' { const cls: new () => import('./original').GrowingModifier; export = cls }
 declare module 'app/sdk/modifiers/modifierProvoke' { const cls: { createContextObject(): object }; export = cls }
+declare module 'app/sdk/modifiers/modifierFrenzy' { const cls: { createContextObject(): object }; export = cls }
+declare module 'app/sdk/modifiers/modifierDyingWishSpawnEntity' { const cls: { createContextObject(card: { id: number }): object }; export = cls }
+declare module 'app/sdk/playerModifiers/playerModifierManaModifier' { const cls: { createCostChangeContextObject(more: number, kind: number): object }; export = cls }
 declare module 'app/sdk/modifiers/modifierIntensify' { const cls: import('./original').ModifierClass; export = cls }
 declare module 'app/sdk/modifiers/modifierOnSummonFromHand' { const cls: import('./original').ModifierClass; export = cls }

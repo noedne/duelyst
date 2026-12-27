@@ -100,7 +100,7 @@ const puzzle = engine.createPosition({
 
 Player 1 is to move, on the first turn. Health is what is left after buffs and auras. Cards already on the
 board don't count as played or summoned, so their Opening Gambits, Bonds and the like don't go off.
-A position can't yet describe emblems, buffs other than attack and health, granted keywords other than Provoke, other lasting effects such as those on a player, or anything the game remembers, such as
+A position can't yet describe emblems, buffs other than attack and health, granted keywords other than Provoke and Frenzy, granted Dying Wishes other than to summon something, lasting effects on a player other than dearer spells, or anything the game remembers, such as
 cards played earlier or minions that have died. Most that no game could contain are refused, with the reason.
 
 ## In Rust
@@ -184,7 +184,14 @@ half a minute, where the comparison takes minutes. A recording can only be made 
   another number on the board, and a line that wins whatever is drawn. What the older cards did is from memory, and the original
   can't confirm it. To try one as it was, give its whole name.
 
-In three of them ending the turn is part of the solution: in two for what happens then, and in one because Time Maelstrom
+`--duelyst2` tries it on the 30 puzzles that Duelyst II offers, in `packages/duelyst2`. Most share a name with one of the original's
+but have another board or hand:
+
+- 25 are in `puzzles.json` with a solution that wins in Duelyst II itself. 14 of those are from its tests, and the solver found the
+  other 11, which are in `found-solutions.json`.
+- 5 are in `unsolved-puzzles.json`: the solver has found neither a win nor a proof that there is none, with two minutes for each.
+
+In three of the original's ending the turn is part of the solution: in two for what happens then, and in one because Time Maelstrom
 used to give an extra turn. In the others that starts the puzzle over, so the solver doesn't try it.
 A puzzle of your own can be given as a JSON file holding a position. For the solver to try ending the turn too, write
 `{"name": "mine", "endsTurn": true, "position": ...}`. Without that, "no win" only means none before the turn ends.
@@ -194,6 +201,7 @@ is the rule `decksInOrder`, which is off in an ordinary game.
     npm run solve -- Magmar 20              # puzzles with this in their name, for at most 20 seconds each
     npm run solve -- Magmar 2 --moves       # which first commands lead to a win
     npm run solve -- my-puzzle.json
+    npm run solve -- Magmar 20 --duelyst2   # Duelyst II's puzzles
 
 It goes about it in two ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
 more of a chance each time round. Only this one can prove that there is no win. The other (`practise.rs`) plays the turn over and over

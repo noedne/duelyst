@@ -70,7 +70,9 @@ fn forget(r: &mut R, card: Ix, i: usize, lists: &mut BTreeMap<u32, SharedList>) 
     let index = modifier.index;
     let mut rare = modifier.rare.take().map(|rare| *rare).unwrap_or_default();
     let mut summon_with = modifier.summon_with.clone();
-    (rare.counted, rare.cost, rare.pets, rare.fulfilled, rare.tally, rare.saved_from) = (None, None, None, false, None, None);
+    // Duelyst II does save how many spells Manaforger has made cheaper this turn.
+    let kept = rare.counted.filter(|_| modifier.ty == T::PlayerModifierManaModifierXPerTurn);
+    (rare.counted, rare.cost, rare.pets, rare.fulfilled, rare.tally, rare.saved_from) = (kept, None, None, false, None, None);
     let modifier = r.modifier(card, index);
     if modifier.duelyst2 {
         // Duelyst II works out again how much it had counted, from what that gave.

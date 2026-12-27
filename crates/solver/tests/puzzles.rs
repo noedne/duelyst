@@ -42,6 +42,18 @@ fn the_changed_puzzles_are_won_whatever_is_drawn() {
 }
 
 #[test]
+fn duelyst2s_puzzles_are_won_whatever_is_drawn() {
+    let all = second_puzzles();
+    assert_eq!(all.len(), 30);
+    for puzzle in &all {
+        let engine = second_engine(puzzle);
+        // Without a solution this only sets up the puzzle.
+        let ends = all_after(&engine, puzzle, &puzzle.solution);
+        assert!(puzzle.solution.is_empty() || ends.iter().all(|end| end.status == Status::Over && end.players[0].winner), "{}", puzzle.name);
+    }
+}
+
+#[test]
 fn the_benchmark_has_the_changed_version_of_a_puzzle_instead_of_the_original() {
     let names: Vec<String> = benchmark(&all_puzzles()).into_iter().map(|puzzle| puzzle.name).collect();
     assert_eq!(names.len(), 46);

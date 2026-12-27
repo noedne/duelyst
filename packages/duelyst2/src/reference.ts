@@ -2,16 +2,18 @@
 // So the Rust kernel can be compared with it directly, also for cards that the TypeScript kernel doesn't have.
 
 import { WEIGHTS, type Script } from '../../parity/src/compare.ts';
-import type { Command } from '../../kernel/src/index.ts';
+import type { Command, PositionSetup, Ruleset } from '../../kernel/src/index.ts';
 import { Oracle, SeededRng, type ActionEntry } from '../../parity/src/oracle.ts';
 import { canonical, hashOf, type Recording } from '../../parity/src/recording.ts';
 import { comparable } from '../../parity/src/view.ts';
 import { randomDecks } from './decks.ts';
 import { DUELYST2 } from './game.ts';
+import type { Scene } from './scenes.ts';
 
 if (!process.env.DUELYST_REFERENCE || process.env.DUELYST_GAME_TYPE !== 'Ranked') throw new Error('Set DUELYST_REFERENCE to a checkout of Duelyst II, and DUELYST_GAME_TYPE to Ranked');
 const { rules } = DUELYST2;
 const MAX_TURNS = 40;
+const PUZZLE_TURNS = 3;
 
 /** Everything a comparison looks at, a list for each hash. */
 type Seen = unknown[];
@@ -20,8 +22,9 @@ class Watched {
   readonly oracle: InstanceType<typeof Oracle>;
   private past = { trace: 0, draws: 0, started: 0 };
 
-  constructor({ decks, seed, startingMana = rules.startingMana }: Script) {
-    this.oracle = new Oracle({ decks, startingMana, decksInOrder: false, rng: new SeededRng(seed) });
+  constructor({ decks, seed, startingMana = rules.startingMana, position }: Script) {
+    // A position is a puzzle here, and those don't shuffle decks.
+    this.oracle = new Oracle({ decks, startingMana, decksInOrder: position !== undefined, rng: new SeededRng(seed), ...(position ? { position } : {}) });
   }
   start(): Seen { return [this.draws(), this.oracle.state()]; }
   /** Each once. The game offers a tile twice for a choice if two units are on it. */
@@ -49,42 +52,79 @@ class Watched {
 }
 
 /** Why the reference stopped, if it crashed. The game then ends before that. */
-export interface Played { recording: Recording & { onlyValues: true }; crash?: string }
+export interface Played { recording: Recording & { onlyValues: true; rules?: Ruleset }; crash?: string }
 
-/** A random game, mostly of the cards in `only`. */
-export function playRandomly(seed: number, only: number[], maxCommands: number): Played {
-  const bot = new SeededRng(seed ^ 0x2d2d2d);
-  const script: Script = { ...randomDecks(seed, bot, only), commands: [] };
-  const game = new Watched(script);
-  const hashes = [hashOf(...game.start())];
-  let crash: string | undefined;
-  const play = (command: Command) => {
-    const moves = game.moves();
-    try {
-      hashes.push(hashOf(...game.apply(command)));
-      script.commands.push(command);
-    } catch (error) {
-      crash = (error as Error).stack?.split('\n').slice(0, 3).join(' ') ?? String(error);
-      hashes.push(hashOf(moves));
-    }
-  };
-  for (const player of [1, 2] as const) {
-    play({ type: 'mulligan', player, indices: Array.from({ length: rules.openingHand }, (_, i) => rules.openingHand - 1 - i).filter(() => bot.next() < 0.4) });
+/** A game that is being written down. */
+class Writing {
+  readonly game: Watched;
+  readonly script: Script;
+  private readonly hashes: string[];
+  crash: string | undefined;
+
+  constructor(start: Omit<Script, 'commands'>) {
+    this.script = { ...start, commands: [] };
+    this.game = new Watched(this.script);
+    this.hashes = [hashOf(...this.game.start())];
   }
-  const sensible = seed % 2 === 0;
-  while (!crash && !game.oracle.over && script.commands.length < maxCommands) {
-    const { board, turn } = game.oracle.state();
-    if (turn >= MAX_TURNS) break;
+  play(command: Command): void {
+    const moves = this.game.moves();
+    try {
+      this.hashes.push(hashOf(...this.game.apply(command)));
+      this.script.commands.push(command);
+    } catch (error) {
+      this.crash = (error as Error).stack?.split('\n').slice(0, 3).join(' ') ?? String(error);
+      this.hashes.push(hashOf(moves));
+    }
+  }
+  /** Picks at random, playing cards more often than there are commands for it. */
+  playAny(bot: InstanceType<typeof SeededRng>, sensible: boolean): void {
+    const { board } = this.game.oracle.state();
     const owner = (at: { x: number; y: number }) => board.find((u) => u.kind === 'unit' && u.x === at.x && u.y === at.y)?.owner;
-    const commands = game.oracle.legal().filter((c) => !sensible || c.type !== 'attack' || owner(c.from) !== owner(c.to));
+    const commands = this.game.oracle.legal().filter((c) => !sensible || c.type !== 'attack' || owner(c.from) !== owner(c.to));
     const types = [...new Set(commands.map((c) => c.type))];
     const weigh = (type: string) => (type === 'play' ? 14 : WEIGHTS[type]!);
     let roll = bot.next() * types.reduce((sum, type) => sum + weigh(type), 0);
     const type = types.find((t) => { roll -= weigh(t); return roll < 0; }) ?? types.at(-1);
-    play(bot.pick(commands.filter((c) => c.type === type)));
+    this.play(bot.pick(commands.filter((c) => c.type === type)));
   }
-  if (!crash) hashes.push(hashOf(game.moves()));
-  return { recording: { ...script, onlyValues: true, hashes: hashes.join('') }, ...(crash ? { crash } : {}) };
+  goesOn(maxTurns: number): boolean { return !this.crash && !this.game.oracle.over && this.game.oracle.state().turn < maxTurns; }
+  finish(more: { rules?: Ruleset } = {}): Played {
+    if (!this.crash) this.hashes.push(hashOf(this.game.moves()));
+    return { recording: { ...this.script, ...more, onlyValues: true, hashes: this.hashes.join('') }, ...(this.crash ? { crash: this.crash } : {}) };
+  }
+}
+
+export interface Puzzle { name: string; position: PositionSetup; solution?: Command[] }
+
+const IN_ORDER = { rules: { ...rules, decksInOrder: true } };
+
+export function playScene({ name, position, commands }: Scene): Played {
+  const writing = new Writing({ seed: 1, decks: [[], []], position });
+  for (const command of commands) writing.play(command);
+  if (writing.crash) throw new Error(`${name}: ${writing.crash}`);
+  return writing.finish(IN_ORDER);
+}
+
+/** A puzzle's solution, or for a seed other than 0 a few turns of anything. */
+export function playPuzzle({ name, position, solution }: Puzzle, seed: number): Played {
+  const bot = new SeededRng(seed ^ 0x2d2d2d);
+  const writing = new Writing({ seed, decks: [[], []], position });
+  if (seed === 0) solution?.forEach((command) => writing.play(command));
+  else while (writing.goesOn(PUZZLE_TURNS)) writing.playAny(bot, seed % 2 === 0);
+  const { status, players } = writing.game.oracle.state();
+  if (seed === 0 && solution && !(!writing.crash && status === 'over' && players[0]!.winner)) throw new Error(`The solution of ${name} doesn't win`);
+  return writing.finish(IN_ORDER);
+}
+
+/** A random game, mostly of the cards in `only`. */
+export function playRandomly(seed: number, only: number[], maxCommands: number): Played {
+  const bot = new SeededRng(seed ^ 0x2d2d2d);
+  const writing = new Writing({ ...randomDecks(seed, bot, only) });
+  for (const player of [1, 2] as const) {
+    writing.play({ type: 'mulligan', player, indices: Array.from({ length: rules.openingHand }, (_, i) => rules.openingHand - 1 - i).filter(() => bot.next() < 0.4) });
+  }
+  while (writing.goesOn(MAX_TURNS) && writing.script.commands.length < maxCommands) writing.playAny(bot, seed % 2 === 0);
+  return writing.finish();
 }
 
 /** What a comparison looks at for one hash of a script, as text. */

@@ -2,6 +2,7 @@
 //! `npm run solve -- Magmar 60`        those with this in their name, a minute each
 //! `npm run solve -- my-puzzle.json`   a position in a file
 //! `npm run solve -- Magmar 2 --moves` whether there is a win after each first command, 2 seconds each
+//! `npm run solve -- Magmar 20 --duelyst2`   Duelyst II's, or a position in a file with its cards
 //!
 //! Tries several ways at once, each on its own core, and stops at the first answer. Only the search can prove that there is no win.
 //! Needs the cards, which `npm run solve` exports first.
@@ -17,6 +18,8 @@ use std::time::Duration;
 use std::{env, fs, process, thread};
 
 const PUZZLES: [&str; 3] = ["packages/parity/puzzles.json", "packages/parity/unsolved-puzzles.json", "packages/parity/changed-puzzles.json"];
+/// With `--duelyst2`.
+const SECOND: [&str; 2] = ["packages/duelyst2/puzzles.json", "packages/duelyst2/unsolved-puzzles.json"];
 
 fn fail(why: &str) -> ! {
     eprintln!("{why}");
@@ -106,10 +109,11 @@ fn show_moves(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<(), St
 fn main() {
     let mut args: Vec<String> = env::args().skip(1).collect();
     let wants_moves = args.iter().any(|arg| arg == "--moves");
-    args.retain(|arg| arg != "--moves");
+    let is_second = args.iter().any(|arg| arg == "--duelyst2");
+    args.retain(|arg| !arg.starts_with("--"));
     let name = args.first().map_or("", String::as_str);
     let seconds: f64 = args.get(1).map_or(Ok(20.0), |text| text.parse()).unwrap_or_else(|_| fail("Give a name or a file, then seconds"));
-    let cards = read("out/cards.json");
+    let cards = read(if is_second { "out/duelyst2.json" } else { "out/cards.json" });
     let puzzles: Vec<Puzzle> = if Path::new(name).is_file() {
         // A position, or a puzzle with a name and all.
         let text = read(name);
@@ -122,8 +126,8 @@ fn main() {
         };
         vec![puzzle.unwrap_or_else(|why| fail(&format!("{name}: {why}")))]
     } else {
-        let files = PUZZLES.map(read);
-        let all = read_puzzles(&files.each_ref().map(String::as_str)).unwrap_or_else(|why| fail(&why));
+        let files: Vec<String> = if is_second { &SECOND[..] } else { &PUZZLES }.iter().map(|path| read(path)).collect();
+        let all = read_puzzles(&files.iter().map(String::as_str).collect::<Vec<_>>()).unwrap_or_else(|why| fail(&why));
         // The original of a changed one has to be asked for by its whole name.
         match all.iter().find(|puzzle| puzzle.name == name) {
             Some(puzzle) => vec![puzzle.clone()],

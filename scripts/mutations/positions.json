@@ -168,6 +168,30 @@
    "file": "packages/kernel/src/setup.ts",
    "from": "n < triggered; n += 1",
    "to": "n < 0; n += 1"
+  },
+  {
+   "name": "a minion given Frenzy has none",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (frenzy) applyModifier",
+   "to": "if (false) applyModifier"
+  },
+  {
+   "name": "a minion given a Dying Wish has none",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "if (dyingWish !== undefined) applyModifier",
+   "to": "if (false) applyModifier"
+  },
+  {
+   "name": "dearer spells stay dearer",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "type: 'PlayerModifierManaModifier', bonusMana: 0, durationEndTurn: 1,",
+   "to": "type: 'PlayerModifierManaModifier', bonusMana: 0,"
+  },
+  {
+   "name": "the Bloodbound Spell is spared from costing more",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "kind: 'spell', reaches: ['hand', 'spell']",
+   "to": "kind: 'spell', reaches: ['hand']"
   }
  ]
 }
