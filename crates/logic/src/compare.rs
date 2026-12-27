@@ -54,7 +54,10 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                     break;
                 }
             };
-            let theirs = orders(engine, &state)?;
+            let mut theirs = orders(engine, &state)?;
+            if !position.knows_end {
+                theirs.remove(&Order::End);
+            }
             let ours = after_line(&position, &[], &[])?;
             tally.positions += 1;
             if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
@@ -62,6 +65,9 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                 break;
             }
             if line.len() == again_at {
+                if !first.knows_end {
+                    theirs.remove(&Order::End); // what stood in the way has died since
+                }
                 let why = match after_line(&first, &line, &passed) {
                     Ok(ours) => difference(engine, &ours, &theirs, &mut tally),
                     Err(why) => Some(why),
@@ -72,6 +78,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                     break;
                 }
             }
+            theirs.remove(&Order::End);
             if theirs.is_empty() {
                 break;
             }
@@ -79,6 +86,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
             let kind = |order: &Order| match order {
                 Order::Move(..) => "move".to_string(),
                 Order::Attack(..) => "attack".to_string(),
+                Order::End => "end".to_string(),
                 Order::Play(id, _) => engine.context.definition(*id).name.clone(),
             };
             let mut kinds: Vec<String> = theirs.keys().map(kind).collect();
@@ -112,6 +120,7 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
     for (step, order) in line.iter().enumerate() {
         game.must_do(step, order);
     }
+    let dies = position.knows_end.then(|| game.end_kills(line.len()));
     let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: true };
     let answer = solve(&game.model.bytes(), settings)?;
     if answer.status != Status::Solved {
@@ -124,6 +133,13 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
             continue;
         }
         is_reached = true;
+        if let Some(dies) = dies {
+            let outcomes = all.entry(Order::End).or_default();
+            let outcome = Outcome::Over(true, !dies.value(values));
+            if !outcomes.contains(&outcome) {
+                outcomes.push(outcome);
+            }
+        }
         if let Some(order) = game.order(values, line.len()) {
             let outcomes = all.entry(order).or_default();
             let outcome = game.outcome(values, line.len() + 1);
@@ -148,7 +164,8 @@ fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BT
     for (order, states) in theirs {
         let mut wanted = Vec::new();
         for state in states {
-            match outcome_of(engine, state) {
+            let outcome = if *order == Order::End { Ok(outcome_of_end(state)) } else { outcome_of(engine, state) };
+            match outcome {
                 Ok(outcome) => wanted.push(outcome),
                 Err(why) => *tally.refused.entry(why).or_default() += 1,
             }

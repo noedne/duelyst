@@ -37,6 +37,7 @@ pub struct State {
     pub unafraid: Vec<Lit>,
     pub silenced: Vec<Lit>,
     pub scholar: Vec<Lit>,
+    pub cursed: Vec<Lit>,
     /// Another round of moving and attacking to come.
     pub again: Vec<Lit>,
     /// It hasn't made a card cheaper yet.
@@ -49,6 +50,8 @@ pub struct State {
     pub drawn: Vec<Lit>,
     pub mana: Sum,
     pub tiles: Vec<Lit>,
+    /// Our Shadow Creep, by tile.
+    pub creep: [Lit; TILES],
     pub durability: Vec<Sum>,
 }
 
@@ -121,6 +124,7 @@ struct Changes {
     bonded: Vec<Vec<Lit>>,
     unafraid: Vec<Vec<Lit>>,
     scholar: Vec<Vec<Lit>>,
+    cursed: Vec<Vec<Lit>>,
     killed: Vec<Vec<Lit>>,
     ready: Vec<Vec<Lit>>,
     silenced: Vec<Vec<Lit>>,
@@ -155,9 +159,44 @@ impl<'a> Game<'a> {
     }
     /// The enemy General is dead at the end, and nothing is done after that.
     pub fn must_win(&mut self) {
+        self.model.fix(!self.states.last().expect("a state").live[self.position.enemy]);
+        self.stop_after_the_win();
+    }
+    /// As `must_win`, but the enemy General can also die as the turn ends.
+    pub fn must_win_by_the_end(&mut self) {
+        let last = self.states.len() - 1;
+        let dies = self.end_kills(last);
+        self.model.any([!self.states[last].live[self.position.enemy], dies]);
+        self.stop_after_the_win();
+    }
+    /// Whether the enemy General would die if the turn ended in this state. Then each of our tiles of Shadow Creep hurts an
+    /// enemy on it by 1, and a cursed unit that this kills hurts its neighbours.
+    pub fn end_kills(&mut self, at: usize) -> Lit {
+        let s = self.states[at].clone();
+        let (position, enemy) = (self.position, self.position.enemy);
+        let mut hurt: Vec<Sum> = Vec::new();
+        let mut burst = Sum::default();
+        for u in 0..self.count() {
+            let m = &mut self.model;
+            let is_foe = m.and([s.live[u], !s.mine[u]]);
+            let each: Vec<Lit> = (0..TILES).map(|p| m.and([s.on[u][p], s.creep[p]])).collect();
+            let stands = m.or(each);
+            let stands = m.and([stands, is_foe]);
+            hurt.push(Sum::from(stands));
+        }
+        for u in (0..self.count()).filter(|&u| u != enemy && s.cursed[u] != FALSE && !position.units[u].mine) {
+            let near = self.next_to(&s, &mut HashMap::new(), u, enemy);
+            let m = &mut self.model;
+            let dies = m.is_at_least(&(hurt[u].clone() - s.hp[u].clone()), 0);
+            burst += Sum::from(m.and([dies, near, s.cursed[u], s.live[u]])) * position.curse;
+        }
+        let m = &mut self.model;
+        let dies = m.is_at_least(&(hurt[enemy].clone() + burst - s.hp[enemy].clone()), 0);
+        m.and([dies, s.live[enemy]])
+    }
+    fn stop_after_the_win(&mut self) {
         let enemy = self.position.enemy;
         let m = &mut self.model;
-        m.fix(!self.states.last().expect("a state").live[enemy]);
         for pair in self.steps.windows(2) {
             m.any([!pair[0].idle, pair[1].idle]);
         }
@@ -202,6 +241,7 @@ impl<'a> Game<'a> {
             bonded: vec![Vec::new(); units],
             unafraid: vec![Vec::new(); units],
             scholar: vec![Vec::new(); units],
+            cursed: vec![Vec::new(); units],
             killed: vec![Vec::new(); units],
             ready: vec![Vec::new(); units],
             silenced: vec![Vec::new(); units],
@@ -974,7 +1014,8 @@ impl<'a> Game<'a> {
             Does::Unafraid => targets.iter().for_each(|&(u, is)| c.unafraid[u].push(is)),
             Does::Scholar => targets.iter().for_each(|&(u, is)| c.scholar[u].push(is)),
             Does::Ready => targets.iter().for_each(|&(u, is)| c.ready[u].push(is)),
-            Does::Kill => targets.iter().for_each(|&(u, is)| c.killed[u].push(is)),
+            Does::Curse(_) => targets.iter().for_each(|&(u, is)| c.cursed[u].push(is)),
+            Does::Kill | Does::Consume => targets.iter().for_each(|&(u, is)| c.killed[u].push(is)),
             Does::AddHealthToAttack => targets.iter().for_each(|&(u, is)| c.atk[u] += self.model.when(is, &s.hp[u])),
             Does::Martyr => {
                 for general in [position.general, position.enemy] {
@@ -1117,6 +1158,14 @@ impl<'a> Game<'a> {
     fn after(&mut self, s: &State, seen: &Seen, step: &Step, live: Vec<Lit>, c: Changes) -> State {
         let units = self.count();
         let position = self.position;
+        // A cursed unit that dies hurts its neighbours. Only one is ever cursed: see Position::check_mixtures().
+        let mut bursts: Vec<(usize, usize, Lit)> = Vec::new();
+        for u in (0..units).filter(|&u| s.cursed[u] != FALSE) {
+            for v in (0..units).filter(|&v| v != u && position.units[v].mine == position.units[u].mine) {
+                let near = self.next_to(s, &mut seen.joined.clone(), u, v);
+                bursts.push((u, v, self.model.and([s.cursed[u], near])));
+            }
+        }
         let m = &mut self.model;
         let spot_used = m.or(c.spot_used.iter().copied());
         if spot_used != FALSE {
@@ -1183,6 +1232,15 @@ impl<'a> Game<'a> {
         let summoned = sum(c.arrives.iter().copied());
         let mut damage = c.damage;
         let mut relief = Sum::default();
+        for (u, v, near) in bursts {
+            damage[v] += Sum::from(m.and([died[u], near])) * position.curse;
+        }
+        // Shadow Creep where a unit dies that leaves it.
+        let creep = std::array::from_fn(|p| {
+            let leavers = (0..units).filter(|&u| position.units[u].traits.leaves.is_some() && s.on[u][p] != FALSE);
+            let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !s.silenced[u]])).collect();
+            m.or(left.into_iter().chain([s.creep[p]]))
+        });
         let silenced: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied().chain([s.silenced[u]]))).collect();
         for (u, unit) in position.units.iter().enumerate() {
             if unit.traits.mourns > 0 {
@@ -1337,6 +1395,7 @@ impl<'a> Game<'a> {
         let bonded = gained(&s.bonded, &c.bonded);
         let unafraid = gained(&s.unafraid, &c.unafraid);
         let scholar = gained(&s.scholar, &c.scholar);
+        let cursed = gained(&s.cursed, &c.cursed);
         let silenced: Vec<Lit> = (0..units)
             .map(|u| {
                 let from = copied(m, u, &silenced);
@@ -1445,6 +1504,7 @@ impl<'a> Game<'a> {
             unafraid,
             silenced,
             scholar,
+            cursed,
             again,
             fresh,
             waiting,
@@ -1452,6 +1512,7 @@ impl<'a> Game<'a> {
             drawn,
             mana,
             tiles,
+            creep,
             durability,
         }
     }
@@ -1479,6 +1540,7 @@ fn start(position: &Position) -> State {
         unafraid: units.iter().map(|unit| unit.traits.unafraid.into()).collect(),
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
+        cursed: units.iter().map(|unit| (unit.traits.curse > 0).into()).collect(),
         again: units.iter().map(|unit| unit.again.into()).collect(),
         fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
         waiting: units.iter().map(|unit| unit.at.is_none().into()).collect(),
@@ -1486,6 +1548,7 @@ fn start(position: &Position) -> State {
         drawn: position.deck.iter().map(|_| FALSE).collect(),
         mana: position.mana.into(),
         tiles: position.mana_tiles.iter().map(|_| TRUE).collect(),
+        creep: std::array::from_fn(|p| position.creep.contains(&p).into()),
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
     }
 }

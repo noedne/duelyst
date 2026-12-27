@@ -67,6 +67,12 @@ pub struct Traits {
     pub deadly: bool,
     /// Next to its General it draws a card for each blow.
     pub scholar: bool,
+    /// Damage to its neighbours on its own side when it dies.
+    pub curse: i64,
+    /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
+    pub leaves: Option<u32>,
+    /// It does something as the turn ends, which isn't known. That only matters to a win that comes then.
+    pub later: bool,
     pub silenced: bool,
 }
 
@@ -140,6 +146,10 @@ pub enum Does {
     Unafraid,
     /// Next to our General it draws a card for each blow.
     Scholar,
+    /// Damage to its neighbours on its own side when it dies.
+    Curse(i64),
+    /// It dies, and comes back as the turn ends: too late to do or to change anything.
+    Consume,
     SourceBecomesCopy,
 }
 
@@ -251,6 +261,11 @@ fn is_discount(spec: &ModifierSpec) -> bool {
         && spec.bonus_mana_limit == 0
 }
 
+/// One tile where it dies.
+fn leaves_a_tile(spec: &ModifierSpec) -> bool {
+    let has_more = spec.nearby || spec.duelyst2 || !spec.summon_with.is_empty() || !spec.summon_from.is_empty() || !spec.summon_one_of.is_empty();
+    spec.summon.is_some() && !has_more && spec.tiles.is_empty() && spec.count.unwrap_or(1) == 1 && spec.summon_for.is_none()
+}
 fn draws_by_zeal(spec: &ModifierSpec) -> bool {
     matches!(&spec.gives[..], [one] if one.ty == T::ModifierDealDamageWatchDrawCard && one.count.unwrap_or(1) == 1)
 }
@@ -322,13 +337,17 @@ impl Traits {
             T::PlayerModifierBattlePetManager | T::PlayerModifierCardDrawModifier => {}
             // On every unit. One without it is refused with the position.
             T::ModifierStrikeback => {}
+            T::ModifierDyingWishDamageNearbyAllies if self.curse == 0 && spec.amt() > 0 => self.curse = spec.amt().into(),
+            T::ModifierDyingWishSpawnEntity if leaves_a_tile(spec) && self.leaves.is_none() => self.leaves = spec.summon,
+            // How much creep there is, for show, and a unit that comes back as the turn ends.
+            T::ModifierCounterShadowCreep | T::ModifierCounterShadowCreepDescriptionProgressDescription => {}
+            T::PlayerModifierEndTurnRespawnEntityWithBuff => {}
+            T::ModifierEphemeral | T::ModifierEndTurnWatchDamageNearbyEnemy => self.later = true,
             // They work when it is played, or at the end of a turn.
             T::ModifierAirdrop
-            | T::ModifierEphemeral
             | T::ModifierOpeningGambitRetrieveRandomSpell
             | T::ModifierOpeningGambitDamageNearby
-            | T::ModifierOpeningGambitPutCardInHand
-            | T::ModifierEndTurnWatchDamageNearbyEnemy => {}
+            | T::ModifierOpeningGambitPutCardInHand => {}
             other => return Err(format!("{other:?}")),
         }
         if let Some(reach) = buff.get(Stat::Reach)
@@ -454,6 +473,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         T::ModifierFlying if spec.buff_of(Stat::Speed) == Some(14) => Does::Fly,
                         T::ModifierImmuneToDamageByGeneral => Does::Unafraid,
                         T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => Does::Scholar,
+                        T::ModifierDyingWishDamageNearbyAllies if spec.amt() > 0 => Does::Curse(spec.amt().into()),
                         T::ModifierAttackEqualsHealth if spec.rebased == [Stat::Atk] => Does::AttackFollowsHealth,
                         other => return Err(format!("giving {other:?}")),
                     });
@@ -467,6 +487,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::HealthBecomesAttack {} if is_unit => Does::HealthBecomesAttack,
             Effects::Kill {} if is_unit => Does::Kill,
             Effects::Martyr {} if is_unit => Does::Martyr,
+            Effects::Consume { .. } if is_unit => Does::Consume,
             Effects::Ready {} if is_unit => Does::Ready,
             Effects::AddHealthToAttack {} if is_unit => Does::AddHealthToAttack,
             Effects::SourceBecomesCopy {} if is_unit => Does::SourceBecomesCopy,

@@ -60,7 +60,7 @@ fn main() {
     }
     let [what, puzzle, cards] = &plain[..] else { fail("logic solve|check|compare <puzzle.json> <cards.json>, or logic random <cards.json>") };
     let mut puzzle: Puzzle = serde_json::from_str(&read(puzzle)).unwrap_or_else(|why| fail(why));
-    if puzzle.ends_turn {
+    if puzzle.ends_turn && what == "check" {
         fail("a puzzle where the end of the turn counts");
     }
     let engine = challenge_engine(&read(cards), &puzzle).unwrap_or_else(|why| fail(why));
@@ -72,7 +72,7 @@ fn main() {
     }
     let start = engine.create_position(&puzzle.position, None).unwrap_or_else(|why| fail(why));
     match what.as_str() {
-        "solve" => find(&engine, &start, &options),
+        "solve" => find(&engine, &start, &options, puzzle.ends_turn),
         "check" => check_line(&engine, &start, &options),
         "compare" => compare(&engine, &start, &options),
         _ => fail("solve, check or compare"),
@@ -121,14 +121,20 @@ fn check_line(engine: &Engine, start: &GameState, options: &Options) {
     );
 }
 
-fn find(engine: &Engine, start: &GameState, options: &Options) {
+fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) {
     let position = Position::read(engine, start).unwrap_or_else(|why| fail(format!("not a position that the model knows: {why}")));
     let enough = position.most_steps();
     let steps = options.number("steps").map_or(enough, |steps| steps as usize);
     let luck = if options.has("luck") { Luck::Chosen } else { Luck::None };
     let began = Instant::now();
     let mut game = Game::new(&position, steps, luck, true);
-    game.must_win();
+    if !ends_turn {
+        game.must_win();
+    } else if position.knows_end {
+        game.must_win_by_the_end();
+    } else {
+        fail("not a position that the model knows: something else happens as the turn ends");
+    }
     let model = game.model.bytes();
     let (variables, constraints) = game.model.size();
     println!("{steps} steps of at most {enough}, {variables} variables, {constraints} constraints, built in {:.1} s", began.elapsed().as_secs_f64());
@@ -147,7 +153,7 @@ fn find(engine: &Engine, start: &GameState, options: &Options) {
         }
         Status::Solved => {
             let values = &answer.solutions[0];
-            let line: Vec<_> = (0..steps).map_while(|step| game.order(values, step)).collect();
+            let line = game.line(values);
             println!("RESULT win in {took:.1} s, {} steps", line.len());
             for (step, order) in line.iter().enumerate() {
                 println!("  {}", describe(engine, &position, &game, values, step, order));

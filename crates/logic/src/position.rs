@@ -99,6 +99,12 @@ pub struct Position {
     /// Mana tiles don't bring it above this.
     pub most_mana: i64,
     pub mana_tiles: Vec<Tile>,
+    /// Our Shadow Creep.
+    pub creep: Vec<Tile>,
+    /// Whether all that happens as the turn ends is known, as far as it can win.
+    pub knows_end: bool,
+    /// Damage when the one cursed unit dies.
+    pub curse: i64,
     pub worn: Vec<Worn>,
     /// The kind that is our Bloodbound Spell, if it is ready.
     pub bloodbound: Option<usize>,
@@ -198,6 +204,13 @@ fn is_used_up(definition: &Definition, tile: &Card) -> bool {
     matches!(&definition.abilities[..], [one] if one.ty == T::ModifierCollectableBonusMana) && tile.modifiers.is_empty()
 }
 
+/// Shadow Creep, and nothing more.
+fn is_creep(definition: &Definition) -> bool {
+    let known = |ty: T| matches!(ty, T::ModifierStackingShadows | T::ModifierStackingShadowsDebuff);
+    let has = definition.abilities.iter().any(|spec| spec.ty == T::ModifierStackingShadows && spec.amount.unwrap_or(1) == 1);
+    definition.kind == Kind::Tile && has && definition.abilities.iter().all(|spec| known(spec.ty))
+}
+
 impl Position {
     /// Reads a state of the engine, for the player whose turn it is.
     pub fn read(engine: &Engine, state: &GameState) -> Known<Position> {
@@ -214,12 +227,19 @@ impl Position {
             return Err("a choice that is still open".into());
         }
         let us = state.player(me);
-        let (mut units, mut mana_tiles) = (Vec::new(), Vec::new());
+        let (mut units, mut mana_tiles, mut creep) = (Vec::new(), Vec::new(), Vec::new());
         for (_, card) in state.board_cards() {
             match card.kind {
                 Kind::Unit => units.push(on_board(engine, state, card, me)?),
                 Kind::Tile if is_used_up(ctx.definition(card.id), card) => {}
                 Kind::Tile if matches!(&card.modifiers[..], [m] if m.ty == T::ModifierCollectableBonusMana) => mana_tiles.push(tile_at(card.at)),
+                Kind::Tile
+                    if is_creep(ctx.definition(card.id))
+                        && card.owner == Some(me)
+                        && card.modifiers.len() == ctx.definition(card.id).abilities.len() =>
+                {
+                    creep.push(tile_at(card.at));
+                }
                 _ => return Err(format!("{} on the board", ctx.definition(card.id).name)),
             }
         }
@@ -369,6 +389,13 @@ impl Position {
                 }
             }
         }
+        for unit in &units {
+            if let Some(tile) = unit.traits.leaves
+                && (!is_creep(ctx.definition(tile)) || !unit.mine)
+            {
+                return Err(format!("{}: it leaves something other than our Shadow Creep", unit.name));
+            }
+        }
         let could_replace = !us.deck.is_empty() && us.replaces_made < replaces_allowed(ctx, state, me);
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
         if mana > most_mana {
@@ -383,11 +410,20 @@ impl Position {
             mana,
             most_mana,
             mana_tiles,
+            creep,
+            knows_end: false,
+            curse: 0,
             worn: artifacts,
             bloodbound,
             full_durability: rules.artifact_durability.into(),
             could_replace,
         };
+        let curses = |does: &Does| if let Does::Curse(damage) = does { Some(*damage) } else { None };
+        let printed = position.units.iter().map(|unit| unit.traits.curse).find(|&damage| damage > 0);
+        let given = position.does().find_map(|(_, does)| curses(does));
+        position.curse = printed.or(given).unwrap_or(0);
+        let watches = |t: &Traits| t.later || t.mourns > 0;
+        position.knows_end = !position.any_unit(|unit| watches(&unit.traits));
         position.set_limits();
         position.check_mixtures()?;
         Ok(position)
@@ -523,6 +559,37 @@ impl Position {
         }
         if (exchange || copies) && (all(|t| t.celerity || t.forges_once || t.scholar) || self.has(|does| *does == Does::Scholar)) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
+        }
+        let cursed = self.units.iter().filter(|unit| unit.traits.curse > 0).count() as i64;
+        let curses: i64 = self.does().filter(|(_, does)| matches!(does, Does::Curse(_))).map(|(copies, _)| copies.most).sum();
+        if cursed + curses > 1 {
+            return refuse("two cursed units");
+        }
+        if cursed + curses > 0 && (exchange || copies || self.has(|does| *does == Does::Silence) || mine(|t| t.joined)) {
+            return refuse("a curse, with something that hasn't been tried");
+        }
+        if cursed + curses > 0 && all(|t| t.mourns > 0 || t.by_deaths != Buff::default()) {
+            return refuse("a curse, with a unit that does something at each death");
+        }
+        // The curse is that unit's own damage, and kills as its blows do.
+        if cursed + curses > 0 && all(|t| t.deadly) {
+            return refuse("a curse, with a unit whose blows kill");
+        }
+        if cursed + curses > 0 && self.has(|does| matches!(does, Does::Rotate(_))) {
+            return refuse("a curse, with units that turn before they are hurt");
+        }
+        // The model looks for the neighbours before the minion is there.
+        let on_ours = |stage: &Stage| {
+            stage.does.iter().any(|does| matches!(does, Does::Curse(_))) && !matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. })
+        };
+        let can_be_ours = mine(|t| t.curse > 0) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_ours));
+        let hurts = |does: &Does| matches!(does, Does::Damage(_) | Does::DamageAround(_) | Does::Kill);
+        let hurts = |rule: &Rule| rule.is_unit && (matches!(rule.gambit, Some(Gambit::DamageNearby(_))) || rule.does().any(hurts));
+        if can_be_ours && self.kinds.iter().any(|copies| hurts(&copies.rule)) {
+            return refuse("a curse on our own unit, with a minion that hurts as it arrives");
+        }
+        if (exchange || copies) && all(|t| t.leaves.is_some()) {
+            return refuse("a unit that leaves something, with copies or units that change sides");
         }
         let scholars = self.units.iter().filter(|unit| unit.traits.scholar).count() as i64;
         let more_scholars: i64 = self.does().filter(|(_, does)| **does == Does::Scholar).map(|(copies, _)| copies.most).sum();
