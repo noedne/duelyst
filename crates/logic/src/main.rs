@@ -53,8 +53,12 @@ fn main() {
         fail("a puzzle where the end of the turn counts");
     }
     let engine = challenge_engine(&read(cards), &puzzle).unwrap_or_else(|why| fail(why));
-    let enemy = &mut puzzle.position.players[1];
-    enemy.health = Some(enemy.health.unwrap_or(25) + options.number("health").unwrap_or(0) as i32);
+    if let Some(more) = options.number("health") {
+        let enemy = &mut puzzle.position.players[1];
+        let most = enemy.max_health.unwrap_or_else(|| engine.context.definition(enemy.general).hp);
+        let health = enemy.health.unwrap_or(most) + more as i32;
+        (enemy.health, enemy.max_health) = (Some(health), Some(most.max(health)));
+    }
     let start = engine.create_position(&puzzle.position, None).unwrap_or_else(|why| fail(why));
     match what.as_str() {
         "solve" => find(&engine, &start, &options),
@@ -83,6 +87,8 @@ fn check_line(engine: &Engine, start: &GameState, options: &Options) {
         End::DoesNotWin => println!("THE LINE DOESN'T WIN for sure."),
         End::Stops(why) => println!("THE LINE CAN'T BE PLAYED, only the parts before this count: {why}"),
     }
+    let limits = if position.could_replace { "without luck, without replacing a card" } else { "without luck" };
+    println!("\"Needed\" means that there is no win with less of it, {limits}.");
     let began = Instant::now();
     let tell = |part: usize, verdict: &Verdict, took: f64| {
         let what = name_of(engine, &parts[part].0, parts[part].1);

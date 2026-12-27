@@ -109,6 +109,8 @@ struct Changes {
     /// The first takes the place of the second.
     takes_place: Vec<(usize, usize, Lit)>,
     turns: Lit,
+    /// Whether there is a free tile for whoever a card moves.
+    room: Lit,
     blast: Vec<Vec<Lit>>,
     flying: Vec<Vec<Lit>>,
     bonded: Vec<Vec<Lit>>,
@@ -188,6 +190,7 @@ impl<'a> Game<'a> {
             goes: vec![Vec::new(); units],
             takes_place: Vec::new(),
             turns: FALSE,
+            room: TRUE,
             blast: vec![Vec::new(); units],
             flying: vec![Vec::new(); units],
             bonded: vec![Vec::new(); units],
@@ -521,15 +524,19 @@ impl<'a> Game<'a> {
             c.atk[u] += Sum::from(step.attacks[u]) * traits[u].by_attacking.atk;
             c.hp[u] += Sum::from(step.attacks[u]) * traits[u].by_attacking.hp;
         }
+        let mut hurts = vec![FALSE; units];
         for v in 0..units {
-            c.damage[v] += m.when(struck[v], &blow);
+            let harmless = m.and([step.attacks[general], s.unafraid[v]]);
+            hurts[v] = m.and([struck[v], !harmless]);
+            c.damage[v] += m.when(hurts[v], &blow);
         }
 
-        // Who strikes back, and how hard.
+        // Who strikes back, and how hard. A silenced unit has no abilities to do it with.
         let minion = m.or((0..units).filter(|&u| !self.position.units[u].general).map(|u| step.attacks[u]));
         let answers: Vec<Lit> = (0..units)
             .map(|v| {
-                let reaches = if traits[v].ranged || !far { TRUE } else { close[v] };
+                let shoots = if traits[v].ranged { !s.silenced[v] } else { FALSE };
+                let reaches = if far { m.or([close[v], shoots]) } else { TRUE };
                 let dares = if self.position.units[v].general { !fearless } else { TRUE };
                 m.and([struck_back(struck[v], step.target[v], blast), reaches, dares, !stab])
             })
@@ -538,6 +545,7 @@ impl<'a> Game<'a> {
         let mut back_atk = seen.atk.clone();
         for v in (0..units).filter(|&v| s.bonded[v] != FALSE && answers[v] != FALSE) {
             let lost = m.min(&[blow.clone(), s.hp[v].clone()]);
+            let lost = m.when(hurts[v], &lost);
             back_atk[v] = seen.atk[v].clone() - m.when(s.bonded[v], &lost);
         }
         let mut answer = Sum::default();
@@ -553,7 +561,8 @@ impl<'a> Game<'a> {
             for v in (0..units).filter(|&v| answers[v] != FALSE) {
                 let mut force = back_atk[v].clone() + from_behind[v].clone();
                 if traits[v].double_to_minions {
-                    force += m.when(minion, &seen.atk[v]);
+                    let doubles = m.and([minion, !s.silenced[v]]);
+                    force += m.when(doubles, &seen.atk[v]);
                 }
                 m.equal(back.clone(), force, &[answers[v]]);
                 if traits[v].trample {
@@ -565,7 +574,7 @@ impl<'a> Game<'a> {
             for v in 0..units {
                 strikes[v] = m.when(answers[v], &(seen.atk[v].clone() + from_behind[v].clone()));
                 if traits[v].double_to_minions {
-                    let doubled = m.and([answers[v], minion]);
+                    let doubled = m.and([answers[v], minion, !s.silenced[v]]);
                     strikes[v] += m.when(doubled, &seen.atk[v]);
                 }
                 answer += strikes[v].clone();
@@ -593,7 +602,8 @@ impl<'a> Game<'a> {
                     m.equal(health.clone(), s.hp[u].clone(), &[step.attacks[u]]);
                 }
                 let over = m.max(&[strikes[v].clone() - health, 0.into()]);
-                c.damage[general] += m.when(minion, &over);
+                let over_us = m.and([minion, !s.silenced[v]]);
+                c.damage[general] += m.when(over_us, &over);
             }
         }
         self.joined_attack(s, seen, step, live, &from, c);
@@ -695,12 +705,17 @@ impl<'a> Game<'a> {
         let mut picks: Vec<Vec<Lit>> = Vec::new();
         for (place, stage) in rule.stages.iter().enumerate() {
             let picked = self.pick(&stage.pick, place, play, &picks, s, seen, step, rule.is_unit);
+            c.room = TRUE;
+            if let Pick::Tile { within: Some(within) } = stage.pick {
+                c.room = self.stay_within(within, play, stage.does[0] == Does::GeneralGoes, picks.last(), s, seen, step);
+                if place == 0 && !rule.is_unit {
+                    // The tile is what the card is played on.
+                    self.model.any([!play, c.room]);
+                }
+            }
             for (does, &only) in stage.does.iter().zip(&stage.only) {
                 let group = stage.group.map(|group| self.members(group, only, play, s, seen));
                 self.effect(does, play, group.as_ref().unwrap_or(&picked), picks.last().unwrap_or(&nobody), &rule, s, seen, step, live, c);
-            }
-            if let Pick::Tile { within: Some(within) } = stage.pick {
-                self.stay_within(within, play, stage.does[0] == Does::GeneralGoes, picks.last(), s, step);
             }
             picks.push(picked);
         }
@@ -859,17 +874,28 @@ impl<'a> Game<'a> {
     }
 
     /// The chosen tile is no farther than this from the unit that goes there.
-    fn stay_within(&mut self, within: i32, play: Lit, is_general: bool, before: Option<&Vec<Lit>>, s: &State, step: &Step) {
+    /// If none is free, nobody goes, and the answer is false. The card can be played all the same.
+    #[allow(clippy::too_many_arguments)]
+    fn stay_within(&mut self, within: i32, play: Lit, is_general: bool, before: Option<&Vec<Lit>>, s: &State, seen: &Seen, step: &Step) -> Lit {
         let one = [play];
         let who: Vec<(usize, Lit)> = match before {
             Some(picks) if !is_general => picks.iter().copied().enumerate().collect(),
             _ => one.iter().map(|&play| (self.position.general, play)).collect(),
         };
+        let room = self.model.lit();
+        self.model.any([play, room]);
         for (u, goes) in who.into_iter().filter(|(_, lit)| *lit != FALSE) {
-            for p in 0..TILES {
-                self.model.implies(&[goes, s.on[u][p]], (0..TILES).filter(|&q| distance(p, q) <= within).map(|q| step.to[q]));
+            for p in (0..TILES).filter(|&p| s.on[u][p] != FALSE) {
+                let near: Vec<Tile> = (0..TILES).filter(|&q| q != p && distance(p, q) <= within).collect();
+                let m = &mut self.model;
+                let free: Vec<Lit> = near.iter().map(|&q| m.and([!seen.own_at[q], !seen.foe_at[q]])).collect();
+                let free = m.or(free);
+                m.implies(&[goes, s.on[u][p], room], [free]);
+                m.implies(&[goes, s.on[u][p], !room], [!free]);
+                m.implies(&[goes, s.on[u][p], room], near.iter().map(|&q| step.to[q]));
             }
         }
+        room
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -994,11 +1020,14 @@ impl<'a> Game<'a> {
                     c.goes[u].push(m.and([is, free]));
                 }
             }
-            Does::GeneralGoes => c.goes[position.general].push(play),
+            Does::GeneralGoes => {
+                let goes = self.model.and([play, c.room]);
+                c.goes[position.general].push(goes);
+            }
             Does::SourceGoes => {
                 let is_hurt = rule.stages[0].does.iter().any(|does| matches!(does, Does::Damage(_)));
                 for (u, &is) in first.iter().enumerate().filter(|(_, lit)| **lit != FALSE) {
-                    let goes = if is_hurt { self.model.and([is, live[u]]) } else { is };
+                    let goes = self.model.and([is, c.room, if is_hurt { live[u] } else { TRUE }]);
                     c.goes[u].push(goes);
                 }
             }
@@ -1120,8 +1149,8 @@ impl<'a> Game<'a> {
         let silenced: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied().chain([s.silenced[u]]))).collect();
         for (u, unit) in position.units.iter().enumerate() {
             if unit.traits.mourns > 0 {
-                // Not for those that die together with it.
-                let mourns = m.and([seen.foe[u], live[u], !s.silenced[u]]);
+                // Not for those that die together with it, and not once the game is over.
+                let mourns = m.and([seen.foe[u], live[u], live[position.enemy], !s.silenced[u]]);
                 let grief = m.when(mourns, &(deaths_besides(u) * unit.traits.mourns));
                 damage[position.general] += grief.clone();
                 relief += grief;
@@ -1195,8 +1224,10 @@ impl<'a> Game<'a> {
                 if let Arrives::CopyOf { unit: like, .. } = unit.arrives {
                     // As that of the unit that it becomes a copy of.
                     let now = m.int(0, most);
-                    m.equal(now.clone(), before.clone() + more, &[!arrives]);
+                    m.equal(now.clone(), before.clone() + more, &[!arrives, !hush, !equal]);
                     m.equal(now.clone(), all[like].clone(), &[arrives]);
+                    m.equal(now.clone(), base, &[!arrives, hush]);
+                    m.equal(now.clone(), equal_to.clone(), &[!arrives, equal]);
                     return now;
                 }
                 if more == 0.into() && hush == FALSE && equal == FALSE {
@@ -1233,7 +1264,9 @@ impl<'a> Game<'a> {
                 .map(|u| {
                     let tired = copied(m, u, &silenced);
                     let spent = m.or([before[u], now[u], sides[u], tired]);
-                    let ready = m.or(c.ready[u].iter().copied());
+                    // Rush also works for whoever has just changed sides. Silence isn't mixed with that.
+                    let rushes = if position.units[u].traits.rush { sides[u] } else { FALSE };
+                    let ready = m.or(c.ready[u].iter().copied().chain([rushes]));
                     m.and([spent, !ready])
                 })
                 .collect()
@@ -1247,7 +1280,9 @@ impl<'a> Game<'a> {
                     if printed && matches!(position.units[u].arrives, Arrives::CopyOf { .. }) {
                         return TRUE;
                     }
-                    m.or(now[u].iter().copied().chain([before[u], from]))
+                    let hush = m.or(c.silenced[u].iter().copied());
+                    let kept = m.and([before[u], !hush]);
+                    m.or(now[u].iter().copied().chain([kept, from]))
                 })
                 .collect()
         };
@@ -1255,7 +1290,12 @@ impl<'a> Game<'a> {
         let flying = gained(&s.flying, &c.flying);
         let bonded = gained(&s.bonded, &c.bonded);
         let unafraid = gained(&s.unafraid, &c.unafraid);
-        let silenced = gained(&silenced, &vec![Vec::new(); units]);
+        let silenced: Vec<Lit> = (0..units)
+            .map(|u| {
+                let from = copied(m, u, &silenced);
+                m.or([silenced[u], from])
+            })
+            .collect();
         let waiting = (0..units).map(|u| m.and([s.waiting[u], !c.arrives[u]])).collect();
         let durability = s.durability.iter().zip(&position.worn).map(|(left, artifact)| {
             if let Some(kind) = artifact.kind {

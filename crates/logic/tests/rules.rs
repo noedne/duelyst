@@ -11,6 +11,7 @@ use duelyst_logic::play::{Order, wins};
 use duelyst_logic::position::Position;
 use duelyst_logic::rules::{Game, Luck};
 use duelyst_solver::{Puzzle, challenge_engine, read_puzzles};
+use serde_json::json;
 use std::time::Duration;
 
 const FIRST: &str = "out/cards.json";
@@ -134,6 +135,62 @@ fn it_wins_what_can_be_won_and_nothing_more() {
     assert_eq!(answer(&original, FIRST, 0, Luck::Chosen).0, Status::Impossible);
     let changed = known("parity/changed-puzzles.json", "AdvancedVetruvianChallenge2Changed");
     assert_eq!(answer(&changed, FIRST, 0, Luck::None), (Status::Solved, true));
+}
+
+/// Our General at 1,2 and theirs, with their health, and units by card, player and tile.
+fn small(theirs: (i32, i32, i32), hand: &[u32], board: &[(u32, u8, i32, i32)]) -> Puzzle {
+    let units: Vec<_> = board.iter().map(|(id, player, x, y)| json!({"id": id, "player": player, "at": {"x": x, "y": y}})).collect();
+    let (x, y, health) = theirs;
+    let players = json!([
+        {"general": 1, "at": {"x": 1, "y": 2}, "health": 20, "maxHealth": 25, "mana": 9, "hand": hand, "deck": []},
+        {"general": 101, "at": {"x": x, "y": y}, "health": health, "maxHealth": 25, "mana": 3},
+    ]);
+    serde_json::from_value(json!({"name": "small", "position": {"players": players, "board": units}})).unwrap()
+}
+#[test]
+fn abilities_that_stop_working_are_the_same() {
+    const CORSAIR: u32 = 10009; // immune to damage by Generals
+    const VALE_HUNTER: u32 = 10021; // ranged
+    const FIRE_SPITTER: u32 = 10017;
+    const BLUETIP_SCORPION: u32 = 19029; // double damage to minions
+    const TIGER: u32 = 10012;
+    const SIPHON_ENERGY: u32 = 20073;
+    same_as_the_engine(&small((8, 4, 20), &[], &[(CORSAIR, 2, 2, 2)]), FIRST);
+    same_as_the_engine(&small((8, 4, 20), &[SIPHON_ENERGY], &[(VALE_HUNTER, 2, 6, 2), (FIRE_SPITTER, 1, 3, 2)]), FIRST);
+    same_as_the_engine(&small((8, 4, 20), &[SIPHON_ENERGY], &[(BLUETIP_SCORPION, 2, 4, 2), (TIGER, 1, 3, 2)]), FIRST);
+}
+#[test]
+fn cards_that_move_a_unit_are_the_same_without_room() {
+    const BLINK: u32 = 20176;
+    const TIGER: u32 = 10012;
+    let around = [(0, 1), (0, 2), (1, 0), (1, 1), (2, 0)];
+    let crowd: Vec<_> = around.iter().map(|&(x, y)| (TIGER, 2, x, y)).chain([(TIGER, 1, 0, 0)]).collect();
+    same_as_the_engine(&small((8, 4, 20), &[BLINK, BLINK], &crowd), FIRST);
+}
+#[test]
+fn whoever_has_rush_acts_after_changing_sides() {
+    if is_missing() {
+        return;
+    }
+    const THOUGHT_EXCHANGE: u32 = 20381;
+    const TIGER: u32 = 10012;
+    const HORROR: u32 = 335;
+    let mut puzzle = small((7, 2, 3), &[THOUGHT_EXCHANGE], &[(HORROR, 1, 5, 2), (TIGER, 2, 6, 2)]);
+    puzzle.position.board[0].exhausted = Some(true);
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::Chosen), (Status::Solved, true));
+}
+#[test]
+fn cards_that_would_be_wrong_are_refused() {
+    const REFUSED: [(u32, &str, &str); 4] =
+        [(267, SECOND, "gives others"), (10984, FIRST, "gives others"), (11316, SECOND, "gives others"), (20534, SECOND, "takes attack")];
+    for (id, cards, reason) in REFUSED {
+        let mut puzzle = small((8, 4, 20), &[id], &[]);
+        if cards == SECOND {
+            (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+        }
+        let (engine, start) = set_up(&puzzle, cards);
+        assert!(Position::read(&engine, &start).is_err_and(|why| why.contains(reason)), "{id}");
+    }
 }
 
 #[test]

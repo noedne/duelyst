@@ -9,6 +9,12 @@ use duelyst_kernel::types::{
 
 pub type Known<X> = Result<X, String>;
 
+/// The engine keeps count below 0, where the model can't.
+fn is_not_negative(spec: &ModifierSpec) -> Known<()> {
+    let is_less = [Stat::Atk, Stat::MaxHp].iter().any(|&stat| spec.buff_of(stat).is_some_and(|by| by < 0));
+    if is_less { Err(format!("{:?} that takes attack or health away", spec.ty)) } else { Ok(()) }
+}
+
 /// Attack and health.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Buff {
@@ -193,6 +199,7 @@ fn buff_of(spec: &ModifierSpec) -> Known<Buff> {
     if spec.aura.is_some() || !spec.gives.is_empty() {
         return refuse("more than stats");
     }
+    is_not_negative(spec)?;
     let mut buff = Buff::default();
     for stat in Stat::ALL {
         match (stat, spec.buff_of(stat)) {
@@ -272,7 +279,12 @@ impl Traits {
             T::ModifierFirstBlood => self.rush = true,
             T::ModifierSilence => self.silenced = true,
             // Its stats are part of the unit's.
-            T::Modifier => {}
+            T::Modifier => {
+                if spec.aura.is_some() || !spec.gives.is_empty() {
+                    return Err("an ability that gives others something".into());
+                }
+                is_not_negative(spec)?;
+            }
             // Given by neighbours, and worked out from them.
             T::ModifierProvoked | T::ModifierBanded => {}
             // From a unit on the board that makes spells cheaper, and counted there, or mana that has been collected already.
