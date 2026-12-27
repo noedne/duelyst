@@ -192,6 +192,18 @@
    "file": "packages/kernel/src/setup.ts",
    "from": "kind: 'spell', reaches: ['hand', 'spell']",
    "to": "kind: 'spell', reaches: ['hand']"
+  },
+  {
+   "name": "one part of MECHAZ0R too many is there already",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "n < mechaz0rParts",
+   "to": "n <= mechaz0rParts"
+  },
+  {
+   "name": "each part of MECHAZ0R there already is counted by itself",
+   "file": "packages/kernel/src/setup.ts",
+   "from": "/MechazorBuildProgress$/.test(modifier.type)",
+   "to": "false"
   }
  ]
 }
