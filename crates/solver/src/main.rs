@@ -20,7 +20,7 @@ use std::{env, fs, process, thread};
 
 const PUZZLES: [&str; 3] = ["packages/parity/puzzles.json", "packages/parity/unsolved-puzzles.json", "packages/parity/changed-puzzles.json"];
 /// With `--duelyst2`.
-const SECOND: [&str; 2] = ["packages/duelyst2/puzzles.json", "packages/duelyst2/unsolved-puzzles.json"];
+const SECOND: [&str; 3] = ["packages/duelyst2/puzzles.json", "packages/duelyst2/unsolved-puzzles.json", "packages/duelyst2/changed-puzzles.json"];
 
 fn fail(why: &str) -> ! {
     eprintln!("{why}");

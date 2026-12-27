@@ -187,9 +187,12 @@ half a minute, where the comparison takes minutes. A recording can only be made 
 `--duelyst2` tries it on the 30 puzzles that Duelyst II offers, in `packages/duelyst2`. Most share a name with one of the original's
 but have another board or hand:
 
-- 25 are in `puzzles.json` with a solution that wins in Duelyst II itself. 14 of those are from its tests, and the solver found the
-  other 11, which are in `found-solutions.json`.
-- 5 are in `unsolved-puzzles.json`: the solver has found neither a win nor a proof that there is none, with two minutes for each.
+- All 30 are in `puzzles.json` with a solution that wins in Duelyst II itself. 14 of those are from its tests. The other 16 are in
+  `found-solutions.json`: the solver found 10, and 6 were found by hand, which the solver hadn't found in two minutes each or had won
+  in another way.
+- That other way is in BeginnerMagmarChallenge4: a win that doesn't need MECHAZ0R, which the puzzle is about. Its version in
+  `changed-puzzles.json`, used instead, has no Greater Fortitude in the hand, and is won by the same solution. The solver's results
+  with it can't be compared with older ones.
 
 In three of the original's ending the turn is part of the solution: in two for what happens then, and in one because Time Maelstrom
 used to give an extra turn. In the others that starts the puzzle over, so the solver doesn't try it.

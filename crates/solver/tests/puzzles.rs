@@ -43,13 +43,13 @@ fn the_changed_puzzles_are_won_whatever_is_drawn() {
 
 #[test]
 fn duelyst2s_puzzles_are_won_whatever_is_drawn() {
-    let all = second_puzzles();
-    assert_eq!(all.len(), 30);
-    for puzzle in &all {
+    let (all, changed) = (second_puzzles(), second_changed_puzzles());
+    assert_eq!((all.len(), changed.len()), (30, 1));
+    assert_eq!(benchmark(&[all.clone(), changed.clone()].concat()).len(), 30);
+    for puzzle in all.iter().chain(&changed) {
         let engine = second_engine(puzzle);
-        // Without a solution this only sets up the puzzle.
         let ends = all_after(&engine, puzzle, &puzzle.solution);
-        assert!(puzzle.solution.is_empty() || ends.iter().all(|end| end.status == Status::Over && end.players[0].winner), "{}", puzzle.name);
+        assert!(ends.iter().all(|end| end.status == Status::Over && end.players[0].winner), "{}", puzzle.name);
     }
 }
 

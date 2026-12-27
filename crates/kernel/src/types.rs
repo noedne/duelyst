@@ -1602,6 +1602,8 @@ pub struct PlayerSetup {
     #[serde(default)]
     pub spell_ready: bool,
     pub spell_cost: Option<i32>,
+    #[serde(default)]
+    pub mechaz0r_parts: i32,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

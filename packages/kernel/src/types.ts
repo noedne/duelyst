@@ -1272,6 +1272,8 @@ export interface PlayerSetup {
   spellReady?: boolean;
   /** How much more each of its spells costs until its first turn ends, as after Keshrai Fanblade. */
   spellCost?: number;
+  /** How many of the five parts of its next MECHAZ0R it has already. */
+  mechaz0rParts?: number;
 }
 
 /** A minion, a building or a tile. */

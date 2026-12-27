@@ -6,7 +6,7 @@ use crate::lifecycle::{apply, apply_from, sync};
 use crate::names::ModifierType as T;
 use crate::queries::*;
 use crate::resolver::R;
-use crate::rules::MANA_TILE_ID;
+use crate::rules::{MANA_TILE_ID, MECHAZ0R_PARTS};
 use crate::types::*;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -228,9 +228,18 @@ pub fn create_position(r: &mut R, setup: &PositionSetup) -> Result<(), String> {
         health.extend(wanted.map(|wanted| (card, wanted)));
     }
     for owner in [0, 1] {
+        let general = r.state.general_of(owner);
         if let Some(more) = players[owner as usize].spell_cost {
-            let general = r.state.general_of(owner);
             apply(r, general, dearer_spells(owner, more));
+        }
+        for _ in 0..players[owner as usize].mechaz0r_parts {
+            apply(r, general, ModifierSpec { amount: Some(1), ..ModifierSpec::new(T::PlayerModifierMechazorBuildProgress) });
+            // The first brings what counts them. The next would bring another if that didn't work yet, and it has to count all at once.
+            for modifier in &mut r.card_mut(general).modifiers {
+                if modifier.ty.as_str().ends_with("MechazorBuildProgress") {
+                    modifier.active = true;
+                }
+            }
         }
     }
     for card in r.state.all_cards().filter(|&card| r.card(card).played).collect::<Vec<_>>() {
@@ -328,6 +337,7 @@ fn check_position(ctx: &Context, setup: &PositionSetup) -> Result<(), String> {
         place(Kind::Unit, own.at)?;
         check(own.health.is_none_or(|n| n >= 1) && own.max_health.is_none_or(|n| n >= 1), || "a general needs at least 1 health".into())?;
         check(own.spell_cost.is_none_or(|n| n >= 1), || format!("spells that cost {} more", own.spell_cost.unwrap_or(0)))?;
+        check((0..MECHAZ0R_PARTS).contains(&own.mechaz0r_parts), || format!("{} parts of MECHAZ0R", own.mechaz0r_parts))?;
         check((0..=rules.max_mana).contains(&own.mana), || format!("{} mana", own.mana))?;
         check(own.hand.len() <= rules.hand_size, || format!("{} cards in a hand", own.hand.len()))?;
         for &id in own.hand.iter().chain(&own.deck) {

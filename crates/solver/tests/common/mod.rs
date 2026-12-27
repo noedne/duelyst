@@ -54,6 +54,10 @@ pub fn changed_puzzles() -> Vec<Puzzle> {
 pub fn second_puzzles() -> Vec<Puzzle> {
     [puzzles_in("duelyst2/puzzles.json"), puzzles_in("duelyst2/unsolved-puzzles.json")].concat()
 }
+/// Those of Duelyst II's that have another win than the one meant, without what allows it.
+pub fn second_changed_puzzles() -> Vec<Puzzle> {
+    puzzles_in("duelyst2/changed-puzzles.json")
+}
 pub fn second_engine(puzzle: &Puzzle) -> Engine {
     duelyst_solver::challenge_engine(&read("out/duelyst2.json"), puzzle).unwrap_or_else(|why| panic!("{}: {why}", puzzle.name))
 }

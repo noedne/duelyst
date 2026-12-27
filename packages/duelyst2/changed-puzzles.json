@@ -1,0 +1,8 @@
+[
+ {
+  "name": "BeginnerMagmarChallenge4Changed",
+  "change": "Without Greater Fortitude in the hand. With it there is a win that leaves MECHAZ0R out",
+  "position": {"players":[{"general":459,"at":{"x":3,"y":2},"health":11,"maxHealth":25,"mana":9,"hand":[475,11165,11272,20488],"deck":[]},{"general":568,"at":{"x":6,"y":1},"health":14,"maxHealth":25,"mana":0,"hand":[20506],"mechaz0rParts":3}],"board":[{"id":468,"player":1,"at":{"x":3,"y":1}},{"id":467,"player":1,"at":{"x":3,"y":0}},{"id":11259,"player":2,"at":{"x":4,"y":1}},{"id":11259,"player":2,"at":{"x":4,"y":0}},{"id":11189,"player":2,"at":{"x":5,"y":1}},{"id":11186,"player":2,"at":{"x":8,"y":2}},{"id":10304,"player":2,"at":{"x":8,"y":3},"exhausted":true}]},
+  "solution": [{"type":"move","from":{"x":3,"y":1},"to":{"x":4,"y":2}},{"type":"attack","from":{"x":4,"y":2},"to":{"x":5,"y":1}},{"type":"move","from":{"x":3,"y":2},"to":{"x":5,"y":2}},{"type":"play","hand":2,"at":{"x":6,"y":3}},{"type":"play","hand":1,"at":{"x":7,"y":3}},{"type":"followup","at":{"x":8,"y":2}},{"type":"followup","at":{"x":4,"y":2}},{"type":"attack","from":{"x":5,"y":2},"to":{"x":4,"y":2}},{"type":"move","from":{"x":3,"y":0},"to":{"x":3,"y":1}},{"type":"attack","from":{"x":3,"y":1},"to":{"x":4,"y":2}},{"type":"play","hand":3,"at":{"x":0,"y":0}},{"type":"play","hand":1,"at":{"x":7,"y":0}},{"type":"play","hand":0,"at":{"x":0,"y":0}},{"type":"attack","from":{"x":7,"y":0},"to":{"x":6,"y":1}},{"type":"attack","from":{"x":5,"y":2},"to":{"x":6,"y":1}},{"type":"move","from":{"x":6,"y":3},"to":{"x":6,"y":2}},{"type":"attack","from":{"x":6,"y":2},"to":{"x":6,"y":1}},{"type":"move","from":{"x":7,"y":3},"to":{"x":7,"y":2}},{"type":"attack","from":{"x":7,"y":2},"to":{"x":6,"y":1}}]
+ }
+]

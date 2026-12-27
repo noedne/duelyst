@@ -13,6 +13,7 @@ declare module 'app/sdk/modifiers/modifierDeathWatchBuffSelf' { const cls: new (
 declare module 'app/sdk/modifiers/modifierProvoke' { const cls: { createContextObject(): object }; export = cls }
 declare module 'app/sdk/modifiers/modifierFrenzy' { const cls: { createContextObject(): object }; export = cls }
 declare module 'app/sdk/modifiers/modifierDyingWishSpawnEntity' { const cls: { createContextObject(card: { id: number }): object }; export = cls }
+declare module 'app/sdk/playerModifiers/playerModifierMechazorBuildProgress' { const cls: { createContextObject(): object }; export = cls }
 declare module 'app/sdk/playerModifiers/playerModifierManaModifier' { const cls: { createCostChangeContextObject(more: number, kind: number): object }; export = cls }
 declare module 'app/sdk/modifiers/modifierIntensify' { const cls: import('./original').ModifierClass; export = cls }
 declare module 'app/sdk/modifiers/modifierOnSummonFromHand' { const cls: import('./original').ModifierClass; export = cls }

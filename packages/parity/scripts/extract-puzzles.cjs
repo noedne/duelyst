@@ -96,7 +96,7 @@ function describe_({ view, worn }) {
       general: general.id, at: xy(general), health: general.hp, maxHealth: general.maxHp - aura, mana: Math.max(0, p.mana),
       ...(i === 0 ? { hand: idsIn(p.hand), deck: p.deck } : theirs.length > 0 ? { hand: theirs } : {}),
       ...(worn[i].length ? { artifacts: worn[i] } : {}), ...(p.spellActive ? { spellReady: true } : {}),
-      ...(general.spellCost ? { spellCost: general.spellCost } : {}),
+      ...(general.spellCost ? { spellCost: general.spellCost } : {}), ...(general.parts ? { mechaz0rParts: general.parts } : {}),
     };
   };
   return {
@@ -125,6 +125,7 @@ function viewOf(session) {
     if (card.kind !== 'unit') continue;
     const has = (type, test = () => true) => session.getBoard().getUnitAtPosition(card).getModifiers().find((m) => m?.type === type && test(m));
     card.wish = has('ModifierDyingWishSpawnEntity')?.cardDataOrIndexToSpawn.id;
+    if (card.general) card.parts = (card.modifiers ?? []).filter(({ type }) => type === 'PlayerModifierMechazorBuildProgress').length;
     if (card.general) card.spellCost = has('PlayerModifierManaModifier', (m) => m.durationEndTurn > 0)?.costChange;
     card.counted = has('ModifierApplyModifiersToSelfByDynamicBoardCount')?.getCurrentCount();
   }
@@ -178,12 +179,11 @@ current = null;
 const LABELS = ['Modifier', 'ModifierEphemeral', 'ModifierCounterShadowCreep'];
 /**
  * What a general has that does nothing before the turn ends. What Lady Locke gives the enemy's next minions ends with it, and nothing
- * summons one for them before that. Nor do they get to finish MECHAZ0R. Spelljammer's is about drawing, and the player's own general is never attacked.
+ * summons one for them before that. Spelljammer's is about drawing, and the player's own general is never attacked.
  */
 const LATER = [
   [], ['PlayerModifierCardDrawModifier', 'ModifierStrikeback', 'PlayerModifierBattlePetManager'],
-  ['PlayerModifierCardDrawModifier', 'PlayerModifierSummonWatchApplyModifiers', 'PlayerModifierBuffSummonedAndPlayedMinions',
-    'PlayerModifierMechazorBuildProgress', 'ModifierCounterMechazorBuildProgress', 'ModifierCounterMechazorBuildProgressDescription'],
+  ['PlayerModifierCardDrawModifier', 'PlayerModifierSummonWatchApplyModifiers', 'PlayerModifierBuffSummonedAndPlayedMinions'],
 ];
 /** All that has to be the same on the board. Which order things are listed in doesn't, nor whether a tile is tired. */
 const essence = (view, endsTurn) => view.board.map((c) => JSON.stringify([

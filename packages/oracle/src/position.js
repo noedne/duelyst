@@ -11,6 +11,7 @@ const DeathWatchBuffSelf = require('app/sdk/modifiers/modifierDeathWatchBuffSelf
 const DyingWishSpawnEntity = require('app/sdk/modifiers/modifierDyingWishSpawnEntity');
 const Frenzy = require('app/sdk/modifiers/modifierFrenzy');
 const ManaModifier = require('app/sdk/playerModifiers/playerModifierManaModifier');
+const Mechaz0rProgress = require('app/sdk/playerModifiers/playerModifierMechazorBuildProgress');
 const SummonFromHand = require('app/sdk/modifiers/modifierOnSummonFromHand');
 
 /**
@@ -85,10 +86,17 @@ function setUpPosition(session, { players, board = [] }) {
     if (wanted !== undefined) health.push({ card, wanted });
   }
   session.players.forEach((_, i) => {
-    const { spellCost } = players[/** @type {0 | 1} */ (i)];
-    if (spellCost === undefined) return;
-    const dearer = ManaModifier.createCostChangeContextObject(spellCost, SDK.CardType.Spell); // as Keshrai Fanblade does
-    session.applyModifierContextObject({ ...dearer, durationEndTurn: i + 1, auraIncludeSignatureCards: true }, /** @type {Card} */ (generals[i]));
+    const { spellCost, mechaz0rParts = 0 } = players[/** @type {0 | 1} */ (i)];
+    const general = /** @type {Card} */ (generals[i]);
+    if (spellCost !== undefined) {
+      const dearer = ManaModifier.createCostChangeContextObject(spellCost, SDK.CardType.Spell); // as Keshrai Fanblade does
+      session.applyModifierContextObject({ ...dearer, durationEndTurn: i + 1, auraIncludeSignatureCards: true }, general);
+    }
+    for (let n = 0; n < mechaz0rParts; n += 1) {
+      session.applyModifierContextObject(Mechaz0rProgress.createContextObject(), general);
+      // The first brings what counts them. The next would bring another if that didn't work yet, and it has to count all at once.
+      for (const modifier of general.getModifiers()) if (modifier && /MechazorBuildProgress$/.test(modifier.type)) modifier._private.cachedIsActive = true;
+    }
   });
 
   // What these do, they did when their unit arrived. The original's puzzles let them go off again.
