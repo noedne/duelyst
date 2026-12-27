@@ -1,0 +1,77 @@
+{
+ "name": "Flights",
+ "position": {
+  "players": [
+   {
+    "general": 201,
+    "at": {
+     "x": 3,
+     "y": 2
+    },
+    "health": 24,
+    "maxHealth": 25,
+    "mana": 9,
+    "hand": [
+     20073,
+     219,
+     20096,
+     20076
+    ],
+    "deck": []
+   },
+   {
+    "general": 301,
+    "at": {
+     "x": 6,
+     "y": 2
+    },
+    "health": 20,
+    "maxHealth": 25,
+    "mana": 3
+   }
+  ],
+  "board": [
+   {
+    "id": 19026,
+    "player": 1,
+    "at": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   {
+    "id": 315,
+    "player": 2,
+    "at": {
+     "x": 0,
+     "y": 1
+    }
+   },
+   {
+    "id": 315,
+    "player": 2,
+    "at": {
+     "x": 1,
+     "y": 0
+    }
+   },
+   {
+    "id": 10012,
+    "player": 2,
+    "at": {
+     "x": 4,
+     "y": 3
+    }
+   },
+   {
+    "id": 10012,
+    "player": 1,
+    "at": {
+     "x": 5,
+     "y": 1
+    }
+   }
+  ]
+ },
+ "solution": []
+}

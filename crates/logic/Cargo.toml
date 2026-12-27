@@ -1,0 +1,16 @@
+[package]
+name = "duelyst-logic"
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "logic"
+path = "src/main.rs"
+
+[dependencies]
+duelyst-kernel = { path = "../kernel" }
+duelyst-solver = { path = "../solver" }
+serde_json.workspace = true

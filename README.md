@@ -128,6 +128,7 @@ many is cheap. Events are described only to an `Observer` that wants them. An `O
     cargo run --release -p duelyst-parity -- --bench themes         # time the kernel
 
 `crates/solver` is a puzzle solver on top of it. See [Solving puzzles](#solving-puzzles).
+`crates/logic` is another, which can also check puzzles you design. See [Solving with logic](#solving-with-logic).
 
 ## Packages
 
@@ -223,6 +224,27 @@ and positions that count as the same must have the same future. What it taught:
   The order that cards arrived in must stay, because it decides what is triggered first.
   So must the last spell cast, as Alcuin Loremaster returns it. Leaving out too much gives false proofs that there is no win.
 - Some cards draw so many random numbers that their results can't all be tried. The answer is then "no answer", never "no win".
+
+### Solving with logic
+
+`crates/logic` doesn't try commands. It writes the rules as constraints, for as many steps as the cards and units allow, and has
+CP-SAT, the solver in Google's OR-Tools, find a line that keeps to them all or prove that there is none. The engine plays every win.
+
+It knows only some of the cards: 15 of the puzzles above so far. A position with anything else is refused, with the name of the card and
+the ability. Replacing a card is left out, so its proofs say so where that is possible.
+
+    pip download --no-deps -d target ortools==10.0.0rc1 && unzip -q target/ortools-*.whl -d target/ortools   # once
+    cargo build --release -p duelyst-logic
+    target/release/logic solve my-puzzle.json out/duelyst2.json     # or out/cards.json. "no win" is a proof
+    target/release/logic check my-puzzle.json out/duelyst2.json --line="play 0 2,2; move 2,1 4,1; attack 4,1 5,2"
+    target/release/logic compare my-puzzle.json out/duelyst2.json   # whether its rules are the engine's, on random lines
+
+`check` is for puzzles you make. It takes your solution apart into what it does (a card, on whom, who attacks whom, who moves), and for each
+part finds a win without it or proves that it is needed. So it shows shortcuts, but also mere free choices.
+
+The rules are written a second time in `rules.rs`, so they can be wrong. `compare` plays random lines, and at each position compares every legal
+command and all that can come of it. Run it on a new position before trusting a proof, and after each change to the rules. The crate's tests
+do this for its known puzzles, but do nothing if OR-Tools is missing, as on GitHub.
 
 ## Adding a card
 

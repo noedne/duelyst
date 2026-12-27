@@ -1,0 +1,174 @@
+//! Checks the rules against the engine, on random lines from puzzles that between them use every rule, and that the solver
+//! finds what is known of them. Needs the cards (`npm run export-cards`). Does nothing without OR-Tools: see main.rs.
+
+use duelyst_kernel::Engine;
+use duelyst_kernel::types::GameState;
+use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
+use duelyst_logic::compare::random_lines;
+use duelyst_logic::cpsat::{Settings, Status, solve};
+use duelyst_logic::model::Model;
+use duelyst_logic::play::{Order, wins};
+use duelyst_logic::position::Position;
+use duelyst_logic::rules::{Game, Luck};
+use duelyst_solver::{Puzzle, challenge_engine, read_puzzles};
+use std::time::Duration;
+
+const FIRST: &str = "out/cards.json";
+const SECOND: &str = "out/duelyst2.json";
+
+fn read(path: &str) -> String {
+    let path = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|why| panic!("{path}: {why}. `npm run export-cards` makes the cards"))
+}
+fn set_up(puzzle: &Puzzle, cards: &str) -> (Engine, GameState) {
+    let engine = challenge_engine(&read(cards), puzzle).unwrap();
+    let start = engine.create_position(&puzzle.position, None).unwrap();
+    (engine, start)
+}
+fn ours(name: &str) -> Puzzle {
+    serde_json::from_str(&read(&format!("crates/logic/puzzles/{name}.json"))).unwrap()
+}
+fn known(file: &str, name: &str) -> Puzzle {
+    let all = read_puzzles(&[&read(&format!("packages/{file}"))]).unwrap();
+    all.into_iter().find(|puzzle| puzzle.name == name).unwrap_or_else(|| panic!("no puzzle {name}"))
+}
+fn is_missing() -> bool {
+    let settings = Settings { seconds: 1.0, threads: 1, seed: 1, log: false, all: false };
+    let why = solve(&Model::default().bytes(), settings).err();
+    why.inspect(|why| eprintln!("skipped: {why}")).is_some()
+}
+
+fn same_as_the_engine(puzzle: &Puzzle, cards: &str) {
+    if is_missing() {
+        return;
+    }
+    let (engine, start) = set_up(puzzle, cards);
+    let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150).unwrap();
+    assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
+    assert!(tally.refused.is_empty(), "{:?}", tally.refused);
+    assert_eq!(tally.positions, 150);
+}
+#[test]
+fn a_songhai_puzzle_is_the_same() {
+    same_as_the_engine(&ours("songhai"), SECOND);
+}
+#[test]
+fn a_lyonar_puzzle_is_the_same() {
+    same_as_the_engine(&ours("lyonar"), SECOND);
+}
+#[test]
+fn a_vetruvian_puzzle_is_the_same() {
+    same_as_the_engine(&ours("vetruvian"), SECOND);
+}
+#[test]
+fn an_abyssian_puzzle_is_the_same() {
+    same_as_the_engine(&known("duelyst2/puzzles.json", "BeginnerAbyssianChallenge3"), SECOND);
+}
+#[test]
+fn a_puzzle_with_many_units_is_the_same() {
+    same_as_the_engine(&known("parity/changed-puzzles.json", "MediumVetruvianChallenge1Changed"), FIRST);
+}
+#[test]
+fn units_that_die_together_are_the_same() {
+    same_as_the_engine(&ours("dying-together"), FIRST);
+}
+#[test]
+fn zeal_is_the_same() {
+    same_as_the_engine(&ours("zeal"), SECOND);
+}
+#[test]
+fn units_that_change_sides_twice_are_the_same() {
+    same_as_the_engine(&ours("changing-sides"), SECOND);
+}
+#[test]
+fn copies_and_flying_units_are_the_same() {
+    same_as_the_engine(&ours("flights"), FIRST);
+}
+#[test]
+fn martyrs_and_units_made_ready_are_the_same() {
+    same_as_the_engine(&ours("martyrs"), FIRST);
+}
+#[test]
+fn whoever_follows_our_general_is_the_same() {
+    same_as_the_engine(&ours("dominion"), SECOND);
+}
+#[test]
+fn small_puzzles_are_the_same() {
+    std::thread::scope(|scope| {
+        for name in ["AbyssianChallenge4", "FlyingChallenge1", "LyonarChallenge2", "MagmarChallenge3", "SonghaiChallenge5"] {
+            scope.spawn(move || same_as_the_engine(&known("duelyst2/puzzles.json", &format!("Beginner{name}")), SECOND));
+        }
+        for name in ["AbyssianChallenge4", "LyonarChallenge2", "LyonarChallenge4", "MagmarChallenge1", "SonghaiChallenge4"] {
+            scope.spawn(move || same_as_the_engine(&known("parity/puzzles.json", &format!("Beginner{name}")), FIRST));
+        }
+    });
+}
+
+/// What the solver says, with more health for the enemy General.
+fn answer(puzzle: &Puzzle, cards: &str, health: i32, luck: Luck) -> (Status, bool) {
+    let mut puzzle = puzzle.clone();
+    let enemy = &mut puzzle.position.players[1];
+    enemy.health = enemy.health.map(|now| now + health);
+    let (engine, start) = set_up(&puzzle, cards);
+    let position = Position::read(&engine, &start).unwrap();
+    let steps = position.most_steps();
+    let mut game = Game::new(&position, steps, luck, true);
+    game.must_win();
+    let answer = solve(&game.model.bytes(), Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false }).unwrap();
+    let line = |values: &Vec<i64>| -> Vec<Order> { (0..steps).map_while(|step| game.order(values, step)).collect() };
+    let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &line(values)).unwrap());
+    (answer.status, is_won)
+}
+#[test]
+fn it_wins_what_can_be_won_and_nothing_more() {
+    if is_missing() {
+        return;
+    }
+    for name in ["lyonar", "vetruvian"] {
+        assert_eq!(answer(&ours(name), SECOND, 0, Luck::None), (Status::Solved, true), "{name}");
+        assert_eq!(answer(&ours(name), SECOND, 1, Luck::Chosen).0, Status::Impossible, "{name} with one more health");
+    }
+    // With today's Second Wish it can't be won. It is made to be won with another one.
+    let original = known("parity/unsolved-puzzles.json", "AdvancedVetruvianChallenge2");
+    assert_eq!(answer(&original, FIRST, 0, Luck::Chosen).0, Status::Impossible);
+    let changed = known("parity/changed-puzzles.json", "AdvancedVetruvianChallenge2Changed");
+    assert_eq!(answer(&changed, FIRST, 0, Luck::None), (Status::Solved, true));
+}
+
+#[test]
+fn what_it_does_not_know_is_refused_by_name() {
+    let mut puzzle = ours("lyonar");
+    const DARK_TERMINUS: u32 = 20467;
+    puzzle.position.players[0].hand.push(DARK_TERMINUS);
+    let (engine, start) = set_up(&puzzle, SECOND);
+    let name = &engine.context.definition(DARK_TERMINUS).name;
+    let why = Position::read(&engine, &start).unwrap_err();
+    assert!(why.starts_with(name.as_str()), "{why}");
+}
+
+/// What the check says of one part of a line.
+fn is_needed(puzzle: &Puzzle, line: &str, wanted: fn(&Part) -> bool) -> bool {
+    let (engine, start) = set_up(puzzle, SECOND);
+    let position = Position::read(&engine, &start).unwrap();
+    let (parts, end) = parts_of(&engine, &start, &read_line(line).unwrap()).unwrap();
+    assert_eq!(end, End::Wins);
+    let part = parts.into_iter().find(|(part, _)| wanted(part)).expect("it in the line");
+    let settings = || Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false };
+    match &check(&engine, &start, &position, &[part], settings, |_, _, _| {}).unwrap()[..] {
+        [Verdict::Needed] => true,
+        [Verdict::Without(_)] => false,
+        other => panic!("{other:?}"),
+    }
+}
+#[test]
+fn it_tells_what_a_line_needs() {
+    if is_missing() {
+        return;
+    }
+    const AURYN_NEXUS: u32 = 20406;
+    let puzzle = known("duelyst2/puzzles.json", "BeginnerFlyingChallenge1");
+    // The General's move at the start does nothing.
+    let line = "move 2,2 3,2; play 1 0,2; play 0 0,2; move 0,2 8,2; attack 8,2 7,2";
+    assert!(is_needed(&puzzle, line, |part| *part == Part::Play(AURYN_NEXUS)));
+    assert!(!is_needed(&puzzle, line, |part| matches!(part, Part::Move(who) if who.id == 60)));
+}

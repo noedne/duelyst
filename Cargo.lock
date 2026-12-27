@@ -55,6 +55,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "duelyst-logic"
+version = "0.1.0"
+dependencies = [
+ "duelyst-kernel",
+ "duelyst-solver",
+ "serde_json",
+]
+
+[[package]]
 name = "duelyst-parity"
 version = "0.1.0"
 dependencies = [

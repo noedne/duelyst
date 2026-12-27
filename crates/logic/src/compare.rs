@@ -1,0 +1,168 @@
+//! Compares the model with the engine: random lines, and at each position on them every legal command with all that can
+//! come of it. The model has to allow the same commands, and say the same of each. It is asked twice: from the position as
+//! it is, and at the end of a model that goes through the whole line, which is how the solver uses it.
+
+use crate::cpsat::{Settings, Status, solve};
+use crate::play::*;
+use crate::position::Position;
+use crate::rules::{Game, Luck};
+use duelyst_kernel::Engine;
+use duelyst_kernel::types::{GameState, Status as Over};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+/// The longest line to go through again in one model.
+const LONGEST: usize = 8;
+
+#[derive(Default)]
+pub struct Tally {
+    pub lines: usize,
+    /// Positions that were also reached within one model.
+    pub reached: usize,
+    pub positions: usize,
+    pub orders: usize,
+    pub kinds: BTreeMap<String, usize>,
+    /// Orders with more than one result.
+    pub random: usize,
+    pub wrong: Vec<String>,
+    /// Why a line couldn't go on.
+    pub refused: BTreeMap<String, usize>,
+}
+
+/// Plays random lines until there is no time left, or enough positions have been looked at. An error is a fault in the comparison itself.
+pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duration, positions: usize) -> Result<Tally, String> {
+    let began = Instant::now();
+    let mut tally = Tally::default();
+    let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut pick = |from: usize| {
+        random ^= random << 13;
+        random ^= random >> 7;
+        random ^= random << 17;
+        (random >> 20) as usize % from
+    };
+    while began.elapsed() < time && tally.positions < positions && tally.wrong.len() < 2 {
+        tally.lines += 1;
+        let (mut state, mut line, mut passed) = (start.clone(), Vec::new(), Vec::new());
+        // Going through the line again takes longer, so each line does that at one place, soon or late.
+        let again_at = 1 + pick(LONGEST);
+        let first = Position::read(engine, start)?;
+        while began.elapsed() < time && tally.positions < positions {
+            let position = match Position::read(engine, &state) {
+                Ok(position) => position,
+                Err(why) => {
+                    *tally.refused.entry(why).or_default() += 1;
+                    break;
+                }
+            };
+            let theirs = orders(engine, &state)?;
+            let ours = after_line(&position, &[], &[])?;
+            tally.positions += 1;
+            if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
+                tally.wrong.push(format!("after {line:?}\n  {why}"));
+                break;
+            }
+            if line.len() == again_at {
+                let why = match after_line(&first, &line, &passed) {
+                    Ok(ours) => difference(engine, &ours, &theirs, &mut tally),
+                    Err(why) => Some(why),
+                };
+                tally.reached += 1;
+                if let Some(why) = why {
+                    tally.wrong.push(format!("in one model, after {line:?}\n  {why}"));
+                    break;
+                }
+            }
+            if theirs.is_empty() {
+                break;
+            }
+            // Each kind of order as often as any other, or a line would be nearly all moves.
+            let kind = |order: &Order| match order {
+                Order::Move(..) => "move".to_string(),
+                Order::Attack(..) => "attack".to_string(),
+                Order::Play(id, _) => engine.context.definition(*id).name.clone(),
+            };
+            let mut kinds: Vec<String> = theirs.keys().map(kind).collect();
+            kinds.dedup();
+            let wanted = kinds.swap_remove(pick(kinds.len()));
+            let of_kind: Vec<&Order> = theirs.keys().filter(|order| kind(order) == wanted).collect();
+            let order = of_kind[pick(of_kind.len())];
+            *tally.kinds.entry(wanted).or_default() += 1;
+            line.push(order.clone());
+            let next = &theirs[order];
+            state = next[pick(next.len())].clone();
+            if state.status == Over::Over {
+                break;
+            }
+            match outcome_of(engine, &state) {
+                Ok(outcome) => passed.push(outcome),
+                Err(why) => {
+                    *tally.refused.entry(why).or_default() += 1;
+                    break;
+                }
+            }
+        }
+    }
+    Ok(tally)
+}
+
+/// Everything that the model allows after a line, and what it says comes of it. Where chance has played a part in the
+/// line, it is the part that led to the last of these states.
+fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result<BTreeMap<Order, Vec<Outcome>>, String> {
+    let mut game = Game::new(position, line.len() + 1, Luck::Chosen, false);
+    for (step, order) in line.iter().enumerate() {
+        game.must_do(step, order);
+    }
+    let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: true };
+    let answer = solve(&game.model.bytes(), settings)?;
+    if answer.status != Status::Solved {
+        return Err(format!("{line:?} can't be played in one model: {:?}", answer.status));
+    }
+    let mut all: BTreeMap<Order, Vec<Outcome>> = BTreeMap::new();
+    let mut is_reached = false;
+    for values in &answer.solutions {
+        if (0..passed.len()).any(|step| game.outcome(values, step + 1) != passed[step]) {
+            continue;
+        }
+        is_reached = true;
+        if let Some(order) = game.order(values, line.len()) {
+            let outcomes = all.entry(order).or_default();
+            let outcome = game.outcome(values, line.len() + 1);
+            if !outcomes.contains(&outcome) {
+                outcomes.push(outcome);
+            }
+        }
+    }
+    if !is_reached {
+        return Err(format!("{line:?} leads elsewhere in one model"));
+    }
+    all.values_mut().for_each(|outcomes| outcomes.sort());
+    Ok(all)
+}
+
+fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BTreeMap<Order, Vec<GameState>>, tally: &mut Tally) -> Option<String> {
+    let extra: Vec<_> = ours.keys().filter(|order| !theirs.contains_key(order)).take(4).collect();
+    let missing: Vec<_> = theirs.keys().filter(|order| !ours.contains_key(order)).take(4).collect();
+    if !extra.is_empty() || !missing.is_empty() {
+        return Some(format!("ORDERS only in the model {extra:?}, only in the engine {missing:?}"));
+    }
+    for (order, states) in theirs {
+        let mut wanted = Vec::new();
+        for state in states {
+            match outcome_of(engine, state) {
+                Ok(outcome) => wanted.push(outcome),
+                Err(why) => *tally.refused.entry(why).or_default() += 1,
+            }
+        }
+        if wanted.len() < states.len() {
+            continue; // it leads to something unknown
+        }
+        wanted.sort();
+        wanted.dedup();
+        tally.orders += 1;
+        tally.random += usize::from(wanted.len() > 1);
+        if ours[order] != wanted {
+            return Some(format!("RESULT of {order:?}\n  model  {:?}\n  engine {:?}", ours[order], wanted));
+        }
+    }
+    None
+}

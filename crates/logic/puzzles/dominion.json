@@ -1,0 +1,75 @@
+{
+ "name": "Dominion",
+ "position": {
+  "players": [
+   {
+    "general": 177,
+    "at": {
+     "x": 4,
+     "y": 2
+    },
+    "health": 10,
+    "mana": 6,
+    "hand": [
+     30136,
+     20437,
+     20553
+    ],
+    "maxHealth": 25,
+    "deck": []
+   },
+   {
+    "general": 60,
+    "at": {
+     "x": 6,
+     "y": 2
+    },
+    "health": 20,
+    "mana": 5,
+    "maxHealth": 25
+   }
+  ],
+  "board": [
+   {
+    "id": 165,
+    "player": 1,
+    "at": {
+     "x": 3,
+     "y": 2
+    }
+   },
+   {
+    "id": 11192,
+    "player": 2,
+    "at": {
+     "x": 2,
+     "y": 1
+    }
+   },
+   {
+    "id": 11242,
+    "player": 2,
+    "at": {
+     "x": 5,
+     "y": 3
+    }
+   },
+   {
+    "id": 11243,
+    "player": 2,
+    "at": {
+     "x": 3,
+     "y": 4
+    }
+   },
+   {
+    "id": 165,
+    "player": 1,
+    "at": {
+     "x": 1,
+     "y": 4
+    }
+   }
+  ]
+ }
+}
