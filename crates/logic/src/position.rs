@@ -4,7 +4,7 @@ use crate::cards::*;
 use duelyst_kernel::Engine;
 use duelyst_kernel::names::ModifierType as T;
 use duelyst_kernel::queries::{available_mana, cost_of, is_behind, mana_limit, replaces_allowed, stats_of, worn_artifacts};
-use duelyst_kernel::types::{Card, Definition, GameState, Kind, Player, Stat};
+use duelyst_kernel::types::{Card, Definition, GameState, Kind, Player, Side, Stat};
 use std::rc::Rc;
 
 /// A place on the board, numbered from the bottom left corner, column by column.
@@ -408,6 +408,9 @@ impl Position {
         if exchange && all(|t| t.mourns > 0 || t.zeal > 0 || t.forges || t.joined || t.double_to_minions || t.by_summons != Buff::default()) {
             return refuse("an ability that hasn't been tried on both sides");
         }
+        if exchange && self.has(|does| matches!(does, Does::SummonInFrontOfEnemies(_))) {
+            return refuse("units in front of enemies, with units that change sides");
+        }
         let follows = self.has(|does| *does == Does::AttackFollowsHealth) || all(|t| t.bonded);
         let changes_health = |does: &Does| matches!(does, Does::Silence | Does::HealthBecomesAttack | Does::SourceBecomesCopy | Does::Exchange);
         if (follows || self.has(|does| *does == Does::AddHealthToAttack)) && self.has(changes_health) {
@@ -427,7 +430,19 @@ impl Position {
         {
             return refuse("a copy of a silenced unit with a way to attack or move");
         }
-        if copies && (exchange || all(|t| t.mourns > 0 || t.double_to_minions || t.joined || t.trample || t.forges || t.backstab > 0 || t.zeal > 0)) {
+        if copies
+            && (exchange
+                || all(|t| {
+                    t.mourns > 0
+                        || t.double_to_minions
+                        || t.joined
+                        || t.trample
+                        || t.forges
+                        || t.backstab > 0
+                        || t.zeal > 0
+                        || t.by_summons != Buff::default()
+                }))
+        {
             return refuse("a copy of a unit with an ability that hasn't been tried on our side");
         }
         let shifts = |does: &Does| {
@@ -455,6 +470,14 @@ impl Position {
             return refuse("more than one artifact");
         }
         let silence = self.has(|does| *does == Does::Silence);
+        let on_ours = |stage: &Stage| {
+            let is_theirs = matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. });
+            stage.does.contains(&Does::Silence) && !is_theirs
+        };
+        let attacks_apart = |t: &Traits| t.ranged || t.frenzy || t.joined || t.trample || t.backstab > 0 || t.by_attacking != Buff::default();
+        if self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_ours)) && mine(attacks_apart) {
+            return refuse("silence for a unit of ours with its own way to attack");
+        }
         if silence && (exchange || self.has(|does| *does == Does::HealthBecomesAttack)) {
             return refuse("silence with changed health or sides");
         }
@@ -478,6 +501,10 @@ impl Position {
         });
         let cards = cards.count();
         let readies = self.does().filter(|(_, does)| **does == Does::Ready).map(|(copies, _)| 2 * copies.most as usize).sum::<usize>();
+        // Whoever has Rush is ready as soon as it changes sides.
+        let rushing = self.units.iter().filter(|unit| unit.traits.rush && !unit.general).count();
+        let exchanges = self.does().filter(|(_, does)| **does == Does::Exchange).map(|(copies, _)| copies.most as usize).sum::<usize>();
+        let readies = readies + 2 * rushing * exchanges;
         cards + readies + self.units.iter().map(|unit| usize::from(!unit.moved) + usize::from(!unit.attacked)).sum::<usize>()
     }
 }
