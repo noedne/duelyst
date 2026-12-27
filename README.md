@@ -203,9 +203,9 @@ is the rule `decksInOrder`, which is off in an ordinary game.
     npm run solve -- my-puzzle.json
     npm run solve -- Magmar 20 --duelyst2   # Duelyst II's puzzles
 
-It goes about it in two ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
-more of a chance each time round. Only this one can prove that there is no win. The other (`practise.rs`) plays the turn over and over
-and learns from its best try. With 20 seconds each on a laptop with 22 threads they solve 40 of the 46,
+It goes about it in three ways at once, and stops at the first answer. One (`solve.rs`) tries what looks best first and gives other ideas
+more of a chance each time round. Only this one can prove that there is no win. The second (`practise.rs`) plays the turn over and over
+and learns from its best try. The third (`novel.rs`) goes on from whatever position has something in it that it hasn't seen before. With 20 seconds each on a laptop with 22 threads they solve 40 of the 46,
 most in under a second, and with two minutes all but AdvancedAbyssianChallenge1Changed, AdvancedMagmarChallenge1Changed and
 AdvancedVanarChallenge1Changed, whose lines were found by hand. A slower computer needs longer for some.
 In code, a `Solver` answers several questions about a puzzle and remembers what it finds out in between.
@@ -214,7 +214,7 @@ Its tests check the answers: plans are played, small positions with cards of eve
 and positions that count as the same must have the same future. What it taught:
 
 - Most of the time goes on the kernel carrying out commands, about 90,000 a second for each core.
-- The two ways are good at different puzzles, and practice from another seed solves others again. More cores help.
+- The ways are good at different puzzles, and practice from another seed solves others again. More cores help.
 - Attacks at the end are found at once. What takes long is where to put a minion several steps before it matters.
 - The same position is reached in many orders, so it is looked up by a key that leaves out all numbering of cards, abilities and actions.
   The order that cards arrived in must stay, because it decides what is triggered first.

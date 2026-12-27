@@ -1,8 +1,6 @@
 mod common;
 
-use common::{challenge_engine, engine, puzzle, wins};
-use duelyst_kernel::Engine;
-use duelyst_kernel::types::GameState;
+use common::{challenge_engine, engine, held_back, puzzle, wins};
 use duelyst_solver::{Practice, Verdict, practise};
 
 #[test]
@@ -15,19 +13,6 @@ fn learns_to_win() {
         assert_eq!(found.result, Verdict::Win, "{name}");
         assert!(wins(&engine, &start, &found.plan.unwrap()), "{name}");
     }
-}
-
-/// Your general can't attack the other, because an Ironcliffe Guardian holds it back. You have one card, and there are so
-/// many other minions far away.
-fn held_back(engine: &Engine, hand: &str, others: usize) -> GameState {
-    let hand = engine.context.cards.values().find(|card| card.name == hand).unwrap().id;
-    let far = [r#", {"id": 14, "player": 2, "at": {"x": 8, "y": 0}}"#, r#", {"id": 14, "player": 2, "at": {"x": 8, "y": 4}}"#];
-    let far = far[..others].concat();
-    let position = format!(
-        r#"{{"players": [{{"general": 101, "at": {{"x": 3, "y": 2}}, "mana": 3, "hand": [{hand}]}}, {{"general": 1, "at": {{"x": 4, "y": 2}}, "mana": 3, "health": 2}}],
-        "board": [{{"id": 17, "player": 2, "at": {{"x": 3, "y": 1}}, "health": 2}}{far}]}}"#
-    );
-    engine.create_position(&serde_json::from_str(&position).unwrap(), None).unwrap()
 }
 
 #[test]

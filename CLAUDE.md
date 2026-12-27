@@ -86,7 +86,7 @@ seeds that haven't been used, on the exact code being committed.
   the `corpus-*.test.ts` files share out so that they run on several cores. `recorded` holds games both engines
   agreed on, one a line: every script, the corpus and a game for each theme. Never edit them. If one differs, compare it with
   `npm run replay` before recording it again: usually the change is wrong, not the recording.
-- `crates/solver` finds a win this turn, by search (`solve.rs`, which can also prove there is none) and by practice (`practise.rs`). `key.rs` says when two positions are the same.
+- `crates/solver` finds a win this turn, by search (`solve.rs`, which can also prove there is none), by practice (`practise.rs`) and by looking for what is new (`novel.rs`). `key.rs` says when two positions are the same.
   If it calls two the same that aren't, the solver claims there is no win where there is one. So it shows every field of the state unless it says why not, and
   a new field doesn't compile until it is there. **A rule that asks for the order of something in the past, such as the last spell cast, needs `latest()` or `first()`**,
   because `unordered()` lists forget it. `tests/key.rs` tries the cards that look back; add yours to `LOOKS_BACK`.
