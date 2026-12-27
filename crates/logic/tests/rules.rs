@@ -268,6 +268,23 @@ fn what_it_does_not_know_is_refused_by_name() {
     assert!(why.starts_with(name.as_str()), "{why}");
 }
 
+#[test]
+fn a_bloodbound_spell_frees_no_place_in_the_hand() {
+    const TIGER: u32 = 10012;
+    let read = |held: usize| {
+        let mut puzzle = small((8, 4, 20), &vec![TIGER; held], &[]);
+        let us = &mut puzzle.position.players[0];
+        (us.spell_ready, us.deck) = (true, vec![TIGER]);
+        // Roar, but it draws a card.
+        let changes = json!({"20174": {"targets": "anywhere", "effects": [{"type": "draw", "who": "me"}]}});
+        puzzle.cards = changes.as_object().unwrap().clone();
+        let (engine, start) = set_up(&puzzle, FIRST);
+        Position::read(&engine, &start).map(|_| ())
+    };
+    assert_eq!(read(5), Ok(()));
+    assert_eq!(read(6), Err("a hand that can get too full".into()));
+}
+
 /// What the check says of one part of a line.
 fn is_needed(puzzle: &Puzzle, line: &str, wanted: fn(&Part) -> bool) -> bool {
     let (engine, start) = set_up(puzzle, SECOND);
