@@ -141,7 +141,12 @@ fn dearer_spells(owner: Player, more: i32) -> ModifierSpec {
         grants: vec![Arc::new(change)],
         ..Aura::default()
     };
-    ModifierSpec { bonus_mana: Some(0), duration_end_turn: Some(i32::from(owner) + 1), aura: Some(Box::new(aura)), ..ModifierSpec::new(T::PlayerModifierManaModifier) }
+    ModifierSpec {
+        bonus_mana: Some(0),
+        duration_end_turn: Some(i32::from(owner) + 1),
+        aura: Some(Box::new(aura)),
+        ..ModifierSpec::new(T::PlayerModifierManaModifier)
+    }
 }
 
 fn create_mana_tile(r: &mut R) -> Ix {
