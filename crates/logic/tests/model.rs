@@ -18,6 +18,7 @@ fn solutions(model: &Model, sums: &[Sum]) -> Vec<Vec<i64>> {
 }
 fn is_missing() -> bool {
     let why = solve(&Model::default().bytes(), ALL).err();
+    assert!(why.is_none() || std::env::var_os("ORTOOLS").is_none(), "{why:?}"); // where it should be, nothing is skipped
     why.inspect(|why| eprintln!("skipped: {why}")).is_some()
 }
 
