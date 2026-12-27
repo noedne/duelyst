@@ -1533,7 +1533,7 @@ pub struct GameState {
     pub status: Status,
     pub turn: i32,
     pub turn_ended: bool,
-    pub extra_turn: bool,
+    pub extra_turn: Option<bool>,
     pub current: Player,
     pub players: [PlayerState; 2],
     /// In the order they were made. None ever goes.

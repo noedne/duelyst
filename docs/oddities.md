@@ -294,6 +294,9 @@ Rules that no card can show are in [unproven.md](unproven.md).
   much a heal did only in memory, and rebuilds itself without it.
 - Excelsious counts healing from before it was created, such as before it was brought back, but only
   since a choice was last cancelled: the original forgets how much earlier heals did when it rebuilds itself.
+- An extra turn given before a choice is cancelled is kept, though the card goes back to the hand. That is only so until
+  the first extra turn of the game starts: before that, the original's saved game doesn't mention extra turns, so it
+  has nothing to restore. No final card gives one.
 
 ## Random numbers
 

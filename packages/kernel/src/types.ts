@@ -1190,8 +1190,11 @@ export interface GameState {
   /** Completed turns, by either player. */
   turn: number;
   turnEnded: boolean;
-  /** The next turn is the same player's again. Left out otherwise. */
-  extraTurn?: true;
+  /**
+   * Whether the next turn is the same player's again. Left out until something gives an extra turn, and false once one
+   * has started. The original's snapshots leave it out too, so until then a cancelled choice doesn't take it back.
+   */
+  extraTurn?: boolean;
   current: PlayerIndex;
   players: [PlayerState, PlayerState];
   cards: Record<number, Card>;

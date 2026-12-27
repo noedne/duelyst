@@ -21,6 +21,7 @@ pub fn restore_snapshot(r: &mut R) {
     let mut state = GameState::clone(&pending.snapshot);
     state.rng = r.state.rng;
     state.actions = std::mem::take(&mut r.state.actions);
+    state.extra_turn = state.extra_turn.or(r.state.extra_turn); // see `types.ts`
     state.follow_up = None;
     state.buffering = false;
     state.buffer.clear();

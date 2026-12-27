@@ -60,7 +60,7 @@ pub fn new_state(ctx: &Context, seed: u32, mana: [i32; 2]) -> GameState {
         forgotten: Vec::new(),
         done_by_spells: Vec::new(),
         lists: BTreeMap::new(),
-        extra_turn: false,
+        extra_turn: None,
         next_index: 1,
         rng: seed,
     }

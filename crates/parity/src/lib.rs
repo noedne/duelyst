@@ -117,7 +117,9 @@ fn play_on(engine: &Engine, script: &Recording, keep: &mut dyn FnMut(String) -> 
                 return Err(format!("{refused:?} should be refused: {why}"));
             }
         }
-        state.extra_turn |= script.extra_turns.contains(&played);
+        if script.extra_turns.contains(&played) {
+            state.extra_turn = Some(true);
+        }
         let before = moves(engine, &state);
         watching.steps.clear();
         let result = engine.step(&state, command, Some(&mut watching));

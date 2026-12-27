@@ -153,7 +153,8 @@ impl Walk<'_> {
             self.player(player);
         }
         self.cards(neutral_receivers);
-        self.flags(&[*turn_ended, *extra_turn, *healed_this_turn, *buffering]);
+        // Only a cancelled choice can tell an extra turn that is over from none so far, and the solver never cancels.
+        self.flags(&[*turn_ended, *extra_turn == Some(true), *healed_this_turn, *buffering]);
         for number in [*status as i32, *turn, i32::from(*current), *spells_this_turn, *cards_this_turn, *units_this_turn, heals[0], heals[1]] {
             self.put(number);
         }
