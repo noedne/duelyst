@@ -244,7 +244,7 @@ part finds a win without it or proves that it is needed. So it shows shortcuts, 
 
 The rules are written a second time in `rules.rs`, so they can be wrong. `compare` plays random lines, and at each position compares every legal
 command and all that can come of it. Run it on a new position before trusting a proof, and after each change to the rules. The crate's tests
-do this for its known puzzles, but do nothing if OR-Tools is missing, as on GitHub.
+do this for its known puzzles, but do nothing if OR-Tools is missing.
 
 ## Adding a card
 
