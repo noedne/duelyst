@@ -308,7 +308,9 @@ impl Position {
                 coming.extend(std::iter::repeat_n(kind, count as usize));
                 added += count;
             }
-            largest_hand += (added - 1).max(0);
+            // Every card but the Bloodbound Spell leaves a free place.
+            let freed = i64::from(bloodbound != Some(kind));
+            largest_hand += (added - freed).max(0);
             while drawn < if all_drawn { deck.len() } else { deck.len().min(draws as usize) } {
                 coming.push(deck[drawn]);
                 drawn += 1;
