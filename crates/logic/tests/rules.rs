@@ -148,6 +148,15 @@ fn small(theirs: (i32, i32, i32), hand: &[u32], board: &[(u32, u8, i32, i32)]) -
     ]);
     serde_json::from_value(json!({"name": "small", "position": {"players": players, "board": units}})).unwrap()
 }
+#[test]
+fn health_gained_by_attacking_counts_against_trample() {
+    const GORE_HORN: u32 = 166;
+    const WAR_TALON: u32 = 11282;
+    let mut puzzle = small((8, 4, 20), &[], &[(GORE_HORN, 1, 3, 2), (WAR_TALON, 2, 4, 2)]);
+    (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+    same_as_the_engine(&puzzle, SECOND);
+}
+
 /// A short look, the same each time. `logic random` looks at more.
 #[test]
 fn random_positions_are_the_same() {
