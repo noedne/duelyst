@@ -38,7 +38,7 @@ process.on('uncaughtExceptionMonitor', (error) => { writeSync(2, `${error.stack}
 const say = console.log;
 console.log = () => {}; // some cards write what they do, which would end up among the games
 
-const puzzles = () => ['puzzles', 'unsolved-puzzles'].flatMap((name) => JSON.parse(readFileSync(join(import.meta.dirname, `../${name}.json`), 'utf8')) as Puzzle[]);
+const puzzles = () => ['puzzles', 'unsolved-puzzles', 'changed-puzzles'].flatMap((name) => JSON.parse(readFileSync(join(import.meta.dirname, `../${name}.json`), 'utf8')) as Puzzle[]);
 
 if (args[0] === '--scene-worker') {
   const [{ playScene }, { SCENES }] = [await import('./reference.ts'), await import('./scenes.ts')];

@@ -7,6 +7,7 @@
 {"position":{"players":[{"general":1,"at":{"x":2,"y":2},"mana":5,"health":0},{"general":101,"at":{"x":6,"y":2},"mana":5}]},"why":"Not a position: a general needs at least 1 health"}
 {"position":{"players":[{"general":1,"at":{"x":2,"y":2},"mana":5,"health":40},{"general":101,"at":{"x":6,"y":2},"mana":5}]},"why":"General can't have 40 health, only 25"}
 {"position":{"players":[{"general":1,"at":{"x":2,"y":2},"mana":-1},{"general":101,"at":{"x":6,"y":2},"mana":5}]},"why":"Not a position: -1 mana"}
+{"position":{"players":[{"general":1,"at":{"x":2,"y":2},"mana":5,"mechaz0rParts":5},{"general":101,"at":{"x":6,"y":2},"mana":5}]},"why":"Not a position: 5 parts of MECHAZ0R"}
 {"position":{"players":[{"general":1,"at":{"x":2,"y":2},"mana":99},{"general":101,"at":{"x":6,"y":2},"mana":5}]},"why":"Not a position: 99 mana"}
 {"position":{"players":[{"general":1,"at":{"x":2,"y":2},"mana":5,"hand":[424242]},{"general":101,"at":{"x":6,"y":2},"mana":5}]},"why":"Unknown card: 424242"}
 {"position":{"players":[{"general":1,"at":{"x":2,"y":2},"mana":5,"hand":[20081,20081,20081,20081,20081,20081,20081]},{"general":101,"at":{"x":6,"y":2},"mana":5}]},"why":"Not a position: 7 cards in a hand"}

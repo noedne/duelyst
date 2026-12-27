@@ -112,6 +112,21 @@ test("the second player's spells cost more until its own turn ends", () => {
   assert.equal(play(setup, end!, end!, end!, fire!).state.players[1].mana, 5 - 2);
 });
 
+test('MECHAZ0R comes with the last of its parts, those from before included', () => {
+  const setup = (mechaz0rParts: number) => position({ hand: [CARD.WingsOfMECHAZ0R], mechaz0rParts }, {});
+  const wings: Command = { type: 'play', hand: 0, at: at(3, 2) };
+  const isAsked = (state: GameState) => engine.legalCommands(state).some((c) => c.type === 'followup');
+  assert.ok(!isAsked(play(setup(3), wings).state));
+  const pair = play(setup(4), wings, { type: 'followup', at: at(4, 2) });
+  assert.equal(unitAt(pair.state, at(4, 2))!.id, CARD.MECHAZ0R);
+});
+
+test("the second player's parts of MECHAZ0R are its own", () => {
+  const setup = position({ hand: [CARD.WingsOfMECHAZ0R], mechaz0rParts: 1 }, { hand: [CARD.WingsOfMECHAZ0R], mechaz0rParts: 4 });
+  const { state } = play(setup, { type: 'play', hand: 0, at: at(3, 2) }, { type: 'endTurn' }, { type: 'play', hand: 0, at: at(5, 2) }, { type: 'followup', at: at(5, 3) });
+  assert.equal(unitAt(state, at(5, 3))!.id, CARD.MECHAZ0R);
+});
+
 test('a spent mana tile gives nothing, and a unit may stand on it', () => {
   const setup = position({ mana: 3 }, {}, [
     { id: 40001, at: at(3, 2), spent: true }, { id: 40001, at: at(4, 4), spent: true }, { id: CARD.SilverguardSquire, player: 1, at: at(4, 4) },
@@ -261,6 +276,8 @@ test('what no game could contain is refused', () => {
     [/can't be summoned by a Dying Wish/, position({}, {}, [{ ...squire, dyingWish: CARD.TrueStrike }])],
     [/can't be summoned by a Dying Wish/, position({}, {}, [{ ...squire, dyingWish: CARD.KaleosXaan }])],
     [/cost 0 more/, position({ spellCost: 0 }, {})],
+    [/5 parts of MECHAZ0R/, position({ mechaz0rParts: 5 }, {})],
+    [/-1 parts of MECHAZ0R/, position({}, { mechaz0rParts: -1 })],
     [/holds no mana/, position({}, {}, [{ ...squire, spent: true }])],
     [/nothing to trigger/, position({ artifacts: [{ id: CARD.SunstoneBracers, triggered: 1 }] }, {})],
     [/triggered -1 times/, position({ artifacts: [{ id: CARD.SoulGrimwar, triggered: -1 }] }, {})],

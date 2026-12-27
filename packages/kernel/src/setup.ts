@@ -1,7 +1,7 @@
 // How games begin: dealt from two decks, or set up in the middle from a description of the position.
 
 import type { Card, CardDefinition, GameState, ModifierSpec, Observer, PlayerIndex, PlayerSetup, PlayerState, Position, PositionSetup } from './types.ts';
-import { definitionOf, generalOf, onBoard, spellOf, statsOf, unitDefinition, type Context } from './queries.ts';
+import { definitionOf, generalOf, MECHAZ0R_PARTS, onBoard, spellOf, statsOf, unitDefinition, type Context } from './queries.ts';
 import { Resolver } from './resolver.ts';
 import { MANA_TILE_ID } from './rules.ts';
 import { equip } from './actions.ts';
@@ -137,8 +137,14 @@ export function createPosition(ctx: Context, { players, board = [], seed = 0 }: 
     remember(card, wanted);
   }
   ([0, 1] as const).forEach((owner) => {
-    const { spellCost } = players[owner];
-    if (spellCost !== undefined) applyModifier(r, generalOf(state, owner), dearerSpells(owner, spellCost));
+    const { spellCost, mechaz0rParts = 0 } = players[owner];
+    const general = generalOf(state, owner);
+    if (spellCost !== undefined) applyModifier(r, general, dearerSpells(owner, spellCost));
+    for (let n = 0; n < mechaz0rParts; n += 1) {
+      applyModifier(r, general, { type: 'PlayerModifierMechazorBuildProgress', amount: 1 });
+      // The first brings what counts them. The next would bring another if that didn't work yet, and it has to count all at once.
+      for (const modifier of general.modifiers) if (/MechazorBuildProgress$/.test(modifier.type)) modifier.active = true;
+    }
   });
 
   for (const { played, modifiers } of Object.values(state.cards)) {
@@ -210,11 +216,12 @@ function checkPosition(ctx: Context, { players, board = [] }: PositionSetup): vo
     if (taken.has(`${kind} ${x},${y}`)) fail(`two ${kind}s on ${x},${y}`);
     taken.add(`${kind} ${x},${y}`);
   };
-  for (const { general, at, health, maxHealth, mana: own, hand = [], deck = [], artifacts = [], spellCost = 1 } of players) {
+  for (const { general, at, health, maxHealth, mana: own, hand = [], deck = [], artifacts = [], spellCost = 1, mechaz0rParts = 0 } of players) {
     if (!unitDefinition(ctx, general).general) fail(`card ${general} is not a general`);
     place('unit', at);
     if ((health !== undefined && health < 1) || (maxHealth !== undefined && maxHealth < 1)) fail('a general needs at least 1 health');
     if (spellCost < 1) fail(`spells that cost ${spellCost} more`);
+    if (mechaz0rParts < 0 || mechaz0rParts >= MECHAZ0R_PARTS) fail(`${mechaz0rParts} parts of MECHAZ0R`);
     if (own < 0 || own > rules.maxMana) fail(`${own} mana`);
     if (hand.length > rules.handSize) fail(`${hand.length} cards in a hand`);
     for (const id of [...hand, ...deck]) if (kindOf(id) === 'tile' || isGeneral(ctx, id)) fail(`card ${id} can't be in a hand or deck`);

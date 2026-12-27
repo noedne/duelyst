@@ -101,6 +101,7 @@ fn positions_with_the_same_key_have_the_same_future() {
             artifacts: Vec::new(),
             spell_ready: true,
             spell_cost: None,
+            mechaz0r_parts: 0,
         };
         let players = [player(at(3, 2), 2), player(at(6, 2), 0)];
         let mut start = engine.create_position(&PositionSetup { players, board: board.into(), seed }, None).unwrap();

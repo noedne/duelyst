@@ -71,6 +71,7 @@ fn small_position(engine: &Engine, seed: u32) -> PositionSetup {
         artifacts: Vec::new(),
         spell_ready: false,
         spell_cost: None,
+        mechaz0r_parts: 0,
     };
     let mine = player(101, at(3, 2), 20, Vec::new());
     let theirs = player(1, at(5, 2), 2, Vec::new());

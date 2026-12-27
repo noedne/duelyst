@@ -131,6 +131,7 @@ function badSetups(): string[] {
     { position: position((s) => { s.players[0].health = 0; }) },
     { position: position((s) => { s.players[0].health = 40; }) },
     { position: position((s) => { s.players[0].mana = -1; }) },
+    { position: position((s) => { s.players[0].mechaz0rParts = 5; }) },
     { position: position((s) => { s.players[0].mana = 99; }) },
     { position: position((s) => { s.players[0].hand = [424242]; }) },
     { position: position((s) => { s.players[0].hand = Array.from({ length: 7 }, () => CARD.PhoenixFire); }) },
