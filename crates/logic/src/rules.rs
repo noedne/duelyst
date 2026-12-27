@@ -36,6 +36,11 @@ pub struct State {
     pub bonded: Vec<Lit>,
     pub unafraid: Vec<Lit>,
     pub silenced: Vec<Lit>,
+    pub scholar: Vec<Lit>,
+    /// Another round of moving and attacking to come.
+    pub again: Vec<Lit>,
+    /// It hasn't made a card cheaper yet.
+    pub fresh: Vec<Lit>,
     /// Not there yet.
     pub waiting: Vec<Lit>,
     /// By kind of card.
@@ -115,6 +120,7 @@ struct Changes {
     flying: Vec<Vec<Lit>>,
     bonded: Vec<Vec<Lit>>,
     unafraid: Vec<Vec<Lit>>,
+    scholar: Vec<Vec<Lit>>,
     killed: Vec<Vec<Lit>>,
     ready: Vec<Vec<Lit>>,
     silenced: Vec<Vec<Lit>>,
@@ -171,7 +177,7 @@ impl<'a> Game<'a> {
         let maybe = |m: &mut Model, can: bool| if can { m.lit() } else { FALSE };
         let mut step = Step {
             idle: m.lit(),
-            moves: (0..units).map(|u| maybe(m, s.mine[u] != FALSE && s.moved[u] != TRUE && s.attacked[u] != TRUE)).collect(),
+            moves: (0..units).map(|u| maybe(m, s.mine[u] != FALSE && (s.moved[u] != TRUE || s.again[u] != FALSE) && s.attacked[u] != TRUE)).collect(),
             attacks: (0..units).map(|u| maybe(m, s.mine[u] != FALSE && s.attacked[u] != TRUE)).collect(),
             target: (0..units).map(|u| maybe(m, seen.foe[u] != FALSE)).collect(),
             plays: self.position.kinds.iter().map(|copies| maybe(m, copies.most > 0)).collect(),
@@ -195,6 +201,7 @@ impl<'a> Game<'a> {
             flying: vec![Vec::new(); units],
             bonded: vec![Vec::new(); units],
             unafraid: vec![Vec::new(); units],
+            scholar: vec![Vec::new(); units],
             killed: vec![Vec::new(); units],
             ready: vec![Vec::new(); units],
             silenced: vec![Vec::new(); units],
@@ -253,6 +260,13 @@ impl<'a> Game<'a> {
         for (worn, left) in self.position.worn.iter().zip(&s.durability) {
             let works = self.model.is_at_least(left, 1);
             seen.atk[self.position.general] += Sum::from(works) * worn.gives.atk;
+            if worn.gives.banner != 0 {
+                for u in (0..units).filter(|&u| !self.position.units[u].general && seen.own[u] != FALSE) {
+                    let near = self.next_to(s, &mut seen.joined, u, self.position.general);
+                    let led = self.model.and([near, seen.own[u], works]);
+                    seen.atk[u] += Sum::from(led) * worn.gives.banner;
+                }
+            }
             if worn.gives.backed != 0 {
                 let m = &mut self.model;
                 let general = &s.on[self.position.general];
@@ -332,9 +346,10 @@ impl<'a> Game<'a> {
         let provokers = self.provokers(s);
         let m = &mut self.model;
         for (u, &moves) in step.moves.iter().enumerate() {
-            for need in [seen.own[u], !s.moved[u], !s.attacked[u]] {
+            for need in [seen.own[u], !s.attacked[u]] {
                 m.implies(&[moves], [need]);
             }
+            m.implies(&[moves], [!s.moved[u], s.again[u]]);
             c.goes[u].push(moves);
         }
         self.follow(s, seen, step, &provokers, c);
@@ -531,6 +546,21 @@ impl<'a> Game<'a> {
             c.damage[v] += m.when(hurts[v], &blow);
         }
 
+        // A blow that kills whatever it does, and one that draws a card.
+        for u in (0..units).filter(|&u| step.attacks[u] != FALSE && traits[u].deadly) {
+            for v in (0..units).filter(|&v| struck[v] != FALSE && !self.position.units[v].general) {
+                c.killed[v].push(m.and([step.attacks[u], struck[v], !s.silenced[u]]));
+            }
+        }
+        for u in (0..units).filter(|&u| step.attacks[u] != FALSE && s.scholar[u] != FALSE) {
+            let zealous = self.next_to(s, &mut seen.joined.clone(), u, general);
+            let m = &mut self.model;
+            let draws = m.and([step.attacks[u], s.scholar[u], zealous]);
+            let blows = if frenzy == FALSE && blast == FALSE { draws.into() } else { m.when(draws, &sum(struck.iter().copied())) };
+            c.draws += blows;
+        }
+        let m = &mut self.model;
+
         // Who strikes back, and how hard. A silenced unit has no abilities to do it with.
         let minion = m.or((0..units).filter(|&u| !self.position.units[u].general).map(|u| step.attacks[u]));
         let answers: Vec<Lit> = (0..units)
@@ -541,6 +571,11 @@ impl<'a> Game<'a> {
                 m.and([struck_back(struck[v], step.target[v], blast), reaches, dares, !stab])
             })
             .collect();
+        for v in (0..units).filter(|&v| answers[v] != FALSE && traits[v].deadly) {
+            for u in (0..units).filter(|&u| step.attacks[u] != FALSE && !self.position.units[u].general) {
+                c.killed[u].push(m.and([answers[v], !s.silenced[v], step.attacks[u]]));
+            }
+        }
         // Attack that follows health has already dropped with it.
         let mut back_atk = seen.atk.clone();
         for v in (0..units).filter(|&v| s.bonded[v] != FALSE && answers[v] != FALSE) {
@@ -937,6 +972,7 @@ impl<'a> Game<'a> {
             Does::Fly => targets.iter().for_each(|&(u, is)| c.flying[u].push(is)),
             Does::AttackFollowsHealth => targets.iter().for_each(|&(u, is)| c.bonded[u].push(is)),
             Does::Unafraid => targets.iter().for_each(|&(u, is)| c.unafraid[u].push(is)),
+            Does::Scholar => targets.iter().for_each(|&(u, is)| c.scholar[u].push(is)),
             Does::Ready => targets.iter().for_each(|&(u, is)| c.ready[u].push(is)),
             Does::Kill => targets.iter().for_each(|&(u, is)| c.killed[u].push(is)),
             Does::AddHealthToAttack => targets.iter().for_each(|&(u, is)| c.atk[u] += self.model.when(is, &s.hp[u])),
@@ -1268,11 +1304,20 @@ impl<'a> Game<'a> {
                     // Rush also works for whoever has just changed sides. Silence isn't mixed with that.
                     let rushes = if position.units[u].traits.rush { sides[u] } else { FALSE };
                     let ready = m.or(c.ready[u].iter().copied().chain([rushes]));
-                    m.and([spent, !ready])
+                    let renewed = m.and([step.attacks[u], s.again[u]]);
+                    m.and([spent, !ready, !renewed])
                 })
                 .collect()
         };
         let (moved, attacked) = (spent(&s.moved, &step.moves), spent(&s.attacked, &step.attacks));
+        let again = (0..units)
+            .map(|u| {
+                let second = m.and([step.moves[u], s.moved[u]]);
+                let kept = m.and([s.again[u], !step.attacks[u], !second]);
+                let ready = if position.units[u].traits.celerity { m.or(c.ready[u].iter().copied()) } else { FALSE };
+                m.or([kept, ready])
+            })
+            .collect();
         let mut gained = |before: &[Lit], now: &[Vec<Lit>]| -> Vec<Lit> {
             (0..units)
                 .map(|u| {
@@ -1291,6 +1336,7 @@ impl<'a> Game<'a> {
         let flying = gained(&s.flying, &c.flying);
         let bonded = gained(&s.bonded, &c.bonded);
         let unafraid = gained(&s.unafraid, &c.unafraid);
+        let scholar = gained(&s.scholar, &c.scholar);
         let silenced: Vec<Lit> = (0..units)
             .map(|u| {
                 let from = copied(m, u, &silenced);
@@ -1343,9 +1389,22 @@ impl<'a> Game<'a> {
             })
             .collect();
         let mut cost = Sum::default();
+        // Once a turn, for a spell from the hand. One that costs nothing uses it up as well.
+        let from_hand = |kind: usize| position.kinds[kind].rule.is_spell() && position.bloodbound != Some(kind);
+        let casts = m.or((0..step.plays.len()).filter(|&kind| from_hand(kind)).map(|kind| step.plays[kind]));
+        let mut fresh = s.fresh.clone();
+        for u in (0..units).filter(|&u| s.fresh[u] != FALSE) {
+            let helps = m.and([seen.own[u], !s.silenced[u], s.fresh[u]]);
+            for kind in (0..step.plays.len()).filter(|&kind| from_hand(kind) && position.kinds[kind].rule.cost > 0) {
+                let cheaper = m.and([step.plays[kind], helps]);
+                cost += -Sum::from(cheaper);
+            }
+            let used = m.and([casts, helps]);
+            fresh[u] = m.and([s.fresh[u], !used]);
+        }
         for (copies, &play) in position.kinds.iter().zip(&step.plays) {
             cost += Sum::from(play) * copies.rule.cost;
-            if !copies.rule.is_unit && copies.rule.cost > 0 {
+            if copies.rule.is_spell() && copies.rule.cost > 0 {
                 for u in (0..units).filter(|&u| position.units[u].traits.forges) {
                     let cheaper = m.and([play, seen.own[u], !s.silenced[u]]);
                     cost += -Sum::from(cheaper);
@@ -1385,6 +1444,9 @@ impl<'a> Game<'a> {
             bonded,
             unafraid,
             silenced,
+            scholar,
+            again,
+            fresh,
             waiting,
             hand,
             drawn,
@@ -1416,6 +1478,9 @@ fn start(position: &Position) -> State {
         bonded: units.iter().map(|unit| unit.traits.bonded.into()).collect(),
         unafraid: units.iter().map(|unit| unit.traits.unafraid.into()).collect(),
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
+        scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
+        again: units.iter().map(|unit| unit.again.into()).collect(),
+        fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
         waiting: units.iter().map(|unit| unit.at.is_none().into()).collect(),
         hand: position.kinds.iter().map(|copies| copies.in_hand.into()).collect(),
         drawn: position.deck.iter().map(|_| FALSE).collect(),

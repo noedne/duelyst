@@ -58,7 +58,15 @@ pub struct Traits {
     pub mourns: i64,
     /// Its player's spells cost 1 less.
     pub forges: bool,
+    /// The first card from the hand that its player makes cheaper by it costs 1 less, each turn.
+    pub forges_once: bool,
     pub rush: bool,
+    /// It can move and attack twice.
+    pub celerity: bool,
+    /// Whatever it damages dies, but for Generals.
+    pub deadly: bool,
+    /// Next to its General it draws a card for each blow.
+    pub scholar: bool,
     pub silenced: bool,
 }
 
@@ -130,6 +138,8 @@ pub enum Does {
     AttackFollowsHealth,
     Fly,
     Unafraid,
+    /// Next to our General it draws a card for each blow.
+    Scholar,
     SourceBecomesCopy,
 }
 
@@ -160,6 +170,8 @@ pub struct Artifact {
     pub backed: i64,
     /// That unit follows, whoever's it is, when our General moves by itself.
     pub leads: bool,
+    /// Attack for our minions next to our General.
+    pub banner: i64,
     /// It doesn't wear down in our own turn.
     pub safe: bool,
 }
@@ -182,6 +194,9 @@ impl Rule {
         let from_effects = self.does().filter_map(|does| if let Does::PutInHand(card) = does { Some((*card, 1)) } else { None });
         let from_gambit = if let Some(Gambit::PutInHand { card, count }) = self.gambit { Some((card, count)) } else { None };
         from_effects.chain(from_gambit).collect()
+    }
+    pub fn is_spell(&self) -> bool {
+        !self.is_unit && self.artifact.is_none()
     }
     pub fn draws(&self) -> i64 {
         self.does().map(|does| if let Does::Draw(count) = does { *count } else { 0 }).sum()
@@ -230,10 +245,14 @@ fn is_for_later(does: &Effects) -> bool {
 fn is_discount(spec: &ModifierSpec) -> bool {
     let is_grant = |aura: &Aura| matches!(&aura.grants[..], [one] if one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost) == Some(-1));
     let reaches = |aura: &Aura| aura.to == Side::Ally && aura.kind == Some(Kind::Spell) && is_grant(aura);
-    spec.ty == T::PlayerModifierManaModifier
+    matches!(spec.ty, T::PlayerModifierManaModifier | T::PlayerModifierManaModifierOncePerTurn)
         && spec.aura.as_ref().is_some_and(|aura| reaches(aura))
         && spec.bonus_mana.unwrap_or(0) == 0
         && spec.bonus_mana_limit == 0
+}
+
+fn draws_by_zeal(spec: &ModifierSpec) -> bool {
+    matches!(&spec.gives[..], [one] if one.ty == T::ModifierDealDamageWatchDrawCard && one.count.unwrap_or(1) == 1)
 }
 
 impl Traits {
@@ -271,12 +290,21 @@ impl Traits {
             T::ModifierSummonWatchBuffSelf => self.by_summons.add(buffs_given(spec)?),
             T::ModifierDeathWatchDamageEnemyGeneral => self.mourns += amount,
             T::ModifierCardControlledPlayerModifiers => {
-                if spec.affects != [Who::Me] || !matches!(&spec.gives[..], [one] if is_discount(one)) || self.forges {
+                if spec.affects != [Who::Me] || !matches!(&spec.gives[..], [one] if is_discount(one)) || self.forges || self.forges_once {
                     return Err(format!("{:?} that isn't one mana less for spells", spec.ty));
                 }
-                self.forges = true;
+                if spec.gives[0].ty == T::PlayerModifierManaModifier {
+                    self.forges = true;
+                } else {
+                    self.forges_once = true;
+                }
             }
             T::ModifierFirstBlood => self.rush = true,
+            T::ModifierTranscendance if buff.get(Stat::Attacks) == Some(1) && buff.get(Stat::Moves) == Some(1) && !self.celerity => {
+                self.celerity = true;
+            }
+            T::ModifierDealDamageWatchKillTarget => self.deadly = true,
+            T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) && !self.scholar => self.scholar = true,
             T::ModifierSilence => self.silenced = true,
             // Its stats are part of the unit's.
             T::Modifier => {
@@ -289,6 +317,7 @@ impl Traits {
             T::ModifierProvoked | T::ModifierBanded => {}
             // From a unit on the board that makes spells cheaper, and counted there, or mana that has been collected already.
             T::PlayerModifierManaModifier if is_discount(spec) || spec.aura.is_none() && spec.bonus_mana_limit == 0 => {}
+            T::PlayerModifierManaModifierOncePerTurn if is_discount(spec) => {}
             // On every General. It does nothing without a Battle Pet, and those are refused.
             T::PlayerModifierBattlePetManager | T::PlayerModifierCardDrawModifier => {}
             // On every unit. One without it is refused with the position.
@@ -308,7 +337,7 @@ impl Traits {
             return Err(format!("{:?} with a reach of {reach}", spec.ty));
         }
         for stat in [Stat::Speed, Stat::Attacks, Stat::Moves] {
-            if buff.get(stat).is_some() && spec.ty != T::ModifierFlying {
+            if buff.get(stat).is_some() && !matches!(spec.ty, T::ModifierFlying | T::ModifierTranscendance) {
                 return Err(format!("{:?} with {}", spec.ty, stat.as_str()));
             }
         }
@@ -424,6 +453,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         T::ModifierBlastAttack => Does::Blast,
                         T::ModifierFlying if spec.buff_of(Stat::Speed) == Some(14) => Does::Fly,
                         T::ModifierImmuneToDamageByGeneral => Does::Unafraid,
+                        T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => Does::Scholar,
                         T::ModifierAttackEqualsHealth if spec.rebased == [Stat::Atk] => Does::AttackFollowsHealth,
                         other => return Err(format!("giving {other:?}")),
                     });
@@ -515,6 +545,21 @@ fn read_rule(card: &Definition) -> Known<Rule> {
     let airdrop = card.abilities.iter().any(|spec| spec.ty == T::ModifierAirdrop);
     Ok(Rule { id: card.id, name: card.name.clone(), is_unit, airdrop, artifact: None, cost: card.cost.into(), stages, gambit })
 }
+/// Attack for our minions next to our General.
+fn banner_of(spec: &ModifierSpec) -> Known<i64> {
+    let aura: &Aura = spec.aura.as_ref().ok_or("an artifact without an aura")?;
+    let Aura { to, radius, generals, reaches, kind, itself: _, race, having, having_kind, joined, .. } = aura;
+    let Aura { beside_generals_column, tribal, only, min_cost, grants, .. } = aura;
+    let is_plain = (*to, *radius, *generals) == (Side::Ally, 1, false) && reaches.is_empty() && kind.is_none() && race.is_none();
+    let is_plain = is_plain && having.is_none() && having_kind.is_none() && only.is_none() && min_cost.is_none();
+    match &grants[..] {
+        [one] if is_plain && one.ty == T::Modifier && !(*joined || *beside_generals_column || *tribal) => match buff_of(one)? {
+            Buff { atk, hp: 0 } => Ok(atk),
+            _ => Err("an artifact that gives health".into()),
+        },
+        _ => Err("an artifact with an unusual aura".into()),
+    }
+}
 /// Adds what one part of an artifact gives.
 pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bool) -> Known<()> {
     let safe = match spec.safe_on[..] {
@@ -527,6 +572,7 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
     }
     artifact.safe = safe;
     match spec.ty {
+        T::Modifier if spec.aura.is_some() => artifact.banner += banner_of(spec)?,
         T::Modifier => {
             let buff = buff_of(spec)?;
             if buff.hp != 0 {

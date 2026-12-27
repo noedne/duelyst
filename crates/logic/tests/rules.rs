@@ -205,6 +205,33 @@ fn cards_that_move_a_unit_are_the_same_without_room() {
     same_as_the_engine(&small((8, 4, 20), &[BLINK, BLINK], &crowd), FIRST);
 }
 #[test]
+fn celerity_banners_and_blows_that_do_more_are_the_same() {
+    const AZURITE_LION: u32 = 21; // Celerity
+    const INNER_FOCUS: u32 = 20086;
+    const WHISTLING_BLADE: u32 = 19036;
+    const CELESTIAL_PHANTOM: u32 = 117; // kills whatever it damages
+    const SIPHON_ENERGY: u32 = 20073;
+    const IRONCLIFFE_GUARDIAN: u32 = 17;
+    const THOUGHT_EXCHANGE: u32 = 20381;
+    const INDOMITABLE_WILL: u32 = 30001; // attack for minions next to our General
+    const HORROR: u32 = 335;
+    const TIGER: u32 = 10012;
+    const LIONHEART_BLESSING: u32 = 20062; // a card for each blow
+    const PIERCING_MANTIS: u32 = 19040; // Frenzy
+    let there = (8, 4, 20);
+    same_as_the_engine(&small(there, &[INNER_FOCUS], &[(AZURITE_LION, 1, 3, 2), (WHISTLING_BLADE, 2, 4, 2)]), FIRST);
+    same_as_the_engine(&small(there, &[SIPHON_ENERGY], &[(CELESTIAL_PHANTOM, 2, 4, 2), (IRONCLIFFE_GUARDIAN, 1, 3, 2)]), FIRST);
+    same_as_the_engine(&small(there, &[THOUGHT_EXCHANGE, INDOMITABLE_WILL], &[(HORROR, 1, 2, 1), (TIGER, 2, 2, 2)]), FIRST);
+    let crowd = [(PIERCING_MANTIS, 1, 2, 2), (WHISTLING_BLADE, 2, 3, 2), (IRONCLIFFE_GUARDIAN, 2, 3, 1), (WHISTLING_BLADE, 2, 3, 3)];
+    let mut puzzle = small(there, &[LIONHEART_BLESSING], &crowd);
+    puzzle.position.players[0].deck = vec![TIGER; 3];
+    same_as_the_engine(&puzzle, FIRST);
+}
+#[test]
+fn inspiring_presence_is_the_same() {
+    same_as_the_engine(&known("parity/puzzles.json", "AdvancedLyonarChallenge2"), FIRST);
+}
+#[test]
 fn whoever_has_rush_acts_after_changing_sides() {
     if is_missing() {
         return;
