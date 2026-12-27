@@ -173,9 +173,9 @@ struct Practising<'a, 'w> {
 }
 
 /// Draws at random, and notes whether it had to.
-struct Luck {
-    rng: u32,
-    used: bool,
+pub(crate) struct Luck {
+    pub rng: u32,
+    pub used: bool,
 }
 impl Observer for Luck {
     fn wants_events(&self) -> bool {
@@ -422,18 +422,10 @@ impl Practising<'_, '_> {
         if state.player(self.me).winner {
             return Score::Won;
         }
-        let Some(enemy) = self.enemy_of(state).filter(|_| state.status != Status::Over && state.follow_up.is_none()) else { return Score::Lost };
-        let hp = |card: &Card| f64::from(stats_of(&self.engine.context, card).hp);
-        let others = state.board.iter().map(|&card| state.card(card)).filter(|card| card.kind == Kind::Unit && card.index != enemy.index);
-        Score::Short(others.fold(hp(enemy), |score, card| {
-            if card.owner != Some(self.me) {
-                score + (0.2 + 0.1 * hp(card))
-            } else if state.current == self.me {
-                score - 0.5 * threat_of(self.engine, state, card, enemy, &STYLES[0])
-            } else {
-                score // too late to do harm
-            }
-        }))
+        match self.enemy_of(state) {
+            Some(enemy) if state.status != Status::Over && state.follow_up.is_none() => Score::Short(rate(self.engine, state, self.me, enemy)),
+            _ => Score::Lost,
+        }
     }
 
     fn pick(&mut self, weights: &[f64]) -> usize {
@@ -446,6 +438,21 @@ impl Practising<'_, '_> {
         });
         found.unwrap_or(weights.len() - 1)
     }
+}
+
+/// How far from won a position looks, in health of the enemy general.
+pub(crate) fn rate(engine: &Engine, state: &GameState, me: Player, enemy: &Card) -> f64 {
+    let hp = |card: &Card| f64::from(stats_of(&engine.context, card).hp);
+    let others = state.board.iter().map(|&card| state.card(card)).filter(|card| card.kind == Kind::Unit && card.index != enemy.index);
+    others.fold(hp(enemy), |score, card| {
+        if card.owner != Some(me) {
+            score + (0.2 + 0.1 * hp(card))
+        } else if state.current == me {
+            score - 0.5 * threat_of(engine, state, card, enemy, &STYLES[0])
+        } else {
+            score // too late to do harm
+        }
+    })
 }
 
 /// Until nobody is going through all that can be drawn.

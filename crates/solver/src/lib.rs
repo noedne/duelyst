@@ -8,11 +8,13 @@
 
 mod check;
 pub mod key;
+mod novel;
 mod practise;
 mod puzzle;
 mod solve;
 
 pub use key::{Key, Keys};
+pub use novel::{Novel, explore};
 pub use practise::{Practice, practise, wait_for};
 pub use puzzle::{Puzzle, benchmark, challenge_engine, read_puzzles, use_challenge_rules};
 pub use solve::{Limits, Plan, STYLES, Solution, Solver, Style, Verdict, solve};

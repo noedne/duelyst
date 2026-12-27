@@ -10,7 +10,8 @@
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::Command;
 use duelyst_solver::{
-    Limits, Plan, Practice, Puzzle, STYLES, Solution, Solver, Verdict, benchmark, challenge_engine, practise, read_puzzles, solve, wait_for,
+    Limits, Novel, Plan, Practice, Puzzle, STYLES, Solution, Solver, Verdict, benchmark, challenge_engine, explore, practise, read_puzzles, solve,
+    wait_for,
 };
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -34,10 +35,12 @@ enum Way {
     Search(usize),
     /// From a seed.
     Practise(u32),
+    /// From a seed, though that hardly matters.
+    Explore(u32),
 }
 /// They are good at different puzzles, and practice from another seed wins others again. The first few matter most.
 const WAYS: [Way; 8] =
-    [Way::Search(0), Way::Practise(1), Way::Practise(2), Way::Practise(3), Way::Search(1), Way::Practise(4), Way::Search(2), Way::Practise(5)];
+    [Way::Search(0), Way::Practise(1), Way::Practise(2), Way::Practise(3), Way::Search(1), Way::Practise(4), Way::Explore(1), Way::Practise(5)];
 
 /// The first answer of any way, or else that of the last to give up.
 fn attempt(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<Solution, String> {
@@ -58,6 +61,11 @@ fn attempt(engine: &Engine, puzzle: &Puzzle, time: Duration) -> Result<Solution,
                         };
                         solve(engine, start, Limits { style: STYLES[style], time, ends_turn, watch: Some(&mut watch), ..Default::default() })
                     }
+                    Way::Explore(seed) => explore(
+                        engine,
+                        start,
+                        Novel { seed, time, ends_turn, checking: Some(checking), watch: Some(&mut watch), ..Default::default() },
+                    ),
                     Way::Practise(seed) => practise(
                         engine,
                         start,
