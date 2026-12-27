@@ -230,8 +230,10 @@ and positions that count as the same must have the same future. What it taught:
 `crates/logic` doesn't try commands. It writes the rules as constraints, for as many steps as the cards and units allow, and has
 CP-SAT, the solver in Google's OR-Tools, find a line that keeps to them all or prove that there is none. The engine plays every win.
 
-It knows only some of the cards: 16 of the puzzles above so far. A position with anything else is refused, with the name of the card and
-the ability. Replacing a card is left out, so its proofs say so where that is possible.
+It knows only some of the cards: 18 of the puzzles in `packages` so far, two of them from the lists of those that nobody has won. A
+position with anything else is refused, with the name of the card and the ability. Of the end of the turn it knows Shadow Creep and
+curses. It wins AdvancedAbyssianChallenge1Changed, which the ways above don't, in about ten seconds. Replacing a card is left out, so
+its proofs say so where that is possible.
 
     pip download --no-deps -d target ortools==10.0.0rc1 && unzip -q target/ortools-*.whl -d target/ortools   # once
     cargo build --release -p duelyst-logic

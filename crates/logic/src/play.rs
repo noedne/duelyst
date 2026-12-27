@@ -15,6 +15,8 @@ pub enum Order {
     Attack(Tile, Tile),
     /// With each tile that is chosen. A choice that makes no difference is left out.
     Play(u32, Vec<Tile>),
+    /// The turn ends. Of what comes of that, only whether both Generals live is looked at.
+    End,
 }
 
 /// What can be seen of a position, and matters to a win this turn.
@@ -30,6 +32,7 @@ pub struct Seen {
     pub hand: Vec<(u32, i64)>,
     pub mana: i64,
     pub tiles: Vec<Tile>,
+    pub creep: Vec<Tile>,
     pub durability: Vec<i64>,
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -43,8 +46,8 @@ pub struct SeenUnit {
     pub can_move: bool,
     pub can_attack: bool,
     /// Blast, Flying, attack that follows health, no fear of Generals, a card for each blow, another round to come, and
-    /// a card still to be made cheaper.
-    pub given: [bool; 7],
+    /// a card still to be made cheaper, and a curse.
+    pub given: [bool; 8],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -84,6 +87,15 @@ impl Game<'_> {
         Some(Order::Play(rule.id, in_order(rule, tiles)))
     }
 
+    /// All that a solution does. If the enemy General is still alive after that, the turn ends.
+    pub fn line(&self, values: &[i64]) -> Vec<Order> {
+        let mut line: Vec<Order> = (0..self.steps.len()).map_while(|step| self.order(values, step)).collect();
+        if self.states.last().expect("a state").live[self.position.enemy].value(values) {
+            line.push(Order::End);
+        }
+        line
+    }
+
     /// Leaves only the solutions that do this in a step.
     pub fn must_do(&mut self, step: usize, order: &Order) {
         let (s, step) = (&self.states[step], &self.steps[step]);
@@ -96,6 +108,7 @@ impl Game<'_> {
             }
         };
         match order {
+            Order::End => panic!("the end of the turn isn't a step"),
             Order::Move(from, to) => {
                 one_on(&step.moves, &[*from]);
                 m.fix(step.to[*to]);
@@ -161,6 +174,7 @@ impl Game<'_> {
                         is(s.scholar[u]),
                         ready && is(s.again[u]),
                         mine && is(s.fresh[u]) && !is(s.silenced[u]),
+                        is(s.cursed[u]),
                     ],
                 }
             })
@@ -173,6 +187,7 @@ impl Game<'_> {
             hand: sorted(hand.filter(|(_, held)| *held > 0)),
             mana: s.mana.value(values),
             tiles: sorted(tiles),
+            creep: (0..TILES).filter(|&p| is(s.creep[p])).collect(),
             durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
         })
     }
@@ -197,7 +212,7 @@ impl Position {
                 can_attack: unit.mine && !unit.attacked,
                 given: {
                     let t = &unit.traits;
-                    [t.blast, t.flying, t.bonded, t.unafraid, t.scholar, unit.mine && !unit.attacked && unit.again, unit.fresh]
+                    [t.blast, t.flying, t.bonded, t.unafraid, t.scholar, unit.mine && !unit.attacked && unit.again, unit.fresh, t.curse > 0]
                 },
             })
         });
@@ -206,6 +221,7 @@ impl Position {
             hand: sorted(self.kinds.iter().filter(|copies| copies.in_hand > 0).map(|copies| (copies.rule.id, copies.in_hand))),
             mana: self.mana,
             tiles: sorted(self.mana_tiles.iter().copied()),
+            creep: sorted(self.creep.iter().copied()),
             durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
         }
     }
@@ -246,6 +262,12 @@ pub fn results(engine: &Engine, state: &GameState, command: &Command) -> Vec<Gam
     }
 }
 
+/// Whether our General lives after the end of our turn, and theirs.
+pub fn outcome_of_end(state: &GameState) -> Outcome {
+    let is_over = state.status == duelyst_kernel::types::Status::Over;
+    let lives = [0, 1].map(|player| !is_over || state.player(player).winner);
+    Outcome::Over(lives[0], lives[1])
+}
 pub fn outcome_of(engine: &Engine, state: &GameState) -> Known<Outcome> {
     let lives = [0, 1].map(|player| {
         let general = state.general(player);
@@ -268,6 +290,9 @@ pub fn orders(engine: &Engine, state: &GameState) -> Known<BTreeMap<Order, Vec<G
             }
             Command::Attack { from, to } => {
                 all.insert(Order::Attack(on(from), on(to)), results(engine, state, &command));
+            }
+            Command::EndTurn => {
+                all.insert(Order::End, results(engine, state, &command));
             }
             Command::Play { at, .. } | Command::Spell { at } => {
                 let us = state.player(state.current);
@@ -311,6 +336,7 @@ fn on(at: duelyst_kernel::types::Position) -> Tile {
 /// The commands of an order, for the engine.
 pub fn commands(engine: &Engine, state: &GameState, order: &Order) -> Option<Vec<Command>> {
     Some(match order {
+        Order::End => vec![Command::EndTurn],
         Order::Move(from, to) => vec![Command::Move { from: at(*from), to: at(*to) }],
         Order::Attack(from, to) => vec![Command::Attack { from: at(*from), to: at(*to) }],
         Order::Play(id, tiles) => {
@@ -374,6 +400,7 @@ pub fn describe(engine: &Engine, position: &Position, game: &Game, values: &[i64
         unit.map_or("?".to_string(), |u| position.units[u].name.clone())
     };
     match order {
+        Order::End => "end the turn".into(),
         Order::Move(from, to) => format!("move {} {} to {}", who(from), at(from), at(to)),
         Order::Attack(from, to) => format!("attack with {} {} on {} {}", who(from), at(from), who(to), at(to)),
         Order::Play(id, tiles) => {

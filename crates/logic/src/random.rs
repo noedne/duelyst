@@ -4,7 +4,7 @@
 use crate::compare::{Tally, random_lines};
 use crate::position::{Position, TILES, Tile, xy};
 use duelyst_kernel::Engine;
-use duelyst_kernel::types::GameState;
+use duelyst_kernel::types::{GameState, Kind};
 use duelyst_solver::Puzzle;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,6 +24,8 @@ pub struct Accepted {
     ours: ByAbility,
     theirs: ByAbility,
     in_hand: ByAbility,
+    /// Our Shadow Creep.
+    creep: Vec<u32>,
     pub count: usize,
 }
 
@@ -97,9 +99,15 @@ impl Accepted {
         let spells = generals.iter().filter(|&&(us, them)| accepts(us, them, &[], Vec::new(), true)).map(|&(us, _)| us).collect();
 
         let mut by: [BTreeMap<String, Vec<u32>>; 3] = Default::default();
-        let mut count = 0;
+        let (mut count, mut creep) = (0, Vec::new());
         for card in cards.iter().filter(|card| card["general"] != true) {
             let id = id_of(card)?;
+            if engine.context.definition(id).kind == Kind::Tile {
+                if accepts(us, them, &[], vec![unit(id, 1, between)], false) {
+                    (count, creep) = (count + 1, [creep, vec![id]].concat());
+                }
+                continue;
+            }
             let mut does = BTreeSet::new();
             abilities(card, &mut does);
             if does.is_empty() {
@@ -119,12 +127,12 @@ impl Accepted {
             return Err("no cards that the model accepts".into());
         }
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { generals, spells, ours, theirs, in_hand, count })
+        Ok(Accepted { generals, spells, ours, theirs, in_hand, creep, count })
     }
 
     /// Whether a card is one of them, in hand or on the board.
     pub fn has(&self, id: u32) -> bool {
-        [&self.ours, &self.theirs, &self.in_hand].iter().any(|by| by.iter().flatten().any(|&card| card == id))
+        self.creep.contains(&id) || [&self.ours, &self.theirs, &self.in_hand].iter().any(|by| by.iter().flatten().any(|&card| card == id))
     }
 
     /// A crowded corner or middle of the board, as a puzzle. One card can be wanted in it, wherever it is accepted.
@@ -133,6 +141,9 @@ impl Accepted {
         let (x, y) = xy(random.below(TILES));
         let is_near = |&tile: &Tile| (xy(tile).0 - x).abs() <= AROUND && (xy(tile).1 - y).abs() <= AROUND;
         let mut near: Vec<Tile> = (0..TILES).filter(is_near).collect();
+        let around = near.clone();
+        // Creep hurts by how much of it there is, so health near that shows whether the damage is right.
+        let has_creep = !self.creep.is_empty() && (wanted.is_some_and(|id| self.creep.contains(&id)) || random.below(4) == 0);
         let mut free = |random: &mut Random| near.swap_remove(random.below(near.len()));
         let can_be = [&self.ours, &self.theirs, &self.in_hand].map(|by| wanted.filter(|id| by.iter().flatten().any(|card| card == id)));
         let places: Vec<usize> = (0..can_be.len()).filter(|&place| can_be[place].is_some()).collect();
@@ -150,7 +161,16 @@ impl Accepted {
         let &(us, them) = random.one(&self.generals);
         const HEALTH: [i32; 3] = [3, 8, 20];
         let mut me = general(us, free(random), *random.one(&HEALTH));
-        let enemy = general(them, free(random), *random.one(&HEALTH));
+        let (home, health) = (free(random), if has_creep { 1 + random.below(5) as i32 } else { *random.one(&HEALTH) });
+        let enemy = general(them, home, health);
+        if has_creep {
+            let id = *random.one(&self.creep);
+            let mut tiles: BTreeSet<Tile> = (0..1 + random.below(4)).map(|_| *random.one(&around)).collect();
+            if random.below(2) == 0 {
+                tiles.insert(home);
+            }
+            board.extend(tiles.into_iter().map(|tile| unit(id, 1, tile)));
+        }
         let hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
         let deck: Vec<u32> = (0..random.below(3)).map(|_| random.card(&self.in_hand)).collect();
         (me["hand"], me["deck"]) = (json!(hand), json!(deck));

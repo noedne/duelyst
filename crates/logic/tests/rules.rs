@@ -7,7 +7,7 @@ use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
 use duelyst_logic::cpsat::{Settings, Status, solve};
 use duelyst_logic::model::Model;
-use duelyst_logic::play::{Order, wins};
+use duelyst_logic::play::wins;
 use duelyst_logic::position::Position;
 use duelyst_logic::random::{Accepted, Outcome, compare_one};
 use duelyst_logic::rules::{Game, Luck};
@@ -116,10 +116,14 @@ fn answer(puzzle: &Puzzle, cards: &str, health: i32, luck: Luck) -> (Status, boo
     let position = Position::read(&engine, &start).unwrap();
     let steps = position.most_steps();
     let mut game = Game::new(&position, steps, luck, true);
-    game.must_win();
+    if puzzle.ends_turn {
+        assert!(position.knows_end);
+        game.must_win_by_the_end();
+    } else {
+        game.must_win();
+    }
     let answer = solve(&game.model.bytes(), Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false }).unwrap();
-    let line = |values: &Vec<i64>| -> Vec<Order> { (0..steps).map_while(|step| game.order(values, step)).collect() };
-    let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &line(values)).unwrap());
+    let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &game.line(values)).unwrap());
     (answer.status, is_won)
 }
 #[test]
@@ -230,6 +234,60 @@ fn celerity_banners_and_blows_that_do_more_are_the_same() {
 #[test]
 fn inspiring_presence_is_the_same() {
     same_as_the_engine(&known("parity/puzzles.json", "AdvancedLyonarChallenge2"), FIRST);
+}
+const SHADOW_CREEP: u32 = 40004;
+const CURSE_OF_AGONY: u32 = 20070;
+const CONSUMING_REBIRTH: u32 = 20166;
+#[test]
+fn malediction_is_the_same() {
+    same_as_the_engine(&known("parity/changed-puzzles.json", "AdvancedAbyssianChallenge1Changed"), FIRST);
+}
+#[test]
+fn curses_and_creep_are_the_same() {
+    const DAEMONIC_LURE: u32 = 20049;
+    const TIGER: u32 = 10012;
+    const WHISTLING_BLADE: u32 = 19036;
+    let hand = [CURSE_OF_AGONY, CONSUMING_REBIRTH, DAEMONIC_LURE];
+    let board =
+        [(TIGER, 1, 6, 2), (TIGER, 2, 7, 2), (WHISTLING_BLADE, 2, 7, 3), (SHADOW_CREEP, 1, 7, 2), (SHADOW_CREEP, 1, 8, 2), (SHADOW_CREEP, 1, 0, 0)];
+    for health in 1..=4 {
+        same_as_the_engine(&small((8, 2, health), &hand, &board), FIRST);
+    }
+    // Only the cursed one of these hurts its General as the turn ends, and only from beside it.
+    let mut puzzle = small((8, 4, 3), &[CURSE_OF_AGONY], &[(TIGER, 2, 7, 3), (TIGER, 2, 4, 0), (SHADOW_CREEP, 1, 7, 3), (SHADOW_CREEP, 1, 4, 0)]);
+    puzzle.position.board.iter_mut().take(2).for_each(|unit| unit.health = Some(1));
+    same_as_the_engine(&puzzle, FIRST);
+}
+#[test]
+fn creep_and_curses_kill_as_the_turn_ends() {
+    if is_missing() {
+        return;
+    }
+    const TIGER: u32 = 10012;
+    let ends = |health, hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small((8, 4, health), hand, board);
+        puzzle.ends_turn = true;
+        for unit in puzzle.position.board.iter_mut().filter(|unit| unit.id == TIGER) {
+            unit.health = Some(1);
+        }
+        answer(&puzzle, FIRST, 0, Luck::Chosen)
+    };
+    let won = (Status::Solved, true);
+    let lost = (Status::Impossible, false);
+    // Each tile of creep hurts by 1, however many there are.
+    let creep = [(SHADOW_CREEP, 1, 8, 4), (SHADOW_CREEP, 1, 0, 0)];
+    assert_eq!([ends(1, &[], &creep), ends(2, &[], &creep)], [won, lost]);
+    // A cursed unit that dies of creep hurts its General by 3.
+    let beside = [(TIGER, 2, 7, 3), (SHADOW_CREEP, 1, 7, 3)];
+    assert_eq!([ends(3, &[CURSE_OF_AGONY], &beside), ends(4, &[CURSE_OF_AGONY], &beside), ends(1, &[], &beside)], [won, lost, lost]);
+}
+#[test]
+fn malediction_is_won() {
+    if is_missing() {
+        return;
+    }
+    let puzzle = known("parity/changed-puzzles.json", "AdvancedAbyssianChallenge1Changed");
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
 }
 #[test]
 fn whoever_has_rush_acts_after_changing_sides() {
