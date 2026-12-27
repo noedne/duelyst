@@ -1,0 +1,180 @@
+//! Random positions made of every card that the model accepts, to compare it with the engine. Puzzles only bring together
+//! the cards that somebody thought of, and rules can be wrong for the rest.
+
+use crate::compare::{Tally, random_lines};
+use crate::position::{Position, TILES, Tile, xy};
+use duelyst_kernel::Engine;
+use duelyst_kernel::types::GameState;
+use duelyst_solver::Puzzle;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+/// How many places of its random lines are looked at in one position. Another position shows more than a longer look.
+const PLACES: usize = 5;
+
+/// Cards by what they do, so that a rare ability comes as often as a common one.
+type ByAbility = Vec<Vec<u32>>;
+
+/// The cards that the model accepts when they are alone.
+pub struct Accepted {
+    generals: Vec<(u32, u32)>,
+    ours: ByAbility,
+    theirs: ByAbility,
+    in_hand: ByAbility,
+    pub count: usize,
+}
+
+pub struct Random(u64);
+impl Random {
+    pub fn new(seed: u64) -> Random {
+        Random(seed.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 20) as usize % limit
+    }
+    fn one<'a, T>(&mut self, of: &'a [T]) -> &'a T {
+        &of[self.below(of.len())]
+    }
+    fn card(&mut self, of: &ByAbility) -> u32 {
+        let alike = self.one(of);
+        *self.one(alike)
+    }
+}
+
+fn unit(id: u32, player: u8, tile: Tile) -> Value {
+    let (x, y) = xy(tile);
+    json!({"id": id, "player": player, "at": {"x": x, "y": y}})
+}
+fn general(id: u32, tile: Tile, health: i32) -> Value {
+    let (x, y) = xy(tile);
+    json!({"general": id, "at": {"x": x, "y": y}, "health": health, "maxHealth": 25, "mana": 9})
+}
+fn puzzle(players: [Value; 2], board: Vec<Value>) -> Value {
+    json!({"name": "random", "position": {"players": players, "board": board}})
+}
+fn start_of(engine: &Engine, puzzle: &Value) -> Result<GameState, String> {
+    let puzzle: Puzzle = serde_json::from_value(puzzle.clone()).map_err(|why| why.to_string())?;
+    engine.create_position(&puzzle.position, None)
+}
+
+/// Every "type" in what the card list says of a card.
+fn abilities(card: &Value, found: &mut BTreeSet<String>) {
+    match card {
+        Value::Object(fields) => {
+            found.extend(fields.get("type").and_then(Value::as_str).map(String::from));
+            fields.values().for_each(|value| abilities(value, found));
+        }
+        Value::Array(values) => values.iter().for_each(|value| abilities(value, found)),
+        _ => {}
+    }
+}
+
+impl Accepted {
+    pub fn read(engine: &Engine, cards: &str) -> Result<Accepted, String> {
+        let game: Value = serde_json::from_str(cards).map_err(|why| why.to_string())?;
+        let cards = game["cards"].as_array().ok_or("no list of cards")?;
+        let id_of = |card: &Value| card["id"].as_u64().map(|id| id as u32).ok_or("a card without an id");
+        let (ours_at, theirs_at, between) = (0, TILES - 1, TILES / 2);
+        let accepts = |us: u32, them: u32, hand: &[u32], board: Vec<Value>| {
+            let mut me = general(us, ours_at, 20);
+            me["hand"] = json!(hand);
+            start_of(engine, &puzzle([me, general(them, theirs_at, 20)], board)).is_ok_and(|start| Position::read(engine, &start).is_ok())
+        };
+        let mut all = Vec::new();
+        for card in cards.iter().filter(|card| card["general"] == true) {
+            all.push(id_of(card)?);
+        }
+        let pairs = all.iter().flat_map(|&us| all.iter().map(move |&them| (us, them)));
+        let generals: Vec<(u32, u32)> = pairs.filter(|&(us, them)| us != them && accepts(us, them, &[], Vec::new())).collect();
+        let &(us, them) = generals.first().ok_or("no Generals that the model accepts")?;
+
+        let mut by: [BTreeMap<String, Vec<u32>>; 3] = Default::default();
+        let mut count = 0;
+        for card in cards.iter().filter(|card| card["general"] != true) {
+            let id = id_of(card)?;
+            let mut does = BTreeSet::new();
+            abilities(card, &mut does);
+            if does.is_empty() {
+                does.insert(String::new());
+            }
+            let is = [
+                accepts(us, them, &[], vec![unit(id, 1, between)]),
+                accepts(us, them, &[], vec![unit(id, 2, between)]),
+                accepts(us, them, &[id], Vec::new()),
+            ];
+            count += usize::from(is.contains(&true));
+            for (by, _) in by.iter_mut().zip(is).filter(|(_, is)| *is) {
+                does.iter().for_each(|ability| by.entry(ability.clone()).or_default().push(id));
+            }
+        }
+        if by.iter().any(BTreeMap::is_empty) {
+            return Err("no cards that the model accepts".into());
+        }
+        let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
+        Ok(Accepted { generals, ours, theirs, in_hand, count })
+    }
+
+    /// Whether a card is one of them, in hand or on the board.
+    pub fn has(&self, id: u32) -> bool {
+        [&self.ours, &self.theirs, &self.in_hand].iter().any(|by| by.iter().flatten().any(|&card| card == id))
+    }
+
+    /// A crowded corner or middle of the board, as a puzzle. One card can be wanted in it, wherever it is accepted.
+    pub fn position(&self, random: &mut Random, wanted: Option<u32>) -> Value {
+        const AROUND: i32 = 2;
+        let (x, y) = xy(random.below(TILES));
+        let is_near = |&tile: &Tile| (xy(tile).0 - x).abs() <= AROUND && (xy(tile).1 - y).abs() <= AROUND;
+        let mut near: Vec<Tile> = (0..TILES).filter(is_near).collect();
+        let mut free = |random: &mut Random| near.swap_remove(random.below(near.len()));
+        let can_be = [&self.ours, &self.theirs, &self.in_hand].map(|by| wanted.filter(|id| by.iter().flatten().any(|card| card == id)));
+        let places: Vec<usize> = (0..can_be.len()).filter(|&place| can_be[place].is_some()).collect();
+        let place = if places.is_empty() { None } else { Some(*random.one(&places)) };
+        let mut wanted = [0, 1, 2].map(|here| wanted.filter(|_| place == Some(here)));
+        let mut card = |random: &mut Random, here: usize, by: &ByAbility| wanted[here].take().unwrap_or_else(|| random.card(by));
+        // The smallest corner has 9 tiles, for at most 3 + 4 units and the Generals.
+        let mut board = Vec::new();
+        for _ in 0..1 + random.below(3) {
+            board.push(unit(card(random, 0, &self.ours), 1, free(random)));
+        }
+        for _ in 0..1 + random.below(4) {
+            board.push(unit(card(random, 1, &self.theirs), 2, free(random)));
+        }
+        let &(us, them) = random.one(&self.generals);
+        const HEALTH: [i32; 3] = [3, 8, 20];
+        let mut me = general(us, free(random), *random.one(&HEALTH));
+        let enemy = general(them, free(random), *random.one(&HEALTH));
+        let hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
+        let deck: Vec<u32> = (0..random.below(3)).map(|_| random.card(&self.in_hand)).collect();
+        (me["hand"], me["deck"]) = (json!(hand), json!(deck));
+        puzzle([me, enemy], board)
+    }
+}
+
+/// What came of one random position.
+pub enum Outcome {
+    Refused(String),
+    Same(Tally),
+    /// The position, as a puzzle that `logic compare` can read, and what is different.
+    Different(Value, String),
+}
+
+/// The same seed gives the same position and the same lines.
+pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, seed: u64) -> Outcome {
+    let puzzle = accepted.position(&mut Random::new(seed), wanted);
+    let start = match start_of(engine, &puzzle) {
+        Ok(start) => start,
+        Err(why) => return Outcome::Different(puzzle, format!("the engine refuses the position: {why}")),
+    };
+    if let Err(why) = Position::read(engine, &start) {
+        return Outcome::Refused(why);
+    }
+    match random_lines(engine, &start, seed, Duration::from_secs(60), PLACES) {
+        Ok(tally) if tally.wrong.is_empty() => Outcome::Same(tally),
+        Ok(tally) => Outcome::Different(puzzle, tally.wrong.join("\n")),
+        Err(why) => Outcome::Different(puzzle, why),
+    }
+}

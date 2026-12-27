@@ -9,8 +9,9 @@ use duelyst_logic::cpsat::{Settings, Status, solve};
 use duelyst_logic::model::Model;
 use duelyst_logic::play::{Order, wins};
 use duelyst_logic::position::Position;
+use duelyst_logic::random::{Accepted, Outcome, compare_one};
 use duelyst_logic::rules::{Game, Luck};
-use duelyst_solver::{Puzzle, challenge_engine, read_puzzles};
+use duelyst_solver::{Puzzle, challenge_engine, read_puzzles, use_challenge_rules};
 use serde_json::json;
 use std::time::Duration;
 
@@ -146,6 +147,33 @@ fn small(theirs: (i32, i32, i32), hand: &[u32], board: &[(u32, u8, i32, i32)]) -
         {"general": 101, "at": {"x": x, "y": y}, "health": health, "maxHealth": 25, "mana": 3},
     ]);
     serde_json::from_value(json!({"name": "small", "position": {"players": players, "board": units}})).unwrap()
+}
+/// A short look, the same each time. `logic random` looks at more.
+#[test]
+fn random_positions_are_the_same() {
+    if is_missing() {
+        return;
+    }
+    const EACH: u64 = 60;
+    std::thread::scope(|scope| {
+        for cards in [FIRST, SECOND] {
+            scope.spawn(move || {
+                let cards = read(cards);
+                let mut engine = Engine::from_json(&cards).unwrap();
+                use_challenge_rules(&mut engine);
+                let accepted = Accepted::read(&engine, &cards).unwrap();
+                let mut same = 0;
+                for seed in 0..EACH {
+                    match compare_one(&engine, &accepted, None, seed) {
+                        Outcome::Same(_) => same += 1,
+                        Outcome::Refused(_) => {}
+                        Outcome::Different(puzzle, why) => panic!("{puzzle}\n{why}"),
+                    }
+                }
+                assert!(same > EACH / 2, "only {same} of {EACH} are accepted");
+            });
+        }
+    });
 }
 #[test]
 fn abilities_that_stop_working_are_the_same() {
