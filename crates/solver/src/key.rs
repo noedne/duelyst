@@ -114,6 +114,7 @@ impl Walk<'_> {
             status,
             turn,
             turn_ended,
+            turns_of,
             extra_turn,
             current,
             players,
@@ -158,6 +159,7 @@ impl Walk<'_> {
         for number in [*status as i32, *turn, i32::from(*current), *spells_this_turn, *cards_this_turn, *units_this_turn, heals[0], heals[1]] {
             self.put(number);
         }
+        self.list(turns_of, |walk, &player| walk.put(i32::from(player)));
         self.flags(&[follow_up.is_some()]);
         if let Some(PendingFollowUp { card, choice, chosen, snapshot: _ }) = follow_up {
             // The solver never cancels, so it needs no snapshot.

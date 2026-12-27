@@ -430,6 +430,7 @@ pub fn execute(r: &mut R, action: Act) {
         A::EndTurnAction => {
             r.state.turn_ended = true;
             r.state.turn += 1;
+            r.state.turns_of.push(r.state.current);
             r.state.player_mut(r.state.current).replaces_made = 0;
             announce(r, true);
         }

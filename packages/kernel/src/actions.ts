@@ -386,6 +386,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   EndTurnAction(r) {
     r.state.turnEnded = true;
     r.state.turn += 1;
+    r.state.turnsOf.push(r.state.current);
     r.state.players[r.state.current].replacesMade = 0;
     announce(r, 'endTurn');
   },

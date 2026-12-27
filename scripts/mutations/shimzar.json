@@ -428,20 +428,20 @@
   {
    "name": "Corpse Combustion forgets the opponent's turn",
    "file": "packages/kernel/src/spells.ts",
-   "from": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []]",
-   "to": "[...fallenByCause[turn] ?? []]"
+   "from": "turnsSinceOwn(r, player).flatMap((turn) => r.state.fallenByCause[turn] ?? [])",
+   "to": "[r.state.turn].flatMap((turn) => r.state.fallenByCause[turn] ?? [])"
   },
   {
    "name": "Corpse Combustion reaches back too far",
    "file": "packages/kernel/src/spells.ts",
-   "from": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []]",
-   "to": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? [], ...fallenByCause[turn - 2] ?? []]"
+   "from": "turnsSinceOwn(r, player).flatMap((turn) => r.state.fallenByCause[turn] ?? [])",
+   "to": "[...r.state.fallenByCause].reverse().flat()"
   },
   {
    "name": "Corpse Combustion takes the dead in another order",
    "file": "packages/kernel/src/spells.ts",
-   "from": "[...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []]",
-   "to": "[...fallenByCause[turn - 1] ?? [], ...fallenByCause[turn] ?? []]"
+   "from": "turnsSinceOwn(r, player).flatMap((turn) => r.state.fallenByCause[turn] ?? [])",
+   "to": "turnsSinceOwn(r, player).reverse().flatMap((turn) => r.state.fallenByCause[turn] ?? [])"
   },
   {
    "name": "Corpse Combustion brings back the enemy's",

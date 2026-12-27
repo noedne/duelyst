@@ -1190,6 +1190,8 @@ export interface GameState {
   /** Completed turns, by either player. */
   turn: number;
   turnEnded: boolean;
+  /** Whose each completed turn was. They don't always alternate: see `extraTurn`. */
+  turnsOf: PlayerIndex[];
   /**
    * Whether the next turn is the same player's again. Left out until something gives an extra turn, and false once one
    * has started. The original's snapshots leave it out too, so until then a cancelled choice doesn't take it back.
