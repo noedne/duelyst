@@ -88,7 +88,7 @@ function setUpPosition(session, { players, board = [] }) {
     const { spellCost } = players[/** @type {0 | 1} */ (i)];
     if (spellCost === undefined) return;
     const dearer = ManaModifier.createCostChangeContextObject(spellCost, SDK.CardType.Spell); // as Keshrai Fanblade does
-    session.applyModifierContextObject({ ...dearer, durationEndTurn: 1, auraIncludeSignatureCards: true }, /** @type {Card} */ (generals[i]));
+    session.applyModifierContextObject({ ...dearer, durationEndTurn: i + 1, auraIncludeSignatureCards: true }, /** @type {Card} */ (generals[i]));
   });
 
   // What these do, they did when their unit arrived. The original's puzzles let them go off again.

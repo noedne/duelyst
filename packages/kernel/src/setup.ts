@@ -10,9 +10,9 @@ import { applyModifier, sync } from './lifecycle.ts';
 import { FRENZY, PROVOKE } from './keywords.ts';
 
 const ROOTED: ModifierSpec = { type: 'Modifier', buffs: { speed: 0 }, absolute: ['speed'], fixed: ['speed'], worksIn: ['board'] };
-/** As Keshrai Fanblade does. This is the turn that it ends with. */
-const dearerSpells = (manaCost: number): ModifierSpec => ({
-  type: 'PlayerModifierManaModifier', bonusMana: 0, durationEndTurn: 1,
+/** As Keshrai Fanblade does. It ends with its owner's first turn, and the second player's comes after the other's. */
+const dearerSpells = (owner: PlayerIndex, manaCost: number): ModifierSpec => ({
+  type: 'PlayerModifierManaModifier', bonusMana: 0, durationEndTurn: owner + 1,
   aura: { to: 'allies', radius: 0, generals: false, kind: 'spell', reaches: ['hand', 'spell'], grants: [{ type: 'ModifierManaCostChange', buffs: { manaCost } }] },
 });
 
@@ -138,7 +138,7 @@ export function createPosition(ctx: Context, { players, board = [], seed = 0 }: 
   }
   ([0, 1] as const).forEach((owner) => {
     const { spellCost } = players[owner];
-    if (spellCost !== undefined) applyModifier(r, generalOf(state, owner), dearerSpells(spellCost));
+    if (spellCost !== undefined) applyModifier(r, generalOf(state, owner), dearerSpells(owner, spellCost));
   });
 
   for (const { played, modifiers } of Object.values(state.cards)) {

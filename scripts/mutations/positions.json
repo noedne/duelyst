@@ -184,7 +184,7 @@
   {
    "name": "dearer spells stay dearer",
    "file": "packages/kernel/src/setup.ts",
-   "from": "type: 'PlayerModifierManaModifier', bonusMana: 0, durationEndTurn: 1,",
+   "from": "type: 'PlayerModifierManaModifier', bonusMana: 0, durationEndTurn: owner + 1,",
    "to": "type: 'PlayerModifierManaModifier', bonusMana: 0,"
   },
   {

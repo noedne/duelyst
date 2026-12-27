@@ -105,6 +105,13 @@ test('spells that cost more do so until the turn ends', () => {
   assert.equal(play(setup, fire(0), { type: 'endTurn' }, { type: 'endTurn' }, fire(1)).state.players[0].mana, 7 - 2);
 });
 
+test("the second player's spells cost more until its own turn ends", () => {
+  const setup = position({}, { mana: 4, hand: [CARD.PhoenixFire], spellCost: 2 });
+  const [end, fire]: Command[] = [{ type: 'endTurn' }, { type: 'play', hand: 0, at: at(2, 2) }];
+  assert.equal(play(setup, end!, fire!).state.players[1].mana, 4 - 4);
+  assert.equal(play(setup, end!, end!, end!, fire!).state.players[1].mana, 5 - 2);
+});
+
 test('a spent mana tile gives nothing, and a unit may stand on it', () => {
   const setup = position({ mana: 3 }, {}, [
     { id: 40001, at: at(3, 2), spent: true }, { id: 40001, at: at(4, 4), spent: true }, { id: CARD.SilverguardSquire, player: 1, at: at(4, 4) },
