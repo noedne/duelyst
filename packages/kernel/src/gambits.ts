@@ -227,7 +227,7 @@ export const GAMBITS = {
     r.submit({ type: 'GenerateSignatureCardAction', player: card.owner! });
   }),
   ModifierOpeningGambitLifeGive: openingGambit((r, card) => {
-    const theirs = r.state.turn - (r.state.current === card.owner ? 1 : 0);
+    const theirs = r.state.turnsOf.findLastIndex((player) => player !== card.owner);
     const dead = (r.state.fallenByCause[theirs] ?? []).map((i) => cardAt(r.state, i)).filter((c) => c.removed && c.owner === card.owner);
     dead.forEach((_, i) => r.randomInt(i + 1)); // the original shuffles them, then forgets the result
     pickSome(r, allTiles(r.ctx).filter((at) => !isBlocked(r, at)), dead.length).forEach((to, i) => (

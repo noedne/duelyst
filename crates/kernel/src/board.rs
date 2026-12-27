@@ -187,6 +187,12 @@ pub fn clean_up(r: &mut R, card: Ix, action_index: i32) {
 pub fn turn_now(r: &R) -> i32 {
     r.state.turn - i32::from(r.state.turn_ended)
 }
+/// This turn, and those before it back to the player's own last one, latest first.
+pub fn turns_since_own(r: &R, player: Player) -> impl Iterator<Item = usize> {
+    let own = r.state.turns_of.iter().rposition(|&whose| whose == player);
+    let since = own.map_or(0, |own| own + 1)..r.state.turns_of.len();
+    std::iter::once(turn_now(r) as usize).chain(since.rev())
+}
 
 /// On the board since this turn, and not about to leave it.
 pub fn arrived_this_turn(r: &R, card: Ix) -> bool {

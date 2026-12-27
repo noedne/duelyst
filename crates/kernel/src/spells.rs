@@ -289,16 +289,15 @@ fn revive(r: &mut R, player: Player, mut dead: Vec<Ix>, tiles: Vec<Position>, co
         r.submit(act(A::PlayCardSilentlyAction).by(player).to(to).summon(r.card(minion).id));
     }
 }
-/// What died on the board this turn or in the turn before it, and is still gone.
-fn recently_fallen(r: &R, fallen: &[Vec<Ix>]) -> Vec<Ix> {
-    let turn = r.state.turn as usize;
-    let turns = [Some(turn), turn.checked_sub(1)].into_iter().flatten().filter_map(|turn| fallen.get(turn));
+/// What died on the board this turn or since the player's last one, and is still gone.
+fn recently_fallen(r: &R, player: Player, fallen: &[Vec<Ix>]) -> Vec<Ix> {
+    let turns = turns_since_own(r, player).filter_map(|turn| fallen.get(turn));
     turns.flatten().copied().filter(|&minion| r.card(minion).played && r.card(minion).removed && !is_token(r.ctx, r.card(minion))).collect()
 }
-/// Your minions that died this turn or in the opponent's turn before it and are still gone, in the order
+/// Your minions that died this turn or since your last one and are still gone, in the order
 /// they died, each straight after what killed it. A minion is there once for every Dying Wish it was made with.
 fn dying_wishes_lost(r: &R, player: Player) -> Vec<Ix> {
-    let mine = recently_fallen(r, &r.state.fallen_by_cause).into_iter().filter(|&minion| r.owner(minion) == Some(player));
+    let mine = recently_fallen(r, player, &r.state.fallen_by_cause).into_iter().filter(|&minion| r.owner(minion) == Some(player));
     let wishes = |minion: Ix| r.ctx.unit(r.card(minion).id).abilities.iter().filter(|spec| is_dying_wish(spec)).count();
     mine.flat_map(|minion| std::iter::repeat_n(minion, wishes(minion))).collect()
 }
@@ -731,7 +730,7 @@ fn apply_effect(r: &mut R, action: Act, effect: &Effect, tile: Position) {
             }
         }
         &Does::ReviveRecent { count, this_turn } => {
-            let mut dead = recently_fallen(r, &r.state.fallen);
+            let mut dead = recently_fallen(r, player, &r.state.fallen);
             if this_turn {
                 let now = r.state.fallen.get(r.state.turn as usize);
                 dead.retain(|minion| now.is_some_and(|now| now.contains(minion)));

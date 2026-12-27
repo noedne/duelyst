@@ -10,8 +10,8 @@
   {
    "name": "cancelling a choice always takes back an extra turn",
    "file": "packages/kernel/src/setup.ts",
-   "from": "turnEnded: false, current: 0,",
-   "to": "turnEnded: false, extraTurn: false, current: 0,"
+   "from": "turnEnded: false, turnsOf: [], current: 0,",
+   "to": "turnEnded: false, turnsOf: [], extraTurn: false, current: 0,"
   },
   {
    "name": "an extra turn goes to the opponent",
@@ -48,6 +48,30 @@
    "file": "packages/kernel/src/lifecycle.ts",
    "from": "modifier.durationEndTurn += 1;",
    "to": "modifier.durationEndTurn += 0;"
+  },
+  {
+   "name": "Zurael looks at the turn before, whoever's it was",
+   "file": "packages/kernel/src/gambits.ts",
+   "from": "r.state.turnsOf.findLastIndex((player) => player !== card.owner)",
+   "to": "r.state.turn - 1"
+  },
+  {
+   "name": "Corpse Combustion looks at the turn before, whoever's it was",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "turnsSinceOwn(r, player).flatMap((turn) => r.state.fallenByCause[turn] ?? [])",
+   "to": "[r.state.turn, r.state.turn - 1].flatMap((turn) => r.state.fallenByCause[turn] ?? [])"
+  },
+  {
+   "name": "Nether Summoning looks at the turn before, whoever's it was",
+   "file": "packages/kernel/src/spells.ts",
+   "from": "turnsSinceOwn(r, player).flatMap((turn) => r.state.fallen[turn] ?? [])",
+   "to": "[r.state.turn, r.state.turn - 1].flatMap((turn) => r.state.fallen[turn] ?? [])"
+  },
+  {
+   "name": "only the first of the opponent's turns in a row is forgotten",
+   "file": "packages/kernel/src/board.ts",
+   "from": "...Array.from({ length: turn - 1 - turnsOf.lastIndexOf(player) }, (_, i) => turn - 1 - i)",
+   "to": "...(turnsOf.at(-1) === player ? [] : [turn - 1])"
   }
  ]
 }

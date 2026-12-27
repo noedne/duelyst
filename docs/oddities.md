@@ -221,7 +221,8 @@ Rules that no card can show are in [unproven.md](unproven.md).
   original shuffles the list and then uses the unshuffled one.
 - Keeper of the Vale revives for whoever owned the minion last, and can pick one that is
   already back.
-- Nether Summoning calls on both players' dead: this turn's and the opponent's last turn's.
+- Nether Summoning calls on both players' dead: this turn's and those since your own last turn. In an extra turn
+  that is this turn's only, while Zurael still looks at the opponent's last turn, before both of yours.
 - Corpse Combustion looks only at the Dying Wishes a minion was printed with, so one given by a spell
   doesn't count. It rolls for every tile first, then for which minion goes on each.
 - Death Knell shuffles the dead Arcanysts it found and forgets the result, which uses up random

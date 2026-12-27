@@ -1533,6 +1533,7 @@ pub struct GameState {
     pub status: Status,
     pub turn: i32,
     pub turn_ended: bool,
+    pub turns_of: Vec<Player>,
     pub extra_turn: Option<bool>,
     pub current: Player,
     pub players: [PlayerState; 2],

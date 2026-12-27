@@ -30,6 +30,7 @@ pub fn new_state(ctx: &Context, seed: u32, mana: [i32; 2]) -> GameState {
         status: Status::New,
         turn: 0,
         turn_ended: false,
+        turns_of: Vec::new(),
         current: 0,
         players: mana.map(player),
         cards: Vec::new(),

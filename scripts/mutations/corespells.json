@@ -358,8 +358,8 @@
   {
    "name": "revive order",
    "file": "packages/kernel/src/spells.ts",
-   "from": "[...fallen[turn] ?? [], ...fallen[turn - 1] ?? []]",
-   "to": "[...fallen[turn - 1] ?? [], ...fallen[turn] ?? []]"
+   "from": "turnsSinceOwn(r, player).flatMap((turn) => r.state.fallen[turn] ?? [])",
+   "to": "turnsSinceOwn(r, player).reverse().flatMap((turn) => r.state.fallen[turn] ?? [])"
   },
   {
    "name": "revive removed",

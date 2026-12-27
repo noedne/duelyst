@@ -11,7 +11,7 @@ import { BEHAVIOURS, hatch } from './modifiers.ts';
 import { callPet } from './pets.ts';
 import { freeTilesAround, isOurTile, pickFromDeck, pickFromPool, pickSome, summonBesideEach } from './spawning.ts';
 import {
-  allUnits, anyUnitStillAt, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, tileAt, unitStillAt, unitsOnBoard,
+  allUnits, anyUnitStillAt, cloneUnit, createCard, isBlocked, isDoomed, otherHalf, tileAt, turnsSinceOwn, unitStillAt, unitsOnBoard,
 } from './board.ts';
 import { applyModifier, gained, identityOf, removeModifier } from './lifecycle.ts';
 import { keywordsOf } from './sharing.ts';
@@ -510,8 +510,7 @@ const EFFECTS: Effects = {
     for (const tile of near) for (const inner of effect.effects) applyEffect(r, action, inner, tile);
   },
   reviveRecent({ r, player }, effect) {
-    const { fallen, turn } = r.state;
-    const dead = [...fallen[turn] ?? [], ...fallen[turn - 1] ?? []].map((i) => cardAt(r.state, i)).filter((card) => card.removed);
+    const dead = turnsSinceOwn(r, player).flatMap((turn) => r.state.fallen[turn] ?? []).map((i) => cardAt(r.state, i)).filter((card) => card.removed);
     for (const to of pickSome(r, freeTilesAround(r, generalOf(r.state, player)), Math.min(effect.count, dead.length))) {
       const { id } = dead.splice(r.randomInt(dead.length), 1)[0]!;
       r.submit({ type: 'PlayCardSilentlyAction', player, to, summon: id });
@@ -862,12 +861,11 @@ function revive(r: Resolver, player: PlayerIndex, dead: Card[], tiles: Position[
 }
 
 /**
- * Your minions that died this turn or in the opponent's turn before it and are still gone, in the order
+ * Your minions that died this turn or since your last one and are still gone, in the order
  * they died, each straight after what killed it. A minion is there once for every Dying Wish it was made with.
  */
 function dyingWishesLost(r: Resolver, player: PlayerIndex): Card[] {
-  const { fallenByCause, turn } = r.state;
-  return [...fallenByCause[turn] ?? [], ...fallenByCause[turn - 1] ?? []].map((i) => cardAt(r.state, i))
+  return turnsSinceOwn(r, player).flatMap((turn) => r.state.fallenByCause[turn] ?? []).map((i) => cardAt(r.state, i))
     .filter((card) => card.removed && card.owner === player)
     .flatMap((card) => (unitDefinition(r.ctx, card.id).abilities ?? []).filter((spec) => BEHAVIOURS[spec.type].keyword === 'dyingWish').map(() => card));
 }

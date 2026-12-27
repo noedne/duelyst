@@ -136,6 +136,12 @@ export function cleanUp(r: Resolver, card: Card, actionIndex: number): void {
 /** The turn being played. The count goes up as a turn ends, before the next one starts. */
 export function turnNow(r: Resolver): number { return r.state.turn - (r.state.turnEnded ? 1 : 0); }
 
+/** This turn, and those before it back to the player's own last one, latest first. */
+export function turnsSinceOwn(r: Resolver, player: PlayerIndex): number[] {
+  const { turn, turnsOf } = r.state;
+  return [turnNow(r), ...Array.from({ length: turn - 1 - turnsOf.lastIndexOf(player) }, (_, i) => turn - 1 - i)];
+}
+
 /** On the board since this turn, and not about to leave it. */
 export function arrivedThisTurn(r: Resolver, card: Card): boolean {
   return card.arrived === turnNow(r) && isActive(card) && !isDoomed(r, card);

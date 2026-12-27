@@ -9,6 +9,7 @@ import { createEngine, type Command, type GameState, type Position, type Positio
 import { nextRandom } from '../../kernel/src/rng.ts';
 import { CARD } from '../../cards/src/index.ts';
 import { DUELYST } from '../../cards/src/game.ts';
+import { EXTRA_TURN_GAMES } from './extra-turns.ts';
 import { record } from './recording.ts';
 import { THEMES } from './themes.ts';
 
@@ -105,6 +106,10 @@ function cancelledExtraTurns(): string[] {
   ];
 }
 
+/** Cards that ask whose the turns before were. */
+const lookingBack = (): string[] => EXTRA_TURN_GAMES.map(({ position, commands, extraTurns }) => (
+  line(record({ decks: [[], []], seed: 1, position, commands, extraTurns }))));
+
 function badSetups(): string[] {
   const engine = createEngine(DUELYST);
   const full = Array.from({ length: 39 }, () => CARD.PhoenixFire);
@@ -152,5 +157,5 @@ function badSetups(): string[] {
   });
 }
 
-save('rules', [...Array.from({ length: GAMES + EXTRA }, (_, i) => game(i + 1)), ...cancelledExtraTurns()]);
+save('rules', [...Array.from({ length: GAMES + EXTRA }, (_, i) => game(i + 1)), ...cancelledExtraTurns(), ...lookingBack()]);
 save('setups', badSetups());

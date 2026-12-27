@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { CARD } from '../../cards/src/index.ts';
 import { DUELYST } from '../../cards/src/game.ts';
 import { Pair, playOut, WEIGHTS } from '../src/compare.ts';
+import { EXTRA_TURN_GAMES, LOST } from '../src/extra-turns.ts';
 import { SeededRng } from '../src/oracle.ts';
 import { THEMES } from '../src/themes.ts';
 
@@ -54,6 +55,19 @@ test('an extra turn is a whole turn, and only one', () => {
   assert.equal(pair.state.extraTurn, false);
   assert.equal(pair.mismatch, null);
 });
+
+for (const { name, position, commands, extraTurns, back } of EXTRA_TURN_GAMES) {
+  test(name, () => {
+    const pair = new Pair({ seed: 1, decks: [[], []], position });
+    commands.forEach((command, i) => {
+      if (extraTurns.includes(i)) giveExtraTurn(pair);
+      pair.apply(command);
+      assert.equal(pair.mismatch, null);
+    });
+    const { board, cards } = pair.state;
+    assert.equal(board.filter((i) => cards[i]!.id === LOST).length, back);
+  });
+}
 
 test('cancelling a choice takes back an extra turn only if there has been one before', () => {
   for (const before of [false, true]) {
