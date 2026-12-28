@@ -152,7 +152,8 @@ fn it_wins_what_can_be_won_and_nothing_more() {
 
 /// Our General at 1,2 and theirs, with their health, and units by card, player and tile.
 fn small(theirs: (i32, i32, i32), hand: &[u32], board: &[(u32, u8, i32, i32)]) -> Puzzle {
-    let units: Vec<_> = board.iter().map(|(id, player, x, y)| json!({"id": id, "player": player, "at": {"x": x, "y": y}})).collect();
+    let units: Vec<_> =
+        board.iter().map(|(id, player, x, y)| json!({"id": id, "player": (*player > 0).then_some(player), "at": {"x": x, "y": y}})).collect();
     let (x, y, health) = theirs;
     let players = json!([
         {"general": 1, "at": {"x": 1, "y": 2}, "health": 20, "maxHealth": 25, "mana": 9, "hand": hand, "deck": []},
@@ -507,6 +508,45 @@ fn an_ability_counts_only_where_it_makes_a_difference() {
     // Without an enemy that could be moved, and with one.
     assert!(!worked("play: SourceGoes", &[REPULSOR_BEAST], &[]));
     assert!(worked("play: SourceGoes", &[REPULSOR_BEAST], &[(SILVERGUARD_KNIGHT, 2, 3, 2)]));
+}
+/// Our own units lose the way they attack, and one with Rush that came this turn is tired. Tiles go away, and Generals can be hit.
+#[test]
+fn silencing_anything_is_the_same() {
+    const VALE_HUNTER: u32 = 11170; // ranged
+    const KAIDO_ASSASSIN: u32 = 164; // Backstab
+    const PIERCING_MANTIS: u32 = 11206; // Frenzy
+    const TUSK_BOAR: u32 = 175; // Rush
+    const FRIGID_SPINES: u32 = 590;
+    const SIPHON_ENERGY: u32 = 20440;
+    const EPHEMERAL_SHROUD: u32 = 11169;
+    const SUN_BLOOM: u32 = 20411;
+    const CHROMATIC_COLD: u32 = 20494;
+    const MANA_BURN: u32 = 20479;
+    const MANA_TILE: u32 = 40001;
+    let positions = [
+        (vec![SIPHON_ENERGY, TUSK_BOAR], vec![(PIERCING_MANTIS, 1, 6, 2), (FRIGID_SPINES, 2, 7, 1), (FRIGID_SPINES, 2, 7, 2)]),
+        (vec![SIPHON_ENERGY, EPHEMERAL_SHROUD], vec![(VALE_HUNTER, 1, 3, 2), (FRIGID_SPINES, 2, 4, 1)]),
+        (vec![SIPHON_ENERGY, MANA_BURN], vec![(KAIDO_ASSASSIN, 1, 5, 2), (KAIDO_ASSASSIN, 1, 3, 2), (FRIGID_SPINES, 2, 4, 2)]),
+        (vec![CHROMATIC_COLD, SUN_BLOOM], vec![(TUSK_BOAR, 1, 2, 2), (FRIGID_SPINES, 2, 3, 2), (MANA_TILE, 0, 3, 1)]),
+    ];
+    std::thread::scope(|scope| {
+        for (hand, board) in positions {
+            scope.spawn(move || {
+                let mut puzzle = small((8, 4, 20), &hand, &board);
+                (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+                same_as_the_engine(&puzzle, SECOND);
+            });
+        }
+    });
+}
+/// Shadow Creep of ours goes away as well.
+#[test]
+fn silencing_creep_is_the_same() {
+    const SHADOW_CREEP: u32 = 40004;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const SUN_BLOOM: u32 = 20064;
+    let creep = [(SHADOW_CREEP, 1, 2, 2), (SHADOW_CREEP, 1, 2, 3), (SHADOW_CREEP, 1, 3, 2)];
+    same_as_the_engine(&small((8, 4, 20), &[EPHEMERAL_SHROUD, SUN_BLOOM], &creep), FIRST);
 }
 /// Creep has no card in a position, so it is counted by itself.
 #[test]

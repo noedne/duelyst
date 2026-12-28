@@ -58,6 +58,8 @@ pub struct State {
     pub drawn: Vec<Lit>,
     pub mana: Sum,
     pub tiles: Vec<Lit>,
+    /// By tile, whether a mana tile without its mana is there.
+    pub used: [Lit; TILES],
     /// Our Shadow Creep, by tile.
     pub creep: [Lit; TILES],
     pub durability: Vec<Sum>,
@@ -74,6 +76,8 @@ pub struct Step {
     pub to: [Lit; TILES],
     pub spot: [Lit; TILES],
     pub centre: [Lit; TILES],
+    /// The tile that is silenced, or the first of them.
+    pub aim: [Lit; TILES],
     /// By kind of card, then by its choices.
     pub picks: Vec<Vec<Vec<Lit>>>,
 }
@@ -144,6 +148,9 @@ struct Changes {
     draws: Sum,
     /// How often our General is hurt matters to an artifact.
     spot_used: Vec<Lit>,
+    aim_used: Vec<Lit>,
+    /// By tile, what silences all that is there.
+    dispelled: Vec<Vec<Lit>>,
 }
 
 /// Questions about the state before the step, answered once.
@@ -242,6 +249,7 @@ impl<'a> Game<'a> {
             to: std::array::from_fn(|_| m.lit()),
             spot: [FALSE; TILES],
             centre: [FALSE; TILES],
+            aim: [FALSE; TILES],
             picks: Vec::new(),
         };
         m.exactly_one([step.idle].into_iter().chain(step.moves.clone()).chain(step.attacks.clone()).chain(step.plays.clone()));
@@ -271,6 +279,8 @@ impl<'a> Game<'a> {
             given: vec![Sum::default(); self.position.kinds.len()],
             draws: Sum::default(),
             spot_used: Vec::new(),
+            aim_used: Vec::new(),
+            dispelled: vec![Vec::new(); TILES],
         };
         // Who lives is needed for some of the rules, before it is known why.
         let live: Vec<Lit> = (0..units)
@@ -485,6 +495,7 @@ fn start(position: &Position) -> State {
         drawn: position.deck.iter().map(|_| FALSE).collect(),
         mana: position.mana.into(),
         tiles: position.mana_tiles.iter().map(|_| TRUE).collect(),
+        used: std::array::from_fn(|p| position.used_tiles.contains(&p).into()),
         creep: std::array::from_fn(|p| position.creep.contains(&p).into()),
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
     }

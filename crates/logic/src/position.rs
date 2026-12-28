@@ -60,6 +60,8 @@ pub struct Unit {
     pub again: bool,
     /// It still makes a card cheaper this turn.
     pub fresh: bool,
+    /// It came this turn. If it has Rush, it is tired once it is silenced.
+    pub new: bool,
     /// The most that these can become.
     pub most_atk: i64,
     pub most_hp: i64,
@@ -101,6 +103,8 @@ pub struct Position {
     /// Mana tiles don't bring it above this.
     pub most_mana: i64,
     pub mana_tiles: Vec<Tile>,
+    /// Where one was. Something can still be aimed at them.
+    pub used_tiles: Vec<Tile>,
     /// Our Shadow Creep.
     pub creep: Vec<Tile>,
     /// Whether all that happens as the turn ends is known, as far as it can win.
@@ -137,6 +141,7 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         attacked: !traits.rush,
         again: traits.celerity,
         fresh: traits.forges_once,
+        new: true,
         most_atk: 0,
         most_hp: 0,
     })
@@ -202,6 +207,7 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         attacked: !ready || card.attacks_made > rounds_over,
         again,
         fresh,
+        new: card.arrived == Some(state.turn),
         most_atk: 0,
         most_hp: 0,
     })
@@ -346,7 +352,7 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
                         let like = units[unit].clone();
                         let ready = like.traits.rush;
                         let arrives = Arrives::CopyOf { kind, unit };
-                        units.push(Unit { arrives, at: None, mine: true, hp: 0, moved: !ready, attacked: !ready, ..like });
+                        units.push(Unit { arrives, at: None, mine: true, new: true, hp: 0, moved: !ready, attacked: !ready, ..like });
                     }
                 }
             }
@@ -381,11 +387,11 @@ impl Position {
             return Err("a choice that is still open".into());
         }
         let us = state.player(me);
-        let (mut units, mut mana_tiles, mut creep) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut units, mut mana_tiles, mut used_tiles, mut creep) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (_, card) in state.board_cards() {
             match card.kind {
                 Kind::Unit => units.push(on_board(engine, state, card, me)?),
-                Kind::Tile if is_used_up(ctx.definition(card.id), card) => {}
+                Kind::Tile if is_used_up(ctx.definition(card.id), card) => used_tiles.push(tile_at(card.at)),
                 Kind::Tile if matches!(&card.modifiers[..], [m] if m.ty == T::ModifierCollectableBonusMana) => mana_tiles.push(tile_at(card.at)),
                 Kind::Tile
                     if is_creep(ctx.definition(card.id))
@@ -431,6 +437,7 @@ impl Position {
             mana,
             most_mana,
             mana_tiles,
+            used_tiles,
             creep,
             knows_end: false,
             curse: 0,
@@ -455,6 +462,14 @@ impl Position {
     }
     pub fn has(&self, wanted: impl Fn(&Does) -> bool) -> bool {
         self.does().any(|(_, does)| wanted(does))
+    }
+    /// Whether a unit can be silenced.
+    fn silences(&self) -> bool {
+        self.has(|does| *does == Does::Silence) || self.dispels()
+    }
+    /// Whether all that is on some tiles can be, whoever it belongs to.
+    fn dispels(&self) -> bool {
+        self.has(|does| matches!(does, Does::Dispel(_))) || self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::DispelNearby))
     }
     pub fn any_unit(&self, wanted: impl Fn(&Unit) -> bool) -> bool {
         self.units.iter().any(wanted)
@@ -519,9 +534,14 @@ impl Position {
         if exchange && self.has(|does| matches!(does, Does::SummonInFrontOfEnemies(_))) {
             return refuse("units in front of enemies, with units that change sides");
         }
+        let only_theirs = |stage: &Stage| !stage.does.contains(&Does::Silence) || matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. });
+        let only_theirs = self.kinds.iter().flat_map(|copies| &copies.rule.stages).all(only_theirs) && !self.dispels();
+        if !only_theirs && mine(|t| t.celerity) {
+            return refuse("silencing a unit that has or had two attacks");
+        }
         let follows = self.has(|does| *does == Does::AttackFollowsHealth) || all(|t| t.bonded);
-        let changes_health = |does: &Does| matches!(does, Does::Silence | Does::HealthBecomesAttack | Does::SourceBecomesCopy | Does::Exchange);
-        if (follows || self.has(|does| *does == Does::AddHealthToAttack)) && self.has(changes_health) {
+        let changes_health = |does: &Does| matches!(does, Does::HealthBecomesAttack | Does::SourceBecomesCopy | Does::Exchange);
+        if (follows || self.has(|does| *does == Does::AddHealthToAttack)) && (self.silences() || self.has(changes_health)) {
             return refuse("attack from health, with changed health or sides");
         }
         if all(|t| t.backstab > 0 && t.double_to_minions) {
@@ -533,7 +553,7 @@ impl Position {
         }
         let copies = self.has(|does| *does == Does::SourceBecomesCopy);
         if copies
-            && self.has(|does| *does == Does::Silence)
+            && self.silences()
             && self.any_unit(|unit| !unit.mine && (unit.traits.ranged || unit.traits.frenzy || unit.traits.blast || unit.traits.flying))
         {
             return refuse("a copy of a silenced unit with a way to attack or move");
@@ -589,7 +609,7 @@ impl Position {
         if cursed + curses > 1 {
             return refuse("two cursed units");
         }
-        if cursed + curses > 0 && (exchange || copies || self.has(|does| *does == Does::Silence) || mine(|t| t.joined)) {
+        if cursed + curses > 0 && (exchange || copies || self.silences() || mine(|t| t.joined)) {
             return refuse("a curse, with something that hasn't been tried");
         }
         if cursed + curses > 0 && all(|t| t.mourns > 0 || t.by_deaths != Buff::default()) {
@@ -627,16 +647,7 @@ impl Position {
         if scholars + more_scholars > 0 && mine(|t| t.trample || t.joined) {
             return refuse("a card for each blow, with an attack that does more");
         }
-        let silence = self.has(|does| *does == Does::Silence);
-        let on_ours = |stage: &Stage| {
-            let is_theirs = matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. });
-            stage.does.contains(&Does::Silence) && !is_theirs
-        };
-        let attacks_apart =
-            |t: &Traits| t.celerity || t.ranged || t.frenzy || t.joined || t.trample || t.backstab > 0 || t.by_attacking != Buff::default();
-        if self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_ours)) && mine(attacks_apart) {
-            return refuse("silence for a unit of ours with its own way to attack");
-        }
+        let silence = self.silences();
         if silence && (exchange || self.has(|does| *does == Does::HealthBecomesAttack)) {
             return refuse("silence with changed health or sides");
         }

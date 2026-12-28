@@ -29,10 +29,19 @@ fn copied(m: &mut Model, position: &Position, c: &Changes, u: usize, of: &[Lit])
 
 impl Game<'_> {
     pub(super) fn after(&mut self, s: &State, seen: &Seen, step: &Step, live: Vec<Lit>, mut c: Changes) -> State {
-        let units = self.count();
+        let (position, units) = (self.position, self.count());
+        let aim_used = self.model.or(c.aim_used.iter().copied());
+        if aim_used != FALSE {
+            self.model.exactly_one(step.aim.into_iter().chain([!aim_used]));
+        }
+        let dispelled: Vec<Lit> = c.dispelled.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
+        for u in 0..units {
+            let each: Vec<Lit> = (0..TILES).map(|p| self.model.and([s.on[u][p], dispelled[p]])).collect();
+            c.silenced[u].extend(each.into_iter().filter(|&lit| lit != FALSE));
+        }
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
-        let deaths = self.deaths(s, seen, &live, bursts, &mut c);
+        let deaths = self.deaths(s, seen, &live, bursts, &dispelled, &mut c);
         let Numbers { hp, max_hp, atk } = self.numbers(s, seen, &live, &deaths, &c);
         let sides: Vec<Lit> = c.sides.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
         let mine = self.mine(s, &sides);
@@ -56,7 +65,13 @@ impl Game<'_> {
         let durability = self.durability(s, step, &deaths.damage[self.position.general]);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
-        let (tiles, mana) = self.mana(s, cost, &on, &mine);
+        let (tiles, mana) = self.mana(s, cost, &on, &mine, &dispelled);
+        let used = std::array::from_fn(|p| {
+            let taken = position.mana_tiles.iter().zip(s.tiles.iter().zip(&tiles)).filter(|(tile, _)| **tile == p);
+            let taken: Vec<Lit> = taken.map(|(_, (&before, &now))| self.model.and([before, !now])).collect();
+            let is = self.model.or(taken.into_iter().chain([s.used[p]]));
+            self.model.and([is, !dispelled[p]])
+        });
         let creep = deaths.creep;
         State {
             on,
@@ -82,6 +97,7 @@ impl Game<'_> {
             drawn,
             mana,
             tiles,
+            used,
             creep,
             durability,
         }
@@ -165,7 +181,7 @@ impl Game<'_> {
     }
 
     /// Who has died, and what comes of it.
-    fn deaths(&mut self, s: &State, seen: &Seen, live: &[Lit], bursts: Vec<(usize, usize, Lit)>, c: &mut Changes) -> Deaths {
+    fn deaths(&mut self, s: &State, seen: &Seen, live: &[Lit], bursts: Vec<(usize, usize, Lit)>, dispelled: &[Lit], c: &mut Changes) -> Deaths {
         let (position, units) = (self.position, self.count());
         let m = &mut self.model;
         let gone = |u: usize| if position.units[u].traits.wall { &c.silenced[u][..] } else { &[] };
@@ -177,17 +193,18 @@ impl Game<'_> {
         for (u, v, near) in bursts {
             damage[v] += Sum::from(m.and([died[u], near])) * position.curse;
         }
+        let silenced: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied().chain([s.silenced[u]]))).collect();
         // Shadow Creep where a unit dies that leaves it.
         let creep = std::array::from_fn(|p| {
             let leavers = (0..units).filter(|&u| position.units[u].traits.leaves.is_some() && s.on[u][p] != FALSE);
-            let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !s.silenced[u]])).collect();
-            m.or(left.into_iter().chain([s.creep[p]]))
+            let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
+            let kept = m.and([s.creep[p], !dispelled[p]]);
+            m.or(left.into_iter().chain([kept]))
         });
-        let silenced: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied().chain([s.silenced[u]]))).collect();
         for (u, unit) in position.units.iter().enumerate() {
             if unit.traits.mourns > 0 {
                 // Not for those that die together with it, and not once the game is over.
-                let mourns = m.and([seen.foe[u], live[u], live[position.enemy], !s.silenced[u]]);
+                let mourns = m.and([seen.foe[u], live[u], live[position.enemy], !silenced[u]]);
                 let grief = m.when(mourns, &(minions_besides(position, &died, u) * unit.traits.mourns));
                 damage[position.general] += grief.clone();
                 relief += grief;
@@ -225,7 +242,7 @@ impl Game<'_> {
 
             // Health before what it gains from the deaths around it, which comes too late to save it.
             let plain = s.hp[u].clone() + given_hp.clone() + c.healing[u].clone() - deaths.damage[u].clone();
-            let left = left_of(m, s, seen, unit, u, plain, hush, equal);
+            let left = left_of(m, s, seen, unit, u, plain, &deaths.damage[u], hush, equal);
             let killed = m.or(c.killed[u].iter().copied());
             m.any([!killed, !live[u]]);
             m.at_most(&left, 0, &[s.live[u], !live[u], !killed]);
@@ -303,9 +320,10 @@ impl Game<'_> {
             .map(|u| {
                 // A copy of a silenced unit is silenced too, and so it has no Rush.
                 let tired = copied(m, position, c, u, silenced);
-                let spent = m.or([before[u], now[u], sides[u], tired]);
+                let calms = if position.units[u].traits.rush && position.units[u].new { m.or(c.silenced[u].iter().copied()) } else { FALSE };
+                let spent = m.or([before[u], now[u], sides[u], tired, calms]);
                 // Rush also works for whoever has just changed sides. Silence isn't mixed with that.
-                let rushes = if position.units[u].traits.rush { sides[u] } else { FALSE };
+                let rushes = if position.units[u].traits.rush { m.and([sides[u], !silenced[u]]) } else { FALSE };
                 let ready = m.or(c.ready[u].iter().copied().chain([rushes]));
                 let renewed = m.and([step.attacks[u], s.again[u]]);
                 m.and([spent, !ready, !renewed])
@@ -432,7 +450,7 @@ impl Game<'_> {
     }
 
     /// The mana tiles that are left, and the mana.
-    fn mana(&mut self, s: &State, cost: Sum, on: &[[Lit; TILES]], mine: &[Lit]) -> (Vec<Lit>, Sum) {
+    fn mana(&mut self, s: &State, cost: Sum, on: &[[Lit; TILES]], mine: &[Lit], dispelled: &[Lit]) -> (Vec<Lit>, Sum) {
         let (position, units) = (self.position, self.count());
         let m = &mut self.model;
         let (mut tiles, mut found) = (Vec::new(), Sum::default());
@@ -441,7 +459,7 @@ impl Game<'_> {
             let ours = m.or(ours);
             let theirs: Vec<Lit> = (0..units).map(|u| m.and([on[u][p], !mine[u]])).collect();
             let theirs = m.or(theirs);
-            tiles.push(m.and([there, !ours, !theirs]));
+            tiles.push(m.and([there, !ours, !theirs, !dispelled[p]]));
             found += m.and([there, ours]);
         }
         // The cost is paid before a tile is collected.
@@ -465,11 +483,11 @@ fn minions_besides(position: &Position, died: &[Lit], u: usize) -> Sum {
 
 /// Health at the end of the step, `plain` if nothing replaces it. It can be less than 0.
 #[allow(clippy::too_many_arguments)]
-fn left_of(m: &mut Model, s: &State, seen: &Seen, unit: &Unit, u: usize, plain: Sum, hush: Lit, equal: Lit) -> Sum {
+fn left_of(m: &mut Model, s: &State, seen: &Seen, unit: &Unit, u: usize, plain: Sum, damage: &Sum, hush: Lit, equal: Lit) -> Sum {
     if hush == FALSE && equal == FALSE {
         return plain;
     }
-    let without = s.hp[u].clone() - s.max_hp[u].clone() + unit.base.hp;
+    let without = s.hp[u].clone() - s.max_hp[u].clone() + unit.base.hp - damage.clone();
     let ranges = [&plain, &without, &seen.atk[u]].map(|sum| m.range(sum));
     let left = m.int(ranges.iter().map(|r| r.0).min().unwrap(), ranges.iter().map(|r| r.1).max().unwrap());
     m.equal(left.clone(), plain, &[!hush, !equal]);

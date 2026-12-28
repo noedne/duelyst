@@ -95,7 +95,12 @@ pub struct Traits {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Gambit {
     DamageNearby(i64),
-    PutInHand { card: u32, count: i64 },
+    PutInHand {
+        card: u32,
+        count: i64,
+    },
+    /// All around it, on both sides, is silenced.
+    DispelNearby,
 }
 
 /// What a chosen unit has to stand next to.
@@ -125,8 +130,20 @@ pub enum Pick {
     Tile { within: Option<i32> },
     /// Where nine tiles fit around it.
     Middle,
+    /// Any tile, whatever stands on it: next to the minion just played, or one with something on it.
+    Spot { near_source: bool, occupied: bool },
+    /// The lower left of four tiles.
+    Square,
     /// It makes no difference where.
     Anywhere,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tiles {
+    Chosen,
+    /// Four, from the chosen one.
+    Square,
+    AroundOurGeneral,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -135,6 +152,8 @@ pub enum Does {
     Heal(i64),
     Buff(Buff),
     Silence,
+    /// Whatever is on some tiles is silenced, Generals too. Creep and mana tiles go away.
+    Dispel(Tiles),
     Blast,
     /// Damage to the enemies next to it.
     DamageAround(i64),
@@ -420,6 +439,7 @@ impl Traits {
             T::ModifierAirdrop
             | T::ModifierOpeningGambitRetrieveRandomSpell
             | T::ModifierOpeningGambitDamageNearby
+            | T::ModifierOpeningGambitDispel
             | T::ModifierOpeningGambitPutCardInHand => {}
             other => return Err(format!("{other:?}")),
         }
@@ -485,6 +505,9 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
 }
 fn tile_pick(target: &TileTarget) -> Known<Pick> {
     let TileTarget { any_tile, not_chosen, empty: _, near, within, from, on, behind_enemies, if_fallen, moves_source } = target;
+    if *any_tile && *near == Some(Near::Source) && !*not_chosen && within.is_none() && on.is_none() && !*behind_enemies && !*if_fallen {
+        return Ok(Pick::Spot { near_source: true, occupied: false });
+    }
     if *any_tile || *not_chosen || near.is_some() || on.is_some() || *behind_enemies || *if_fallen {
         return Err(format!("a target of {target:?}"));
     }
@@ -498,6 +521,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     let mut pick = match targets {
         Targets::Anywhere => Pick::Anywhere,
         Targets::Middle => Pick::Middle,
+        Targets::Square => Pick::Square,
+        Targets::Occupied => Pick::Spot { near_source: false, occupied: true },
         Targets::Tile(target) => tile_pick(target)?,
         Targets::Unit(filter, target) => unit_pick(filter, target)?,
         other => return Err(format!("a target of {other:?}")),
@@ -506,6 +531,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     let mut in_front = false;
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
+        Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
         Some(Area::Named(NamedArea::InFrontOfEnemies)) => in_front = true,
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(Group { side: Side::Any, generals: true, minions: false }),
         Some(Area::Units(area)) => {
@@ -528,9 +554,11 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         if let Some(when) = &effect.when {
             let When { side: wanted, minion, general, race, not_race, carrying, zeal } = when;
             let has_more = *minion || *general || race.is_some() || not_race.is_some() || carrying.is_some() || *zeal;
-            side = wanted.filter(|_| group.is_some() && !has_more).ok_or(format!("an effect only when {when:?}"))?;
+            side = wanted
+                .filter(|_| (group.is_some() || matches!(pick, Pick::Spot { .. })) && !has_more)
+                .ok_or(format!("an effect only when {when:?}"))?;
         }
-        let is_unit = matches!(pick, Pick::Unit { .. }) || group.is_some();
+        let is_unit = matches!(pick, Pick::Unit { .. } | Pick::Spot { .. }) || group.is_some();
         let one = match &effect.does {
             Effects::Summon { card, with, neutral: false, .. } if in_front && with.is_empty() => Does::SummonInFrontOfEnemies(*card),
             other if in_front => return Err(format!("{other:?} in front of enemies")),
@@ -559,6 +587,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             },
             Effects::HealthBecomesAttack {} if is_unit => Does::HealthBecomesAttack,
             Effects::Kill {} if is_unit => Does::Kill,
+            Effects::Dispel {} if matches!(pick, Pick::Spot { .. }) => Does::Dispel(Tiles::Chosen),
+            Effects::Dispel {} if pick == Pick::Square => Does::Dispel(Tiles::Square),
+            Effects::DispelAroundGeneral {} => Does::Dispel(Tiles::AroundOurGeneral),
             Effects::Martyr {} if is_unit => Does::Martyr,
             Effects::Consume { .. } if is_unit => Does::Consume,
             Effects::Ready {} if is_unit => Does::Ready,
@@ -609,6 +640,7 @@ fn read_rule(card: &Definition) -> Known<Rule> {
         for spec in &card.abilities {
             let one = match spec.ty {
                 T::ModifierOpeningGambitDamageNearby => Gambit::DamageNearby(spec.amt().into()),
+                T::ModifierOpeningGambitDispel => Gambit::DispelNearby,
                 T::ModifierOpeningGambitPutCardInHand => Gambit::PutInHand { card: spec.summons(), count: spec.count.unwrap_or(1).into() },
                 T::ModifierOpeningGambitRetrieveRandomSpell => return Err(format!("playing it with {:?}", spec.ty)),
                 _ => continue,
@@ -726,6 +758,12 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
             }
             Pick::Tile { .. } if stage.does == [Does::GeneralGoes] && place == 0 => {}
             Pick::Tile { .. } => return Err(format!("{:?} on a free tile", stage.does)),
+            Pick::Spot { near_source, .. }
+                if place == 0 && *near_source == is_unit && matches!(stage.does[..], [Does::Dispel(_)] | [Does::Dispel(_), Does::Damage(_)]) =>
+            {
+                continue;
+            }
+            Pick::Square if place == 0 && !is_unit && matches!(stage.does[..], [Does::Dispel(_)]) => {}
             Pick::Middle | Pick::Anywhere if place == 0 => {}
             other => return Err(format!("{other:?} as a later choice")),
         }
@@ -734,6 +772,9 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
         {
             return Err("becoming a copy of anything but an enemy minion".into());
         }
+        if stage.does.contains(&Does::Silence) && stage.does.len() > 1 {
+            return Err(format!("{:?} at once", stage.does));
+        }
         let wants_two = stage.does.contains(&Does::SwapWithSource);
         if wants_two && !(place == 1 && before[0].does.is_empty() && matches!(stage.pick, Pick::Unit { side_of_source: true, .. })) {
             return Err("swapping with something other than the first choice".into());
@@ -741,9 +782,6 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
         let is_large = |does: &&Does| !matches!(does, Does::Buff(_) | Does::Draw(_) | Does::PutInHand(_) | Does::Heal(_) | Does::DamageAround(_));
         if stage.does.iter().filter(is_large).count() > 1 {
             return Err(format!("{:?} at once", stage.does));
-        }
-        if stage.does.contains(&Does::Silence) && !matches!(stage.pick, Pick::Unit { side: Side::Enemy, generals: false, .. }) {
-            return Err("silencing anything but an enemy minion".into());
         }
     }
     Ok(())

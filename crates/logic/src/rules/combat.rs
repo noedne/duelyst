@@ -49,8 +49,10 @@ struct Answers {
     minion: Lit,
 }
 
-fn attacker_with(m: &mut Model, step: &Step, has: impl Fn(usize) -> bool) -> Lit {
-    m.or((0..step.attacks.len()).filter(|&u| has(u)).map(|u| step.attacks[u]))
+/// Whether the attacker has an ability, and hasn't lost it by being silenced.
+fn attacker_with(m: &mut Model, s: &State, step: &Step, has: impl Fn(usize) -> bool) -> Lit {
+    let each: Vec<Lit> = (0..step.attacks.len()).filter(|&u| has(u)).map(|u| m.and([step.attacks[u], !s.silenced[u]])).collect();
+    m.or(each)
 }
 /// With a Blast all that are struck strike back, else only the chosen target.
 fn struck_back(struck: Lit, chosen: Lit, blast: Lit) -> Lit {
@@ -91,7 +93,7 @@ impl Game<'_> {
             m.implies(&[step.target[u]], [seen.foe[u]]);
         }
 
-        let ranged = attacker_with(m, step, |u| traits(u).ranged);
+        let ranged = attacker_with(m, s, step, |u| traits(u).ranged);
         let blasts: Vec<Lit> = (0..units).map(|u| m.and([step.attacks[u], s.blast[u]])).collect();
         let blast = m.or(blasts);
         let (mut in_line, mut line_of) = (FALSE, [FALSE; 4]);
@@ -135,7 +137,7 @@ impl Game<'_> {
         let traits = |u: usize| &position.units[u].traits;
         let &Reach { from, hits, ranged, blast, in_line, line_of, sweeps, .. } = reach;
         let m = &mut self.model;
-        let frenzy = attacker_with(m, step, |u| traits(u).frenzy);
+        let frenzy = attacker_with(m, s, step, |u| traits(u).frenzy);
         let far = ranged != FALSE || blast != FALSE;
         let mut close = vec![FALSE; units];
         let mut struck = step.target.to_vec();
@@ -203,7 +205,7 @@ impl Game<'_> {
                 .map(|u| {
                     let stabs = position.worn.iter().zip(&works).filter(|(worn, _)| worn.gives.backstab > 0);
                     let has = if traits(u).backstab > 0 { TRUE } else { m.or(stabs.map(|(_, &works)| works)) };
-                    m.and([step.attacks[u], behind, has])
+                    m.and([step.attacks[u], behind, has, if traits(u).backstab > 0 { !s.silenced[u] } else { TRUE }])
                 })
                 .collect();
             stab = m.or(each);
@@ -222,7 +224,8 @@ impl Game<'_> {
         m.equal(blow.clone(), 0, &[!reach.hits]);
         for u in (0..units).filter(|&u| step.attacks[u] != FALSE) {
             m.at_least(&seen.atk[u], 1, &[step.attacks[u]]);
-            let mut force = seen.atk[u].clone() + Sum::from(behind.is) * traits(u).backstab;
+            let stabs = if traits(u).backstab > 0 { m.and([behind.is, !s.silenced[u]]) } else { FALSE };
+            let mut force = seen.atk[u].clone() + Sum::from(stabs) * traits(u).backstab;
             if u == general {
                 for (worn, &works) in position.worn.iter().zip(&behind.works) {
                     let adds = m.and([behind.is, works]);
@@ -230,8 +233,11 @@ impl Game<'_> {
                 }
             }
             m.equal(blow.clone(), force, &[step.attacks[u]]);
-            c.atk[u] += Sum::from(step.attacks[u]) * traits(u).by_attacking.atk;
-            c.hp[u] += Sum::from(step.attacks[u]) * traits(u).by_attacking.hp;
+            if traits(u).by_attacking != Buff::default() {
+                let grows = m.and([step.attacks[u], !s.silenced[u]]);
+                c.atk[u] += Sum::from(grows) * traits(u).by_attacking.atk;
+                c.hp[u] += Sum::from(grows) * traits(u).by_attacking.hp;
+            }
         }
         let mut hurts = vec![FALSE; units];
         for v in 0..units {
@@ -381,7 +387,7 @@ impl Game<'_> {
         let Answers { by: answers, minion } = answers;
         let struck = &hit.struck;
         let m = &mut self.model;
-        let tramples = attacker_with(m, step, |u| traits(u).trample);
+        let tramples = attacker_with(m, s, step, |u| traits(u).trample);
         for v in (0..units).filter(|&v| !position.units[v].general) {
             if tramples != FALSE && struck[v] != FALSE {
                 let over = m.max(&[blow.force.clone() - s.hp[v].clone(), 0.into()]);
@@ -395,7 +401,8 @@ impl Game<'_> {
                 m.equal(health.clone(), 0, &[!reach.hits]);
                 for u in attackers {
                     // What it gains by attacking comes first.
-                    m.equal(health.clone(), s.hp[u].clone() + traits(u).by_attacking.hp, &[step.attacks[u]]);
+                    let gains = if traits(u).by_attacking.hp != 0 { !s.silenced[u] } else { FALSE };
+                    m.equal(health.clone(), s.hp[u].clone() + Sum::from(gains) * traits(u).by_attacking.hp, &[step.attacks[u]]);
                 }
                 let over = m.max(&[strikes[v].clone() - health, 0.into()]);
                 let over_us = m.and([*minion, !s.silenced[v]]);
@@ -410,7 +417,7 @@ impl Game<'_> {
         let units = self.count();
         let has = |u: usize| self.position.units[u].traits.joined && step.attacks[u] != FALSE;
         let attackers: Vec<usize> = (0..units).filter(|&u| has(u)).collect();
-        let pummy = self.model.or(attackers.iter().map(|&u| step.attacks[u]));
+        let pummy = attacker_with(&mut self.model, s, step, has);
         if pummy == FALSE {
             return;
         }
@@ -466,7 +473,7 @@ impl Game<'_> {
             for &u in &attackers {
                 // Not with a target that the blow itself kills.
                 let survives = m.or([!step.target[v], live[v]]);
-                let swap = m.and([step.attacks[u], pick, survives]);
+                let swap = m.and([step.attacks[u], !s.silenced[u], pick, survives]);
                 c.takes_place.extend([(u, v, swap), (v, u, swap)]);
             }
         }
