@@ -717,6 +717,11 @@ impl Position {
         if all(|t| t.mourns > 0) && self.kinds.iter().any(|copies| kills_twice(&copies.rule)) {
             return refuse("two that die one after the other, with a unit that hurts our General at each death");
         }
+        // The curse of the first waits until both deaths have had their effect.
+        let grows = mine(|t| t.by_deaths != Buff::default());
+        if grows && self.can_curse(true) && self.kinds.iter().any(|copies| kills_twice(&copies.rule)) {
+            return refuse("two that die one after the other, with a curse on our own unit");
+        }
         if cursed + curses > 1 {
             return refuse("two cursed units");
         }
