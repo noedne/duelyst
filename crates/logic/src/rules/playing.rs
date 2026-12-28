@@ -20,6 +20,9 @@ impl Game<'_> {
         if rule.is_unit {
             self.arrive(kind, s, seen, step, c);
         }
+        if let Some((_, times)) = rule.summons() {
+            self.summon(kind, times, s, seen, step, c);
+        }
         if rule.gambit == Some(Gambit::DispelNearby) {
             for p in 0..TILES {
                 let each: Vec<Lit> = around(p).map(|q| step.spot[q]).collect();
@@ -170,6 +173,61 @@ impl Game<'_> {
             (c.arrives[u], c.stillborn[u]) = (m.and([comes, !hurt]), m.and([comes, hurt]));
         }
     }
+
+    /// Several of the same: the first next to one of us, and each of the others next to the one before, as long as there is room.
+    fn summon(&mut self, kind: usize, times: usize, s: &State, seen: &Seen, step: &mut Step, c: &mut Changes) {
+        let m = &mut self.model;
+        let play = step.plays[kind];
+        if c.spot_used.is_empty() {
+            step.spot = std::array::from_fn(|_| m.lit());
+            for p in 0..TILES {
+                m.at_most(&(seen.taken[p].clone() + step.spot[p]), 1, &[]);
+            }
+        }
+        c.spot_used.push(play);
+        for p in 0..TILES {
+            m.implies(&[play, step.spot[p]], around(p).map(|q| seen.own_at[q]));
+        }
+        while step.next.len() + 1 < times {
+            let next = std::array::from_fn(|_| m.lit());
+            m.at_most_one(next);
+            step.next.push(next);
+        }
+        let mut comes = vec![play];
+        for nth in 1..times {
+            let last = if nth == 1 { step.spot } else { step.next[nth - 2] };
+            let next = step.next[nth - 1];
+            let before = comes[nth - 1];
+            let now = m.or(next);
+            let now = m.and([play, now]);
+            m.any([!now, before]);
+            for p in 0..TILES {
+                let taken: Vec<Lit> =
+                    [seen.own_at[p], seen.foe_at[p], step.spot[p]].into_iter().chain(step.next[..nth - 1].iter().map(|n| n[p])).collect();
+                let taken = m.or(taken);
+                m.any([!play, !next[p], !taken]);
+                m.implies(&[play, next[p]], around(p).map(|q| last[q]));
+                // Only without a free tile there are fewer.
+                for q in around(p) {
+                    m.any([!before, now, !last[q], taken]);
+                }
+            }
+            comes.push(now);
+        }
+        c.summons.push((times, play));
+        // Copies of the card are used in order.
+        let position = self.position;
+        let mut before = TRUE;
+        let mut this = FALSE;
+        for &u in &position.kinds[kind].units {
+            let Arrives::Summoned { nth } = position.units[u].arrives else { continue };
+            if nth == 0 {
+                this = m.and([play, s.waiting[u], before]);
+                before = !s.waiting[u];
+            }
+            c.arrives[u] = m.and([this, comes.get(nth).copied().unwrap_or(FALSE)]);
+        }
+    }
     /// Whether a unit stands next to where the minion played now arrives.
     fn near_spot(&mut self, s: &State, step: &Step, play: Lit, v: usize) -> Lit {
         let m = &mut self.model;
@@ -202,7 +260,7 @@ impl Game<'_> {
     ) -> Vec<Lit> {
         let position = self.position;
         match &stage.pick {
-            Pick::Anywhere | Pick::Tile { .. } => Vec::new(),
+            Pick::Anywhere | Pick::Tile { .. } | Pick::Place { .. } => Vec::new(),
             Pick::Square => Vec::new(),
             // Whoever stands there.
             Pick::Spot { .. } => (0..self.count())
@@ -541,8 +599,9 @@ impl Game<'_> {
                     c.arrives[new] = arrives;
                 }
             }
-            Does::Flash => {}                        // see flash()
-            Does::PutInHand(_) | Does::Draw(_) => {} // counted in play()
+            Does::Summon(_) | Does::SummonAgain => {} // see summon()
+            Does::Flash => {}                         // see flash()
+            Does::PutInHand(_) | Does::Draw(_) => {}  // counted in play()
         }
     }
 }

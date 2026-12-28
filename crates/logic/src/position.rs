@@ -37,6 +37,8 @@ pub enum Arrives {
     Already,
     /// From the hand, as this copy of a card.
     Played { kind: usize, copy: usize },
+    /// By a spell, as this one of those that it can bring.
+    Summoned { nth: usize },
     /// By a spell, in front of this unit.
     InFrontOf { kind: usize, unit: usize },
     /// From the hand, as a copy of this unit.
@@ -327,9 +329,23 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         coming.push(deck[drawn]);
         drawn += 1;
     }
+    // Ours that come back to the hand when they die, and those that they come back as.
+    let returning: Vec<u32> = units.iter().filter(|unit| unit.mine).filter_map(|unit| unit.traits.returns).collect();
+    largest_hand += returning.len() as i64;
+    for id in returning {
+        coming.push(place_of(&mut kinds, id)?);
+    }
     while played < coming.len() {
         let kind = coming[played];
         let rule = kinds[kind].rule.clone();
+        if rule.is_unit && kinds[kind].most == 0 && traits_of(ctx.definition(rule.id))?.returns.is_some() {
+            // Each time it is played costs mana, so there is an end to it.
+            let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| card.kind == Kind::Tile).count() as i64;
+            if rule.cost == 0 || traits_of(ctx.definition(rule.id))?.returns != Some(rule.id) {
+                return Err(format!("{}: a card for a death, without an end", rule.name));
+            }
+            coming.extend(std::iter::repeat_n(kind, (mana / rule.cost - 1).max(0) as usize));
+        }
         played += 1;
         kinds[kind].most += 1;
         if played > 40 {
@@ -378,6 +394,12 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
             for copy in 0..copies.most as usize {
                 copies.units.push(units.len());
                 units.push(newcomer(ctx.definition(rule.id), Arrives::Played { kind, copy })?);
+            }
+        }
+        if let Some((id, times)) = rule.summons() {
+            for nth in (0..copies.most).flat_map(|_| 0..times) {
+                copies.units.push(units.len());
+                units.push(newcomer(ctx.definition(id), Arrives::Summoned { nth })?);
             }
         }
         for does in rule.does() {
@@ -732,13 +754,16 @@ impl Position {
         if self.worn.iter().any(|worn| worn.gives.leads) && (mine(|t| t.provoke) || exchange || !self.mana_tiles.is_empty() || all(|t| t.restless)) {
             return refuse("a unit that follows our General, with something that hasn't been tried");
         }
-        if (exchange || copies) && all(|t| t.infiltrates > 0 || t.infiltrates_twice) {
+        if (exchange || copies) && all(|t| t.infiltrates > 0 || t.infiltrates_twice || t.returns.is_some()) {
             return refuse("Infiltrate, with copies or units that change sides");
         }
         if all(|t| t.infiltrates_twice && t.celerity) {
             return refuse("Infiltrate with Celerity");
         }
         if self.can_flash() {
+            if all(|t| t.returns.is_some()) {
+                return refuse("a cheaper minion, with one that comes back");
+            }
             if copies {
                 return refuse("a cheaper minion that is hurt, with copies");
             }
@@ -747,7 +772,7 @@ impl Position {
             let does_more = |unit: &Unit| {
                 let t = &unit.traits;
                 let swaps = self.kinds.iter().any(|copies| copies.rule.id == unit.id && copies.rule.does().any(|does| *does == Does::SwapWithSource));
-                t.leaves.is_some() || t.leaves_unit.is_some() || t.curse > 0 || t.wills > 0 || t.sirens > 0 || swaps
+                t.leaves.is_some() || t.leaves_unit.is_some() || t.curse > 0 || t.wills > 0 || t.sirens > 0 || t.returns.is_some() || swaps
             };
             let watches = |t: &Traits| t.mourns > 0 || t.burns > 0 || t.by_deaths != Buff::default() || t.by_summons != Buff::default();
             let mut frail = self.units.iter().filter(is_frail).peekable();

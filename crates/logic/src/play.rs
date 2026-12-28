@@ -1,7 +1,7 @@
 //! Between the model and the engine: what a solution says to do, what it says comes of it, and the same from the engine.
 
 use crate::cards::*;
-use crate::model::Lit;
+use crate::model::{FALSE, Lit};
 use crate::position::*;
 use crate::rules::*;
 use duelyst_kernel::Engine;
@@ -85,7 +85,12 @@ impl Game<'_> {
                 Pick::Middle => tiles.extend(one(&step.centre)),
                 Pick::Spot { .. } | Pick::Square => tiles.extend(one(&step.aim)),
                 Pick::Anywhere => {}
+                Pick::Place { first: true } => tiles.extend(one(&step.spot)),
+                Pick::Place { first: false } => {}
             }
+        }
+        if let Some((_, times)) = rule.summons() {
+            tiles.extend(step.next[..times - 1].iter().filter_map(|next| one(next)));
         }
         Some(Order::Play(rule.id, in_order(rule, tiles)))
     }
@@ -129,7 +134,7 @@ impl Game<'_> {
                 if rule.is_unit {
                     fixed.push(step.spot[left.next().expect("a tile to arrive on")]);
                 }
-                for (stage, picks) in rule.stages.iter().zip(&step.picks[kind]) {
+                for (place, (stage, picks)) in rule.stages.iter().zip(&step.picks[kind]).enumerate() {
                     if stage.pick == Pick::Anywhere {
                         continue;
                     }
@@ -139,6 +144,10 @@ impl Game<'_> {
                         (Pick::Unit { .. }, None) => fixed.extend(picks.iter().map(|&lit| !lit)),
                         (Pick::Middle, Some(tile)) => fixed.push(step.centre[tile]),
                         (Pick::Spot { .. } | Pick::Square, Some(tile)) => fixed.push(step.aim[tile]),
+                        (Pick::Place { .. }, Some(tile)) => {
+                            fixed.push(if place == 0 { step.spot[tile] } else { step.next.get(place - 1).map_or(FALSE, |next| next[tile]) })
+                        }
+                        (Pick::Place { .. }, None) => fixed.extend(step.next.get(place - 1).into_iter().flatten().map(|&lit| !lit)),
                         (_, Some(tile)) => fixed.push(step.to[tile]),
                         (_, None) => fixed.extend(step.to.iter().map(|&lit| !lit)),
                     }

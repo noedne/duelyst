@@ -79,6 +79,8 @@ pub struct Traits {
     pub infiltrates: i64,
     /// There it can also move and attack twice.
     pub infiltrates_twice: bool,
+    /// A card for its owner's hand when it dies there.
+    pub returns: Option<u32>,
     /// On a General: its next minion from the hand costs less, and is hurt.
     pub flash: bool,
     /// Damage to the enemy General for each death, and as much healing for its own.
@@ -182,6 +184,8 @@ pub enum Pick {
     Square,
     /// It makes no difference where.
     Anywhere,
+    /// A free tile next to one of us, or next to the one that was chosen just before.
+    Place { first: bool },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -223,6 +227,9 @@ pub enum Does {
     SourceGoes,
     Rotate(i64),
     SummonInFrontOfEnemies(u32),
+    Summon(u32),
+    /// The same once more.
+    SummonAgain,
     Draw(i64),
     Kill,
     /// It dies, and its General is healed by as much health as it had.
@@ -298,6 +305,11 @@ pub struct Rule {
     pub gambit: Option<Gambit>,
 }
 impl Rule {
+    /// What it summons, and how many times at most.
+    pub fn summons(&self) -> Option<(u32, usize)> {
+        let times = 1 + self.does().filter(|does| **does == Does::SummonAgain).count();
+        self.does().find_map(|does| if let Does::Summon(id) = does { Some((*id, times)) } else { None })
+    }
     /// Whether it destroys two units, one after the other.
     pub fn kills_twice(&self) -> bool {
         self.does().filter(|does| **does == Does::Kill).count() > 1
@@ -508,6 +520,7 @@ impl Traits {
                         {
                             self.infiltrates_twice = true;
                         }
+                        T::ModifierDyingWishPutCardInHandClean if self.returns.is_none() && given.summon.is_some() => self.returns = given.summon,
                         other => return Err(format!("Infiltrate that gives {other:?}")),
                     }
                 }
@@ -650,6 +663,10 @@ fn tile_pick(target: &TileTarget) -> Known<Pick> {
     if *any_tile && *near == Some(Near::Source) && !*not_chosen && within.is_none() && on.is_none() && !*behind_enemies && !*if_fallen {
         return Ok(Pick::Spot { near_source: true, occupied: false });
     }
+    let is_plain = !*any_tile && !*not_chosen && within.is_none() && from.is_none() && on.is_none() && !*behind_enemies;
+    if let (true, Some(Near::Allies | Near::Source)) = (is_plain && !*if_fallen && !*moves_source, near) {
+        return Ok(Pick::Place { first: *near == Some(Near::Allies) });
+    }
     if *any_tile || *not_chosen || near.is_some() || on.is_some() || *behind_enemies || *if_fallen {
         return Err(format!("a target of {target:?}"));
     }
@@ -713,6 +730,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         let is_unit = matches!(pick, Pick::Unit { .. } | Pick::Spot { .. }) || group.is_some();
         let one = match &effect.does {
             Effects::Summon { card, with, neutral: false, .. } if in_front && with.is_empty() => Does::SummonInFrontOfEnemies(*card),
+            Effects::Summon { card, with, neutral: false, .. } if pick == (Pick::Place { first: true }) && with.is_empty() => Does::Summon(*card),
+            Effects::CloneSource {} if pick == (Pick::Place { first: false }) => Does::SummonAgain,
             other if in_front => return Err(format!("{other:?} in front of enemies")),
             Effects::Damage { amount } if is_unit => Does::Damage((*amount).into()),
             Effects::Heal { amount } if is_unit => Does::Heal((*amount).into()),
@@ -943,6 +962,12 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
                 continue;
             }
             Pick::Square if place == 0 && !is_unit && matches!(stage.does[..], [Does::Dispel(_)]) => {}
+            Pick::Place { first: true } if place == 0 && !is_unit && matches!(stage.does[..], [Does::Summon(_)]) => {}
+            Pick::Place { first: false }
+                if place > 0
+                    && !is_unit
+                    && stage.does == [Does::SummonAgain]
+                    && before.iter().all(|stage| matches!(stage.does[..], [Does::Summon(_) | Does::SummonAgain])) => {}
             Pick::Middle | Pick::Anywhere if place == 0 => {}
             other => return Err(format!("{other:?} as a later choice")),
         }
