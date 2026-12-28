@@ -152,7 +152,8 @@ impl Accepted {
             places.push(("in hand", alone(engine, generals, &[id], Vec::new(), false)));
         }
         if matches!(kind, Kind::Unit | Kind::Tile) {
-            places.push(("on our side", alone(engine, generals, &[], vec![unit(id, 1, MIDDLE)], false)));
+            let there = if id == MANA_TILE_ID { json!({"id": id, "at": at(MIDDLE)}) } else { unit(id, 1, MIDDLE) };
+            places.push((if kind == Kind::Tile { "on the board" } else { "on our side" }, alone(engine, generals, &[], vec![there], false)));
         }
         if kind == Kind::Unit {
             places.push(("on theirs", alone(engine, generals, &[], vec![unit(id, 2, MIDDLE)], false)));
@@ -173,6 +174,7 @@ impl Accepted {
         let mut near: Vec<Tile> = (0..TILES).filter(is_near).collect();
         let around = near.clone();
         // Creep hurts by how much of it there is, so health near that shows whether the damage is right.
+        let wants_mana = wanted == Some(MANA_TILE_ID);
         let has_creep = !self.creep.is_empty() && (wanted.is_some_and(|id| self.creep.contains(&id)) || random.below(4) == 0);
         let mut free = |random: &mut Random| near.swap_remove(random.below(near.len()));
         let can_be = [&self.ours, &self.theirs, &self.in_hand].map(|by| wanted.filter(|id| by.iter().flatten().any(|card| card == id)));
@@ -210,7 +212,7 @@ impl Accepted {
         if !self.artifacts.is_empty() && random.below(5) == 0 {
             me["artifacts"] = json!([{"id": random.one(&self.artifacts), "durability": 1 + random.below(3)}]);
         }
-        if random.below(4) == 0 {
+        if random.below(4) == 0 || wants_mana {
             // With less mana than there can be, or the tiles would bring nothing. They aren't on creep.
             me["mana"] = json!(2 + random.below(7));
             near.retain(|&tile| board.iter().all(|one| one["at"] != at(tile)));

@@ -18,7 +18,7 @@
 //! ORTOOLS to a library with its C interface. Version 9.15 works too, but took ten times as long for one of the proofs.
 
 use duelyst_kernel::Engine;
-use duelyst_kernel::types::GameState;
+use duelyst_kernel::types::{GameState, Kind};
 use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
 use duelyst_logic::compare::{Tally, random_lines};
 use duelyst_logic::coverage::{Count, Coverage, Measure, abilities_of};
@@ -273,6 +273,7 @@ fn check_cards(cards: &str, wanted: &[String], options: &Options) {
         println!("{id} {}", engine.context.definition(id).name);
         let mut doubts = Vec::new();
         let places = accepted.places_of(&engine, id);
+        let what = if engine.context.definition(id).kind == Kind::Tile { Measure::Tiles } else { Measure::Card(id) };
         for (place, position) in &places {
             match position {
                 Ok(position) if !position.knows_end => println!("  {place}: taken, without what it does as a turn starts or ends"),
@@ -286,12 +287,14 @@ fn check_cards(cards: &str, wanted: &[String], options: &Options) {
         if places.iter().all(|(_, position)| position.is_err()) {
             continue;
         }
-        let (mut same, mut coverage, mut refused, mut different) = (0, Coverage::default(), BTreeMap::<String, usize>::new(), None);
-        for outcome in random_positions(&engine, &accepted, Some(id), Measure::Card(id), options, time) {
+        let (mut same, mut coverage, mut different) = (0, Coverage::default(), None);
+        let (mut refused, mut unknown) = (BTreeMap::<String, usize>::new(), BTreeMap::<String, usize>::new());
+        for outcome in random_positions(&engine, &accepted, Some(id), what, options, time) {
             match outcome {
                 Outcome::Same(tally) => {
                     same += tally.positions;
                     coverage.add(tally.coverage);
+                    tally.refused.into_iter().for_each(|(why, count)| *unknown.entry(why).or_default() += count);
                 }
                 Outcome::Refused(why) => *refused.entry(why).or_default() += 1,
                 Outcome::Different(puzzle, why) => different = different.or(Some((puzzle, why))),
@@ -303,7 +306,7 @@ fn check_cards(cards: &str, wanted: &[String], options: &Options) {
         }
         // Not what others gave it, or what it was turned into.
         let own: BTreeSet<String> =
-            places.iter().filter_map(|(_, position)| position.as_ref().ok()).flat_map(|position| abilities_of(position, id)).collect();
+            places.iter().filter_map(|(_, position)| position.as_ref().ok()).flat_map(|position| abilities_of(position, what)).collect();
         for name in own {
             let Count { there, worked, unknown } = coverage.0.entry(name.clone()).or_default();
             let few = if *worked < FEW { "  HARDLY TESTED" } else { "" };
@@ -313,10 +316,13 @@ fn check_cards(cards: &str, wanted: &[String], options: &Options) {
                 doubts.push("hardly tested");
             }
         }
-        let mut refused: Vec<_> = refused.into_iter().collect();
-        refused.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-        for (why, count) in refused.into_iter().take(3) {
-            println!("  refused {count} times: {why}");
+        for (what, reasons) in [("positions refused", refused), ("results not compared", unknown)] {
+            let total: usize = reasons.values().sum();
+            let mut reasons: Vec<_> = reasons.into_iter().collect();
+            reasons.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+            for (why, count) in reasons.into_iter().take(3) {
+                println!("  {count} of {total} {what}: {why}");
+            }
         }
         if let Some((puzzle, why)) = different {
             let (puzzle, why) = smaller(&engine, puzzle, why);
