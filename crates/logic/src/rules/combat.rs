@@ -74,6 +74,9 @@ impl Game<'_> {
             return;
         }
         let reach = self.reach(s, seen, step, hits);
+        // Silence comes before the blow, and before the answer.
+        let silencing = self.hush(s, seen, step, c);
+        let (s, seen) = silencing.as_ref().map_or((s, seen), |(s, seen)| (s, seen));
         let hit = self.hit(s, seen, step, &reach);
         let behind = self.behind(s, step, &reach);
         let blow = self.blow(s, seen, step, &reach, &hit, &behind, c);
@@ -84,6 +87,39 @@ impl Game<'_> {
         self.chill(s, step, &hit, c);
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
         self.joined_attack(s, seen, step, live, &reach.from, c);
+    }
+
+    /// How things are for the target once an attacker has silenced it, if one of ours does that.
+    fn hush(&mut self, s: &State, seen: &Seen, step: &Step, c: &mut Changes) -> Option<(State, Seen)> {
+        let position = self.position;
+        let m = &mut self.model;
+        let hushes = attacker_with(m, s, step, |u| position.units[u].traits.hushes);
+        if hushes == FALSE {
+            return None;
+        }
+        let (mut s, mut seen) = (s.clone(), seen.clone());
+        for v in (0..position.units.len()).filter(|&v| step.target[v] != FALSE) {
+            let hush = m.and([hushes, step.target[v]]);
+            c.silenced[v].push(hush);
+            let mut plain = Sum::from(position.units[v].base.atk);
+            if v == position.enemy {
+                for (worn, left) in position.theirs.iter().zip(&s.theirs) {
+                    plain += Sum::from(m.is_at_least(left, 1)) * worn.gives.atk;
+                }
+            }
+            if plain != seen.atk[v] {
+                let ranges = [m.range(&plain), m.range(&seen.atk[v])];
+                let now = m.int(ranges[0].0.min(ranges[1].0), ranges[0].1.max(ranges[1].1));
+                m.equal(now.clone(), plain, &[hush]);
+                m.equal(now.clone(), seen.atk[v].clone(), &[!hush]);
+                seen.atk[v] = now;
+            }
+            s.silenced[v] = m.or([s.silenced[v], hush]);
+            for has in [&mut s.immune[v], &mut s.bonded[v]] {
+                *has = m.and([*has, !hush]);
+            }
+        }
+        Some((s, seen))
     }
 
     /// Who can be reached.
@@ -135,10 +171,18 @@ impl Game<'_> {
                 }
             }
         }
+        // A Ranged unit has to attack an enemy that lures it, from anywhere, or one next to it that provokes it.
+        let lures: Vec<usize> = (0..units).filter(|&v| traits(v).lures && step.target[v] != FALSE).collect();
+        let is_there: Vec<Lit> = lures.iter().map(|&v| m.and([seen.foe[v], !s.silenced[v]])).collect();
+        let is_there = m.or(is_there);
+        let lured = m.and([ranged, is_there]);
+        let follows: Vec<Lit> = lures.iter().map(|&v| m.and([lured, step.target[v], !s.silenced[v]])).collect();
+        let follows = m.or(follows);
+        m.implies(&[lured], [follows, provoked]);
         for p in 0..TILES {
             m.implies(&[from[p]], around(p).map(|q| to[q]).chain([ranged, sweeps]));
-            m.implies(&[from[p], provoked], around(p).map(|q| to[q]));
-            m.implies(&[to[p], provoked], [provokers[p]]);
+            m.implies(&[from[p], provoked], around(p).map(|q| to[q]).chain([follows]));
+            m.implies(&[to[p], provoked], [provokers[p], follows]);
         }
         Reach { from, to, hits, ranged, blast, in_line, line_of, sweeps }
     }
@@ -389,6 +433,11 @@ impl Game<'_> {
             let hurts = m.is_at_least(if reach.blast == FALSE { &answer } else { &strikes[v] }, 1);
             for u in (0..units).filter(|&u| step.attacks[u] != FALSE && !position.units[u].general) {
                 c.killed[u].push(m.and([answers[v], hurts, !s.silenced[v], step.attacks[u]]));
+            }
+        }
+        for v in (0..units).filter(|&v| answers[v] != FALSE && traits(v).hushes) {
+            for u in (0..units).filter(|&u| step.attacks[u] != FALSE) {
+                c.silenced[u].push(m.and([answers[v], !s.silenced[v], step.attacks[u]]));
             }
         }
         // Who hurts something icy by striking back is stunned. Without attack it doesn't.

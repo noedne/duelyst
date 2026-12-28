@@ -983,6 +983,8 @@ fn puzzles_two_rules_away_are_won() {
         ("parity", "BeginnerAbyssianChallenge3", FIRST),
         ("parity", "BeginnerVanarChallenge4", FIRST),
         ("parity", "BeginnerMagmarChallenge4", FIRST),
+        ("parity", "BeginnerRangedChallenge1", FIRST),
+        ("parity", "BeginnerSonghaiChallenge1", FIRST),
         ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
@@ -1220,6 +1222,74 @@ fn taking_an_artifact_away_is_the_same() {
     all_the_same(vec![(worn(json!([blade])), FIRST)]);
     let (engine, start) = set_up(&worn(json!([blade, {"id": SNOWPIERCER, "durability": 2}])), FIRST);
     assert!(Position::read(&engine, &start).unwrap_err().contains("one of several artifacts"));
+}
+/// Before a spell does anything, some units grow, and others hurt the enemy General and heal ours. Immunity that the spell
+/// gives is there first.
+#[test]
+fn watching_for_spells_is_the_same() {
+    const CHAKRI_AVATAR: u32 = 115;
+    const MAGE_OF_FOUR_WINDS: u32 = 116;
+    const PHOENIX_FIRE: u32 = 20081;
+    const MANA_VORTEX: u32 = 20085;
+    const LASTING_JUDGEMENT: u32 = 20046; // 3 attack for 3 health
+    const SUN_BLOOM: u32 = 20064; // silences four tiles
+    const TEMPEST: u32 = 20044; // hurts everyone
+    const FOUR_WINDS_MAGUS: u32 = 170;
+    const OWLBEAST_ADEPT: u32 = 11283; // also for each spell of the other side
+    const BOUNDLESS_COURAGE: u32 = 20498; // immunity
+    const SECOND_VORTEX: u32 = 20428;
+    let board = [(CHAKRI_AVATAR, 1, 2, 2), (MAGE_OF_FOUR_WINDS, 1, 2, 3), (CHAKRI_AVATAR, 2, 4, 2), (TIGER, 2, 3, 2)];
+    let mut hurt = small((8, 4, 8), &[PHOENIX_FIRE, MANA_VORTEX, SUN_BLOOM, LASTING_JUDGEMENT], &board);
+    (hurt.position.players[0].health, hurt.position.players[0].spell_ready) = (Some(24), true);
+    let mut frail = small((8, 4, 8), &[TEMPEST, PHOENIX_FIRE, MANA_VORTEX], &board);
+    frail.position.players[0].health = Some(2);
+    let board = [(FOUR_WINDS_MAGUS, 1, 2, 2), (OWLBEAST_ADEPT, 1, 2, 3), (OWLBEAST_ADEPT, 2, 3, 2)];
+    let mut second = small((8, 4, 8), &[BOUNDLESS_COURAGE, SECOND_VORTEX], &board);
+    (second.position.players[0].general, second.position.players[1].general) = (60, 161);
+    all_the_same(vec![(hurt, FIRST), (frail, FIRST), (second, SECOND)]);
+}
+/// Health taken away kills, also a wall, and silence brings it back.
+#[test]
+fn losing_health_for_attack_is_the_same() {
+    const ARCLYTE_SENTINEL: u32 = 12;
+    const LASTING_JUDGEMENT: u32 = 20046;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const BONECHILL_BARRIER: u32 = 525;
+    const SHADOWDANCER: u32 = 318;
+    let board = [(TIGER, 1, 2, 2), (BONECHILL_BARRIER, 2, 2, 3), (SHIELDMASTER, 2, 3, 2), (SHADOWDANCER, 1, 0, 2)];
+    all_the_same(vec![
+        (small((8, 4, 20), &[ARCLYTE_SENTINEL, LASTING_JUDGEMENT, EPHEMERAL_SHROUD], &board), FIRST),
+        (small((8, 4, 20), &[ARCLYTE_SENTINEL, ARCLYTE_SENTINEL], &board), FIRST),
+    ]);
+}
+/// Sunstone Templar silences whoever it attacks, before the blow and before the answer, and whoever it strikes back at.
+#[test]
+fn silence_by_attacking_is_the_same() {
+    const SUNSTONE_TEMPLAR: u32 = 10;
+    const BONECHILL_BARRIER: u32 = 525;
+    const LASTING_JUDGEMENT: u32 = 20046;
+    const FLASH_REINCARNATION: u32 = 20112;
+    const ROGUE_WARDEN: u32 = 19032;
+    const SPECTRAL_BLADE: u32 = 30014;
+    const MANA_VORTEX: u32 = 20085;
+    let board = [(SUNSTONE_TEMPLAR, 1, 3, 2), (BONECHILL_BARRIER, 2, 4, 1), (SUNSTONE_TEMPLAR, 2, 4, 3), (ROGUE_WARDEN, 2, 4, 2)];
+    let given = small((5, 0, 20), &[LASTING_JUDGEMENT], &board);
+    let mut worn = small((4, 2, 20), &[LASTING_JUDGEMENT], &[(SUNSTONE_TEMPLAR, 1, 3, 2), (SUNSTONE_TEMPLAR, 1, 3, 3)]);
+    worn.position.players[1].artifacts = serde_json::from_value(json!([{"id": SPECTRAL_BLADE, "durability": 2}])).unwrap();
+    let theirs = [(SUNSTONE_TEMPLAR, 2, 2, 2), (TIGER, 1, 3, 2), (ROGUE_WARDEN, 1, 1, 0)];
+    let mut struck = small((8, 4, 20), &[FLASH_REINCARNATION, MANA_VORTEX, LASTING_JUDGEMENT], &theirs);
+    struck.position.players[0].spell_ready = true; // more attack, to be lost again
+    all_the_same(vec![(given, FIRST), (worn, FIRST), (struck, FIRST)]);
+}
+/// Whoever has Ranged has to attack a Wind Stopper from anywhere, or who provokes it next to it, unless it is silenced.
+#[test]
+fn luring_those_with_ranged_is_the_same() {
+    const WIND_STOPPER: u32 = 19010;
+    const ROGUE_WARDEN: u32 = 19032;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    let board = [(WIND_STOPPER, 2, 5, 2), (ROGUE_WARDEN, 1, 2, 3), (ROGUE_WARDEN, 1, 3, 1), (SHIELDMASTER, 2, 2, 1), (TIGER, 2, 6, 2)];
+    let other = [(WIND_STOPPER, 2, 3, 2), (WIND_STOPPER, 2, 5, 2), (ROGUE_WARDEN, 1, 2, 3), (WIND_STOPPER, 1, 0, 0), (ROGUE_WARDEN, 2, 6, 4)];
+    all_the_same(vec![(small((8, 4, 20), &[], &board), FIRST), (small((8, 4, 20), &[EPHEMERAL_SHROUD, EPHEMERAL_SHROUD], &other), FIRST)]);
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]

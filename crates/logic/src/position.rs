@@ -129,6 +129,8 @@ pub struct Position {
     pub bloodbound: Option<usize>,
     /// Of an artifact that has just been played.
     pub full_durability: i64,
+    /// Whether what makes our next spell cheaper, on our General already, also works for the Bloodbound Spell.
+    pub thrift_reaches: bool,
     /// Whether a card could be replaced. The model leaves that out, so then it can't say that there is no win.
     pub could_replace: bool,
 }
@@ -286,6 +288,9 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
     };
     let fresh = units.iter().filter(|unit| unit.fresh).count() as i32;
     let forges = units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i32;
+    // On our General: our next spell is cheaper, and whether that can be the Bloodbound Spell.
+    let thrift = state.general(me).modifiers.iter().filter(|m| m.active).find_map(|m| thrift_of(m));
+    let (thrift, thrift_reaches) = (i32::from(thrift.is_some()), i32::from(thrift == Some(true)));
     let mut coming = Vec::new();
     for card in state.hand_of(me) {
         let card = state.card(card);
@@ -293,7 +298,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         let rule = &kinds[kind].rule;
         let flash = if units.iter().any(|unit| unit.mine && unit.traits.flash) { FLASH } else { 0 };
         let discount = match () {
-            () if rule.is_spell() => (forges + fresh).min(rule.cost as i32),
+            () if rule.is_spell() => (forges + fresh + thrift).min(rule.cost as i32),
             () if rule.is_unit => flash.min(rule.cost) as i32,
             () => 0,
         };
@@ -310,7 +315,8 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         let card = state.card(spell);
         let before = kinds.len();
         let kind = place_of(&mut kinds, card.id)?;
-        if kind < before || i64::from(cost_of(ctx, card)) != kinds[kind].rule.cost {
+        let discount = thrift_reaches.min(kinds[kind].rule.cost as i32);
+        if kind < before || i64::from(cost_of(ctx, card) + discount) != kinds[kind].rule.cost {
             return Err(format!("{}: a Bloodbound Spell with a changed cost, or also in hand", kinds[kind].rule.name));
         }
         kinds[kind].in_hand += 1;
@@ -542,6 +548,7 @@ impl Position {
             bloodbound,
             full_durability: rules.artifact_durability.into(),
             could_replace,
+            thrift_reaches: state.general(me).modifiers.iter().any(|m| m.active && thrift_of(m) == Some(true)),
         };
         let curses = |does: &Does| if let Does::Curse(damage) = does { Some(*damage) } else { None };
         let printed = position.units.iter().map(|unit| unit.traits.curse).find(|&damage| damage > 0);
@@ -574,9 +581,21 @@ impl Position {
     pub fn can_flash(&self) -> bool {
         self.units[self.general].traits.flash || self.has(|does| *does == Does::Flash)
     }
+    /// Whether a spell can come cheaper.
+    pub fn can_thrift(&self) -> bool {
+        self.units[self.general].traits.thrift || self.has(|does| matches!(does, Does::Thrift { .. }))
+    }
+    /// Whether a kind of card is a spell that this works for. One that costs nothing uses it up as well.
+    pub fn is_thrifty(&self, kind: usize) -> bool {
+        self.kinds[kind].rule.is_spell() && (self.bloodbound != Some(kind) || self.thrift_for_bloodbound())
+    }
+    /// Whether that can be our Bloodbound Spell.
+    pub fn thrift_for_bloodbound(&self) -> bool {
+        self.thrift_reaches || self.has(|does| *does == Does::Thrift { bloodbound: true })
+    }
     /// Whether a unit can be silenced.
     fn silences(&self) -> bool {
-        self.has(|does| *does == Does::Silence) || self.dispels()
+        self.has(|does| *does == Does::Silence) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
     }
     /// Whether all that is on some tiles can be, whoever it belongs to.
     fn dispels(&self) -> bool {
@@ -615,6 +634,7 @@ impl Position {
         let equal = self.has(|does| *does == Does::HealthBecomesAttack);
         let banners: i64 = self.worn.iter().map(|worn| worn.gives.banner).sum();
         let others = self.units.len() as i64;
+        let spells: i64 = self.kinds.iter().filter(|copies| copies.rule.is_spell()).map(|copies| copies.most).sum();
         let summons = self.units.iter().filter(|unit| unit.arrives != Arrives::Already).count() as i64;
         for unit in &mut self.units {
             let t = &unit.traits;
@@ -622,6 +642,7 @@ impl Position {
                 (1 + readies) * (1 + i64::from(t.celerity || t.infiltrates_twice)) * part(&t.by_attacking)
                     + others * part(&t.by_deaths)
                     + summons * part(&t.by_summons)
+                    + spells * part(if unit.mine { &t.by_spells } else { &t.by_their_spells })
             };
             unit.most_atk = unit.atk.max(unit.base.atk) + given.atk + grows(|buff| buff.atk);
             let grown = given.hp + grows(|buff| buff.hp);
@@ -853,6 +874,43 @@ impl Position {
                 return refuse("a minion that dies as it arrives, with something that hasn't been tried");
             }
         }
+        let watches = |t: &Traits| t.by_spells != Buff::default() || t.by_their_spells != Buff::default() || t.leeches > 0;
+        if all(watches) {
+            // The spell already sees what they have gained.
+            let looks = |does: &Does| matches!(does, Does::AddHealthToAttack | Does::HealthBecomesAttack | Does::Martyr | Does::Rebase(_));
+            let by_attack = |stage: &Stage| stage.group.is_some_and(|group| group.most_atk.is_some());
+            if self.has(looks) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(by_attack)) {
+                return refuse("a unit that grows with each spell, with a spell that looks at that");
+            }
+            if exchange || copies {
+                return refuse("a unit that watches for spells, with copies or units that change sides");
+            }
+        }
+        if mine(|t| t.leeches > 0) && (!self.theirs.is_empty() || all(|t| t.burns > 0) || theirs(|t| t.mourns > 0 || t.sirens > 0)) {
+            return refuse("damage and healing for each spell, with something else that comes of it");
+        }
+        // It heals what they have just done.
+        let heals_theirs = |stage: &Stage| {
+            let is_ours = matches!(stage.pick, Pick::Unit { side: Side::Ally, .. }) || stage.group.is_some_and(|group| group.side == Side::Ally);
+            stage.does.iter().any(|does| matches!(does, Does::Heal(_))) && !is_ours
+        };
+        let spells = self.kinds.iter().filter(|copies| copies.rule.is_spell());
+        if mine(|t| t.leeches > 0) && spells.flat_map(|copies| &copies.rule.stages).any(heals_theirs) {
+            return refuse("damage for each spell, with a spell that can heal the enemy General");
+        }
+        if mine(|t| t.hushes) && (exchange || copies || blast) {
+            return refuse("silence before a blow, with copies, units that change sides or several targets");
+        }
+        let immune = all(|t| t.immune) || self.has(|does| *does == Does::Immune);
+        if theirs(|t| t.hushes) && (immune || mine(|t| t.celerity || t.infiltrates_twice || t.trample || t.joined)) {
+            return refuse("silence by striking back, with something that hasn't been tried");
+        }
+        if all(|t| t.lures) && (exchange || copies) {
+            return refuse("a unit that lures others, with copies or units that change sides");
+        }
+        if self.can_thrift() && all(|t| t.forges || t.forges_once) {
+            return refuse("spells made cheaper in two ways");
+        }
         const MOST_WORN: usize = 3; // the next takes the place of the oldest
         if self.worn.len() > MOST_WORN {
             return refuse("too many artifacts");
@@ -908,7 +966,7 @@ impl Position {
         if scholars + more_scholars > 1 {
             return refuse("two units that draw a card for each blow");
         }
-        if scholars + more_scholars > 0 && mine(|t| t.mourns > 0 || t.burns > 0) {
+        if scholars + more_scholars > 0 && mine(|t| t.mourns > 0 || t.burns > 0 || t.leeches > 0) {
             return refuse("cards for damage, with a unit that does it by an ability");
         }
         if scholars + more_scholars > 0 && mine(|t| t.trample || t.joined) {
@@ -943,7 +1001,9 @@ impl Position {
         let once = self.units.iter().filter(|unit| unit.traits.forges_once && unit.mine).count() as i64;
         let flashes: i64 = self.does().filter(|(_, does)| **does == Does::Flash).map(|(copies, _)| copies.most).sum();
         let flashes = flashes + i64::from(self.units[self.general].traits.flash);
-        let mut mana = self.mana + self.mana_tiles.len() as i64 + once + flashes * FLASH;
+        let thrifts: i64 = self.does().filter(|(_, does)| matches!(does, Does::Thrift { .. })).map(|(copies, _)| copies.most).sum();
+        let thrifts = thrifts + i64::from(self.units[self.general].traits.thrift);
+        let mut mana = self.mana + self.mana_tiles.len() as i64 + once + flashes * FLASH + thrifts;
         let cards = costs.into_iter().take_while(|cost| {
             mana -= cost;
             mana >= 0

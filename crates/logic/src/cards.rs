@@ -3,8 +3,8 @@
 use duelyst_kernel::names::ModifierType as T;
 use duelyst_kernel::queries::Context;
 use duelyst_kernel::types::{
-    Area, Aura, Definition, Does as Effects, Effect, Half, Kind, ModifierSpec, NamedArea, Near, Side, Stat, Targets, TileTarget, UnitFilter,
-    UnitTarget, UnitsArea, When, Who,
+    Area, Aura, Definition, Does as Effects, Effect, Half, Kind, Location, ModifierSpec, NamedArea, Near, Side, Stat, Targets, TileTarget,
+    UnitFilter, UnitTarget, UnitsArea, When, Who,
 };
 
 /// How far an aura has to reach to be everywhere.
@@ -12,10 +12,10 @@ const COLUMNS: i32 = 9;
 
 pub type Known<X> = Result<X, String>;
 
-/// The engine keeps count below 0, where the model can't.
+/// The engine keeps count of attack below 0, where the model can't. Without health a unit dies.
 fn is_not_negative(spec: &ModifierSpec) -> Known<()> {
-    let is_less = [Stat::Atk, Stat::MaxHp].iter().any(|&stat| spec.buff_of(stat).is_some_and(|by| by < 0));
-    if is_less { Err(format!("{:?} that takes attack or health away", spec.ty)) } else { Ok(()) }
+    let is_less = spec.buff_of(Stat::Atk).is_some_and(|by| by < 0);
+    if is_less { Err(format!("{:?} that takes attack away", spec.ty)) } else { Ok(()) }
 }
 
 /// Attack and health.
@@ -75,6 +75,15 @@ pub struct Traits {
     pub by_attacking: Buff,
     pub by_deaths: Buff,
     pub by_summons: Buff,
+    /// For each spell of its own player, before that does anything, and for each of the other's.
+    pub by_spells: Buff,
+    pub by_their_spells: Buff,
+    /// Damage to the enemy General and healing for its own for each spell of its player, before that does anything.
+    pub leeches: i64,
+    /// Whoever it attacks or strikes back at is silenced first.
+    pub hushes: bool,
+    /// Ranged enemies have to attack it.
+    pub lures: bool,
     /// Who counts for that, if not anyone.
     pub summons_of: Option<Watched>,
     /// Attack while it stands on the other side's half of the board, without the middle.
@@ -85,6 +94,8 @@ pub struct Traits {
     pub returns: Option<u32>,
     /// On a General: its next minion from the hand costs less, and is hurt.
     pub flash: bool,
+    /// On a General: its next spell from the hand costs 1 less.
+    pub thrift: bool,
     /// Damage to the enemy General for each death, and as much healing for its own.
     pub mourns: i64,
     /// Its player's spells cost 1 less.
@@ -269,6 +280,10 @@ pub enum Does {
     SourceBecomesCopy,
     /// Our next minion from the hand costs `FLASH` less and is hurt by as much, if no other card comes first.
     Flash,
+    /// Our next spell costs 1 less, also a Bloodbound Spell if that is said here.
+    Thrift {
+        bloodbound: bool,
+    },
 }
 pub const FLASH: i64 = 2;
 
@@ -410,7 +425,11 @@ fn buffs_given(spec: &ModifierSpec) -> Known<Buff> {
         if given.ty != T::Modifier {
             return Err(format!("{:?} that gives {:?}", spec.ty, given.ty));
         }
-        buff.add(buff_of(given)?);
+        let given = buff_of(given)?;
+        if given.hp < 0 {
+            return Err(format!("{:?} that takes health away", spec.ty));
+        }
+        buff.add(given);
     }
     Ok(buff)
 }
@@ -479,6 +498,19 @@ fn is_discount(spec: &ModifierSpec) -> bool {
         && spec.aura.as_ref().is_some_and(|aura| reaches(aura))
         && spec.bonus_mana.unwrap_or(0) == 0
         && spec.bonus_mana_limit == 0
+}
+
+/// One mana less for our next spell, and whether that can be a Bloodbound Spell.
+pub fn thrift_of(spec: &ModifierSpec) -> Option<bool> {
+    let aura = spec.aura.as_ref()?;
+    let is_grant = matches!(&aura.grants[..], [one] if one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost) == Some(-1) && one.absolute.is_empty());
+    let is_plain = aura.to == Side::Ally && aura.kind == Some(Kind::Spell) && spec.bonus_mana.unwrap_or(0) == 0 && spec.bonus_mana_limit == 0;
+    let bloodbound = match aura.reaches[..] {
+        [Location::Hand] => false,
+        [Location::Hand, Location::Spell] => true,
+        _ => return None,
+    };
+    (spec.ty == T::PlayerModifierManaModifierSingleUse && is_grant && is_plain).then_some(bloodbound)
 }
 
 fn is_flash(spec: &ModifierSpec) -> bool {
@@ -602,6 +634,15 @@ impl Traits {
             T::ModifierCannotDamageGenerals if spec.removable == Some(false) => self.harmless = true,
             T::ModifierDealDamageWatchKillTarget => self.deadly = true,
             T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) && !self.scholar => self.scholar = true,
+            T::PlayerModifierManaModifierSingleUse if thrift_of(spec).is_some() => self.thrift = true,
+            T::ModifierSpellWatchApplyModifiers => match spec.affects[..] {
+                [Who::Opponent] => self.by_their_spells.add(buffs_given(spec)?),
+                [] | [Who::Me] => self.by_spells.add(buffs_given(spec)?),
+                _ => return Err(format!("{:?} for {:?}", spec.ty, spec.affects)),
+            },
+            T::ModifierSpellWatchBloodLeech => self.leeches += amount,
+            T::ModifierDispelOnAttack => self.hushes = true,
+            T::ModifierRangedProvoke => self.lures = true,
             T::ModifierSilence => self.silenced = true,
             T::ModifierWall => self.wall = true,
             T::ModifierDeathWatchSpawnEntity => self.moons = true,
@@ -619,7 +660,7 @@ impl Traits {
                 is_not_negative(spec)?;
             }
             // Given by neighbours, and worked out from them.
-            T::ModifierProvoked | T::ModifierBanded => {}
+            T::ModifierProvoked | T::ModifierRangedProvoked | T::ModifierBanded => {}
             // From a unit on the board that makes spells cheaper, and counted there, or mana that has been collected already.
             T::PlayerModifierManaModifier if is_discount(spec) || spec.aura.is_none() && spec.bonus_mana_limit == 0 => {}
             T::PlayerModifierManaModifierOncePerTurn if is_discount(spec) => {}
@@ -815,7 +856,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::Damage { amount } if is_unit => Does::Damage((*amount).into()),
             Effects::Heal { amount } if is_unit => Does::Heal((*amount).into()),
             Effects::Apply { modifiers } if is_unit => {
-                for spec in modifiers.iter().filter(|spec| spec.ty != T::PlayerModifierStartTurnGainBonusMana) {
+                for spec in
+                    modifiers.iter().filter(|spec| !matches!(spec.ty, T::PlayerModifierStartTurnGainBonusMana | T::PlayerModifierCardDrawModifier))
+                {
                     only.push(side);
                     does.push(match spec.ty {
                         T::Modifier if of_our_general && spec.rebased == [Stat::Atk, Stat::MaxHp] && spec.removable == Some(false) => {
@@ -834,6 +877,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         T::ModifierCannotDamageGenerals if spec.removable == Some(false) => Does::Harmless,
                         T::ModifierDoubleDamageToMinions if of_our_general && spec.removable == Some(false) => Does::Double,
                         T::PlayerModifierFlashReincarnation if is_flash(spec) && of_our_general => Does::Flash,
+                        T::PlayerModifierManaModifierSingleUse if of_our_general && thrift_of(spec).is_some() => {
+                            Does::Thrift { bloodbound: thrift_of(spec) == Some(true) }
+                        }
                         T::ModifierBlastAttack => Does::Blast,
                         T::ModifierFlying if spec.buff_of(Stat::Speed) == Some(14) => Does::Fly,
                         T::ModifierImmuneToDamageByGeneral => Does::Unafraid,
@@ -884,7 +930,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         let is_only = does.len() == 1;
         let is_simple = |does: &Does| match does {
             Does::Damage(_) | Does::Heal(_) | Does::Buff(_) | Does::Ready | Does::Stun => true,
-            Does::Flash | Does::Rebase(_) | Does::BuffPerArtifact(_) | Does::Double | Does::Immune => of_our_general,
+            Does::Flash | Does::Thrift { .. } | Does::Rebase(_) | Does::BuffPerArtifact(_) | Does::Double | Does::Immune => of_our_general,
             Does::Draw(_) => of_a_general,
             Does::Kill => is_only && group.is_some_and(|group| !group.generals),
             Does::DamageAround(_) => of_their_general,
