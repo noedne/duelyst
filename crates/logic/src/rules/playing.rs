@@ -13,11 +13,10 @@ impl Game<'_> {
             return rule.stages.iter().map(|_| Vec::new()).collect();
         }
         self.model.at_least(&s.hand[kind], 1, &[play]);
-        for (id, count) in rule.gives() {
-            let given = position.kinds.iter().position(|copies| copies.rule.id == id).expect("a kind for each card given");
-            c.given[given] += Sum::from(play) * count;
+        let kind_of = |id: u32| position.kinds.iter().position(|copies| copies.rule.id == id).expect("a kind for each card given");
+        if let Some(Gambit::PutInHand { card, count }) = rule.gambit {
+            c.given[kind_of(card)] += Sum::from(play) * count;
         }
-        c.draws += Sum::from(play) * rule.draws();
         if rule.is_unit {
             self.arrive(kind, s, seen, step, c);
         }
@@ -55,6 +54,15 @@ impl Game<'_> {
                 self.aim(&stage.pick, play, s, seen, step, c);
             }
             let picked = self.pick(stage, place, play, &picks, s, seen, step, rule.is_unit);
+            // Without a unit to choose, nothing that comes with the choice happens.
+            let happens = if matches!(stage.pick, Pick::Unit { .. }) { self.model.or(picked.iter().copied()) } else { play };
+            for does in &stage.does {
+                match does {
+                    Does::Draw(count) => c.draws += Sum::from(happens) * *count,
+                    Does::PutInHand(card) => c.given[kind_of(*card)] += happens,
+                    _ => {}
+                }
+            }
             c.room = TRUE;
             if let Pick::Tile { within: Some(within) } = stage.pick {
                 c.room = self.stay_within(within, play, stage.does[0] == Does::GeneralGoes, picks.last(), s, seen, step);
@@ -201,12 +209,12 @@ impl Game<'_> {
                     unreachable!("two cards that turn the board are refused with the position")
                 }
             }
-            &Pick::Unit { side, generals, race, near, weakest, most_atk, side_of_source, into_front } => {
+            &Pick::Unit { side, generals, race, near, weakest, most_atk, ranged, side_of_source, into_front } => {
                 let mut joined = seen.joined.clone();
                 let can: Vec<Lit> = (0..self.count())
                     .map(|u| {
                         let unit = &position.units[u];
-                        if unit.general && !generals || race.is_some_and(|race| unit.race != Some(race)) {
+                        if unit.general && !generals || race.is_some_and(|race| unit.race != Some(race)) || ranged && !unit.traits.ranged {
                             return FALSE;
                         }
                         let there = match side {
@@ -220,7 +228,8 @@ impl Game<'_> {
                             Some(Beside::OurGeneral) => self.next_to(s, &mut joined, u, position.general),
                         };
                         let again: Vec<Lit> = before.iter().filter_map(|picks| picks.get(u)).map(|&lit| !lit).collect();
-                        self.model.and(again.into_iter().chain([play, there, near]))
+                        let shoots = if ranged { !s.silenced[u] } else { TRUE };
+                        self.model.and(again.into_iter().chain([play, there, near, shoots]))
                     })
                     .collect();
                 let m = &mut self.model;
@@ -314,6 +323,15 @@ impl Game<'_> {
                 for (u, is) in targets {
                     c.atk[u] += Sum::from(is) * buff.atk;
                     c.hp[u] += Sum::from(is) * buff.hp;
+                }
+            }
+            // Only for our General: see stage().
+            Does::Rebase(buff) => {
+                for (u, is) in targets {
+                    let (m, base) = (&mut self.model, position.units[u].base);
+                    c.atk[u] += Sum::from(is) * (buff.atk - base.atk);
+                    c.hp[u] += Sum::from(is) * (buff.hp - base.hp);
+                    c.healing[u] += m.when(is, &(s.max_hp[u].clone() - s.hp[u].clone()));
                 }
             }
             Does::Heal(amount) => {

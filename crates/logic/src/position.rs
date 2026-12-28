@@ -197,6 +197,13 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     // The aura of an artifact only reaches minions. What a General has like it is counted above.
     let from_artifact = card.modifiers.iter().filter(|m| m.active && m.from_aura && m.ty == T::Modifier && !card.general && !is_from_infiltrate(m));
     let from_artifact: i32 = from_artifact.filter_map(|m| m.buff_of(Stat::Atk)).sum();
+    // Whatever replaces a General's stats for good is as if printed on it.
+    let for_good =
+        |m: &&duelyst_kernel::types::Modifier| m.active && m.ty == T::Modifier && m.removable == Some(false) && m.rebased == [Stat::Atk, Stat::MaxHp];
+    let printed = |stat: Stat, or: i32| {
+        let replaced = card.modifiers.iter().filter(|_| card.general).filter(for_good).filter_map(|m| m.buff_of(stat)).next_back();
+        replaced.unwrap_or(or).into()
+    };
     let ready = !card.exhausted && mine && state.current == me;
     // A move counts as an attack given up, unless it is the first, and an attack as a move. So there are two rounds.
     // For a unit that can only do so on their half this says how often it has moved and attacked, wherever it stands.
@@ -211,7 +218,7 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         race: definition.race,
         traits,
         // A puzzle can give a General other health than its card does, which silence leaves as it is.
-        base: Buff { atk: definition.atk.into(), hp: card.base_hp.unwrap_or(definition.hp).into() },
+        base: Buff { atk: printed(Stat::Atk, definition.atk), hp: printed(Stat::MaxHp, card.base_hp.unwrap_or(definition.hp)) },
         arrives: Arrives::Already,
         at: Some(tile_at(card.at)),
         mine,
@@ -302,12 +309,19 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
     }
     let deck = us.deck.iter().rev().map(|&card| place_of(&mut kinds, state.card(card).id)).collect::<Known<Vec<usize>>>()?;
     // Only those that can be drawn, by cards that may themselves have to be drawn.
-    let (mut played, mut drawn, mut draws, mut largest_hand) = (0, 0, 0, hand);
+    let (mut played, mut drawn, mut largest_hand) = (0, 0, hand);
+    // Ours that draw when they die. An empty deck gives nothing, and does no harm.
+    let mut draws: i64 = units.iter().filter(|unit| unit.mine).map(|unit| unit.traits.wills).sum();
+    largest_hand += draws;
     // Blows can draw the whole deck. After that they draw nothing.
     let mut all_drawn = units.iter().any(|unit| unit.traits.scholar && unit.mine);
     if all_drawn {
         coming.extend(&deck);
         drawn = deck.len();
+    }
+    while drawn < deck.len().min(draws as usize) {
+        coming.push(deck[drawn]);
+        drawn += 1;
     }
     while played < coming.len() {
         let kind = coming[played];
@@ -317,9 +331,10 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         if played > 40 {
             return Err(format!("{}: no end of cards", rule.name));
         }
-        draws += rule.draws();
+        let wills = if rule.is_unit { traits_of(ctx.definition(rule.id))?.wills } else { 0 };
+        draws += rule.draws() + wills;
         all_drawn |= rule.does().any(|does| *does == Does::Scholar);
-        let mut added = rule.draws();
+        let mut added = rule.draws() + wills;
         for (id, count) in rule.gives() {
             let kind = place_of(&mut kinds, id)?;
             coming.extend(std::iter::repeat_n(kind, count as usize));
@@ -332,9 +347,6 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
             coming.push(deck[drawn]);
             drawn += 1;
         }
-    }
-    if draws as usize > deck.len() {
-        return Err("drawing from an empty deck".into());
     }
     if all_drawn {
         largest_hand += deck.len() as i64;
@@ -522,7 +534,7 @@ impl Position {
     fn set_limits(&mut self) {
         let mut given = Buff::default();
         for (copies, does) in self.does() {
-            if let Does::Buff(buff) = does {
+            if let Does::Buff(buff) | Does::Rebase(buff) = does {
                 given.atk += copies.most * buff.atk.max(0);
                 given.hp += copies.most * buff.hp.max(0);
             }
@@ -550,6 +562,15 @@ impl Position {
         }
     }
 
+    /// Whether a curse can come on a unit of ours, or on one of theirs.
+    fn can_curse(&self, ours: bool) -> bool {
+        let other = if ours { Side::Enemy } else { Side::Ally };
+        let is_given = |stage: &Stage| {
+            stage.does.iter().any(|does| matches!(does, Does::Curse(_))) && !matches!(stage.pick, Pick::Unit { side, .. } if side == other)
+        };
+        self.any_unit(|unit| unit.mine == ours && unit.traits.curse > 0) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(is_given))
+    }
+
     /// Rules that are known one by one, but whose meeting hasn't been compared with the engine.
     fn check_mixtures(&self) -> Known<()> {
         let refuse = |why: &str| Err(why.to_string());
@@ -570,8 +591,17 @@ impl Position {
         if mine(|t| t.trample) && mine(|t| t.frenzy || t.joined) {
             return refuse("Trample with Frenzy or joined enemies");
         }
-        if mine(|t| t.double_to_minions) {
-            return refuse("a unit of ours that does double damage to minions");
+        if mine(|t| t.double_to_minions && (t.trample || t.joined)) {
+            return refuse("double damage to minions, with an attack that does more");
+        }
+        let rebases: i64 = self.does().filter(|(_, does)| matches!(does, Does::Rebase(_))).map(|(copies, _)| copies.most).sum();
+        let from_health = |does: &Does| matches!(does, Does::AttackFollowsHealth | Does::HealthBecomesAttack);
+        if rebases > 1 || rebases > 0 && (self.silences() || self.has(from_health)) {
+            return refuse("other stats for our General, with something else that changes them");
+        }
+        let wills = |unit: &Unit| unit.mine && unit.traits.wills > 0 && !matches!(unit.arrives, Arrives::Already | Arrives::Played { .. });
+        if exchange && all(|t| t.wills > 0) || self.any_unit(wills) {
+            return refuse("cards for a death, with units that change sides or come in another way");
         }
         if mine(|t| t.mourns > 0) {
             return refuse("a unit of ours that hurts the enemy General when something dies");
@@ -662,7 +692,7 @@ impl Position {
             let does_more = |unit: &Unit| {
                 let t = &unit.traits;
                 let swaps = self.kinds.iter().any(|copies| copies.rule.id == unit.id && copies.rule.does().any(|does| *does == Does::SwapWithSource));
-                t.leaves.is_some() || t.leaves_unit.is_some() || t.curse > 0 || swaps
+                t.leaves.is_some() || t.leaves_unit.is_some() || t.curse > 0 || t.wills > 0 || swaps
             };
             let watches = |t: &Traits| t.mourns > 0 || t.by_deaths != Buff::default() || t.by_summons != Buff::default();
             let mut frail = self.units.iter().filter(is_frail).peekable();
@@ -682,13 +712,21 @@ impl Position {
         }
         let cursed = self.units.iter().filter(|unit| unit.traits.curse > 0).count() as i64;
         let curses: i64 = self.does().filter(|(_, does)| matches!(does, Does::Curse(_))).map(|(copies, _)| copies.most).sum();
+        // The engine lets an enemy that dies second still act on the first death.
+        let kills_twice = |rule: &Rule| rule.does().filter(|does| **does == Does::Kill).count() > 1;
+        if all(|t| t.mourns > 0) && self.kinds.iter().any(|copies| kills_twice(&copies.rule)) {
+            return refuse("two that die one after the other, with a unit that hurts our General at each death");
+        }
         if cursed + curses > 1 {
             return refuse("two cursed units");
         }
         if cursed + curses > 0 && (exchange || copies || self.silences() || mine(|t| t.joined)) {
             return refuse("a curse, with something that hasn't been tried");
         }
-        if cursed + curses > 0 && all(|t| t.mourns > 0 || t.by_deaths != Buff::default()) {
+        // Whoever grows by deaths must be out of its reach.
+        let grows = |ours: bool| self.any_unit(|unit| unit.mine == ours && unit.traits.by_deaths != Buff::default());
+        let is_reached = [true, false].into_iter().any(|ours| self.can_curse(ours) && grows(ours));
+        if cursed + curses > 0 && (is_reached || all(|t| t.mourns > 0)) {
             return refuse("a curse, with a unit that does something at each death");
         }
         // The curse is that unit's own damage, and kills as its blows do.
@@ -699,10 +737,7 @@ impl Position {
             return refuse("a curse, with units that turn before they are hurt");
         }
         // The model looks for the neighbours before the minion is there.
-        let on_ours = |stage: &Stage| {
-            stage.does.iter().any(|does| matches!(does, Does::Curse(_))) && !matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. })
-        };
-        let can_be_ours = mine(|t| t.curse > 0) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_ours));
+        let can_be_ours = self.can_curse(true);
         // It would draw a card for each neighbour that its curse hurts.
         if can_be_ours && (mine(|t| t.scholar) || self.has(|does| *does == Does::Scholar)) {
             return refuse("a curse on our own unit, with a card for each blow");

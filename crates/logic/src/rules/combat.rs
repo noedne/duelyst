@@ -250,11 +250,16 @@ impl Game<'_> {
                 c.hp[u] += Sum::from(grows) * traits(u).by_attacking.hp;
             }
         }
+        let doubles = attacker_with(m, s, step, |u| traits(u).double_to_minions);
         let mut hurts = vec![FALSE; units];
         for v in 0..units {
             let harmless = m.and([step.attacks[general], s.unafraid[v]]);
             hurts[v] = m.and([hit.struck[v], !harmless]);
             c.damage[v] += m.when(hurts[v], &blow);
+            if !position.units[v].general {
+                let twice = m.and([hurts[v], doubles]);
+                c.damage[v] += m.when(twice, &blow);
+            }
         }
         Blow { force: blow, hurts }
     }
