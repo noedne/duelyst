@@ -51,6 +51,7 @@ impl Game<'_> {
             c.silenced[u].extend(each.into_iter().filter(|&lit| lit != FALSE));
         }
         self.those_left(s, &live, &mut c);
+        self.summoned_generals(s, &live, &mut c);
         self.burns(s, seen, &live, &mut c);
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
@@ -67,6 +68,7 @@ impl Game<'_> {
         let unafraid = self.gained(&s.unafraid, &c.unafraid, &c);
         let immune = self.gained(&s.immune, &c.immune, &c);
         let scholar = self.gained(&s.scholar, &c.scholar, &c);
+        let grows = self.gained(&s.grows, &c.grows, &c);
         let cursed = self.gained(&s.cursed, &c.cursed, &c);
         let stunned = self.gained(&s.stunned, &c.stunned, &c);
         // Silence doesn't take these away, and they aren't copied.
@@ -90,6 +92,7 @@ impl Game<'_> {
         let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
         let flash = self.flash(s, step);
         let thrift = self.thrift(s, step);
+        let last = self.last(s, step);
         let used = std::array::from_fn(|p| {
             let taken = position.mana_tiles.iter().zip(s.tiles.iter().zip(&tiles)).filter(|(tile, _)| **tile == p);
             let taken: Vec<Lit> = taken.map(|(_, (&before, &now))| self.model.and([before, !now])).collect();
@@ -114,6 +117,7 @@ impl Game<'_> {
             immune,
             silenced,
             scholar,
+            grows,
             cursed,
             stunned,
             doubles,
@@ -133,7 +137,24 @@ impl Game<'_> {
             theirs,
             flash,
             thrift,
+            last,
         }
+    }
+
+    /// Which spell was the last one, if that matters.
+    fn last(&mut self, s: &State, step: &Step) -> Vec<Lit> {
+        let position = self.position;
+        if !position.retrieves() {
+            return s.last.clone();
+        }
+        let m = &mut self.model;
+        let is_spell = |kind: usize| position.kinds[kind].rule.is_spell();
+        let casts = m.or((0..step.plays.len()).filter(|&kind| is_spell(kind)).map(|kind| step.plays[kind]));
+        let each = (0..step.plays.len()).map(|kind| {
+            let kept = m.and([s.last[kind], !casts]);
+            if is_spell(kind) { m.or([kept, step.plays[kind]]) } else { FALSE }
+        });
+        each.collect()
     }
 
     /// The next spell uses it up, even one that brings it again. Silencing our General doesn't.
@@ -173,6 +194,19 @@ impl Game<'_> {
             {
                 let hush = self.model.or(c.silenced[u].iter().copied());
                 c.arrives[new] = self.model.and([s.live[u], !live[u], !s.silenced[u], !hush]);
+            }
+        }
+    }
+
+    /// A General goes where a unit of the other side dies that brings it there. There is only one: see Position::check_mixtures().
+    fn summoned_generals(&mut self, s: &State, live: &[Lit], c: &mut Changes) {
+        let position = self.position;
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.traits.teleports) {
+            let general = if unit.mine { position.enemy } else { position.general };
+            let hush = self.model.or(c.silenced[u].iter().copied());
+            let goes = self.model.and([s.live[u], !live[u], !s.silenced[u], !hush, live[general]]);
+            if goes != FALSE {
+                c.takes_place.push((general, u, goes));
             }
         }
     }
@@ -408,9 +442,15 @@ impl Game<'_> {
         }
         damage[position.general] += grief.clone();
         if waits != FALSE {
-            for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.by_deaths.hp != 0) {
+            for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine) {
+                if unit.traits.by_deaths.hp == 0 && s.grows[u] == FALSE {
+                    continue;
+                }
+                let deaths = minions_besides(position, &destroyed, u);
                 let watches = m.and([s.live[u], !destroyed[u], !silenced[u]]);
-                early[u] = m.when(watches, &minions_besides(position, &destroyed, u)) * unit.traits.by_deaths.hp;
+                let hush = m.or(c.silenced[u].iter().copied());
+                let grows = m.and([s.live[u], !destroyed[u], !hush, s.grows[u]]);
+                early[u] = m.when(watches, &deaths) * unit.traits.by_deaths.hp + m.when(grows, &deaths) * position.growth.hp;
             }
             let mut healing = Sum::default();
             for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.mourns > 0) {
@@ -454,13 +494,17 @@ impl Game<'_> {
                 let watches = m.and([live[u], !deaths.silenced[u]]);
                 m.when(watches, &minions_besides(position, &deaths.died, u))
             };
+            // What it was given works even if it had been silenced before.
+            let grows = m.and([live[u], !hush, s.grows[u]]);
+            let given = m.when(grows, &minions_besides(position, &deaths.died, u));
             let cheered = if traits.by_summons == Buff::default() {
                 Sum::default()
             } else {
                 let watches = m.and([seen.own[u], !s.silenced[u]]);
                 m.when(watches, &summoned(traits))
             };
-            let (mut grown_hp, mut grown_atk) = (grown.clone() * traits.by_deaths.hp, grown * traits.by_deaths.atk);
+            let mut grown_hp = grown.clone() * traits.by_deaths.hp + given.clone() * position.growth.hp;
+            let mut grown_atk = grown * traits.by_deaths.atk + given * position.growth.atk;
             let later = left_by(unit.mine, traits);
             if traits.by_summons != Buff::default() && later != 0.into() {
                 let watches = m.and([s.live[u], live[u], !deaths.silenced[u]]);
@@ -514,6 +558,8 @@ impl Game<'_> {
                 m.at_least(&now, 1, &[live[u]]);
                 now
             });
+            let weak = m.or(c.weakened[u].iter().copied());
+            let before_atk = s.atk[u].clone() + m.when(weak, &(Sum::from(1) - s.atk[u].clone()));
             let mut keep = |before: &Sum, more: Sum, base: i64, equal_to: &Sum, most: i64, all: &[Sum]| {
                 // Whoever dies of losing health can have less than none at most.
                 let least = m.range(&(before.clone() + more.clone())).0.min(0);
@@ -527,7 +573,7 @@ impl Game<'_> {
                     return now;
                 }
                 if more == 0.into() && hush == FALSE && equal == FALSE {
-                    return before.clone();
+                    return m.named(before.clone());
                 }
                 let now = m.int(least, most);
                 m.equal(now.clone(), before.clone() + more, &[!hush, !equal]);
@@ -536,7 +582,7 @@ impl Game<'_> {
                 now
             };
             max_hp.push(keep(&s.max_hp[u], given_hp + grown_hp, unit.base.hp, &seen.atk[u], unit.most_hp, &s.max_hp));
-            atk.push(keep(&s.atk[u], given_atk + grown_atk, unit.base.atk, &s.atk[u], unit.most_atk, &s.atk));
+            atk.push(keep(&before_atk, given_atk + grown_atk, unit.base.atk, &s.atk[u], unit.most_atk, &s.atk));
         }
         Numbers { hp, max_hp, atk }
     }
@@ -800,7 +846,13 @@ impl Game<'_> {
         // Who dies as it arrives only does so after its follow-up, and has taken the tile by then. Without one it is too late.
         let has_follow_up =
             |u: &usize| matches!(position.units[*u].arrives, Arrives::Played { kind, .. } if !position.kinds[kind].rule.stages.is_empty());
-        let passes = m.or((0..units).filter(has_follow_up).map(|u| c.stillborn[u]));
+        let follow_up: Vec<Lit> = (0..units).filter(has_follow_up).map(|u| c.stillborn[u]).collect();
+        // A spell that comes back also does so before that.
+        let retrieves = |u: &usize| matches!(position.units[*u].arrives, Arrives::Played { kind, .. } if position.kinds[kind].rule.gambit == Some(Gambit::RetrieveSpell));
+        let retrieves = m.or((0..units).filter(retrieves).map(|u| c.stillborn[u]));
+        let any_spell = m.or(s.last.iter().copied());
+        let retrieves = m.and([retrieves, any_spell]);
+        let passes = m.or(follow_up.into_iter().chain([retrieves]));
         for (&there, &p) in s.tiles.iter().zip(&position.mana_tiles) {
             let mut ours: Vec<Lit> = (0..units).map(|u| m.and([on[u][p], mine[u]])).collect();
             ours.push(m.and([passes, step.spot[p]]));

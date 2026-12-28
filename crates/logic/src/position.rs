@@ -131,6 +131,10 @@ pub struct Position {
     pub full_durability: i64,
     /// Whether what makes our next spell cheaper, on our General already, also works for the Bloodbound Spell.
     pub thrift_reaches: bool,
+    /// What a unit is given for each death by a card that does that.
+    pub growth: Buff,
+    /// The spell that was cast last, whoever did it.
+    pub last_spell: Option<u32>,
     /// Whether a card could be replaced. The model leaves that out, so then it can't say that there is no win.
     pub could_replace: bool,
 }
@@ -180,6 +184,9 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     }
     if !card.modifiers.iter().any(|m| m.active && m.ty == T::ModifierStrikeback) {
         return Err(format!("{}: it doesn't strike back", definition.name));
+    }
+    if traits.silenced {
+        (traits.by_deaths, traits.growth) = (Buff::default(), traits.by_deaths);
     }
     traits.rooted = definition.speed == 0;
     traits.resized = card.modifiers.iter().any(|m| m.active && m.absolute == [Stat::MaxHp]);
@@ -292,6 +299,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
     let thrift = state.general(me).modifiers.iter().filter(|m| m.active).find_map(|m| thrift_of(m));
     let (thrift, thrift_reaches) = (i32::from(thrift.is_some()), i32::from(thrift == Some(true)));
     let mut coming = Vec::new();
+    let mut retrievals = 0;
     for card in state.hand_of(me) {
         let card = state.card(card);
         let kind = place_of(&mut kinds, card.id)?;
@@ -356,6 +364,21 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
             }
             coming.extend(std::iter::repeat_n(kind, (mana / rule.cost - 1).max(0) as usize));
         }
+        // Each spell that can have been the last one comes once more for each of those that bring it back.
+        if rule.is_spell() && kinds[kind].most == 0 {
+            coming.extend(std::iter::repeat_n(kind, retrievals));
+        }
+        if rule.gambit == Some(Gambit::RetrieveSpell) {
+            retrievals += 1;
+            coming.extend((0..kinds.len()).filter(|&kind| kinds[kind].rule.is_spell() && kinds[kind].most > 0));
+            // It can also be one from before.
+            if let Some(&last) = state.spells_cast.last() {
+                let last = place_of(&mut kinds, state.card(last).id)?;
+                if kinds[last].most == 0 {
+                    coming.push(last);
+                }
+            }
+        }
         played += 1;
         kinds[kind].most += 1;
         if played > 40 {
@@ -365,7 +388,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         draws += rule.draws() + wills;
         // An artifact can come from anywhere in the deck.
         all_drawn |= rule.does().any(|does| *does == Does::Scholar) || rule.gambit == Some(Gambit::DrawArtifact);
-        let mut added = rule.draws() + wills;
+        let mut added = rule.draws() + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
         for (id, count) in rule.gives() {
             let kind = place_of(&mut kinds, id)?;
             coming.extend(std::iter::repeat_n(kind, count as usize));
@@ -525,7 +548,8 @@ impl Position {
             units.push(newcomer(ctx.definition(id), Arrives::Beside)?);
         }
         add_those_left(engine, &mut units)?;
-        let could_replace = !us.deck.is_empty() && us.replaces_made < replaces_allowed(ctx, state, me);
+        let could_replace =
+            (!us.deck.is_empty() || artifacts.iter().any(|worn| worn.gives.reshuffles)) && us.replaces_made < replaces_allowed(ctx, state, me);
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
         if mana > most_mana {
             return Err("more mana than there can be".into());
@@ -548,12 +572,17 @@ impl Position {
             bloodbound,
             full_durability: rules.artifact_durability.into(),
             could_replace,
+            growth: Buff::default(),
+            last_spell: state.spells_cast.last().map(|&spell| state.card(spell).id),
             thrift_reaches: state.general(me).modifiers.iter().any(|m| m.active && thrift_of(m) == Some(true)),
         };
         let curses = |does: &Does| if let Does::Curse(damage) = does { Some(*damage) } else { None };
         let printed = position.units.iter().map(|unit| unit.traits.curse).find(|&damage| damage > 0);
         let given = position.does().find_map(|(_, does)| curses(does));
         position.curse = printed.or(given).unwrap_or(0);
+        let growth = position.does().find_map(|(_, does)| if let Does::Grow(buff) = does { Some(*buff) } else { None });
+        let already = position.units.iter().map(|unit| unit.traits.growth).find(|growth| *growth != Buff::default());
+        position.growth = already.or(growth).unwrap_or_default();
         let watches = |t: &Traits| t.later || t.mourns > 0;
         position.knows_end =
             !position.any_unit(|unit| watches(&unit.traits)) && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later);
@@ -592,6 +621,10 @@ impl Position {
     /// Whether that can be our Bloodbound Spell.
     pub fn thrift_for_bloodbound(&self) -> bool {
         self.thrift_reaches || self.has(|does| *does == Does::Thrift { bloodbound: true })
+    }
+    /// Whether the last spell can come back to the hand.
+    pub fn retrieves(&self) -> bool {
+        self.kinds.iter().any(|copies| copies.most > 0 && copies.rule.gambit == Some(Gambit::RetrieveSpell))
     }
     /// Whether a unit can be silenced.
     fn silences(&self) -> bool {
@@ -635,6 +668,12 @@ impl Position {
         let banners: i64 = self.worn.iter().map(|worn| worn.gives.banner).sum();
         let others = self.units.len() as i64;
         let spells: i64 = self.kinds.iter().filter(|copies| copies.rule.is_spell()).map(|copies| copies.most).sum();
+        let grown: i64 = self.does().filter(|(_, does)| matches!(does, Does::Grow(_))).map(|(copies, _)| copies.most).sum();
+        let grown = grown + i64::from(self.any_unit(|unit| unit.traits.growth != Buff::default()));
+        given.atk += grown * others * self.growth.atk;
+        given.hp += grown * others * self.growth.hp;
+        // Attack can become 1.
+        let least = i64::from(self.worn.iter().any(|worn| worn.gives.weakens));
         let summons = self.units.iter().filter(|unit| unit.arrives != Arrives::Already).count() as i64;
         for unit in &mut self.units {
             let t = &unit.traits;
@@ -644,7 +683,7 @@ impl Position {
                     + summons * part(&t.by_summons)
                     + spells * part(if unit.mine { &t.by_spells } else { &t.by_their_spells })
             };
-            unit.most_atk = unit.atk.max(unit.base.atk) + given.atk + grows(|buff| buff.atk);
+            unit.most_atk = unit.atk.max(unit.base.atk).max(least) + given.atk + grows(|buff| buff.atk);
             let grown = given.hp + grows(|buff| buff.hp);
             unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
             unit.most_atk += added * unit.most_hp;
@@ -669,6 +708,7 @@ impl Position {
         let mine = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| unit.mine && wanted(&unit.traits));
         let all = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| wanted(&unit.traits));
         let exchange = self.has(|does| *does == Does::Exchange);
+        let grows = |does: &Does| matches!(does, Does::Grow(_));
         let copies = self.has(|does| *does == Does::SourceBecomesCopy);
         let worn_blast = self.worn.iter().filter(|worn| worn.gives.blast).count();
         let blast = self.has(|does| *does == Does::Blast) || mine(|t| t.blast) || worn_blast > 0;
@@ -707,7 +747,10 @@ impl Position {
             return refuse("healing for a death, with something else that comes of it");
         }
         if all(|t| t.burns > 0) {
-            if all(|t| t.mourns > 0 || t.by_deaths != Buff::default()) || mine(|t| t.sirens > 0) {
+            if all(|t| t.mourns > 0 || t.teleports || t.by_deaths != Buff::default() || t.growth != Buff::default())
+                || self.has(grows)
+                || mine(|t| t.sirens > 0)
+            {
                 return refuse("damage for healing, with something else that comes of a death");
             }
             if all(|t| t.leaves_unit.is_some()) {
@@ -724,7 +767,11 @@ impl Position {
         }
         if self.spawned().is_some() {
             let twice = blast || self.has(|does| matches!(does, Does::Ready | Does::Blast));
-            let moves = exchange || copies || cursed + curses > 0 || self.worn.iter().any(|worn| worn.gives.leads || worn.gives.backed != 0);
+            let moves = exchange
+                || copies
+                || all(|t| t.teleports)
+                || cursed + curses > 0
+                || self.worn.iter().any(|worn| worn.gives.leads || worn.gives.backed != 0);
             // The two could want the same tile.
             let leaves = theirs(|t| t.leaves_unit.is_some());
             if twice || moves || leaves {
@@ -866,11 +913,20 @@ impl Position {
             let does_more = |unit: &Unit| {
                 let t = &unit.traits;
                 let swaps = self.kinds.iter().any(|copies| copies.rule.id == unit.id && copies.rule.does().any(|does| *does == Does::SwapWithSource));
-                t.leaves.is_some() || t.leaves_unit.is_some() || t.curse > 0 || t.wills > 0 || t.sirens > 0 || t.returns.is_some() || swaps
+                t.leaves.is_some()
+                    || t.leaves_unit.is_some()
+                    || t.curse > 0
+                    || t.wills > 0
+                    || t.sirens > 0
+                    || t.teleports
+                    || t.returns.is_some()
+                    || swaps
             };
-            let watches = |t: &Traits| t.mourns > 0 || t.burns > 0 || t.by_deaths != Buff::default() || t.by_summons != Buff::default();
+            let watches = |t: &Traits| {
+                t.mourns > 0 || t.burns > 0 || t.by_deaths != Buff::default() || t.growth != Buff::default() || t.by_summons != Buff::default()
+            };
             let mut frail = self.units.iter().filter(is_frail).peekable();
-            if frail.peek().is_some() && all(watches) || frail.any(does_more) {
+            if frail.peek().is_some() && (all(watches) || self.has(grows)) || frail.any(does_more) {
                 return refuse("a minion that dies as it arrives, with something that hasn't been tried");
             }
         }
@@ -910,6 +966,43 @@ impl Position {
         }
         if self.can_thrift() && all(|t| t.forges || t.forges_once) {
             return refuse("spells made cheaper in two ways");
+        }
+        let growths: i64 = self.does().filter(|(_, does)| grows(does)).map(|(copies, _)| copies.most).sum();
+        if growths + self.units.iter().filter(|unit| unit.traits.growth != Buff::default()).count() as i64 > 1 {
+            return refuse("more than one card that gives something for each death");
+        }
+        if (growths > 0 || all(|t| t.growth != Buff::default())) && (exchange || copies) {
+            return refuse("something for each death, with copies or units that change sides");
+        }
+        let teleports = self.units.iter().filter(|unit| unit.traits.teleports).count();
+        if teleports > 1 {
+            return refuse("two units that bring a General where they die");
+        }
+        if teleports > 0 {
+            let goes = |rule: &Rule| rule.does().any(|does| *does == Does::GeneralGoes) && rule.does().any(|does| matches!(does, Does::Damage(_)));
+            let turns = self.has(|does| matches!(does, Does::Rotate(_))) || self.kinds.iter().any(|copies| goes(&copies.rule));
+            if exchange || copies || turns || all(|t| t.restless || t.joined) {
+                return refuse("a unit that brings a General where it dies, with something else that moves units");
+            }
+        }
+        if self.worn.iter().any(|worn| worn.gives.weakens) {
+            let from_health = all(|t| t.bonded) || self.has(|does| matches!(does, Does::AttackFollowsHealth | Does::HealthBecomesAttack));
+            if from_health || exchange || copies || theirs(|t| t.infiltrates > 0 || t.infiltrates_twice) {
+                return refuse("attack that becomes 1, with something else that changes it");
+            }
+            // Which of the two counts would depend on what came first.
+            if self.worn.iter().any(|worn| worn.gives.weakens_generals) && self.theirs.iter().any(|worn| worn.gives.atk != 0) {
+                return refuse("attack that becomes 1, for a General with an artifact that gives some");
+            }
+        }
+        if self.worn.iter().any(|worn| worn.gives.reshuffles) {
+            let draws = self.kinds.iter().any(|copies| copies.rule.draws() > 0) || self.fetches() || self.has(|does| *does == Does::Scholar);
+            if draws || mine(|t| t.wills > 0 || t.scholar) {
+                return refuse("an artifact that goes to the deck, with cards that are drawn");
+            }
+        }
+        if self.retrieves() && self.bloodbound.is_some() {
+            return refuse("a spell that comes back, with a Bloodbound Spell");
         }
         const MOST_WORN: usize = 3; // the next takes the place of the oldest
         if self.worn.len() > MOST_WORN {

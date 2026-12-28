@@ -985,6 +985,8 @@ fn puzzles_two_rules_away_are_won() {
         ("parity", "BeginnerMagmarChallenge4", FIRST),
         ("parity", "BeginnerRangedChallenge1", FIRST),
         ("parity", "BeginnerSonghaiChallenge1", FIRST),
+        ("duelyst2", "BeginnerAbyssianChallenge5", SECOND),
+        ("duelyst2", "BeginnerVetruvianChallenge4", SECOND),
         ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
@@ -1290,6 +1292,71 @@ fn luring_those_with_ranged_is_the_same() {
     let board = [(WIND_STOPPER, 2, 5, 2), (ROGUE_WARDEN, 1, 2, 3), (ROGUE_WARDEN, 1, 3, 1), (SHIELDMASTER, 2, 2, 1), (TIGER, 2, 6, 2)];
     let other = [(WIND_STOPPER, 2, 3, 2), (WIND_STOPPER, 2, 5, 2), (ROGUE_WARDEN, 1, 2, 3), (WIND_STOPPER, 1, 0, 0), (ROGUE_WARDEN, 2, 6, 4)];
     all_the_same(vec![(small((8, 4, 20), &[], &board), FIRST), (small((8, 4, 20), &[EPHEMERAL_SHROUD, EPHEMERAL_SHROUD], &other), FIRST)]);
+}
+const SIPHON_ENERGY: u32 = 20440; // silences
+const REAPER: u32 = 379; // Reaper of the Nine Moons
+const TIGER2: u32 = 11162; // 3 attack, 2 health, can act at once
+/// Reaper of the Nine Moons brings the General of the other side to where it dies, unless it is silenced.
+#[test]
+fn a_general_that_goes_where_a_unit_dies_is_the_same() {
+    const GRASP_OF_AGONY: u32 = 20469;
+    let board = |mine: u8| [(REAPER, mine, 4, 2), (TIGER2, 3 - mine, 5, 2), (TIGER2, 3 - mine, 5, 3)];
+    all_the_same(vec![
+        // The cursed one dies together with the Reaper, near its General or far from it.
+        (small2((6, 2, 20), &[GRASP_OF_AGONY], &board(1)), SECOND),
+        (small2((8, 4, 20), &[GRASP_OF_AGONY], &board(1)), SECOND),
+        (small2((8, 4, 20), &[GRASP_OF_AGONY], &board(2)), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY], &board(1)), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY], &board(2)), SECOND),
+    ]);
+}
+/// Deathfire Crescendo, also for a unit that was silenced before, and lost by silence after it.
+#[test]
+fn something_for_each_death_is_the_same() {
+    const DEATHFIRE_CRESCENDO: u32 = 20462;
+    let board = [(TIGER2, 1, 2, 2), (TIGER2, 1, 3, 3), (TIGER2, 2, 3, 2), (TIGER2, 2, 4, 3)];
+    let puzzle = small2((8, 4, 20), &[DEATHFIRE_CRESCENDO, SIPHON_ENERGY, SIPHON_ENERGY], &board);
+    // An enemy Sunstone Templar takes it away as it dies.
+    const SUNSTONE_TEMPLAR: u32 = 10;
+    const CRESCENDO: u32 = 20133;
+    let mut silenced = small((8, 4, 20), &[CRESCENDO], &[(SUNSTONE_TEMPLAR, 2, 3, 2), (SHIELDMASTER, 1, 2, 2), (TIGER, 1, 2, 3)]);
+    silenced.position.board[0].health = Some(1);
+    all_the_same(vec![(puzzle, SECOND), (silenced, FIRST)]);
+}
+/// What our General hurts has 1 attack or is stunned, before it strikes back. Whoever had none before still doesn't.
+#[test]
+fn weakening_whoever_is_hurt_is_the_same() {
+    const HEXBLADE: u32 = 30109; // also for Generals
+    const POISON_HEXBLADE: u32 = 30011;
+    const WINTERBLADE: u32 = 30019;
+    const FROST_WELL: u32 = 589;
+    const OWLBEAST_ADEPT: u32 = 11283; // grows with each spell
+    let worn = |puzzle: Puzzle, id: u32| {
+        let mut puzzle = puzzle;
+        puzzle.position.players[0].artifacts = serde_json::from_value(json!([{"id": id, "durability": 1}])).unwrap();
+        puzzle
+    };
+    let board = [(OWLBEAST_ADEPT, 2, 3, 2), (FROST_WELL, 2, 2, 3), (TIGER2, 1, 2, 4)];
+    let hexed = worn(small2((2, 1, 20), &[SIPHON_ENERGY], &board), HEXBLADE);
+    let first = [(TIGER, 2, 2, 2), (SHIELDMASTER, 2, 3, 1), (TIGER, 1, 3, 3)];
+    let poisoned = worn(small((2, 1, 20), &[HORN_OF_THE_FORSAKEN], &first), POISON_HEXBLADE);
+    let frozen = worn(small((2, 1, 20), &[], &first), WINTERBLADE);
+    all_the_same(vec![(hexed, SECOND), (poisoned, FIRST), (frozen, FIRST)]);
+}
+/// Alcuin Loremaster brings back the last spell, not an artifact or a unit, and Staff of Y'kir goes to the deck as it breaks.
+#[test]
+fn a_spell_that_comes_back_is_the_same() {
+    const ALCUIN_LOREMASTER: u32 = 11179;
+    const STAFF_OF_YKIR: u32 = 30107;
+    const AURORAS_TEARS: u32 = 20444;
+    let mut puzzle = small2((3, 2, 20), &[ALCUIN_LOREMASTER, ALCUIN_LOREMASTER, STAFF_OF_YKIR, AURORAS_TEARS, SIPHON_ENERGY], &[(TIGER2, 2, 2, 3)]);
+    puzzle.position.players[0].artifacts = serde_json::from_value(json!([{"id": STAFF_OF_YKIR, "durability": 1}])).unwrap();
+    // Hurt as it arrives, it dies, but still brings the spell back and takes the mana.
+    const ALCUIN: u32 = 10304;
+    const FLASH_REINCARNATION: u32 = 20112;
+    const MANA_TILE: u32 = 40001;
+    let frail = small((8, 4, 20), &[FLASH_REINCARNATION, ALCUIN], &[(MANA_TILE, 0, 2, 2)]);
+    all_the_same(vec![(puzzle, SECOND), (frail, FIRST)]);
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]

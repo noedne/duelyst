@@ -41,6 +41,8 @@ pub struct Seen {
     pub flash: bool,
     /// Whether our next spell is.
     pub thrift: bool,
+    /// The spell that was cast last.
+    pub last: Option<u32>,
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct SeenUnit {
@@ -53,8 +55,9 @@ pub struct SeenUnit {
     pub can_move: bool,
     pub can_attack: bool,
     /// Blast, Flying, attack that follows health, no fear of Generals, no fear of anyone, a card for each blow, another round to come, and
-    /// a card still to be made cheaper, a curse, a stun, double damage to minions, and no damage to Generals.
-    pub given: [bool; 12],
+    /// a card still to be made cheaper, a curse, a stun, double damage to minions, no damage to Generals, and something
+    /// for each death.
+    pub given: [bool; 13],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -162,6 +165,15 @@ impl Game<'_> {
         }
     }
 
+    fn last_spell(&self, values: &[i64], after: usize) -> Option<u32> {
+        let spells = || self.position.kinds.iter().enumerate().filter(|(_, copies)| copies.rule.is_spell());
+        let of = |lits: &[Lit]| spells().find(|(kind, _)| lits[*kind].value(values)).map(|(_, copies)| copies.rule.id);
+        if self.position.retrieves() {
+            return of(&self.states[after].last);
+        }
+        self.steps[..after].iter().rev().find_map(|step| of(&step.plays)).or(self.position.last_spell)
+    }
+
     /// What a solution says of the state after so many steps.
     pub fn outcome(&self, values: &[i64], after: usize) -> Outcome {
         let s = &self.states[after];
@@ -203,6 +215,7 @@ impl Game<'_> {
                         is(s.stunned[u]),
                         is(s.doubles[u]),
                         is(s.harmless[u]),
+                        is(s.grows[u]) || unit.traits.by_deaths != Buff::default() && !is(s.silenced[u]),
                     ],
                 }
             })
@@ -220,6 +233,7 @@ impl Game<'_> {
             theirs: sorted(s.theirs.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
             flash: is(s.flash),
             thrift: is(s.thrift),
+            last: self.last_spell(values, after),
         })
     }
 }
@@ -263,6 +277,7 @@ impl Position {
                         t.stunned,
                         t.doubles,
                         t.harmless,
+                        t.by_deaths != Buff::default() || t.growth != Buff::default(),
                     ]
                 },
             })
@@ -277,6 +292,7 @@ impl Position {
             theirs: sorted(self.theirs.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
             flash: self.units[self.general].traits.flash,
             thrift: self.units[self.general].traits.thrift,
+            last: self.last_spell,
         }
     }
 }
