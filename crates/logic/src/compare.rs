@@ -57,10 +57,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                     break;
                 }
             };
-            let mut theirs = orders(engine, &state)?;
-            if !position.knows_end {
-                theirs.remove(&Order::End);
-            }
+            let mut theirs = orders(engine, &state, position.knows_end)?;
             let ours = after_line(&position, &[], &[])?;
             tally.positions += 1;
             if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
