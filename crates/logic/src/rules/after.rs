@@ -65,6 +65,7 @@ impl Game<'_> {
         let flying = self.gained(&s.flying, &c.flying, &c);
         let bonded = self.gained(&s.bonded, &c.bonded, &c);
         let unafraid = self.gained(&s.unafraid, &c.unafraid, &c);
+        let immune = self.gained(&s.immune, &c.immune, &c);
         let scholar = self.gained(&s.scholar, &c.scholar, &c);
         let cursed = self.gained(&s.cursed, &c.cursed, &c);
         let stunned = self.gained(&s.stunned, &c.stunned, &c);
@@ -94,6 +95,7 @@ impl Game<'_> {
             self.model.and([is, !dispelled[p]])
         });
         let creep = deaths.creep;
+        let maybe = std::array::from_fn(|p| self.model.or([s.maybe[p], c.maybe[p]]));
         State {
             on,
             live,
@@ -107,6 +109,7 @@ impl Game<'_> {
             flying,
             bonded,
             unafraid,
+            immune,
             silenced,
             scholar,
             cursed,
@@ -123,6 +126,7 @@ impl Game<'_> {
             used,
             creep,
             durability,
+            maybe,
             theirs,
             flash,
         }
@@ -258,6 +262,7 @@ impl Game<'_> {
                         }
                     }
                     Arrives::LeftBy { unit } => m.implies(&[arrives, s.on[unit][p]], [place[p]]),
+                    Arrives::Beside => m.any([!arrives, !place[p], c.maybe[p]]),
                     Arrives::Already => {}
                 }
             }
@@ -294,6 +299,12 @@ impl Game<'_> {
         let died: Vec<Lit> = died.collect();
         gone.into_iter().enumerate().filter(|(_, gone)| *gone != FALSE).for_each(|(u, gone)| c.killed[u].push(gone));
         let mut damage = std::mem::take(&mut c.damage);
+        for u in (0..units).filter(|&u| s.immune[u] != FALSE) {
+            // Silence comes before the damage of the same card.
+            let hush = m.or(c.silenced[u].iter().copied());
+            let hurts = m.or([!s.immune[u], hush]);
+            damage[u] = m.when(hurts, &damage[u]);
+        }
         let mut relief = [Sum::default(), Sum::default()];
         let mut hits = Sum::default();
         let mut grief = Sum::default();

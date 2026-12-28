@@ -184,6 +184,7 @@ fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) 
             match wins(engine, start, &line) {
                 Ok(true) => println!("The engine agrees."),
                 Ok(false) => println!("{}", if luck == Luck::None { "THE ENGINE SAYS IT DOESN'T WIN" } else { "It needs luck." }),
+                Err(why) if luck == Luck::Chosen => println!("It needs luck, or the engine refuses it: {why}"),
                 Err(why) => println!("THE ENGINE REFUSES: {why}"),
             }
         }

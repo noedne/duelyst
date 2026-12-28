@@ -48,9 +48,9 @@ pub struct SeenUnit {
     pub max_hp: i64,
     pub can_move: bool,
     pub can_attack: bool,
-    /// Blast, Flying, attack that follows health, no fear of Generals, a card for each blow, another round to come, and
+    /// Blast, Flying, attack that follows health, no fear of Generals, no fear of anyone, a card for each blow, another round to come, and
     /// a card still to be made cheaper, a curse, a stun, double damage to minions, and no damage to Generals.
-    pub given: [bool; 11],
+    pub given: [bool; 12],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -188,6 +188,7 @@ impl Game<'_> {
                         is(s.flying[u]),
                         is(s.bonded[u]),
                         is(s.unafraid[u]),
+                        is(s.immune[u]),
                         is(s.scholar[u]),
                         mine && !is(s.attacked[u]) && is(s.again[u]) && !(unit.traits.infiltrates_twice && is(s.silenced[u])),
                         mine && is(s.fresh[u]) && !is(s.silenced[u]),
@@ -246,6 +247,7 @@ impl Position {
                         t.flying,
                         t.bonded,
                         t.unafraid,
+                        t.immune,
                         t.scholar,
                         unit.mine && !unit.attacked && unit.again,
                         unit.fresh,

@@ -60,6 +60,8 @@ pub struct Traits {
     pub bonded: bool,
     /// Generals can't hurt it by attacking or striking back.
     pub unafraid: bool,
+    /// Nothing hurts it.
+    pub immune: bool,
     /// Something happens when it moves, for whatever reason. Only known as long as it never does.
     pub restless: bool,
     /// What a minion can't take goes to its General.
@@ -168,6 +170,8 @@ pub enum Pick {
         side: Side,
         generals: bool,
         race: Option<u32>,
+        /// Only this card.
+        only: Option<u32>,
         near: Option<Beside>,
         /// None of those that could be chosen has less attack.
         weakest: bool,
@@ -206,6 +210,12 @@ pub enum Does {
     Damage(i64),
     Heal(i64),
     Buff(Buff),
+    /// Only for those of this tribe, or only for all others.
+    BuffTribe {
+        race: u32,
+        others: bool,
+        buff: Buff,
+    },
     /// Our General has this attack and health in place of its own, and is healed completely.
     Rebase(Buff),
     /// Attack for each artifact that our General wears.
@@ -245,6 +255,7 @@ pub enum Does {
     AttackFollowsHealth,
     Fly,
     Unafraid,
+    Immune,
     /// Next to our General it draws a card for each blow.
     Scholar,
     /// Damage to its neighbours on its own side when it dies.
@@ -297,6 +308,8 @@ pub struct Artifact {
     pub heals: i64,
     /// It doesn't wear down in our own turn.
     pub safe: bool,
+    /// A unit comes next to its General, by chance where, whenever that does damage.
+    pub spawns: Option<u32>,
     /// It does something as a turn starts or ends, which isn't known.
     pub later: bool,
 }
@@ -314,6 +327,27 @@ pub struct Rule {
     pub gambit: Option<Gambit>,
 }
 impl Rule {
+    /// Whether it makes a difference which units are near something, or on which half of the board.
+    pub fn looks_around(&self) -> bool {
+        let gambit = match self.gambit {
+            Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_) | Gambit::DispelNearby) => true,
+            Some(Gambit::Buff { near, .. }) => near,
+            _ => false,
+        };
+        let around = |does: &Does| {
+            matches!(
+                does,
+                Does::DamageAround(_)
+                    | Does::Dispel(_)
+                    | Does::Rotate(_)
+                    | Does::SummonInFrontOfEnemies(_)
+                    | Does::ToFrontOfGeneral
+                    | Does::ToBehindGeneral
+            )
+        };
+        let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some());
+        gambit || self.does().any(around) || self.stages.iter().any(half)
+    }
     /// What it summons, and how many times at most.
     pub fn summons(&self) -> Option<(u32, usize)> {
         let times = 1 + self.does().filter(|does| **does == Does::SummonAgain).count();
@@ -485,6 +519,7 @@ impl Traits {
             T::ModifierFlying if buff.get(Stat::Speed) == Some(14) => self.flying = true,
             T::ModifierAttackEqualsHealth if !self.bonded => self.bonded = true,
             T::ModifierImmuneToDamageByGeneral => self.unafraid = true,
+            T::ModifierImmuneToDamage => self.immune = true,
             T::ModifierMyMoveWatchAnyReasonApplyModifiers => self.restless = true,
             T::ModifierDealDamageWhileAttackingWatchTrampleGeneral => self.trample = true,
             T::ModifierMyAttackWatchDamageJoinedEnemiesAndSwapPositions => self.joined = true,
@@ -570,7 +605,7 @@ impl Traits {
             T::Modifier if spec.fixed == [Stat::Speed] && buff.get(Stat::Speed) == Some(0) => return Ok(()),
             T::Modifier if spec.aura.is_some() && self.emboldens.is_none() => self.emboldens = Some(emboldened(spec)?),
             // Its stats are part of the unit's.
-            T::Modifier => {
+            T::Modifier | T::ModifierWraithlingFury => {
                 if spec.aura.is_some() || !spec.gives.is_empty() {
                     return Err("an ability that gives others something".into());
                 }
@@ -639,7 +674,12 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
     // Naming every field makes the compiler ask about a new one.
     let UnitFilter { side, generals, only, except, max_atk, max_cost, race, .. } = filter;
     let UnitFilter { carrying, having, having_kind, damaged, not_battle_pet, on_enemy_half, not_race, token_or, .. } = filter;
-    let has_more = only.is_some() || except.is_some() || max_cost.is_some() || carrying.is_some() || having.is_some();
+    let only = match only.as_deref() {
+        None => None,
+        Some([one]) => Some(*one),
+        Some(_) => return Err(format!("a target of {filter:?}")),
+    };
+    let has_more = except.is_some() || max_cost.is_some() || carrying.is_some() || having.is_some();
     let has_more = has_more || having_kind.is_some_and(|kind| kind != T::ModifierRanged) || damaged.is_some() || *on_enemy_half || not_race.is_some();
     let _ = not_battle_pet; // a position with one is refused
     if has_more || token_or.is_some() {
@@ -662,6 +702,7 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
         side: *side,
         generals: *generals,
         race: *race,
+        only,
         near,
         weakest: *weakest,
         most_atk: max_atk.map(i64::from),
@@ -735,7 +776,20 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             let When { side, minion, general, race, not_race, carrying, zeal } = when;
             of_a_general && *general && side.is_none() && !*minion && race.is_none() && not_race.is_none() && carrying.is_none() && !*zeal
         };
-        if let Some(when) = effect.when.as_ref().filter(|when| !is_sure(when)) {
+        let mut tribe = None;
+        if let (Some(When { side: None, minion: false, general: false, race, not_race, carrying: None, zeal: false }), Pick::Unit { .. }) =
+            (&effect.when, &pick)
+        {
+            tribe = match (race, not_race) {
+                (Some(race), None) => Some((*race, false)),
+                (None, Some(race)) => Some((*race, true)),
+                _ => None,
+            };
+            if tribe.is_some() && !matches!(effect.does, Effects::Apply { .. }) {
+                return Err(format!("{:?} for a tribe", effect.does));
+            }
+        }
+        if let Some(when) = effect.when.as_ref().filter(|when| tribe.is_none() && !is_sure(when)) {
             let When { side: wanted, minion, general, race, not_race, carrying, zeal } = when;
             let has_more = *minion || *general || race.is_some() || not_race.is_some() || carrying.is_some() || *zeal;
             side = wanted
@@ -758,7 +812,13 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                             let one = |stat: Stat| spec.buff_of(stat).map(i64::from).ok_or("a stat that is replaced by nothing");
                             Does::Rebase(Buff { atk: one(Stat::Atk)?, hp: one(Stat::MaxHp)? })
                         }
-                        T::Modifier => Does::Buff(buff_of(spec)?),
+                        T::Modifier => match tribe {
+                            None => Does::Buff(buff_of(spec)?),
+                            Some((race, others)) => Does::BuffTribe { race, others, buff: buff_of(spec)? },
+                        },
+                        other if tribe.is_some() => return Err(format!("giving {other:?} to a tribe")),
+                        T::ModifierWraithlingFury => Does::Buff(buff_of(spec)?),
+                        T::ModifierImmuneToDamage => Does::Immune,
                         T::ModifierSilence => Does::Silence,
                         T::ModifierStunned | T::ModifierStunnedVanar => Does::Stun,
                         T::ModifierCannotDamageGenerals if spec.removable == Some(false) => Does::Harmless,
@@ -813,7 +873,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     if group.is_some() {
         let is_simple = |does: &Does| match does {
             Does::Damage(_) | Does::Heal(_) | Does::Buff(_) | Does::Ready | Does::Stun => true,
-            Does::Flash | Does::Rebase(_) | Does::BuffPerArtifact(_) | Does::Double => of_our_general,
+            Does::Flash | Does::Rebase(_) | Does::BuffPerArtifact(_) | Does::Double | Does::Immune => of_our_general,
             Does::Draw(_) => of_a_general,
             Does::DamageAround(_) => of_their_general,
             _ => false,
@@ -924,6 +984,7 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
             artifact.atk += buff.atk;
         }
         T::ModifierKillWatchHealSelf => artifact.heals += i64::from(spec.amt()),
+        T::ModifierDealDamageWatchSpawnEntity if artifact.spawns.is_none() && spec.count.unwrap_or(1) == 1 => artifact.spawns = Some(spec.summons()),
         T::ModifierBlastAttack if !artifact.blast => artifact.blast = true,
         T::ModifierBackstab => artifact.backstab += i64::from(spec.backstab_bonus),
         T::ModifierSituationalBuffSelfIfUnitBehind => {
@@ -956,7 +1017,7 @@ fn read_artifact(card: &Definition) -> Known<Rule> {
 fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
     for (place, stage) in stages.iter().enumerate() {
         let before = &stages[..place];
-        let is_buff = |does: &Does| matches!(does, Does::Buff(_) | Does::Draw(_));
+        let is_buff = |does: &Does| matches!(does, Does::Buff(_) | Does::BuffTribe { .. } | Does::Draw(_));
         // Who of ours dies first makes no difference to which enemy can be chosen.
         let kills_ours = |stage: &Stage| stage.does == [Does::Kill] && matches!(stage.pick, Pick::Unit { side: Side::Ally, .. });
         match &stage.pick {
@@ -1011,7 +1072,17 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
             return Err("swapping with something other than the first choice".into());
         }
         let is_large = |does: &&Does| {
-            !matches!(does, Does::Buff(_) | Does::Draw(_) | Does::PutInHand(_) | Does::Heal(_) | Does::DamageAround(_) | Does::Harmless | Does::Stun)
+            !matches!(
+                does,
+                Does::Buff(_)
+                    | Does::BuffTribe { .. }
+                    | Does::Draw(_)
+                    | Does::PutInHand(_)
+                    | Does::Heal(_)
+                    | Does::DamageAround(_)
+                    | Does::Harmless
+                    | Does::Stun
+            )
         };
         if stage.does.iter().filter(is_large).count() > 1 {
             return Err(format!("{:?} at once", stage.does));

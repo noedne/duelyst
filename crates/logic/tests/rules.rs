@@ -131,7 +131,7 @@ fn answer(puzzle: &Puzzle, cards: &str, health: i32, luck: Luck) -> (Status, boo
     let answer =
         solve(&game.model.bytes(), Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual })
             .unwrap();
-    let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &game.line(values)).unwrap());
+    let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &game.line(values)) == Ok(true));
     (answer.status, is_won)
 }
 #[test]
@@ -978,7 +978,9 @@ fn what_artifacts_do_is_the_same() {
 fn puzzles_two_rules_away_are_won() {
     let puzzles = [
         ("parity", "BeginnerVetruvianChallenge2", FIRST),
+        ("parity", "BeginnerVanarChallenge2", FIRST),
         ("parity", "BeginnerVanarChallenge3", FIRST),
+        ("parity", "BeginnerAbyssianChallenge3", FIRST),
         ("parity", "BeginnerVanarChallenge4", FIRST),
         ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
@@ -1056,6 +1058,67 @@ fn attack_for_minions_and_damage_in_a_column_are_the_same() {
     column.position.players[0].spell_ready = true;
     let near = [(CRYSTAL_WISP, 1, 2, 2), (CRYSTAL_WISP, 1, 4, 2), (CRYSTAL_WISP, 2, 3, 3)];
     all_the_same(vec![(column, FIRST), (small2((5, 2, 20), &[RAZORBACK_2, PRIMUS_FIST], &near), SECOND)]);
+}
+const HORN_OF_THE_FORSAKEN: u32 = 30005;
+const SHIELDMASTER: u32 = 19027; // provokes
+const TIGER_CUB: u32 = 11113; // can act at once
+const TIGER: u32 = 10012;
+/// A Wraithling comes next to our General when that does damage, also where the attack has just killed someone.
+#[test]
+fn a_unit_that_comes_by_chance_is_the_same() {
+    const BLACK_SOLUS: u32 = 321; // grows with each Wraithling
+    const MANA_TILE: u32 = 40001;
+    let board = [(BLACK_SOLUS, 1, 4, 3), (TIGER_CUB, 2, 1, 1), (SHIELDMASTER, 2, 2, 2), (MANA_TILE, 0, 0, 2)];
+    let mut cornered = small((8, 4, 20), &[HORN_OF_THE_FORSAKEN], &[(SHIELDMASTER, 2, 0, 1), (SHIELDMASTER, 2, 1, 0), (SHIELDMASTER, 2, 1, 1)]);
+    (cornered.position.players[0].at.x, cornered.position.players[0].at.y) = (0, 0);
+    all_the_same(vec![(small((8, 4, 20), &[HORN_OF_THE_FORSAKEN, TIGER_CUB], &board), FIRST), (cornered, FIRST)]);
+}
+/// Our General can't get away from who provokes it. A Tiger Cub reaches the enemy only from next to a Wraithling on the
+/// right side of our General, so that isn't a win.
+#[test]
+fn a_win_doesnt_depend_on_where_a_unit_comes_by_chance() {
+    if is_missing() {
+        return;
+    }
+    let mut puzzle = small((6, 2, 2), &[HORN_OF_THE_FORSAKEN, TIGER_CUB], &[(SHIELDMASTER, 2, 0, 2)]);
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None).0, Status::Impossible);
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::Chosen), (Status::Solved, false));
+    // One tile nearer it doesn't need the Wraithling.
+    puzzle.position.players[1].at.x = 5;
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
+    // Our General makes room for the Tiger, but the Wraithling could take it.
+    let mut puzzle = small((0, 0, 3), &[], &[(TIGER, 2, 0, 1), (TIGER, 2, 1, 0), (TIGER_CUB, 2, 1, 1), (TIGER, 1, 3, 1)]);
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
+    puzzle.position.players[0].artifacts = serde_json::from_value(json!([{"id": HORN_OF_THE_FORSAKEN, "durability": 3}])).unwrap();
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None).0, Status::Impossible);
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::Chosen), (Status::Solved, false));
+}
+/// Nothing hurts it this turn, unless it is silenced. More attack for all, but more health only for a tribe.
+#[test]
+fn a_unit_that_nothing_hurts_is_the_same() {
+    const ELEMENTAL_FURY: u32 = 20137;
+    const PERMAFROST_SHIELD: u32 = 20135;
+    const CHROMATIC_COLD: u32 = 20494;
+    const BOUNDLESS_COURAGE: u32 = 20498;
+    const FROSTFIRE: u32 = 20496;
+    const CONCEALING_SHROUD: u32 = 20228;
+    const SNOWPIERCER: u32 = 30015;
+    const BOREAN_BEAR: u32 = 512; // of the tribe
+    const PHOENIX_FIRE: u32 = 20423;
+    const ABYSSIAN_STRENGTH: u32 = 20089; // only for Wraithlings
+    const WRAITHLING: u32 = 315;
+    const DEADLY: u32 = 117; // kills whatever it hurts
+    const TUSK_BOAR: u32 = 175;
+    let board = [(BOREAN_BEAR, 1, 2, 2), (TIGER, 1, 3, 3), (SHIELDMASTER, 2, 3, 2)];
+    let deadly = [(BOREAN_BEAR, 1, 2, 2), (WRAITHLING, 1, 3, 3), (DEADLY, 2, 3, 2)];
+    let boars = [(TUSK_BOAR, 1, 2, 2), (TUSK_BOAR, 2, 3, 2)];
+    all_the_same(vec![
+        (small((8, 4, 20), &[ELEMENTAL_FURY, PERMAFROST_SHIELD], &board), FIRST),
+        (small((8, 4, 20), &[CONCEALING_SHROUD, SNOWPIERCER], &board), FIRST),
+        (small((8, 4, 20), &[ELEMENTAL_FURY, ABYSSIAN_STRENGTH], &deadly), FIRST),
+        (small2((8, 4, 20), &[BOUNDLESS_COURAGE, CHROMATIC_COLD, FROSTFIRE], &boars), SECOND),
+        (small2((8, 4, 20), &[BOUNDLESS_COURAGE, PHOENIX_FIRE], &boars), SECOND),
+    ]);
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]
