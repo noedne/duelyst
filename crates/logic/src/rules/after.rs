@@ -273,7 +273,13 @@ impl Game<'_> {
         let m = &mut self.model;
         let gone = |u: usize| if position.units[u].traits.wall { &c.silenced[u][..] } else { &[] };
         let gone: Vec<Lit> = (0..units).map(|u| m.or(gone(u).iter().copied())).collect();
-        let died: Vec<Lit> = (0..units).map(|u| m.and([s.live[u], !live[u], !gone[u]])).collect();
+        // A silenced wall is taken away, which is no death, unless it only lived by the health that it was given.
+        let died = (0..units).map(|u| {
+            let spent = if gone[u] == FALSE { FALSE } else { m.is_at_least(&(s.max_hp[u].clone() - s.hp[u].clone()), position.units[u].base.hp) };
+            let stays = m.or([!gone[u], spent]);
+            m.and([s.live[u], !live[u], stays])
+        });
+        let died: Vec<Lit> = died.collect();
         gone.into_iter().enumerate().filter(|(_, gone)| *gone != FALSE).for_each(|(u, gone)| c.killed[u].push(gone));
         let mut damage = std::mem::take(&mut c.damage);
         let mut relief = [Sum::default(), Sum::default()];

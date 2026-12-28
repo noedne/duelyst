@@ -257,6 +257,20 @@ fn walls_and_stuns_are_the_same() {
         }
     });
 }
+/// Silence takes a wall away, and that is no death. But it is one if it lived only by the health that it was given.
+#[test]
+fn a_silenced_wall_without_health_dies() {
+    const BONECHILL_BARRIER: u32 = 525;
+    const SHADOW_WATCHER: u32 = 311; // grows when a minion dies
+    const SCIONS_SECOND_WISH: u32 = 20096;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const TIGER: u32 = 10012;
+    let board = [(BONECHILL_BARRIER, 1, 3, 2), (SHADOW_WATCHER, 1, 2, 2), (TIGER, 2, 4, 2)];
+    all_the_same(vec![
+        (small((8, 4, 20), &[SCIONS_SECOND_WISH, EPHEMERAL_SHROUD], &board), FIRST),
+        (small((8, 4, 20), &[EPHEMERAL_SHROUD], &board), FIRST),
+    ]);
+}
 /// A minion without attack doesn't strike back at a wall that stuns, so it isn't stunned. With some attack it is.
 #[test]
 fn who_doesnt_strike_back_isnt_stunned() {
