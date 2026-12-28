@@ -982,6 +982,7 @@ fn puzzles_two_rules_away_are_won() {
         ("parity", "BeginnerVanarChallenge3", FIRST),
         ("parity", "BeginnerAbyssianChallenge3", FIRST),
         ("parity", "BeginnerVanarChallenge4", FIRST),
+        ("parity", "BeginnerMagmarChallenge4", FIRST),
         ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
@@ -1167,6 +1168,55 @@ fn a_new_maximum_counts_for_healing() {
     let mut puzzle = small2((8, 4, 20), &[BOUNDED_LIFEFORCE], &[(BLOOD_SIREN, 1, 2, 2), (TUSK_BOAR, 2, 3, 2)]);
     (puzzle.position.players[0].health, puzzle.position.players[0].max_health) = (Some(3), Some(3));
     all_the_same(vec![(puzzle, SECOND)]);
+}
+/// Whenever a unit dies, a Bloodmoon Priestess brings a Wraithling by chance. The model stops there, unless the
+/// Priestess dies with it or is silenced, or the game is over.
+#[test]
+fn nothing_is_won_after_a_death_that_brings_a_unit() {
+    const PRIESTESS: u32 = 310;
+    const PLASMA_STORM: u32 = 20122;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const RITUAL_BANISHING: u32 = 20057;
+    const FLASH_REINCARNATION: u32 = 20112;
+    let board = [(PRIESTESS, 2, 3, 2), (TIGER, 2, 3, 3), (TIGER, 1, 2, 3), (SHIELDMASTER, 1, 2, 1)];
+    all_the_same(vec![
+        (small((8, 4, 20), &[PLASMA_STORM, EPHEMERAL_SHROUD], &board), FIRST),
+        (small((8, 4, 20), &[RITUAL_BANISHING, FLASH_REINCARNATION, TIGER_CUB], &board), FIRST),
+    ]);
+    if is_missing() {
+        return;
+    }
+    // Only a Tiger Cub's death makes room for our Tiger.
+    let blocked = |priestess: &[(u32, u8, i32, i32)]| {
+        let walls = [(TIGER, 2, 0, 1), (TIGER, 2, 1, 0), (TIGER_CUB, 2, 1, 1), (TIGER, 1, 3, 1)];
+        small((0, 0, 3), &[], &[&walls, priestess].concat())
+    };
+    assert_eq!(answer(&blocked(&[]), FIRST, 0, Luck::None), (Status::Solved, true));
+    let watched = blocked(&[(PRIESTESS, 2, 7, 2)]);
+    assert_eq!(answer(&watched, FIRST, 0, Luck::Chosen).0, Status::Impossible);
+    let (engine, start) = set_up(&watched, FIRST);
+    assert!(Position::read(&engine, &start).unwrap().loses_track());
+    // Silenced she brings nobody.
+    let mut near = blocked(&[(PRIESTESS, 2, 4, 0)]);
+    assert_eq!(answer(&near, FIRST, 0, Luck::None).0, Status::Impossible);
+    near.position.players[0].hand = vec![EPHEMERAL_SHROUD];
+    assert_eq!(answer(&near, FIRST, 0, Luck::None), (Status::Solved, true));
+}
+/// A Coiled Crawler takes the only artifact of the enemy General. With two it is by chance which.
+#[test]
+fn taking_an_artifact_away_is_the_same() {
+    const COILED_CRAWLER: u32 = 10957;
+    const SPECTRAL_BLADE: u32 = 30014;
+    const SNOWPIERCER: u32 = 30015;
+    let worn = |artifacts: serde_json::Value| {
+        let mut puzzle = small((3, 2, 12), &[COILED_CRAWLER], &[(TIGER, 1, 2, 1), (TIGER, 1, 3, 1)]);
+        puzzle.position.players[1].artifacts = serde_json::from_value(artifacts).unwrap();
+        puzzle
+    };
+    let blade = json!({"id": SPECTRAL_BLADE, "durability": 2});
+    all_the_same(vec![(worn(json!([blade])), FIRST)]);
+    let (engine, start) = set_up(&worn(json!([blade, {"id": SNOWPIERCER, "durability": 2}])), FIRST);
+    assert!(Position::read(&engine, &start).unwrap_err().contains("one of several artifacts"));
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]

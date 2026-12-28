@@ -561,6 +561,11 @@ impl Position {
     pub fn has(&self, wanted: impl Fn(&Does) -> bool) -> bool {
         self.does().any(|(_, does)| wanted(does))
     }
+    /// Whether something can happen after which the model doesn't know how it goes on. It leaves those lines out, so then it
+    /// can't say that there is no win.
+    pub fn loses_track(&self) -> bool {
+        self.any_unit(|unit| unit.traits.moons)
+    }
     /// The unit that comes when our General does damage.
     pub fn spawned(&self) -> Option<usize> {
         self.units.iter().position(|unit| unit.arrives == Arrives::Beside)
@@ -715,6 +720,9 @@ impl Position {
             && (cursed + curses > 0 || exchange || copies || all(|t| t.mourns > 0 || t.sirens > 0 || t.burns > 0 || t.trample || t.joined))
         {
             return refuse("a unit that nothing hurts, with something else that comes of damage");
+        }
+        if self.theirs.len() > 1 && self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::RemoveArtifact)) {
+            return refuse("one of several artifacts, by chance which");
         }
         // Each hit wears their artifacts down by itself.
         let hits = |rule: &Rule| {

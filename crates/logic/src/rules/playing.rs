@@ -36,6 +36,9 @@ impl Game<'_> {
         if rule.gambit == Some(Gambit::DrawArtifact) {
             c.fetches = self.model.or([c.fetches, play]);
         }
+        if rule.gambit == Some(Gambit::RemoveArtifact) {
+            c.strips = self.model.or([c.strips, play]);
+        }
         if rule.gambit == Some(Gambit::RefreshArtifacts) {
             c.refreshes = self.model.or([c.refreshes, play]);
         }
@@ -146,6 +149,13 @@ impl Game<'_> {
                 let there = match group.half {
                     None => TRUE,
                     Some(ours) => m.or((0..TILES).filter(|&p| is_on_half_of(ours, p)).map(|p| s.on[u][p])),
+                };
+                let there = match group.most_atk {
+                    Some(most) if play != FALSE => {
+                        let weak = m.is_at_least(&(Sum::from(most) - seen.atk[u].clone()), 0);
+                        m.and([there, weak])
+                    }
+                    _ => there,
                 };
                 let there = if group.column && u != self.position.enemy {
                     let mut in_column = |u: usize, x: i32| m.or((0..TILES).filter(|&p| xy(p).0 == x).map(|p| s.on[u][p]));

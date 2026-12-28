@@ -25,6 +25,8 @@ pub struct Tally {
     pub kinds: BTreeMap<String, usize>,
     /// Orders with more than one result.
     pub random: usize,
+    /// Orders after which the model doesn't know how it goes on.
+    pub unknown: usize,
     /// Only if that is asked for.
     pub coverage: Coverage,
     pub wrong: Vec<String>,
@@ -48,6 +50,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
         let (mut state, mut line, mut passed) = (start.clone(), Vec::new(), Vec::new());
         // Going through the line again takes longer, so each line does that at one place, soon or late.
         let again_at = 1 + pick(LONGEST);
+        let mut is_lost = false;
         let first = Position::read(engine, start)?;
         while began.elapsed() < time && tally.positions < positions {
             let position = match Position::read(engine, &state) {
@@ -59,6 +62,8 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
             };
             let mut theirs = orders(engine, &state, position.knows_end)?;
             let ours = after_line(&position, &[], &[])?;
+            let unknown: BTreeSet<Order> =
+                ours.iter().filter(|(_, outcomes)| outcomes.contains(&Outcome::Unknown)).map(|(order, _)| order.clone()).collect();
             tally.positions += 1;
             if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
                 tally.wrong.push(format!("after {line:?}\n  {why}"));
@@ -75,7 +80,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                 };
                 tally.coverage.look(&position, measure, &only_compared(ours), |other| after_line(other, &[], &[]).map(only_compared));
             }
-            if line.len() == again_at {
+            if line.len() == again_at && !is_lost {
                 if !first.knows_end {
                     theirs.remove(&Order::End); // what stood in the way has died since
                 }
@@ -107,6 +112,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
             let order = of_kind[pick(of_kind.len())];
             *tally.kinds.entry(wanted).or_default() += 1;
             line.push(order.clone());
+            is_lost |= unknown.contains(order);
             let next = &theirs[order];
             state = next[pick(next.len())].clone();
             if state.status == Over::Over {
@@ -183,6 +189,11 @@ fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BT
         }
         if wanted.len() < states.len() {
             continue; // it leads to something unknown
+        }
+        // The game goes on, but the model doesn't know how.
+        if ours[order] == [Outcome::Unknown] && wanted.iter().all(|outcome| matches!(outcome, Outcome::Goes(_))) {
+            tally.unknown += 1;
+            continue;
         }
         wanted.sort();
         wanted.dedup();

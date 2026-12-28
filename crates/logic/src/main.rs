@@ -102,6 +102,8 @@ fn settings(options: &Options) -> Settings {
     }
 }
 
+const LOSES_TRACK: &str = "without a death that brings units by chance";
+
 fn check_line(engine: &Engine, start: &GameState, options: &Options) {
     let position = Position::read(engine, start).unwrap_or_else(|why| fail(format!("not a position that the model knows: {why}")));
     let line = read_line(options.text("line").unwrap_or_else(|| fail("--line=... is missing"))).unwrap_or_else(|why| fail(why));
@@ -111,7 +113,8 @@ fn check_line(engine: &Engine, start: &GameState, options: &Options) {
         End::DoesNotWin => println!("THE LINE DOESN'T WIN for sure."),
         End::Stops(why) => println!("THE LINE CAN'T BE PLAYED, only the parts before this count: {why}"),
     }
-    let limits = if position.could_replace { "without luck, without replacing a card" } else { "without luck" };
+    let limits = [(true, "without luck"), (position.could_replace, "without replacing a card"), (position.loses_track(), LOSES_TRACK)];
+    let limits = limits.iter().filter(|(is, _)| *is).map(|(_, limit)| *limit).collect::<Vec<_>>().join(", ");
     println!("\"Needed\" means that there is no win with less of it, {limits}.");
     let began = Instant::now();
     let tell = |part: usize, verdict: &Verdict, took: f64| {
@@ -168,9 +171,13 @@ fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) 
         Status::Invalid => fail("CP-SAT doesn't accept the model"),
         Status::Unknown => println!("RESULT unknown after {took:.0} s"),
         Status::Impossible => {
-            let is_proof = luck == Luck::Chosen && steps >= enough && !position.could_replace;
-            let limits =
-                [(luck == Luck::None, "without luck"), (steps < enough, "in so few steps"), (position.could_replace, "without replacing a card")];
+            let is_proof = luck == Luck::Chosen && steps >= enough && !position.could_replace && !position.loses_track();
+            let limits = [
+                (luck == Luck::None, "without luck"),
+                (steps < enough, "in so few steps"),
+                (position.could_replace, "without replacing a card"),
+                (position.loses_track(), LOSES_TRACK),
+            ];
             let limits: Vec<&str> = limits.iter().filter(|(is, _)| *is).map(|(_, limit)| *limit).collect();
             println!("RESULT no win {}, in {took:.1} s", if is_proof { "at all".into() } else { limits.join(", ") });
         }
@@ -210,6 +217,7 @@ fn compare(engine: &Engine, start: &GameState, options: &Options) {
         all.positions += one.positions;
         all.orders += one.orders;
         all.random += one.random;
+        all.unknown += one.unknown;
         all.wrong.extend(one.wrong);
         one.kinds.into_iter().for_each(|(kind, count)| *all.kinds.entry(kind).or_default() += count);
         one.refused.into_iter().for_each(|(why, count)| *all.refused.entry(why).or_default() += count);
