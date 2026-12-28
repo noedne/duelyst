@@ -74,6 +74,8 @@ pub struct Traits {
     pub zeal: i64,
     pub by_attacking: Buff,
     pub by_deaths: Buff,
+    /// As `by_deaths`, but given after it was silenced.
+    pub growth: Buff,
     pub by_summons: Buff,
     /// For each spell of its own player, before that does anything, and for each of the other's.
     pub by_spells: Buff,
@@ -115,6 +117,8 @@ pub struct Traits {
     pub wills: i64,
     /// When it dies in our turn: damage to our General if it is theirs, and healing for ours if it is ours.
     pub sirens: i64,
+    /// When it dies, the General of the other side goes to its tile.
+    pub teleports: bool,
     /// A unit comes next to it, by chance where, whenever another dies. The model doesn't follow what comes after that.
     pub moons: bool,
     /// Damage to the enemies next to it whenever anyone is healed.
@@ -164,6 +168,8 @@ pub enum Gambit {
     RemoveArtifact,
     /// A random artifact from the deck.
     DrawArtifact,
+    /// The spell that was cast last, whoever did it.
+    RetrieveSpell,
     /// For our other minions, or only for those next to it.
     Buff {
         buff: Buff,
@@ -273,6 +279,8 @@ pub enum Does {
     Immune,
     /// Next to our General it draws a card for each blow.
     Scholar,
+    /// It gets this for each other minion that dies.
+    Grow(Buff),
     /// Damage to its neighbours on its own side when it dies.
     Curse(i64),
     /// It dies, and comes back as the turn ends: too late to do or to change anything.
@@ -331,6 +339,13 @@ pub struct Artifact {
     pub safe: bool,
     /// A unit comes next to its General, by chance where, whenever that does damage.
     pub spawns: Option<u32>,
+    /// The attack of each enemy minion that its General hurts becomes 1 at once, and that of a General too.
+    pub weakens: bool,
+    pub weakens_generals: bool,
+    /// Each enemy minion that its General hurts is stunned.
+    pub freezes: bool,
+    /// When it breaks, a card like it comes into the deck. Only known as long as nothing is drawn.
+    pub reshuffles: bool,
     /// It does something as a turn starts or ends, which isn't known.
     pub later: bool,
 }
@@ -646,6 +661,7 @@ impl Traits {
             T::ModifierSilence => self.silenced = true,
             T::ModifierWall => self.wall = true,
             T::ModifierDeathWatchSpawnEntity => self.moons = true,
+            T::ModifierDyingWishTeleportGeneral => self.teleports = true,
             T::ModifierStunWhenAttacked => self.chills = Some(Chills::Attackers),
             T::ModifierStunWhenDamaged => self.chills = Some(Chills::WhoeverHurtsIt),
             T::ModifierStunned | T::ModifierStunnedVanar => self.stunned = true,
@@ -689,6 +705,7 @@ impl Traits {
             | T::ModifierOpeningGambitRefreshArtifacts
             | T::ModifierOpeningGambitRemoveRandomArtifact
             | T::ModifierOpeningGambitDrawArtifactFromDeck
+            | T::ModifierOpeningGambitRetrieveMostRecentSpell
             | T::ModifierOpeningGambitPutCardInHand => {}
             other => return Err(format!("{other:?}")),
         }
@@ -884,6 +901,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         T::ModifierFlying if spec.buff_of(Stat::Speed) == Some(14) => Does::Fly,
                         T::ModifierImmuneToDamageByGeneral => Does::Unafraid,
                         T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => Does::Scholar,
+                        T::ModifierDeathWatchBuffSelf => Does::Grow(buffs_given(spec)?),
                         T::ModifierDyingWishDamageNearbyAllies if spec.amt() > 0 => Does::Curse(spec.amt().into()),
                         T::ModifierAttackEqualsHealth if spec.rebased == [Stat::Atk] => Does::AttackFollowsHealth,
                         other => return Err(format!("giving {other:?}")),
@@ -963,6 +981,7 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                 T::ModifierOpeningGambitDispel => Gambit::DispelNearby,
                 T::ModifierOpeningGambitRefreshArtifacts => Gambit::RefreshArtifacts,
                 T::ModifierOpeningGambitRemoveRandomArtifact => Gambit::RemoveArtifact,
+                T::ModifierOpeningGambitRetrieveMostRecentSpell => Gambit::RetrieveSpell,
                 T::ModifierOpeningGambitDrawArtifactFromDeck if spec.count.unwrap_or(1) == 1 => Gambit::DrawArtifact,
                 T::ModifierOpeningGambitDrawArtifactFromDeck => return Err("more than one artifact from the deck".into()),
                 T::ModifierOpeningGambitDamageInFront => Gambit::DamageInFront(spec.amt().into()),
@@ -1007,6 +1026,11 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     let airdrop = card.abilities.iter().any(|spec| spec.ty == T::ModifierAirdrop);
     Ok(Rule { id: card.id, name: card.name.clone(), is_unit, airdrop, artifact: None, cost: card.cost.into(), stages, gambit })
 }
+/// Whether it makes attack 1, and nothing else.
+fn weakens(spec: &ModifierSpec) -> bool {
+    let only = Stat::ALL.into_iter().all(|stat| spec.buff_of(stat) == (stat == Stat::Atk).then_some(1));
+    spec.ty == T::Modifier && only && spec.absolute == [Stat::Atk] && spec.rebased.is_empty() && spec.fixed.is_empty() && spec.aura.is_none()
+}
 /// Attack for our minions next to our General.
 fn banner_of(spec: &ModifierSpec) -> Known<i64> {
     let aura: &Aura = spec.aura.as_ref().ok_or("an artifact without an aura")?;
@@ -1044,6 +1068,12 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
         }
         T::ModifierKillWatchHealSelf => artifact.heals += i64::from(spec.amt()),
         T::ModifierDealDamageWatchSpawnEntity if artifact.spawns.is_none() && spec.count.unwrap_or(1) == 1 => artifact.spawns = Some(spec.summons()),
+        T::ModifierDealDamageWatchModifyTarget => match &spec.gives[..] {
+            [one] if one.ty == T::ModifierStunnedVanar && !one.also_generals => artifact.freezes = true,
+            [one] if weakens(one) => (artifact.weakens, artifact.weakens_generals) = (true, artifact.weakens_generals | one.also_generals),
+            _ => return Err(format!("an artifact with an unusual {:?}", spec.ty)),
+        },
+        T::ModifierOnRemoveShuffleIntoDeck => artifact.reshuffles = true,
         T::ModifierBlastAttack if !artifact.blast => artifact.blast = true,
         T::ModifierBackstab => artifact.backstab += i64::from(spec.backstab_bonus),
         T::ModifierSituationalBuffSelfIfUnitBehind => {

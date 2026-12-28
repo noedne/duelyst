@@ -37,6 +37,11 @@ impl Game<'_> {
         if rule.gambit == Some(Gambit::DrawArtifact) {
             c.fetches = self.model.or([c.fetches, play]);
         }
+        if rule.gambit == Some(Gambit::RetrieveSpell) {
+            for (kind, &last) in s.last.iter().enumerate() {
+                c.given[kind] += self.model.and([play, last]);
+            }
+        }
         if rule.gambit == Some(Gambit::RemoveArtifact) {
             c.strips = self.model.or([c.strips, play]);
         }
@@ -558,6 +563,7 @@ impl Game<'_> {
             Does::Immune => targets.iter().for_each(|&(u, is)| c.immune[u].push(is)),
             Does::Unafraid => targets.iter().for_each(|&(u, is)| c.unafraid[u].push(is)),
             Does::Scholar => targets.iter().for_each(|&(u, is)| c.scholar[u].push(is)),
+            Does::Grow(_) => targets.iter().for_each(|&(u, is)| c.grows[u].push(is)),
             Does::Ready => targets.iter().for_each(|&(u, is)| c.ready[u].push(is)),
             Does::Curse(_) => targets.iter().for_each(|&(u, is)| c.cursed[u].push(is)),
             Does::Kill | Does::Consume => targets.iter().for_each(|&(u, is)| c.killed[u].push(is)),

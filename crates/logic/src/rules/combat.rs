@@ -81,6 +81,8 @@ impl Game<'_> {
         let behind = self.behind(s, step, &reach);
         let blow = self.blow(s, seen, step, &reach, &hit, &behind, c);
         self.special_blows(s, seen, step, &reach, &hit, c);
+        let weaker = self.weaken(s, seen, step, &blow, c);
+        let seen = weaker.as_ref().unwrap_or(seen);
         let answers = self.answers(s, step, &reach, &hit, &behind);
         let strikes = self.strike_back(s, seen, step, &reach, &hit, &blow, &answers, &behind, c);
         self.spawn(s, step, &blow, live, c);
@@ -312,6 +314,40 @@ impl Game<'_> {
             }
         }
         Blow { force: blow, hurts }
+    }
+
+    /// What an artifact does to whoever our General hurts: before the answer, unlike a stun.
+    fn weaken(&mut self, s: &State, seen: &Seen, step: &Step, blow: &Blow, c: &mut Changes) -> Option<Seen> {
+        let (position, general) = (self.position, self.position.general);
+        let m = &mut self.model;
+        let mut works = |has: fn(&Artifact) -> bool| {
+            let each = position.worn.iter().zip(&s.durability).filter(|(worn, _)| has(&worn.gives));
+            let each: Vec<Lit> = each.map(|(_, left)| m.is_at_least(left, 1)).collect();
+            let any = m.or(each);
+            m.and([any, step.attacks[general]])
+        };
+        let (weakens, weakens_generals, freezes) =
+            (works(|gives| gives.weakens), works(|gives| gives.weakens_generals), works(|gives| gives.freezes));
+        if weakens == FALSE && freezes == FALSE {
+            return None;
+        }
+        let forceful = m.is_at_least(&blow.force, 1);
+        let mut seen = seen.clone();
+        for v in (0..position.units.len()).filter(|&v| blow.hurts[v] != FALSE) {
+            let is_general = position.units[v].general;
+            if !is_general {
+                c.stunned[v].push(m.and([freezes, blow.hurts[v], forceful]));
+            }
+            let is = m.and([if is_general { weakens_generals } else { weakens }, blow.hurts[v], forceful]);
+            if is != FALSE {
+                c.weakened[v].push(is);
+                // What others give it still counts. Whoever had none before doesn't strike back.
+                let armed = m.is_at_least(&seen.atk[v], 1);
+                let is = m.and([is, armed]);
+                seen.atk[v] += m.when(is, &(Sum::from(1) - s.atk[v].clone()));
+            }
+        }
+        Some(seen)
     }
 
     /// A blow that kills whatever it does, and one that draws a card.

@@ -45,6 +45,8 @@ pub struct State {
     pub immune: Vec<Lit>,
     pub silenced: Vec<Lit>,
     pub scholar: Vec<Lit>,
+    /// It has been given `Position::growth`.
+    pub grows: Vec<Lit>,
     pub cursed: Vec<Lit>,
     pub stunned: Vec<Lit>,
     /// Double damage to minions, whether silenced or not.
@@ -78,6 +80,8 @@ pub struct State {
     pub flash: Lit,
     /// Our next spell costs less.
     pub thrift: Lit,
+    /// By kind of card, whether it is the spell that was cast last. Only if that matters.
+    pub last: Vec<Lit>,
 }
 
 /// What can be chosen in a step.
@@ -158,6 +162,9 @@ struct Changes {
     unafraid: Vec<Vec<Lit>>,
     immune: Vec<Vec<Lit>>,
     scholar: Vec<Vec<Lit>>,
+    grows: Vec<Vec<Lit>>,
+    /// Whose attack becomes 1.
+    weakened: Vec<Vec<Lit>>,
     cursed: Vec<Vec<Lit>>,
     stunned: Vec<Vec<Lit>>,
     doubles: Vec<Vec<Lit>>,
@@ -326,6 +333,8 @@ impl<'a> Game<'a> {
             unafraid: vec![Vec::new(); units],
             immune: vec![Vec::new(); units],
             scholar: vec![Vec::new(); units],
+            grows: vec![Vec::new(); units],
+            weakened: vec![Vec::new(); units],
             cursed: vec![Vec::new(); units],
             stunned: vec![Vec::new(); units],
             doubles: vec![Vec::new(); units],
@@ -587,6 +596,7 @@ fn start(position: &Position) -> State {
         maybe: [FALSE; TILES],
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
+        grows: units.iter().map(|unit| (unit.traits.growth != Buff::default()).into()).collect(),
         cursed: units.iter().map(|unit| (unit.traits.curse > 0).into()).collect(),
         // A copy is as stunned as the other one is at that time.
         stunned: units.iter().map(|unit| (unit.traits.stunned && unit.arrives == Arrives::Already).into()).collect(),
@@ -605,5 +615,6 @@ fn start(position: &Position) -> State {
         theirs: position.theirs.iter().map(|worn| worn.durability.into()).collect(),
         flash: units[position.general].traits.flash.into(),
         thrift: units[position.general].traits.thrift.into(),
+        last: position.kinds.iter().map(|copies| (position.retrieves() && position.last_spell == Some(copies.rule.id)).into()).collect(),
     }
 }
