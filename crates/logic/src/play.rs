@@ -47,7 +47,7 @@ pub struct SeenUnit {
     pub can_attack: bool,
     /// Blast, Flying, attack that follows health, no fear of Generals, a card for each blow, another round to come, and
     /// a card still to be made cheaper, and a curse.
-    pub given: [bool; 8],
+    pub given: [bool; 9],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -156,7 +156,7 @@ impl Game<'_> {
         let mut units: Vec<SeenUnit> = units
             .map(|(u, unit)| {
                 let mine = is(s.mine[u]);
-                let ready = mine && !is(s.attacked[u]);
+                let ready = mine && !is(s.attacked[u]) && !is(s.stunned[u]);
                 SeenUnit {
                     at: s.on[u].iter().position(|&lit| is(lit)).expect("a place"),
                     id: unit.id,
@@ -164,7 +164,7 @@ impl Game<'_> {
                     atk: s.atk[u].value(values),
                     hp: s.hp[u].value(values),
                     max_hp: s.max_hp[u].value(values),
-                    can_move: ready && (!is(s.moved[u]) || is(s.again[u])),
+                    can_move: ready && !unit.traits.wall && (!is(s.moved[u]) || is(s.again[u])),
                     can_attack: ready,
                     given: [
                         is(s.blast[u]),
@@ -172,9 +172,10 @@ impl Game<'_> {
                         is(s.bonded[u]),
                         is(s.unafraid[u]),
                         is(s.scholar[u]),
-                        ready && is(s.again[u]),
+                        mine && !is(s.attacked[u]) && is(s.again[u]),
                         mine && is(s.fresh[u]) && !is(s.silenced[u]),
                         is(s.cursed[u]),
+                        is(s.stunned[u]),
                     ],
                 }
             })
@@ -208,11 +209,21 @@ impl Position {
                 atk: unit.atk,
                 hp: unit.hp,
                 max_hp: unit.max_hp,
-                can_move: unit.mine && (!unit.moved || unit.again) && !unit.attacked,
-                can_attack: unit.mine && !unit.attacked,
+                can_move: unit.mine && (!unit.moved || unit.again) && !unit.attacked && !unit.traits.stunned && !unit.traits.wall,
+                can_attack: unit.mine && !unit.attacked && !unit.traits.stunned,
                 given: {
                     let t = &unit.traits;
-                    [t.blast, t.flying, t.bonded, t.unafraid, t.scholar, unit.mine && !unit.attacked && unit.again, unit.fresh, t.curse > 0]
+                    [
+                        t.blast,
+                        t.flying,
+                        t.bonded,
+                        t.unafraid,
+                        t.scholar,
+                        unit.mine && !unit.attacked && unit.again,
+                        unit.fresh,
+                        t.curse > 0,
+                        t.stunned,
+                    ]
                 },
             })
         });

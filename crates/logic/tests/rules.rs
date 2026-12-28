@@ -224,6 +224,47 @@ fn abilities_that_stop_working_are_the_same() {
     same_as_the_engine(&small((8, 4, 20), &[SIPHON_ENERGY], &[(VALE_HUNTER, 2, 6, 2), (FIRE_SPITTER, 1, 3, 2)]), FIRST);
     same_as_the_engine(&small((8, 4, 20), &[SIPHON_ENERGY], &[(BLUETIP_SCORPION, 2, 4, 2), (TIGER, 1, 3, 2)]), FIRST);
 }
+/// Walls can't move, and go away when silenced, which isn't a death. Some stun whoever hits them, which matters to whoever
+/// has another attack.
+#[test]
+fn walls_and_stuns_are_the_same() {
+    // In both lists: a unit with Celerity, one that grows when something dies, one with Frenzy, two walls, and a spell
+    // that makes ready. The model takes no card of Duelyst II that silences.
+    const SIPHON_ENERGY: u32 = 20073;
+    type Ids = [u32; 6];
+    const ORIGINAL: Ids = [21, 311, 19040, 524, 525, 20086];
+    const DUELYST2: Ids = [73, 368, 11206, 590, 591, 20553];
+    std::thread::scope(|scope| {
+        for (ids, generals, silences, cards) in [(ORIGINAL, (1, 101), &[SIPHON_ENERGY][..], FIRST), (DUELYST2, (60, 161), &[], SECOND)] {
+            let [lion, vulture, mantis, spines, ice, focus] = ids;
+            let boards = [
+                vec![(lion, 1, 3, 2), (ice, 2, 4, 2), (spines, 2, 4, 3)],
+                vec![(mantis, 1, 3, 2), (ice, 2, 4, 2), (spines, 2, 4, 3)],
+                vec![(vulture, 1, 3, 2), (spines, 1, 2, 3), (ice, 2, 2, 2), (spines, 2, 2, 1)],
+            ];
+            for board in boards {
+                scope.spawn(move || {
+                    let mut puzzle = small((8, 4, 20), &[&[focus], silences].concat(), &board);
+                    (puzzle.position.players[0].general, puzzle.position.players[1].general) = generals;
+                    same_as_the_engine(&puzzle, cards);
+                });
+            }
+        }
+    });
+}
+/// Mask of Dominion: whoever stands behind our General follows it, but not a wall, nor a lion that the ice has stunned.
+#[test]
+fn walls_and_stunned_units_dont_follow() {
+    const MASK_OF_DOMINION: u32 = 30136;
+    const AZURITE_LION: u32 = 73;
+    const FRIGID_SPINES: u32 = 590;
+    const ICE_BARRIER: u32 = 591;
+    for behind in [AZURITE_LION, FRIGID_SPINES] {
+        let mut puzzle = small((8, 4, 20), &[MASK_OF_DOMINION], &[(behind, 1, 0, 2), (ICE_BARRIER, 2, 0, 3)]);
+        (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+        same_as_the_engine(&puzzle, SECOND);
+    }
+}
 #[test]
 fn cards_that_move_a_unit_are_the_same_without_room() {
     const BLINK: u32 = 20176;
