@@ -45,6 +45,7 @@ pub struct State {
     pub silenced: Vec<Lit>,
     pub scholar: Vec<Lit>,
     pub cursed: Vec<Lit>,
+    pub stunned: Vec<Lit>,
     /// Another round of moving and attacking to come.
     pub again: Vec<Lit>,
     /// It hasn't made a card cheaper yet.
@@ -132,6 +133,7 @@ struct Changes {
     unafraid: Vec<Vec<Lit>>,
     scholar: Vec<Vec<Lit>>,
     cursed: Vec<Vec<Lit>>,
+    stunned: Vec<Vec<Lit>>,
     killed: Vec<Vec<Lit>>,
     ready: Vec<Vec<Lit>>,
     silenced: Vec<Vec<Lit>>,
@@ -223,7 +225,17 @@ impl<'a> Game<'a> {
         let maybe = |m: &mut Model, can: bool| if can { m.lit() } else { FALSE };
         let mut step = Step {
             idle: m.lit(),
-            moves: (0..units).map(|u| maybe(m, s.mine[u] != FALSE && (s.moved[u] != TRUE || s.again[u] != FALSE) && s.attacked[u] != TRUE)).collect(),
+            moves: (0..units)
+                .map(|u| {
+                    maybe(
+                        m,
+                        !self.position.units[u].traits.wall
+                            && s.mine[u] != FALSE
+                            && (s.moved[u] != TRUE || s.again[u] != FALSE)
+                            && s.attacked[u] != TRUE,
+                    )
+                })
+                .collect(),
             attacks: (0..units).map(|u| maybe(m, s.mine[u] != FALSE && s.attacked[u] != TRUE)).collect(),
             target: (0..units).map(|u| maybe(m, seen.foe[u] != FALSE)).collect(),
             plays: self.position.kinds.iter().map(|copies| maybe(m, copies.most > 0)).collect(),
@@ -249,6 +261,7 @@ impl<'a> Game<'a> {
             unafraid: vec![Vec::new(); units],
             scholar: vec![Vec::new(); units],
             cursed: vec![Vec::new(); units],
+            stunned: vec![Vec::new(); units],
             killed: vec![Vec::new(); units],
             ready: vec![Vec::new(); units],
             silenced: vec![Vec::new(); units],
@@ -393,7 +406,7 @@ impl<'a> Game<'a> {
         let provokers = self.provokers(s);
         let m = &mut self.model;
         for (u, &moves) in step.moves.iter().enumerate() {
-            for need in [seen.own[u], !s.attacked[u]] {
+            for need in [seen.own[u], !s.attacked[u], !s.stunned[u]] {
                 m.implies(&[moves], [need]);
             }
             m.implies(&[moves], [!s.moved[u], s.again[u]]);
@@ -428,12 +441,13 @@ impl<'a> Game<'a> {
         if leads == FALSE {
             return;
         }
-        for u in (0..s.on.len()).filter(|&u| u != general) {
+        for u in (0..s.on.len()).filter(|&u| u != general && !self.position.units[u].traits.wall) {
             let mut each = Vec::new();
             for (p, q) in (0..TILES).filter_map(|p| beside(p, -1).map(|q| (p, q))) {
                 // None of our units provokes: see Position::check_mixtures().
                 let held = m.or(around(q).map(|r| provokers[r]));
                 let held = m.and([held, seen.own[u]]);
+                let held = m.or([held, s.stunned[u]]);
                 each.push(m.and([leads, s.on[general][p], s.on[u][q], !held]));
             }
             let follows = m.or(each);
@@ -462,6 +476,7 @@ fn start(position: &Position) -> State {
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
         cursed: units.iter().map(|unit| (unit.traits.curse > 0).into()).collect(),
+        stunned: units.iter().map(|unit| unit.traits.stunned.into()).collect(),
         again: units.iter().map(|unit| unit.again.into()).collect(),
         fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
         waiting: units.iter().map(|unit| unit.at.is_none().into()).collect(),

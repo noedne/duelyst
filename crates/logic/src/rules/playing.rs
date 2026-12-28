@@ -26,6 +26,12 @@ impl Game<'_> {
             for v in 0..self.count() {
                 let near = self.near_spot(s, step, play, v);
                 c.damage[v] += Sum::from(near) * amount;
+                if self.position.units[v].traits.chills == Some(Chills::WhoeverHurtsIt) {
+                    for &new in &self.position.kinds[kind].units {
+                        let stunned = self.model.and([near, c.arrives[new], !s.silenced[v]]);
+                        c.stunned[new].push(stunned);
+                    }
+                }
             }
         }
         let mut picks: Vec<Vec<Lit>> = Vec::new();

@@ -28,6 +28,15 @@ impl Buff {
     }
 }
 
+/// When a unit stuns those that hit it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Chills {
+    /// In the original: only who chooses to attack it.
+    Attackers,
+    /// In Duelyst II: whoever hurts it, also by striking back.
+    WhoeverHurtsIt,
+}
+
 /// What a unit's abilities do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Traits {
@@ -73,6 +82,12 @@ pub struct Traits {
     pub leaves: Option<u32>,
     /// It does something as the turn ends, which isn't known. That only matters to a win that comes then.
     pub later: bool,
+    /// It can't move, and goes away when silenced, which isn't a death.
+    pub wall: bool,
+    /// It stuns a minion next to it that attacks it, or that hurts it in any way.
+    pub chills: Option<Chills>,
+    /// It can't move or attack, but strikes back.
+    pub stunned: bool,
     pub silenced: bool,
 }
 
@@ -372,6 +387,12 @@ impl Traits {
             T::ModifierDealDamageWatchKillTarget => self.deadly = true,
             T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) && !self.scholar => self.scholar = true,
             T::ModifierSilence => self.silenced = true,
+            T::ModifierWall => self.wall = true,
+            T::ModifierStunWhenAttacked => self.chills = Some(Chills::Attackers),
+            T::ModifierStunWhenDamaged => self.chills = Some(Chills::WhoeverHurtsIt),
+            T::ModifierStunned | T::ModifierStunnedVanar => self.stunned = true,
+            // Why a wall can't move. `Position::read` checks that nothing else has it.
+            T::Modifier if spec.fixed == [Stat::Speed] && buff.get(Stat::Speed) == Some(0) => return Ok(()),
             // Its stats are part of the unit's.
             T::Modifier => {
                 if spec.aura.is_some() || !spec.gives.is_empty() {

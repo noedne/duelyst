@@ -159,7 +159,13 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     let mine = card.owner == Some(me);
     let stats = stats_of(ctx, card);
     let usual_reach = if traits.ranged { stats.reach > 8 } else { stats.reach == 1 };
-    let usual_speed = if traits.flying { 16 } else { 2 };
+    let usual_speed = if traits.wall {
+        0
+    } else if traits.flying {
+        16
+    } else {
+        2
+    };
     let rounds = if traits.celerity { 2 } else { 1 };
     if (stats.speed, stats.moves, stats.attacks, usual_reach) != (usual_speed, rounds, rounds, true) {
         return Err(format!("{}: unusual stats: {stats:?}", definition.name));
@@ -575,6 +581,9 @@ impl Position {
         if (exchange || copies) && (all(|t| t.celerity || t.forges_once || t.scholar) || self.has(|does| *does == Does::Scholar)) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
+        if all(|t| t.chills.is_some()) && all(|t| t.joined || t.curse > 0) {
+            return refuse("a unit that stuns, with something that hasn't been tried");
+        }
         let cursed = self.units.iter().filter(|unit| unit.traits.curse > 0).count() as i64;
         let curses: i64 = self.does().filter(|(_, does)| matches!(does, Does::Curse(_))).map(|(copies, _)| copies.most).sum();
         if cursed + curses > 1 {
@@ -671,7 +680,9 @@ impl Position {
             + self
                 .units
                 .iter()
-                .map(|unit| usize::from(!unit.moved) + usize::from(!unit.attacked) + if unit.again && !unit.attacked { 2 } else { 0 })
+                .map(|unit| {
+                    usize::from(!unit.moved && !unit.traits.wall) + usize::from(!unit.attacked) + if unit.again && !unit.attacked { 2 } else { 0 }
+                })
                 .sum::<usize>()
     }
 }

@@ -45,6 +45,7 @@ impl Game<'_> {
         let unafraid = self.gained(&s.unafraid, &c.unafraid, &c);
         let scholar = self.gained(&s.scholar, &c.scholar, &c);
         let cursed = self.gained(&s.cursed, &c.cursed, &c);
+        let stunned = self.gained(&s.stunned, &c.stunned, &c);
         let silenced = (0..units)
             .map(|u| {
                 let from = copied(&mut self.model, self.position, &c, u, &deaths.silenced);
@@ -73,6 +74,7 @@ impl Game<'_> {
             silenced,
             scholar,
             cursed,
+            stunned,
             again,
             fresh,
             waiting,
@@ -166,7 +168,10 @@ impl Game<'_> {
     fn deaths(&mut self, s: &State, seen: &Seen, live: &[Lit], bursts: Vec<(usize, usize, Lit)>, c: &mut Changes) -> Deaths {
         let (position, units) = (self.position, self.count());
         let m = &mut self.model;
-        let died: Vec<Lit> = (0..units).map(|u| m.and([s.live[u], !live[u]])).collect();
+        let gone = |u: usize| if position.units[u].traits.wall { &c.silenced[u][..] } else { &[] };
+        let gone: Vec<Lit> = (0..units).map(|u| m.or(gone(u).iter().copied())).collect();
+        let died: Vec<Lit> = (0..units).map(|u| m.and([s.live[u], !live[u], !gone[u]])).collect();
+        gone.into_iter().enumerate().filter(|(_, gone)| *gone != FALSE).for_each(|(u, gone)| c.killed[u].push(gone));
         let mut damage = std::mem::take(&mut c.damage);
         let mut relief = Sum::default();
         for (u, v, near) in bursts {

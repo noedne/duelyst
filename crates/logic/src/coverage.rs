@@ -71,7 +71,7 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
         )*};
     }
     traits!(provoke ranged frenzy blast flying bonded unafraid trample joined backstab double_to_minions zeal by_attacking
-        by_deaths by_summons mourns forges forges_once rush celerity deadly scholar curse leaves);
+        by_deaths by_summons mourns forges forges_once rush celerity deadly scholar curse leaves wall chills stunned);
     macro_rules! artifacts {
         ($($name:ident)*) => {$(
             if position.worn.iter().any(|worn| is_its(worn) && worn.gives.$name != Artifact::default().$name) {
@@ -122,8 +122,8 @@ fn without_marks(results: &Results, name: &str) -> Results {
             match name {
                 CREEP => seen.creep.clear(),
                 MANA_TILES => seen.tiles.clear(),
-                // A card that gives an ability does something.
-                _ if name.starts_with(PLAY) => {}
+                // A card that gives an ability does something, and so does a unit that stuns.
+                _ if name.starts_with(PLAY) || name == "chills" => {}
                 _ => seen.units.iter_mut().for_each(|unit| unit.given = Default::default()),
             }
         }

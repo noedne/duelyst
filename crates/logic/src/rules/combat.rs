@@ -71,6 +71,7 @@ impl Game<'_> {
         self.special_blows(s, seen, step, &reach, &hit, c);
         let answers = self.answers(s, step, &reach, &hit, &behind);
         let strikes = self.strike_back(s, seen, step, &reach, &blow, &answers, &behind, c);
+        self.chill(s, step, &reach, &hit, &answers, c);
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
         self.joined_attack(s, seen, step, live, &reach.from, c);
     }
@@ -86,6 +87,7 @@ impl Game<'_> {
         for u in 0..units {
             m.implies(&[step.attacks[u]], [seen.own[u]]);
             m.implies(&[step.attacks[u]], [!s.attacked[u]]);
+            m.implies(&[step.attacks[u]], [!s.stunned[u]]);
             m.implies(&[step.target[u]], [seen.foe[u]]);
         }
 
@@ -346,6 +348,24 @@ impl Game<'_> {
             c.damage[u] += m.when(step.attacks[u], &answer);
         }
         strikes
+    }
+
+    /// Who is stunned by hitting something icy next to it.
+    fn chill(&mut self, s: &State, step: &Step, reach: &Reach, hit: &Hit, answers: &Answers, c: &mut Changes) {
+        let units = &self.position.units;
+        let m = &mut self.model;
+        for (v, icy) in units.iter().enumerate().filter_map(|(v, unit)| unit.traits.chills.map(|when| (v, when))) {
+            let blow = if icy == Chills::Attackers { step.target[v] } else { hit.struck[v] };
+            let near = if hit.far { hit.close[v] } else { TRUE };
+            let hits = m.and([blow, near, !s.silenced[v]]);
+            for u in (0..units.len()).filter(|&u| !units[u].general) {
+                c.stunned[u].push(m.and([hits, step.attacks[u]]));
+                if icy == Chills::WhoeverHurtsIt {
+                    let near = if hit.far { hit.close[u] } else { reach.hits };
+                    c.stunned[u].push(m.and([step.attacks[v], answers.by[u], near, !s.silenced[v]]));
+                }
+            }
+        }
     }
 
     /// Trample, and that of one of theirs that strikes back.
