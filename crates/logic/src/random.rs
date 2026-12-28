@@ -4,6 +4,7 @@
 use crate::compare::{Tally, random_lines};
 use crate::position::{Position, TILES, Tile, xy};
 use duelyst_kernel::Engine;
+use duelyst_kernel::rules::MANA_TILE_ID;
 use duelyst_kernel::types::{GameState, Kind};
 use duelyst_solver::Puzzle;
 use serde_json::{Value, json};
@@ -52,13 +53,15 @@ impl Random {
     }
 }
 
-fn unit(id: u32, player: u8, tile: Tile) -> Value {
+fn at(tile: Tile) -> Value {
     let (x, y) = xy(tile);
-    json!({"id": id, "player": player, "at": {"x": x, "y": y}})
+    json!({"x": x, "y": y})
+}
+fn unit(id: u32, player: u8, tile: Tile) -> Value {
+    json!({"id": id, "player": player, "at": at(tile)})
 }
 fn general(id: u32, tile: Tile, health: i32) -> Value {
-    let (x, y) = xy(tile);
-    json!({"general": id, "at": {"x": x, "y": y}, "health": health, "maxHealth": 25, "mana": 9})
+    json!({"general": id, "at": at(tile), "health": health, "maxHealth": 25, "mana": 9})
 }
 fn puzzle(players: [Value; 2], board: Vec<Value>) -> Value {
     json!({"name": "random", "position": {"players": players, "board": board}})
@@ -185,6 +188,14 @@ impl Accepted {
         }
         if !self.artifacts.is_empty() && random.below(5) == 0 {
             me["artifacts"] = json!([{"id": random.one(&self.artifacts), "durability": 1 + random.below(3)}]);
+        }
+        if random.below(4) == 0 {
+            // With less mana than there can be, or the tiles would bring nothing. They aren't on creep.
+            me["mana"] = json!(2 + random.below(7));
+            near.retain(|&tile| board.iter().all(|one| one["at"] != at(tile)));
+            for _ in 0..(1 + random.below(2)).min(near.len()) {
+                board.push(json!({"id": MANA_TILE_ID, "at": at(near.swap_remove(random.below(near.len())))}));
+            }
         }
         (me["hand"], me["deck"]) = (json!(hand), json!(deck));
         me["spellReady"] = json!(self.spells.contains(&us) && random.below(2) == 0);
