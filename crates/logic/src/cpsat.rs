@@ -133,9 +133,11 @@ pub fn race(model: &[u8], settings: Settings) -> Result<Answer, String> {
 /// Many searches at once slow each other down while they prepare, and most puzzles are solved by then.
 const WAIT: Duration = Duration::from_secs(10);
 /// The same, but half of the threads that are left go to searches of models for shorter lines, on one thread each. That there is
-/// no short win proves nothing, so then such a search goes on to the next of them. They start after `WAIT`. Says which of them the answer is for, if any.
+/// no short win proves nothing, so then such a search goes on to the next of them. They start after `WAIT`, or half of the time
+/// if that is less. Says which of them the answer is for, if any.
 pub fn race_with_shorter(model: &[u8], shorter: &[Vec<u8>], settings: Settings) -> Result<(Option<usize>, Answer), String> {
-    race_after(WAIT, model, shorter, settings)
+    let half = Duration::from_secs_f64(settings.seconds.max(0.0) / 2.0);
+    race_after(WAIT.min(half), model, shorter, settings)
 }
 fn race_after(wait: Duration, model: &[u8], shorter: &[Vec<u8>], settings: Settings) -> Result<(Option<usize>, Answer), String> {
     struct Way {
@@ -419,6 +421,9 @@ mod tests {
             (which, answer.status)
         };
         assert_eq!(race(&m.bytes(), &[pigeons(5, 4), pigeons(4, 4)]), (Some(1), Status::Solved));
+        // They have to start in time for a short limit too.
+        let (which, answer) = race_with_shorter(&m.bytes(), &[pigeons(4, 4)], Settings { seconds: 2.0, ..settings(4) }).unwrap();
+        assert_eq!((which, answer.status), (Some(0), Status::Solved));
         assert_eq!(race(&pigeons(5, 4), &[pigeons(5, 4)]), (None, Status::Impossible));
     }
     #[test]
