@@ -81,6 +81,7 @@ impl Game<'_> {
                 Pick::Unit { .. } => tiles.extend(one(picks).map(at)),
                 Pick::Tile { .. } => tiles.extend(one(&step.to)),
                 Pick::Middle => tiles.extend(one(&step.centre)),
+                Pick::Spot { .. } | Pick::Square => tiles.extend(one(&step.aim)),
                 Pick::Anywhere => {}
             }
         }
@@ -135,6 +136,7 @@ impl Game<'_> {
                         (Pick::Unit { .. }, Some(tile)) => one_on(picks, if is_swap { tiles } else { std::slice::from_ref(&tile) }),
                         (Pick::Unit { .. }, None) => fixed.extend(picks.iter().map(|&lit| !lit)),
                         (Pick::Middle, Some(tile)) => fixed.push(step.centre[tile]),
+                        (Pick::Spot { .. } | Pick::Square, Some(tile)) => fixed.push(step.aim[tile]),
                         (_, Some(tile)) => fixed.push(step.to[tile]),
                         (_, None) => fixed.extend(step.to.iter().map(|&lit| !lit)),
                     }

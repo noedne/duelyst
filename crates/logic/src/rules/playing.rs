@@ -21,6 +21,13 @@ impl Game<'_> {
         if rule.is_unit {
             self.arrive(kind, s, seen, step, c);
         }
+        if rule.gambit == Some(Gambit::DispelNearby) {
+            for p in 0..TILES {
+                let each: Vec<Lit> = around(p).map(|q| step.spot[q]).collect();
+                let near = self.model.or(each);
+                c.dispelled[p].push(self.model.and([play, near]));
+            }
+        }
         let nobody = Vec::new();
         if let Some(Gambit::DamageNearby(amount)) = rule.gambit {
             for v in 0..self.count() {
@@ -36,6 +43,9 @@ impl Game<'_> {
         }
         let mut picks: Vec<Vec<Lit>> = Vec::new();
         for (place, stage) in rule.stages.iter().enumerate() {
+            if matches!(stage.pick, Pick::Spot { .. } | Pick::Square) {
+                self.aim(&stage.pick, play, s, seen, step, c);
+            }
             let picked = self.pick(&stage.pick, place, play, &picks, s, seen, step, rule.is_unit);
             c.room = TRUE;
             if let Pick::Tile { within: Some(within) } = stage.pick {
@@ -47,11 +57,40 @@ impl Game<'_> {
             }
             for (does, &only) in stage.does.iter().zip(&stage.only) {
                 let group = stage.group.map(|group| self.members(group, only, play, s, seen));
-                self.effect(does, play, group.as_ref().unwrap_or(&picked), picks.last().unwrap_or(&nobody), &rule, s, seen, step, live, c);
+                let there = matches!(stage.pick, Pick::Spot { .. }).then(|| self.on_side(&picked, only, seen));
+                self.effect(does, play, group.or(there).as_ref().unwrap_or(&picked), picks.last().unwrap_or(&nobody), &rule, s, seen, step, live, c);
             }
             picks.push(picked);
         }
         picks
+    }
+
+    /// Which tile a card is played on that takes any.
+    fn aim(&mut self, pick: &Pick, play: Lit, s: &State, seen: &Seen, step: &mut Step, c: &mut Changes) {
+        let m = &mut self.model;
+        if c.aim_used.is_empty() {
+            step.aim = std::array::from_fn(|_| m.lit());
+        }
+        c.aim_used.push(play);
+        for p in 0..TILES {
+            match pick {
+                Pick::Spot { near_source: true, .. } => m.implies(&[play, step.aim[p]], around(p).map(|q| step.spot[q])),
+                Pick::Spot { occupied: true, .. } => {
+                    let mana = self.position.mana_tiles.iter().zip(&s.tiles).filter(|(tile, _)| **tile == p).map(|(_, &there)| there);
+                    m.implies(&[play, step.aim[p]], [seen.own_at[p], seen.foe_at[p], s.creep[p], s.used[p]].into_iter().chain(mana));
+                }
+                Pick::Square if xy(p).0 == COLUMNS - 1 || xy(p).1 == ROWS - 1 => m.any([!play, !step.aim[p]]),
+                _ => {}
+            }
+        }
+    }
+    fn on_side(&mut self, units: &[Lit], only: Side, seen: &Seen) -> Vec<Lit> {
+        let side = |u: usize| match only {
+            Side::Ally => seen.own[u],
+            Side::Enemy => seen.foe[u],
+            Side::Any => TRUE,
+        };
+        units.iter().enumerate().map(|(u, &lit)| self.model.and([lit, side(u)])).collect()
     }
 
     /// The units that something happens to without a choice.
@@ -132,6 +171,14 @@ impl Game<'_> {
         let position = self.position;
         match pick {
             Pick::Anywhere | Pick::Tile { .. } => Vec::new(),
+            Pick::Square => Vec::new(),
+            // Whoever stands there.
+            Pick::Spot { .. } => (0..self.count())
+                .map(|u| {
+                    let each: Vec<Lit> = (0..TILES).map(|p| self.model.and([play, step.aim[p], s.on[u][p]])).collect();
+                    self.model.or(each)
+                })
+                .collect(),
             Pick::Middle => {
                 let m = &mut self.model;
                 let is_inside = |p: Tile| (1..COLUMNS - 1).contains(&xy(p).0) && (1..ROWS - 1).contains(&xy(p).1);
@@ -264,6 +311,23 @@ impl Game<'_> {
                 }
             }
             Does::Silence => targets.iter().for_each(|&(u, is)| c.silenced[u].push(is)),
+            Does::Dispel(Tiles::Chosen) => (0..TILES).for_each(|p| c.dispelled[p].push(self.model.and([play, step.aim[p]]))),
+            Does::Dispel(Tiles::Square) => {
+                for p in 0..TILES {
+                    let (x, y) = xy(p);
+                    let from = [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().filter_map(|(dx, dy)| tile(x - dx, y - dy));
+                    let each: Vec<Lit> = from.map(|q| step.aim[q]).collect();
+                    let is = self.model.or(each);
+                    c.dispelled[p].push(self.model.and([play, is]));
+                }
+            }
+            Does::Dispel(Tiles::AroundOurGeneral) => {
+                for p in 0..TILES {
+                    let each: Vec<Lit> = around(p).map(|q| s.on[position.general][q]).collect();
+                    let is = self.model.or(each);
+                    c.dispelled[p].push(self.model.and([play, is]));
+                }
+            }
             Does::Blast => targets.iter().for_each(|&(u, is)| c.blast[u].push(is)),
             Does::Fly => targets.iter().for_each(|&(u, is)| c.flying[u].push(is)),
             Does::AttackFollowsHealth => targets.iter().for_each(|&(u, is)| c.bonded[u].push(is)),
