@@ -230,13 +230,14 @@ fn abilities_that_stop_working_are_the_same() {
 #[test]
 fn walls_and_stuns_are_the_same() {
     // In both lists: a unit with Celerity, one that grows when something dies, one with Frenzy, two walls, and a spell
-    // that makes ready. The model takes no card of Duelyst II that silences.
+    // that makes ready.
     const SIPHON_ENERGY: u32 = 20073;
+    const DUELYST2_SIPHON_ENERGY: u32 = 20440;
     type Ids = [u32; 6];
     const ORIGINAL: Ids = [21, 311, 19040, 524, 525, 20086];
     const DUELYST2: Ids = [73, 368, 11206, 590, 591, 20553];
     std::thread::scope(|scope| {
-        for (ids, generals, silences, cards) in [(ORIGINAL, (1, 101), &[SIPHON_ENERGY][..], FIRST), (DUELYST2, (60, 161), &[], SECOND)] {
+        for (ids, generals, silences, cards) in [(ORIGINAL, (1, 101), SIPHON_ENERGY, FIRST), (DUELYST2, (60, 161), DUELYST2_SIPHON_ENERGY, SECOND)] {
             let [lion, vulture, mantis, spines, ice, focus] = ids;
             let boards = [
                 vec![(lion, 1, 3, 2), (ice, 2, 4, 2), (spines, 2, 4, 3)],
@@ -245,7 +246,10 @@ fn walls_and_stuns_are_the_same() {
             ];
             for board in boards {
                 scope.spawn(move || {
-                    let mut puzzle = small((8, 4, 20), &[&[focus], silences].concat(), &board);
+                    // Siphon Energy of Duelyst II could silence our lion, which is refused.
+                    let refused = silences == DUELYST2_SIPHON_ENERGY && board.iter().any(|unit| unit.0 == lion);
+                    let hand = if refused { vec![focus] } else { vec![focus, silences] };
+                    let mut puzzle = small((8, 4, 20), &hand, &board);
                     (puzzle.position.players[0].general, puzzle.position.players[1].general) = generals;
                     same_as_the_engine(&puzzle, cards);
                 });
