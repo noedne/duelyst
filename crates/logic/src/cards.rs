@@ -80,6 +80,10 @@ pub struct Traits {
     pub curse: i64,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
+    /// The unit that it leaves there. `Position::read` tells the two apart.
+    pub leaves_unit: Option<u32>,
+    /// Spells of the other side can't be aimed at it.
+    pub aloof: bool,
     /// It does something as the turn ends, which isn't known. That only matters to a win that comes then.
     pub later: bool,
     /// It can't move, and goes away when silenced, which isn't a death.
@@ -205,6 +209,8 @@ pub struct Stage {
     pub does: Vec<Does>,
     /// For each of these, whether it only happens to one side.
     pub only: Vec<Side>,
+    /// Whether it is a spell aimed at a unit, which not every unit can be chosen for.
+    pub aimed: bool,
 }
 
 /// What our General gets from an artifact.
@@ -218,6 +224,7 @@ pub struct Artifact {
     pub leads: bool,
     /// Attack for our minions next to our General.
     pub banner: i64,
+    pub blast: bool,
     /// It doesn't wear down in our own turn.
     pub safe: bool,
     /// It does something as a turn starts or ends, which isn't known.
@@ -318,6 +325,9 @@ fn waits_for_a_turn(ty: T) -> bool {
             | T::ModifierEndTurnWatchTransformUnitsMatchingPattern
             | T::ModifierEndTurnWatchUnspentManaApplyModifiers
             | T::ModifierEndTUrnWatchDebuffFromAfar
+            // Zeal that heals, and what it gives.
+            | T::ModifierBandingHeal
+            | T::ModifierBandedHeal
             | T::ModifierGateway
             | T::ModifierGrow
             | T::ModifierGrowPermanent
@@ -348,10 +358,13 @@ fn is_discount(spec: &ModifierSpec) -> bool {
         && spec.bonus_mana_limit == 0
 }
 
-/// One tile where it dies.
-fn leaves_a_tile(spec: &ModifierSpec) -> bool {
+/// One card on its tile where it dies.
+fn leaves_one(spec: &ModifierSpec) -> bool {
     let has_more = spec.nearby || spec.duelyst2 || !spec.summon_with.is_empty() || !spec.summon_from.is_empty() || !spec.summon_one_of.is_empty();
     spec.summon.is_some() && !has_more && spec.tiles.is_empty() && spec.count.unwrap_or(1) == 1 && spec.summon_for.is_none()
+}
+fn draws_later(spec: &ModifierSpec) -> bool {
+    spec.affects == [Who::Me] && spec.gives.iter().all(|given| given.ty == T::PlayerModifierCardDrawModifier)
 }
 fn draws_by_zeal(spec: &ModifierSpec) -> bool {
     matches!(&spec.gives[..], [one] if one.ty == T::ModifierDealDamageWatchDrawCard && one.count.unwrap_or(1) == 1)
@@ -431,7 +444,10 @@ impl Traits {
             // On every unit. One without it is refused with the position.
             T::ModifierStrikeback => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse == 0 && spec.amt() > 0 => self.curse = spec.amt().into(),
-            T::ModifierDyingWishSpawnEntity if leaves_a_tile(spec) && self.leaves.is_none() => self.leaves = spec.summon,
+            T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
+            T::ModifierImmuneToSpellsByEnemy => self.aloof = true,
+            // More cards at the end of a turn, which is too late to matter.
+            T::ModifierMyAttackWatchApplyModifiers if draws_later(spec) => {}
             // How much creep there is, for show, and a unit that comes back as the turn ends.
             T::ModifierCounterShadowCreep | T::ModifierCounterShadowCreepDescriptionProgressDescription => {}
             T::PlayerModifierEndTurnRespawnEntityWithBuff => {}
@@ -623,15 +639,15 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             return Err(format!("{does:?} for a whole group"));
         }
     }
-    Ok(Stage { pick, group, does, only })
+    Ok(Stage { pick, group, does, only, aimed: false })
 }
 
 /// The rule of a card in the hand or the deck.
 pub fn rule_of(ctx: &Context, id: u32) -> Known<Rule> {
     let card = ctx.definition(id);
-    read_rule(card).map_err(|why| format!("{}: {why}", card.name))
+    read_rule(ctx, card).map_err(|why| format!("{}: {why}", card.name))
 }
-fn read_rule(card: &Definition) -> Known<Rule> {
+fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     let is_unit = match card.kind {
         Kind::Unit => true,
         Kind::Spell => false,
@@ -655,7 +671,7 @@ fn read_rule(card: &Definition) -> Known<Rule> {
         }
     } else {
         let targets = card.targets.as_ref().ok_or("a spell without targets")?;
-        stages.push(stage(targets, card.area.as_ref(), &card.effects)?);
+        stages.push(Stage { aimed: card.direct, ..stage(targets, card.area.as_ref(), &card.effects)? });
         if !card.abilities.iter().all(|spec| spec.ty == T::ModifierFading) {
             return Err("a spell with abilities".into());
         }
@@ -665,7 +681,9 @@ fn read_rule(card: &Definition) -> Known<Rule> {
         if follow_up.needs.is_some() || follow_up.times != 1 || follow_up.same_source {
             return Err(format!("a follow-up with {:?}, {} times", follow_up.needs, follow_up.times));
         }
-        stages.push(stage(&follow_up.targets, follow_up.area.as_ref(), &follow_up.effects)?);
+        // That of a minion can be aimed at anyone.
+        let aimed = !is_unit && ctx.definition(follow_up.spell).direct;
+        stages.push(Stage { aimed, ..stage(&follow_up.targets, follow_up.area.as_ref(), &follow_up.effects)? });
         next = follow_up.then.as_ref();
     }
     check_order(&stages, is_unit)?;
@@ -710,6 +728,7 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
             }
             artifact.atk += buff.atk;
         }
+        T::ModifierBlastAttack if !artifact.blast => artifact.blast = true,
         T::ModifierBackstab => artifact.backstab += i64::from(spec.backstab_bonus),
         T::ModifierSituationalBuffSelfIfUnitBehind => {
             let buff = buffs_given(spec)?;
@@ -755,7 +774,7 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
                 }
             }
             Pick::Tile { .. } if stage.does == [Does::SourceGoes] => {
-                let is_from_unit = matches!(before.last(), Some(Stage { pick: Pick::Unit { .. }, group: None, does, .. }) if matches!(does[..], [] | [Does::Damage(_)]));
+                let is_from_unit = matches!(before.last(), Some(Stage { pick: Pick::Unit { .. }, group: None, does, .. }) if matches!(does[..], [] | [Does::Damage(_) | Does::Buff(_)]));
                 if !is_from_unit || before.len() != 1 {
                     return Err("moving something other than the first choice".into());
                 }

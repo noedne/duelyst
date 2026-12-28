@@ -36,6 +36,8 @@ pub enum Arrives {
     InFrontOf { kind: usize, unit: usize },
     /// From the hand, as a copy of this unit.
     CopyOf { kind: usize, unit: usize },
+    /// Where this unit dies.
+    LeftBy { unit: usize },
 }
 
 #[derive(Clone, Debug)]
@@ -372,6 +374,30 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
     Ok(())
 }
 
+/// The units that others leave where they die, and those that they leave in turn.
+fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
+    const MOST: usize = 40;
+    let mut next = 0;
+    while next < units.len() {
+        let (unit, mine) = (next, units[next].mine);
+        next += 1;
+        let Some(left) = units[unit].traits.leaves else { continue };
+        let card = engine.context.definition(left);
+        if card.kind == Kind::Unit {
+            (units[unit].traits.leaves, units[unit].traits.leaves_unit) = (None, Some(left));
+            let new = newcomer(card, Arrives::LeftBy { unit })?;
+            let ready = mine && new.traits.rush;
+            units.push(Unit { mine, moved: !ready, attacked: !ready, ..new });
+        } else if !is_creep(card) || !mine {
+            return Err(format!("{}: it leaves something other than a unit or our Shadow Creep", units[unit].name));
+        }
+        if units.len() > MOST {
+            return Err("no end of units".into());
+        }
+    }
+    Ok(())
+}
+
 impl Position {
     /// Reads a state of the engine, for the player whose turn it is.
     pub fn read(engine: &Engine, state: &GameState) -> Known<Position> {
@@ -417,13 +443,7 @@ impl Position {
 
         let (mut kinds, deck, bloodbound) = cards_to_come(engine, state, &units)?;
         add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
-        for unit in &units {
-            if let Some(tile) = unit.traits.leaves
-                && (!is_creep(ctx.definition(tile)) || !unit.mine)
-            {
-                return Err(format!("{}: it leaves something other than our Shadow Creep", unit.name));
-            }
-        }
+        add_those_left(engine, &mut units)?;
         let could_replace = !us.deck.is_empty() && us.replaces_made < replaces_allowed(ctx, state, me);
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
         if mana > most_mana {
@@ -512,12 +532,15 @@ impl Position {
         let mine = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| unit.mine && wanted(&unit.traits));
         let all = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| wanted(&unit.traits));
         let exchange = self.has(|does| *does == Does::Exchange);
-        let blast = self.has(|does| *does == Does::Blast) || mine(|t| t.blast);
+        let worn_blast = self.worn.iter().filter(|worn| worn.gives.blast).count();
+        let blast = self.has(|does| *does == Does::Blast) || mine(|t| t.blast) || worn_blast > 0;
         let stab = mine(|t| t.backstab > 0) || self.worn.iter().any(|worn| worn.gives.backstab > 0);
         if stab && (blast || mine(|t| t.frenzy || t.joined || t.trample || t.ranged)) {
             return refuse("Backstab with another way to attack");
         }
-        if [blast, mine(|t| t.frenzy), mine(|t| t.joined)].iter().filter(|&&is| is).count() > 1 {
+        // An artifact only gives Blast to our General, which has no Frenzy.
+        let blast_and_frenzy = (self.has(|does| *does == Does::Blast) || mine(|t| t.blast)) && mine(|t| t.frenzy);
+        if blast_and_frenzy || mine(|t| t.joined) && (blast || mine(|t| t.frenzy)) {
             return refuse("two ways to hit several units");
         }
         if mine(|t| t.trample) && mine(|t| t.frenzy || t.joined) {
@@ -549,7 +572,7 @@ impl Position {
             return refuse("Backstab with double damage to minions");
         }
         let does_more = |t: &Traits| t.blast || t.joined || t.trample || t.double_to_minions;
-        if follows && (all(does_more) || self.has(|does| *does == Does::Blast)) {
+        if follows && (all(does_more) || blast) {
             return refuse("attack that follows health, with an attack that does more");
         }
         let copies = self.has(|does| *does == Does::SourceBecomesCopy);
@@ -586,7 +609,12 @@ impl Position {
         if exchange && (self.has(|does| *does == Does::Martyr) || all(|t| t.unafraid || t.flying)) {
             return refuse("an ability that hasn't been tried with units that change sides");
         }
-        if !self.worn.is_empty() && (blast || all(|t| t.mourns > 0)) {
+        let on_generals = |stage: &Stage| stage.does.contains(&Does::Blast) && !matches!(stage.pick, Pick::Unit { generals: false, .. });
+        let given = self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_generals));
+        if worn_blast > 1 || worn_blast == 1 && (given || self.units[self.general].traits.blast) {
+            return refuse("Blast for our General from two sides");
+        }
+        if !self.worn.is_empty() && all(|t| t.mourns > 0) {
             return refuse("an artifact that can take several hits at once");
         }
         if self.kinds.iter().filter(|copies| copies.rule.stages.iter().any(|stage| stage.pick == Pick::Middle)).count() > 1 {
@@ -638,8 +666,16 @@ impl Position {
         if can_be_ours && self.kinds.iter().any(|copies| hurts(&copies.rule)) {
             return refuse("a curse on our own unit, with a minion that hurts as it arrives");
         }
-        if (exchange || copies) && all(|t| t.leaves.is_some()) {
+        if (exchange || copies) && all(|t| t.leaves.is_some() || t.leaves_unit.is_some()) {
             return refuse("a unit that leaves something, with copies or units that change sides");
+        }
+        if all(|t| t.leaves_unit.is_some()) {
+            if cursed + curses > 0 {
+                return refuse("a unit that leaves another, with a curse");
+            }
+            if mine(|t| t.joined) || self.has(|does| matches!(does, Does::Rotate(_) | Does::SummonInFrontOfEnemies(_))) {
+                return refuse("a unit that leaves another, where others come or go at the same time");
+            }
         }
         let scholars = self.units.iter().filter(|unit| unit.traits.scholar).count() as i64;
         let more_scholars: i64 = self.does().filter(|(_, does)| **does == Does::Scholar).map(|(copies, _)| copies.most).sum();

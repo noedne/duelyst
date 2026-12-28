@@ -54,9 +54,16 @@ fn attacker_with(m: &mut Model, s: &State, step: &Step, has: impl Fn(usize) -> b
     let each: Vec<Lit> = (0..step.attacks.len()).filter(|&u| has(u)).map(|u| m.and([step.attacks[u], !s.silenced[u]])).collect();
     m.or(each)
 }
-/// With a Blast all that are struck strike back, else only the chosen target.
-fn struck_back(struck: Lit, chosen: Lit, blast: Lit) -> Lit {
-    if blast == FALSE { chosen } else { struck }
+/// With a Blast all that are struck strike back, else only the chosen target, also with Frenzy.
+fn struck_back(m: &mut Model, struck: Lit, chosen: Lit, blast: Lit, frenzy: Lit) -> Lit {
+    match () {
+        () if blast == FALSE => chosen,
+        () if frenzy == FALSE => struck,
+        () => {
+            let swept = m.and([struck, blast]);
+            m.or([chosen, swept])
+        }
+    }
 }
 
 impl Game<'_> {
@@ -94,7 +101,11 @@ impl Game<'_> {
         }
 
         let ranged = attacker_with(m, s, step, |u| traits(u).ranged);
-        let blasts: Vec<Lit> = (0..units).map(|u| m.and([step.attacks[u], s.blast[u]])).collect();
+        let mut blasts: Vec<Lit> = (0..units).map(|u| m.and([step.attacks[u], s.blast[u]])).collect();
+        for (_, left) in position.worn.iter().zip(&s.durability).filter(|(worn, _)| worn.gives.blast) {
+            let works = m.is_at_least(left, 1);
+            blasts.push(m.and([step.attacks[position.general], works]));
+        }
         let blast = m.or(blasts);
         let (mut in_line, mut line_of) = (FALSE, [FALSE; 4]);
         if blast != FALSE {
@@ -280,7 +291,8 @@ impl Game<'_> {
                 let shoots = if traits(v).ranged { !s.silenced[v] } else { FALSE };
                 let reaches = if *far { m.or([close[v], shoots]) } else { TRUE };
                 let dares = if position.units[v].general { !behind.fearless } else { TRUE };
-                m.and([struck_back(struck[v], step.target[v], reach.blast), reaches, dares, !behind.stab])
+                let struck = struck_back(m, struck[v], step.target[v], reach.blast, hit.frenzy);
+                m.and([struck, reaches, dares, !behind.stab])
             })
             .collect();
         Answers { by: answers, minion }
@@ -343,6 +355,11 @@ impl Game<'_> {
                 answer += strikes[v].clone();
             }
             answer = m.named(answer);
+            let attacks = step.attacks[position.general];
+            if attacks != FALSE && !position.worn.is_empty() {
+                let hurts = (0..units).map(|v| m.is_at_least(&strikes[v], 1)).collect();
+                c.strikes = Some((attacks, hurts));
+            }
         }
         for v in (0..units).filter(|&v| answers[v] != FALSE && traits(v).deadly) {
             // Only what is hurt dies of it, and attack that follows health can be down to nothing.

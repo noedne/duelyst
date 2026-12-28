@@ -142,6 +142,8 @@ struct Changes {
     ready: Vec<Vec<Lit>>,
     silenced: Vec<Vec<Lit>>,
     equal: Vec<Vec<Lit>>,
+    /// With Blast, each that strikes our General back hurts it by itself. Whether it attacks so, and who does.
+    strikes: Option<(Lit, Vec<Lit>)>,
     sides: Vec<Vec<Lit>>,
     arrives: Vec<Lit>,
     given: Vec<Sum>,
@@ -274,6 +276,7 @@ impl<'a> Game<'a> {
             ready: vec![Vec::new(); units],
             silenced: vec![Vec::new(); units],
             equal: vec![Vec::new(); units],
+            strikes: None,
             sides: vec![Vec::new(); units],
             arrives: vec![FALSE; units],
             given: vec![Sum::default(); self.position.kinds.len()],
