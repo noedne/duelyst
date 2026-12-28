@@ -76,6 +76,8 @@ pub struct State {
     pub lost: Lit,
     /// The same of the enemy General's artifacts.
     pub theirs: Vec<Sum>,
+    /// The enemy General's artifact hasn't absorbed any damage yet.
+    pub shield: Lit,
     /// Our next minion costs less, and is hurt.
     pub flash: Lit,
     /// Our next spell costs less.
@@ -165,6 +167,10 @@ struct Changes {
     grows: Vec<Vec<Lit>>,
     /// Whose attack becomes 1.
     weakened: Vec<Vec<Lit>>,
+    /// Whose attack and health change places.
+    swapped: Vec<Vec<Lit>>,
+    /// Who is transformed, and is gone without having died.
+    becomes: Vec<Vec<Lit>>,
     cursed: Vec<Vec<Lit>>,
     stunned: Vec<Vec<Lit>>,
     doubles: Vec<Vec<Lit>>,
@@ -213,6 +219,8 @@ struct Seen {
     /// Attack, with what neighbours and artifacts add.
     atk: Vec<Sum>,
     joined: HashMap<(usize, usize), Lit>,
+    /// The part of that which comes from others anywhere on its side.
+    rally: Vec<Sum>,
     /// On the other side's half, with an ability for that.
     deep: Vec<Lit>,
 }
@@ -335,6 +343,8 @@ impl<'a> Game<'a> {
             scholar: vec![Vec::new(); units],
             grows: vec![Vec::new(); units],
             weakened: vec![Vec::new(); units],
+            swapped: vec![Vec::new(); units],
+            becomes: vec![Vec::new(); units],
             cursed: vec![Vec::new(); units],
             stunned: vec![Vec::new(); units],
             doubles: vec![Vec::new(); units],
@@ -405,8 +415,19 @@ impl<'a> Game<'a> {
             m.and([there, !s.silenced[u]])
         });
         let deep = deep.collect();
-        let mut seen = Seen { own, foe, taken, own_at, foe_at, atk: s.atk.clone(), joined: HashMap::new(), deep };
+        let mut seen = Seen { own, foe, taken, own_at, foe_at, atk: s.atk.clone(), joined: HashMap::new(), rally: vec![Sum::default(); units], deep };
+        // Nobody changes sides then: see Position::check_mixtures().
+        for (v, by) in self.position.units.iter().enumerate().filter(|(_, by)| by.traits.rallies > 0) {
+            let works = self.model.and([s.live[v], !s.silenced[v]]);
+            for (u, unit) in self.position.units.iter().enumerate().filter(|(u, unit)| *u != v && unit.mine == by.mine) {
+                let counts = if unit.general { by.traits.rallies_generals } else { true };
+                if counts && by.traits.rallies_race.is_none_or(|race| unit.race == Some(race)) {
+                    seen.rally[u] += Sum::from(works) * by.traits.rallies;
+                }
+            }
+        }
         for (u, unit) in self.position.units.iter().enumerate() {
+            seen.atk[u] += seen.rally[u].clone();
             seen.atk[u] += Sum::from(seen.deep[u]) * unit.traits.infiltrates;
             if unit.traits.bonded || self.position.has(|does| *does == Does::AttackFollowsHealth) {
                 let more = s.hp[u].clone() - unit.base.atk;
@@ -613,6 +634,7 @@ fn start(position: &Position) -> State {
         creep: std::array::from_fn(|p| position.creep.contains(&p).into()),
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
         theirs: position.theirs.iter().map(|worn| worn.durability.into()).collect(),
+        shield: position.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used).into(),
         flash: units[position.general].traits.flash.into(),
         thrift: units[position.general].traits.thrift.into(),
         last: position.kinds.iter().map(|copies| (position.retrieves() && position.last_spell == Some(copies.rule.id)).into()).collect(),

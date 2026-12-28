@@ -155,7 +155,9 @@ impl Accepted {
             rule.stages.iter().find_map(|stage| if let Pick::Unit { only: Some(only), .. } = stage.pick { Some((id, only)) } else { None })
         };
         let aims = by[2].values().flatten().filter_map(|&id| aim(id)).collect();
-        let their_artifacts = artifacts.iter().copied().filter(|&id| worn(id)).collect();
+        // Some are only known on their side.
+        let all = cards.iter().filter_map(|card| id_of(card).ok()).filter(|&id| engine.context.definition(id).kind == Kind::Artifact);
+        let their_artifacts = all.filter(|&id| rule_of(&engine.context, id).is_ok() && worn(id)).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
         Ok(Accepted { artifacts, their_artifacts, aims, silences, generals, spells, ours, theirs, in_hand, creep, count })
     }
@@ -180,7 +182,9 @@ impl Accepted {
 
     /// Whether a card is one of them, in hand or on the board.
     pub fn has(&self, id: u32) -> bool {
-        self.creep.contains(&id) || [&self.ours, &self.theirs, &self.in_hand].iter().any(|by| by.iter().flatten().any(|&card| card == id))
+        self.creep.contains(&id)
+            || self.their_artifacts.contains(&id)
+            || [&self.ours, &self.theirs, &self.in_hand].iter().any(|by| by.iter().flatten().any(|&card| card == id))
     }
 
     /// A crowded corner or middle of the board, as a puzzle. One card can be wanted in it, wherever it is accepted.
