@@ -358,6 +358,8 @@ fn curses_that_do_more_are_refused() {
     const FROSTBONE_NAGA: u32 = 11207;
     const DANCING_BLADES: u32 = 11224;
     const CELESTIAL_PHANTOM: u32 = 171;
+    const RITUAL_BANISHING: u32 = 20466;
+    const SHADOW_WATCHER: u32 = 368;
     let read = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
         let mut puzzle = small((8, 4, 20), hand, board);
         (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
@@ -376,6 +378,9 @@ fn curses_that_do_more_are_refused() {
         assert!(refused.contains("curse") && refused.contains(why), "{refused}");
     }
     assert!(read(&[GRASP_OF_AGONY], &[(CELESTIAL_PHANTOM, 2, 4, 2)]).unwrap_err().contains("whose blows kill"));
+    // Shadow Watcher grows by both deaths before the curse of the first hurts it.
+    let refused = read(&[GRASP_OF_AGONY, RITUAL_BANISHING], &[(SHADOW_WATCHER, 1, 4, 2)]).unwrap_err();
+    assert!(refused.contains("die one after the other"), "{refused}");
 }
 #[test]
 fn creep_and_curses_kill_as_the_turn_ends() {
