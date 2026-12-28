@@ -512,7 +512,7 @@ impl<'a> Game<'a> {
         if leads == FALSE {
             return;
         }
-        for u in (0..s.on.len()).filter(|&u| u != general && !self.position.units[u].traits.wall) {
+        for u in (0..s.on.len()).filter(|&u| u != general && !self.position.units[u].traits.wall && !self.position.units[u].traits.rooted) {
             let mut each = Vec::new();
             for (p, q) in (0..TILES).filter_map(|p| beside(p, -1).map(|q| (p, q))) {
                 // None of our units provokes: see Position::check_mixtures().

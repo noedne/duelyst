@@ -286,7 +286,8 @@ fn walls_and_stunned_units_dont_follow() {
     const AZURITE_LION: u32 = 73;
     const FRIGID_SPINES: u32 = 590;
     const ICE_BARRIER: u32 = 591;
-    for behind in [AZURITE_LION, FRIGID_SPINES] {
+    const EGG: u32 = 469;
+    for behind in [AZURITE_LION, FRIGID_SPINES, EGG] {
         let mut puzzle = small((8, 4, 20), &[MASK_OF_DOMINION], &[(behind, 1, 0, 2), (ICE_BARRIER, 2, 0, 3)]);
         (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
         same_as_the_engine(&puzzle, SECOND);
@@ -970,5 +971,31 @@ fn puzzles_two_rules_away_are_won() {
     ];
     for (file, name, cards) in puzzles {
         assert_eq!(answer(&known(&format!("{file}/puzzles.json"), name), cards, 0, Luck::None), (Status::Solved, true), "{name}");
+    }
+}
+/// What the rules for healing, eggs and double damage don't cover.
+#[test]
+fn healing_eggs_and_double_damage_have_limits() {
+    const SUNRISER: u32 = 74;
+    const HEALING_MYSTIC: u32 = 11245;
+    const EGG: u32 = 469;
+    const YOUNG_SILITHAR: u32 = 470;
+    const ASTRAL_PHASING: u32 = 20577;
+    let refused = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let (engine, start) = set_up(&small2((8, 4, 20), hand, board), SECOND);
+        Position::read(&engine, &start).err().unwrap_or_default()
+    };
+    // The Mystic would be hurt by the healing that it brings.
+    assert!(refused(&[HEALING_MYSTIC], &[(SUNRISER, 2, 2, 2)]).contains("heals as it arrives"));
+    assert_eq!(refused(&[HEALING_MYSTIC], &[(SUNRISER, 1, 2, 2)]), "");
+    // A copy is healed if Equality Constraint has changed the health of the unit.
+    const EQUALITY_CONSTRAINT: u32 = 20336;
+    const MIRROR_MASTER: u32 = 219;
+    const TIGER: u32 = 10012;
+    let (engine, start) = set_up(&small((8, 4, 20), &[EQUALITY_CONSTRAINT, MIRROR_MASTER], &[(TIGER, 2, 2, 2)]), FIRST);
+    assert!(Position::read(&engine, &start).err().unwrap_or_default().contains("changed health"));
+    // An egg that flies can move.
+    for unit in [EGG, YOUNG_SILITHAR] {
+        assert!(refused(&[ASTRAL_PHASING], &[(unit, 1, 2, 2)]).contains("without speed"));
     }
 }

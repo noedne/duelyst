@@ -174,6 +174,7 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         return Err(format!("{}: it doesn't strike back", definition.name));
     }
     traits.rooted = definition.speed == 0;
+    traits.resized = card.modifiers.iter().any(|m| m.active && m.absolute == [Stat::MaxHp]);
     let mine = card.owner == Some(me);
     let stats = stats_of(ctx, card);
     let usual_reach = if traits.ranged { stats.reach > 8 } else { stats.reach == 1 };
@@ -608,7 +609,7 @@ impl Position {
         if mine(|t| t.trample) && mine(|t| t.frenzy || t.joined) {
             return refuse("Trample with Frenzy or joined enemies");
         }
-        if mine(|t| t.double_to_minions && (t.trample || t.joined)) {
+        if mine(|t| (t.double_to_minions || t.doubles) && (t.trample || t.joined)) {
             return refuse("double damage to minions, with an attack that does more");
         }
         let rebases: i64 = self.does().filter(|(_, does)| matches!(does, Does::Rebase(_))).map(|(copies, _)| copies.most).sum();
@@ -635,6 +636,11 @@ impl Position {
             if all(|t| t.leaves_unit.is_some()) {
                 return refuse("damage for healing, with a unit that another leaves");
             }
+            // It would be next to them by then.
+            let heals = |rule: &Rule| rule.is_unit && rule.does().any(|does| matches!(does, Does::Heal(_)));
+            if theirs(|t| t.burns > 0) && self.kinds.iter().any(|copies| heals(&copies.rule)) {
+                return refuse("damage for healing, with a minion that heals as it arrives");
+            }
             if mine(|t| t.burns > 0) && theirs(|t| t.burns > 0) || theirs(|t| t.burns > 0) && !self.worn.is_empty() {
                 return refuse("damage for healing on both sides, or to a General with artifacts");
             }
@@ -644,6 +650,16 @@ impl Position {
         }
         if (all(|t| t.harmless) || self.has(|does| *does == Does::Harmless)) && (exchange || copies || mine(|t| t.trample || t.joined)) {
             return refuse("no damage to Generals, with an attack that does more");
+        }
+        if copies && (self.has(|does| *does == Does::HealthBecomesAttack) || theirs(|t| t.resized)) {
+            return refuse("a copy of a unit with changed health");
+        }
+        if self.has(|does| *does == Does::Fly) && all(|t| t.rooted) {
+            return refuse("Flying for a unit without speed");
+        }
+        // Whoever strikes back does so as usual.
+        if theirs(|t| t.doubles || t.harmless) || exchange && all(|t| t.doubles) {
+            return refuse("an enemy whose damage is changed for good");
         }
         let doublings: i64 = self.does().filter(|(_, does)| **does == Does::Double).map(|(copies, _)| copies.most).sum();
         if doublings + i64::from(all(|t| t.doubles)) > 1 {
@@ -665,7 +681,7 @@ impl Position {
         if (follows || self.has(|does| *does == Does::AddHealthToAttack)) && (self.silences() || self.has(changes_health)) {
             return refuse("attack from health, with changed health or sides");
         }
-        if all(|t| t.backstab > 0 && t.double_to_minions) {
+        if all(|t| t.backstab > 0 && (t.double_to_minions || t.doubles)) {
             return refuse("Backstab with double damage to minions");
         }
         let does_more = |t: &Traits| t.blast || t.joined || t.trample || t.double_to_minions;
