@@ -71,7 +71,7 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
         )*};
     }
     traits!(provoke ranged frenzy blast flying bonded unafraid trample joined backstab double_to_minions zeal by_attacking
-        by_deaths by_summons infiltrates infiltrates_twice mourns forges forges_once rush celerity deadly scholar curse wills leaves leaves_unit aloof wall chills stunned);
+        by_deaths by_summons infiltrates infiltrates_twice mourns forges forges_once rush celerity deadly scholar curse wills sirens burns emboldens doubles harmless leaves leaves_unit aloof wall chills stunned);
     macro_rules! artifacts {
         ($($name:ident)*) => {$(
             if position.worn.iter().any(|worn| is_its(worn) && worn.gives.$name != Artifact::default().$name) {

@@ -46,6 +46,10 @@ pub struct State {
     pub scholar: Vec<Lit>,
     pub cursed: Vec<Lit>,
     pub stunned: Vec<Lit>,
+    /// Double damage to minions, whether silenced or not.
+    pub doubles: Vec<Lit>,
+    /// No damage to Generals, whether silenced or not.
+    pub harmless: Vec<Lit>,
     /// Another round of moving and attacking to come.
     pub again: Vec<Lit>,
     /// It hasn't made a card cheaper yet.
@@ -144,6 +148,16 @@ struct Changes {
     scholar: Vec<Vec<Lit>>,
     cursed: Vec<Vec<Lit>>,
     stunned: Vec<Vec<Lit>>,
+    doubles: Vec<Vec<Lit>>,
+    harmless: Vec<Vec<Lit>>,
+    /// How many units were healed.
+    healed: Sum,
+    /// Two are destroyed, one after the other.
+    twice: Lit,
+    /// An artifact comes from the deck.
+    fetches: Lit,
+    /// Our artifacts are as good as new.
+    refreshes: Lit,
     killed: Vec<Vec<Lit>>,
     ready: Vec<Vec<Lit>>,
     silenced: Vec<Vec<Lit>>,
@@ -247,6 +261,7 @@ impl<'a> Game<'a> {
                     maybe(
                         m,
                         !self.position.units[u].traits.wall
+                            && !self.position.units[u].traits.rooted
                             && s.mine[u] != FALSE
                             && (s.moved[u] != TRUE || s.again[u] != FALSE)
                             && s.attacked[u] != TRUE,
@@ -288,6 +303,12 @@ impl<'a> Game<'a> {
             scholar: vec![Vec::new(); units],
             cursed: vec![Vec::new(); units],
             stunned: vec![Vec::new(); units],
+            doubles: vec![Vec::new(); units],
+            harmless: vec![Vec::new(); units],
+            healed: Sum::default(),
+            twice: FALSE,
+            fetches: FALSE,
+            refreshes: FALSE,
             killed: vec![Vec::new(); units],
             ready: vec![Vec::new(); units],
             silenced: vec![Vec::new(); units],
@@ -426,11 +447,22 @@ impl<'a> Game<'a> {
     /// Next to the chosen unit, for each tile: an enemy that provokes it.
     fn provokers(&mut self, s: &State) -> Vec<Lit> {
         let m = &mut self.model;
-        let units = self.position.units.iter().enumerate().filter(|(_, unit)| unit.traits.provoke);
-        let units: Vec<usize> = units.map(|(u, _)| u).collect();
+        let units = &self.position.units;
+        // Because of another on its side, which never changes: see Position::check_mixtures().
+        let emboldened = units.iter().map(|unit| {
+            let by =
+                units.iter().enumerate().filter(|(_, by)| by.mine == unit.mine && by.traits.emboldens.is_some() && by.traits.emboldens == unit.race);
+            let by: Vec<Lit> = by.filter(|_| !unit.general).map(|(v, _)| m.and([s.live[v], !s.silenced[v]])).collect();
+            m.or(by)
+        });
+        let emboldened: Vec<Lit> = emboldened.collect();
+        let provokes: Vec<(usize, Lit)> = (0..units.len())
+            .map(|u| (u, m.or([if units[u].traits.provoke { !s.silenced[u] } else { FALSE }, emboldened[u]])))
+            .filter(|(_, lit)| *lit != FALSE)
+            .collect();
         (0..TILES)
             .map(|p| {
-                let each: Vec<Lit> = units.iter().map(|&u| m.and([s.on[u][p], !s.mine[u], !s.silenced[u]])).collect();
+                let each: Vec<Lit> = provokes.iter().map(|&(u, provokes)| m.and([s.on[u][p], !s.mine[u], provokes])).collect();
                 m.or(each)
             })
             .collect()
@@ -517,6 +549,8 @@ fn start(position: &Position) -> State {
         cursed: units.iter().map(|unit| (unit.traits.curse > 0).into()).collect(),
         // A copy is as stunned as the other one is at that time.
         stunned: units.iter().map(|unit| (unit.traits.stunned && unit.arrives == Arrives::Already).into()).collect(),
+        doubles: units.iter().map(|unit| unit.traits.doubles.into()).collect(),
+        harmless: units.iter().map(|unit| unit.traits.harmless.into()).collect(),
         again: units.iter().map(|unit| unit.again.into()).collect(),
         fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
         waiting: units.iter().map(|unit| unit.at.is_none().into()).collect(),

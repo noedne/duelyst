@@ -358,8 +358,6 @@ fn curses_that_do_more_are_refused() {
     const FROSTBONE_NAGA: u32 = 11207;
     const DANCING_BLADES: u32 = 11224;
     const CELESTIAL_PHANTOM: u32 = 171;
-    const RITUAL_BANISHING: u32 = 20466;
-    const SHADOW_WATCHER: u32 = 368;
     let read = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
         let mut puzzle = small((8, 4, 20), hand, board);
         (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
@@ -378,9 +376,6 @@ fn curses_that_do_more_are_refused() {
         assert!(refused.contains("curse") && refused.contains(why), "{refused}");
     }
     assert!(read(&[GRASP_OF_AGONY], &[(CELESTIAL_PHANTOM, 2, 4, 2)]).unwrap_err().contains("whose blows kill"));
-    // Shadow Watcher grows by both deaths before the curse of the first hurts it.
-    let refused = read(&[GRASP_OF_AGONY, RITUAL_BANISHING], &[(SHADOW_WATCHER, 1, 4, 2)]).unwrap_err();
-    assert!(refused.contains("die one after the other"), "{refused}");
 }
 #[test]
 fn creep_and_curses_kill_as_the_turn_ends() {
@@ -848,4 +843,132 @@ fn the_end_of_the_turn_is_left_alone_when_it_isnt_known() {
     let (engine, start) = set_up(&puzzle, SECOND);
     assert!(!Position::read(&engine, &start).unwrap().knows_end);
     same_as_the_engine(&puzzle, SECOND);
+}
+/// Healing hurts whoever stands next to Sunriser, once for each that is healed.
+#[test]
+fn damage_for_healing_is_the_same() {
+    const SUNRISER: u32 = 74;
+    const MARTYRDOM: u32 = 20409;
+    const HOLY_IMMOLATION: u32 = 20415;
+    const SIPHON_ENERGY: u32 = 20440;
+    const TUSK_BOAR: u32 = 175;
+    let board = [(SUNRISER, 1, 2, 2), (TUSK_BOAR, 2, 3, 2), (TUSK_BOAR, 2, 3, 3)];
+    let theirs = [(SUNRISER, 2, 2, 2), (SUNRISER, 2, 2, 3), (TUSK_BOAR, 1, 3, 2)];
+    all_the_same(vec![
+        (small2((4, 2, 20), &[MARTYRDOM, HOLY_IMMOLATION], &board), SECOND),
+        (small2((8, 4, 20), &[MARTYRDOM, SIPHON_ENERGY], &theirs), SECOND),
+    ]);
+}
+/// Blood Siren heals our General or hurts it, whoever it belongs to. Shadowdancer does both at each death.
+#[test]
+fn deaths_that_heal_or_hurt_are_the_same() {
+    const BLOOD_SIREN: u32 = 370;
+    const SHADOWDANCER: u32 = 375;
+    const SHADOW_WATCHER: u32 = 368;
+    const SIPHON_ENERGY: u32 = 20440;
+    const RITUAL_BANISHING: u32 = 20466;
+    const GRASP_OF_AGONY: u32 = 20469;
+    const EPHEMERAL_SHROUD: u32 = 11169;
+    const ASSASSINATION_PROTOCOL: u32 = 20429;
+    const SUNSTONE_BRACERS: u32 = 30102;
+    const TUSK_BOAR: u32 = 175;
+    let sirens = [(BLOOD_SIREN, 1, 2, 2), (BLOOD_SIREN, 1, 2, 3), (TUSK_BOAR, 2, 3, 2)];
+    let dancers = [(SHADOWDANCER, 1, 4, 2), (SHADOWDANCER, 1, 4, 4), (TUSK_BOAR, 1, 5, 3), (TUSK_BOAR, 2, 5, 2)];
+    // The curse of the first to be destroyed waits for both deaths.
+    let watchers = [(SHADOW_WATCHER, 1, 2, 2), (SHADOWDANCER, 1, 2, 3), (TUSK_BOAR, 1, 1, 3), (TUSK_BOAR, 2, 3, 3)];
+    let both = [(BLOOD_SIREN, 2, 2, 2), (SHADOWDANCER, 2, 3, 3), (TUSK_BOAR, 2, 2, 3)];
+    // Each death wears our artifacts down by one.
+    all_the_same(vec![
+        (small2((8, 4, 20), &[RITUAL_BANISHING, EPHEMERAL_SHROUD], &sirens), SECOND),
+        (small2((8, 2, 20), &[RITUAL_BANISHING, GRASP_OF_AGONY], &dancers), SECOND),
+        (small2((8, 2, 20), &[RITUAL_BANISHING, GRASP_OF_AGONY], &watchers), SECOND),
+        (small2((8, 2, 20), &[ASSASSINATION_PROTOCOL, EPHEMERAL_SHROUD], &dancers), SECOND),
+        (small2((8, 4, 20), &[SUNSTONE_BRACERS, EPHEMERAL_SHROUD], &both), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY], &both[..1]), SECOND),
+    ]);
+}
+/// An egg can't act, and comes only if the unit wasn't silenced.
+#[test]
+fn eggs_are_the_same() {
+    const YOUNG_SILITHAR: u32 = 470;
+    const SIPHON_ENERGY: u32 = 20440;
+    const INNER_FOCUS: u32 = 20553;
+    const RITUAL_BANISHING: u32 = 20466;
+    let board = [(YOUNG_SILITHAR, 1, 2, 2), (YOUNG_SILITHAR, 2, 2, 3)];
+    all_the_same(vec![
+        (small2((8, 4, 20), &[RITUAL_BANISHING, INNER_FOCUS], &board), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY], &board), SECOND),
+    ]);
+}
+/// Golem Vanguard makes the other golems on its side provoke, but not once it is silenced or gone.
+#[test]
+fn provoking_because_of_another_is_the_same() {
+    const GOLEM_VANGUARD: u32 = 11205;
+    const STORMMETAL_GOLEM: u32 = 11175;
+    const SIPHON_ENERGY: u32 = 20440;
+    const TUSK_BOAR: u32 = 175;
+    let alone = [(STORMMETAL_GOLEM, 2, 2, 2), (GOLEM_VANGUARD, 2, 4, 4), (TUSK_BOAR, 1, 5, 4)];
+    let two = [(GOLEM_VANGUARD, 2, 2, 2), (GOLEM_VANGUARD, 2, 3, 3), (TUSK_BOAR, 2, 1, 3)];
+    all_the_same(vec![(small2((8, 0, 20), &[SIPHON_ENERGY], &alone), SECOND), (small2((8, 4, 20), &[SIPHON_ENERGY], &two), SECOND)]);
+}
+/// It takes away all damage to a General, and the card for it. Silence brings neither back.
+#[test]
+fn no_damage_to_generals_is_the_same() {
+    const ASSASSINATION_PROTOCOL: u32 = 20429;
+    const LIONHEART_BLESSING: u32 = 20410;
+    const SUN_BLOOM: u32 = 20411;
+    const TUSK_BOAR: u32 = 175;
+    const RHYNO: u32 = 573;
+    let near = [(TUSK_BOAR, 1, 2, 2), (TUSK_BOAR, 2, 3, 3)];
+    let puzzle = small2((3, 2, 20), &[ASSASSINATION_PROTOCOL, LIONHEART_BLESSING], &near);
+    all_the_same(vec![
+        (with_deck(puzzle, &[TUSK_BOAR, TUSK_BOAR]), SECOND),
+        (small2((3, 2, 20), &[ASSASSINATION_PROTOCOL, SUN_BLOOM], &near), SECOND),
+        // Made ready, it has its second move and attack again.
+        (small2((7, 2, 20), &[ASSASSINATION_PROTOCOL], &[(RHYNO, 1, 6, 3), (TUSK_BOAR, 2, 7, 3)]), SECOND),
+    ]);
+}
+/// Only those on that half of the board, with the middle column on neither.
+#[test]
+fn half_of_the_board_is_the_same() {
+    const SPIRIT_OF_THE_WILD: u32 = 20506;
+    const AVALANCHE: u32 = 20497;
+    const TUSK_BOAR: u32 = 175;
+    let board = [(TUSK_BOAR, 1, 3, 2), (TUSK_BOAR, 1, 4, 3), (TUSK_BOAR, 1, 5, 2), (TUSK_BOAR, 2, 2, 3)];
+    all_the_same(vec![
+        (small2((7, 2, 20), &[SPIRIT_OF_THE_WILD], &board[..3]), SECOND),
+        (small2((8, 4, 20), &[AVALANCHE], &board[1..]), SECOND),
+        (small((7, 2, 20), &[20163], &[(10012, 1, 3, 2), (10012, 1, 5, 2)]), FIRST),
+    ]);
+}
+/// Artifacts from the deck and as good as new, attack for each of them, and double damage from our Bloodbound Spell.
+#[test]
+fn what_artifacts_do_is_the_same() {
+    const ARTIFACT_HUNTER: u32 = 10961;
+    const NIGHTFALL_MECHANYST: u32 = 218;
+    const AURORAS_TEARS: u32 = 20132;
+    const STAFF_OF_YKIR: u32 = 30006;
+    const TIGER: u32 = 10012;
+    let board = [(TIGER, 2, 2, 2), (TIGER, 2, 1, 3)];
+    let mut worn = small((8, 4, 20), &[NIGHTFALL_MECHANYST, AURORAS_TEARS, STAFF_OF_YKIR], &board);
+    worn.position.players[0].general = 223;
+    let deck = [TIGER, STAFF_OF_YKIR, TIGER, TIGER];
+    all_the_same(vec![
+        (worn, FIRST),
+        (with_deck(small((8, 4, 20), &[ARTIFACT_HUNTER, ARTIFACT_HUNTER], &board[..1]), &deck), FIRST),
+        (with_deck(small((8, 4, 20), &[ARTIFACT_HUNTER, AURORAS_TEARS], &board[..1]), &[TIGER]), FIRST),
+    ]);
+}
+#[test]
+fn puzzles_two_rules_away_are_won() {
+    let puzzles = [
+        ("parity", "BeginnerVetruvianChallenge2", FIRST),
+        ("duelyst2", "BeginnerVanarChallenge6", SECOND),
+        ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
+        ("duelyst2", "BeginnerLyonarChallenge4", SECOND),
+        ("duelyst2", "MediumSonghaiChallenge1", SECOND),
+    ];
+    for (file, name, cards) in puzzles {
+        assert_eq!(answer(&known(&format!("{file}/puzzles.json"), name), cards, 0, Luck::None), (Status::Solved, true), "{name}");
+    }
 }
