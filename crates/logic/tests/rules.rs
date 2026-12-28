@@ -1093,6 +1093,44 @@ fn a_win_doesnt_depend_on_where_a_unit_comes_by_chance() {
     assert_eq!(answer(&puzzle, FIRST, 0, Luck::None).0, Status::Impossible);
     assert_eq!(answer(&puzzle, FIRST, 0, Luck::Chosen), (Status::Solved, false));
 }
+/// A card has to take the unit that came by chance if nobody else can be chosen, or if it is the weakest. Without luck it
+/// isn't played then.
+#[test]
+fn a_unit_that_comes_by_chance_can_be_the_only_choice() {
+    const NATURAL_SELECTION: u32 = 20125;
+    const SONGWEAVER: u32 = 10992; // for an ally next to it
+    const ELUCIDATOR: u32 = 407;
+    const PHALANXAR: u32 = 406;
+    const WRAITHLING: u32 = 315;
+    if is_missing() {
+        return;
+    }
+    // Our General has to kill the Wraithling before an Elucidator is the weakest.
+    let board = [(ELUCIDATOR, 2, 0, 1), (ELUCIDATOR, 2, 1, 0), (ELUCIDATOR, 2, 1, 1), (PHALANXAR, 1, 3, 1), (WRAITHLING, 2, 2, 3)];
+    let mut puzzle = small((0, 0, 3), &[NATURAL_SELECTION], &board);
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
+    let horn = json!([{"id": HORN_OF_THE_FORSAKEN, "durability": 3}]);
+    puzzle.position.players[0].artifacts = serde_json::from_value(horn.clone()).unwrap();
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None).0, Status::Impossible);
+
+    // Our General attacks, and a Tiger leaves 0,2, where the Wraithling can't be. Then Songweaver is played.
+    let can_play = |ours: &[(u32, u8, i32, i32)], tiles: &[usize]| {
+        let mut puzzle = small((8, 4, 20), &[SONGWEAVER], &[&[(SHIELDMASTER, 2, 2, 2), (TIGER, 1, 0, 2)], ours].concat());
+        puzzle.position.players[0].artifacts = serde_json::from_value(horn.clone()).unwrap();
+        let (engine, start) = set_up(&puzzle, FIRST);
+        let position = Position::read(&engine, &start).unwrap();
+        let mut game = Game::new(&position, 3, Luck::None, true);
+        game.must_do(0, &Order::Attack(7, 12));
+        game.must_do(1, &Order::Move(2, 4));
+        game.must_do(2, &Order::Play(SONGWEAVER, tiles.to_vec()));
+        let settings = Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual };
+        solve(&game.model.bytes(), settings).unwrap().status
+    };
+    assert_eq!(can_play(&[], &[2]), Status::Impossible);
+    assert_eq!(can_play(&[(TIGER, 1, 0, 1)], &[2, 1]), Status::Solved);
+    // Next to another Tiger, too far from our General for the Wraithling.
+    assert_eq!(can_play(&[(TIGER, 1, 6, 1)], &[36, 31]), Status::Solved);
+}
 /// Nothing hurts it this turn, unless it is silenced. More attack for all, but more health only for a tribe.
 #[test]
 fn a_unit_that_nothing_hurts_is_the_same() {

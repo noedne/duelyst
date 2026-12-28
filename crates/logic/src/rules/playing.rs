@@ -285,6 +285,18 @@ impl Game<'_> {
         near
     }
 
+    /// Whether the unit that comes by chance could stand next to where the minion played now arrives.
+    fn maybe_near_spot(&mut self, s: &State, step: &Step, play: Lit) -> Lit {
+        let m = &mut self.model;
+        let near = m.lit();
+        for p in 0..TILES {
+            for q in around(p).filter(|&q| s.maybe[q] != FALSE) {
+                m.implies(&[play, step.spot[p], s.maybe[q]], [near]);
+            }
+        }
+        near
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn pick(
         &mut self,
@@ -321,10 +333,13 @@ impl Game<'_> {
             }
             &Pick::Unit { side, generals, race, only, near, weakest, most_atk, ranged, side_of_source, into_front } => {
                 let mut joined = seen.joined.clone();
+                // Without luck the unit that comes by chance is never chosen, but it may be one that could be. So if nobody else
+                // can be chosen, or it may be the weakest, the card isn't played.
+                let by_chance = position.spawned().filter(|_| self.luck == Luck::None);
                 let can: Vec<Lit> = (0..self.count())
                     .map(|u| {
                         let unit = &position.units[u];
-                        if self.luck == Luck::None && position.spawned() == Some(u) || only.is_some_and(|only| unit.id != only) {
+                        if only.is_some_and(|only| unit.id != only) {
                             return FALSE;
                         }
                         if unit.general && !generals || race.is_some_and(|race| unit.race != Some(race)) || ranged && !unit.traits.ranged {
@@ -337,6 +352,8 @@ impl Game<'_> {
                         };
                         let near = match near {
                             None => TRUE,
+                            Some(Beside::Source) if by_chance == Some(u) => self.maybe_near_spot(s, step, play),
+                            Some(Beside::OurGeneral) if by_chance == Some(u) => TRUE,
                             Some(Beside::Source) => self.near_spot(s, step, play, u),
                             Some(Beside::OurGeneral) => self.next_to(s, &mut joined, u, position.general),
                         };
@@ -346,7 +363,8 @@ impl Game<'_> {
                     })
                     .collect();
                 let m = &mut self.model;
-                let picked: Vec<Lit> = can.iter().map(|&can| if can == FALSE { FALSE } else { m.lit() }).collect();
+                let picked: Vec<Lit> =
+                    can.iter().enumerate().map(|(u, &can)| if can == FALSE || by_chance == Some(u) { FALSE } else { m.lit() }).collect();
                 for (&pick, &can) in picked.iter().zip(&can) {
                     m.implies(&[pick], [can]);
                 }
