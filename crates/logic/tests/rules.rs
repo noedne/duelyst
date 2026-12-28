@@ -1020,6 +1020,27 @@ fn an_artifact_of_the_enemy_general_is_the_same() {
     assert_eq!(refused(TUSK_BOAR), "");
     assert!(refused(JOINED).contains("several hits at once"));
 }
+/// Our artifact heals for the enemy that our General kills, not for those that its curse kills after that.
+#[test]
+fn our_artifact_heals_only_for_our_kills() {
+    const SPECTRAL_BLADE: u32 = 30112;
+    const GRASP_OF_AGONY: u32 = 20469;
+    const SHADOWDANCER: u32 = 375; // hurts us at each death
+    const BLOOD_SIREN: u32 = 370; // hurts us when it dies
+    const TUSK_BOAR: u32 = 175;
+    let worn = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small2((8, 4, 20), hand, board);
+        puzzle.position.players[0].health = Some(5);
+        puzzle.position.players[0].artifacts = serde_json::from_value(json!([{"id": SPECTRAL_BLADE, "durability": 3}])).unwrap();
+        puzzle
+    };
+    all_the_same(vec![(worn(&[GRASP_OF_AGONY], &[(TUSK_BOAR, 2, 2, 2), (TUSK_BOAR, 2, 3, 2), (TUSK_BOAR, 2, 3, 3)]), SECOND)]);
+    // The engine heals before the damage for a death, which could save our General.
+    for unit in [SHADOWDANCER, BLOOD_SIREN] {
+        let (engine, start) = set_up(&worn(&[], &[(TUSK_BOAR, 2, 2, 2), (unit, 2, 5, 2)]), SECOND);
+        assert!(Position::read(&engine, &start).unwrap_err().contains("healing for a kill"));
+    }
+}
 /// Attack for all our other minions or for those near, and damage in the column of the enemy General.
 #[test]
 fn attack_for_minions_and_damage_in_a_column_are_the_same() {

@@ -54,7 +54,7 @@ impl Game<'_> {
         self.burns(s, seen, &live, &mut c);
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
-        let deaths = self.deaths(s, seen, &step.attacks, &live, bursts, &dispelled, &mut c);
+        let deaths = self.deaths(s, seen, step, &live, bursts, &dispelled, &mut c);
         let Numbers { hp, max_hp, atk } = self.numbers(s, seen, &live, &deaths, &c);
         let sides: Vec<Lit> = c.sides.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
         let mine = self.mine(s, &sides);
@@ -275,7 +275,7 @@ impl Game<'_> {
         &mut self,
         s: &State,
         seen: &Seen,
-        attacks: &[Lit],
+        step: &Step,
         live: &[Lit],
         bursts: Vec<(usize, usize, Lit)>,
         dispelled: &[Lit],
@@ -344,14 +344,14 @@ impl Game<'_> {
         // Healing for a kill: theirs by striking back, even if the blow breaks it.
         for (worn, left) in position.theirs.iter().zip(&s.theirs).filter(|(worn, _)| worn.gives.heals > 0) {
             let works = m.is_at_least(left, 1);
-            let kills: Vec<Lit> = (0..units).filter(|&u| u != position.general).map(|u| m.and([attacks[u], died[u]])).collect();
+            let kills: Vec<Lit> = (0..units).filter(|&u| u != position.general).map(|u| m.and([step.attacks[u], died[u]])).collect();
             let kills = m.or(kills);
             relief[1] += Sum::from(m.and([c.enemy_answers, kills, works])) * worn.gives.heals;
         }
         for (worn, left) in position.worn.iter().zip(&s.durability).filter(|(worn, _)| worn.gives.heals > 0) {
             let works = m.is_at_least(left, 1);
             let theirs = (0..units).filter(|&v| v != position.enemy);
-            let kills: Vec<Lit> = theirs.map(|v| m.and([attacks[position.general], works, died[v], !s.mine[v]])).collect();
+            let kills: Vec<Lit> = theirs.map(|v| m.and([step.attacks[position.general], step.target[v], works, died[v]])).collect();
             relief[0] += sum(kills) * worn.gives.heals;
         }
         for (u, unit) in position.units.iter().enumerate() {
