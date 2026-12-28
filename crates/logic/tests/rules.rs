@@ -438,7 +438,7 @@ fn whoever_has_rush_acts_after_changing_sides() {
 #[test]
 fn cards_that_would_be_wrong_are_refused() {
     const REFUSED: [(u32, &str, &str); 4] =
-        [(267, SECOND, "gives others"), (10984, FIRST, "gives others"), (11316, SECOND, "gives others"), (20534, SECOND, "takes attack")];
+        [(267, SECOND, "gives others"), (18, FIRST, "gives others"), (11316, SECOND, "gives others"), (20534, SECOND, "takes attack")];
     for (id, cards, reason) in REFUSED {
         let mut puzzle = small((8, 4, 20), &[id], &[]);
         if cards == SECOND {
@@ -988,6 +988,7 @@ fn puzzles_two_rules_away_are_won() {
         ("duelyst2", "BeginnerAbyssianChallenge5", SECOND),
         ("duelyst2", "BeginnerVetruvianChallenge4", SECOND),
         ("duelyst2", "BeginnerLyonarChallenge3", SECOND),
+        ("duelyst2", "AdvancedVanarChallenge2", SECOND),
         ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
@@ -1381,6 +1382,58 @@ fn dearer_spells_are_the_same() {
     back.position.players[0].spell_ready = false;
     let silenced = small((8, 4, 20), &[SUN_BLOOM, PHOENIX_FIRE, MANA_VORTEX_1], &[(TIGER, 2, 2, 3)]);
     all_the_same(vec![(dearer(small2((8, 4, 20), &hand, &board), 2), SECOND), (back, SECOND), (dearer(silenced, 1), FIRST)]);
+}
+/// Another card takes the place of a unit, as tired as that was and on the same side. Nobody dies, and nobody is summoned.
+#[test]
+fn transforming_a_unit_is_the_same() {
+    const ASPECT_OF_THE_FOX: u32 = 20501;
+    const ICE_BARRIER: u32 = 591; // a wall
+    const PORTAL_GUARDIAN: u32 = 278; // grows when a minion is summoned
+    const GRIMROCK: u32 = 365;
+    const DEATHFIRE_CRESCENDO: u32 = 20462; // for each death
+    let board = [(ICE_BARRIER, 1, 2, 2), (REAPER, 1, 3, 1), (PORTAL_GUARDIAN, 1, 2, 3), (TIGER2, 2, 3, 2), (GRIMROCK, 1, 1, 0)];
+    let hand = [ASPECT_OF_THE_FOX, ASPECT_OF_THE_FOX, TIGER2];
+    all_the_same(vec![
+        (small2((5, 2, 20), &hand, &board), SECOND),
+        (small2((5, 2, 20), &[ASPECT_OF_THE_FOX, DEATHFIRE_CRESCENDO], &board[..4]), SECOND),
+    ]);
+}
+/// Attack and health change places: damage is gone, the attack that an aura adds doesn't count, and whoever had no attack dies.
+#[test]
+fn attack_and_health_that_change_places_are_the_same() {
+    const POLARITY: u32 = 20504;
+    const ICE_BARRIER: u32 = 591;
+    const FIRST_SWORD_OF_AKRANE: u32 = 11248;
+    const DEATHFIRE_CRESCENDO: u32 = 20462;
+    let board = [(ICE_BARRIER, 2, 3, 2), (REAPER, 1, 2, 2), (FIRST_SWORD_OF_AKRANE, 1, 1, 3), (ICE_BARRIER, 1, 2, 3)];
+    let mut hurt = small2((8, 4, 20), &[POLARITY, POLARITY, DEATHFIRE_CRESCENDO], &board);
+    (hurt.position.board[1].health, hurt.position.board[2].health) = (Some(1), Some(3));
+    all_the_same(vec![(hurt, SECOND)]);
+}
+/// First Sword of Akrane, on both sides, silenced and killed. The original's leaves out the General.
+#[test]
+fn attack_for_all_on_a_side_is_the_same() {
+    const FIRST_SWORD_OF_AKRANE: u32 = 11248;
+    const FIRST_SWORD_1: u32 = 10984;
+    const SUNSTONE_TEMPLAR: u32 = 10;
+    let board = [(FIRST_SWORD_OF_AKRANE, 1, 2, 2), (FIRST_SWORD_OF_AKRANE, 2, 3, 3), (TIGER2, 2, 3, 2), (TIGER2, 1, 2, 1)];
+    let first = [(FIRST_SWORD_1, 2, 4, 3), (TIGER, 2, 3, 2), (SUNSTONE_TEMPLAR, 1, 2, 2), (FIRST_SWORD_1, 1, 1, 0)];
+    all_the_same(vec![
+        (small2((2, 3, 20), &[SIPHON_ENERGY, FIRST_SWORD_OF_AKRANE], &board), SECOND),
+        (small((3, 3, 20), &[FIRST_SWORD_1], &first), FIRST),
+    ]);
+}
+/// Arclyte Regalia on the enemy General takes 2 off the first damage in a turn, and only wears down if some is left.
+#[test]
+fn absorbing_damage_is_the_same() {
+    const ARCLYTE_REGALIA: u32 = 30103;
+    const RUST_CRAWLER: u32 = 11222; // destroys it
+    let with = |durability: i32| {
+        let mut puzzle = small2((3, 2, 9), &[TIGER2, RUST_CRAWLER], &[(TIGER2, 1, 2, 2), (REAPER, 1, 2, 3)]);
+        puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": ARCLYTE_REGALIA, "durability": durability}])).unwrap();
+        puzzle
+    };
+    all_the_same(vec![(with(1), SECOND), (with(3), SECOND)]);
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]

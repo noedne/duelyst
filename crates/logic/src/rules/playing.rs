@@ -595,6 +595,8 @@ impl Game<'_> {
                     }
                 }
             }
+            Does::SwapStats => targets.iter().for_each(|&(u, is)| c.swapped[u].push(is)),
+            Does::Transform(_) => targets.iter().for_each(|&(u, is)| c.becomes[u].push(is)),
             Does::HealthBecomesAttack => targets.iter().for_each(|&(u, is)| c.equal[u].push(is)),
             Does::DamageAround(amount) => {
                 let mut joined = seen.joined.clone();

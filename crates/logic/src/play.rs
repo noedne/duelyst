@@ -37,6 +37,8 @@ pub struct Seen {
     pub creep: Vec<Tile>,
     pub durability: Vec<i64>,
     pub theirs: Vec<i64>,
+    /// Whether an artifact can still absorb damage to the enemy General.
+    pub shield: bool,
     /// Whether our next minion is cheaper.
     pub flash: bool,
     /// Whether our next spell is.
@@ -231,6 +233,7 @@ impl Game<'_> {
             creep: (0..TILES).filter(|&p| is(s.creep[p])).collect(),
             durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
             theirs: sorted(s.theirs.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
+            shield: is(s.shield) && self.position.theirs.iter().zip(&s.theirs).any(|(worn, left)| worn.gives.absorbs > 0 && left.value(values) > 0),
             flash: is(s.flash),
             thrift: is(s.thrift),
             last: self.last_spell(values, after),
@@ -290,6 +293,7 @@ impl Position {
             creep: sorted(self.creep.iter().copied()),
             durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
             theirs: sorted(self.theirs.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
+            shield: self.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used),
             flash: self.units[self.general].traits.flash,
             thrift: self.units[self.general].traits.thrift,
             last: self.last_spell,

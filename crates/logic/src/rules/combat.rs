@@ -103,7 +103,7 @@ impl Game<'_> {
         for v in (0..position.units.len()).filter(|&v| step.target[v] != FALSE) {
             let hush = m.and([hushes, step.target[v]]);
             c.silenced[v].push(hush);
-            let mut plain = Sum::from(position.units[v].base.atk);
+            let mut plain = Sum::from(position.units[v].base.atk) + seen.rally[v].clone();
             if v == position.enemy {
                 for (worn, left) in position.theirs.iter().zip(&s.theirs) {
                     plain += Sum::from(m.is_at_least(left, 1)) * worn.gives.atk;

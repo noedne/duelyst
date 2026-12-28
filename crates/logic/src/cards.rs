@@ -119,6 +119,12 @@ pub struct Traits {
     pub sirens: i64,
     /// A card for each spell of its player that does damage. Only known for theirs, whose spells are for another turn.
     pub collects: bool,
+    /// Attack for all others on its side, wherever they are, or only for those of a tribe, and whether that includes the General.
+    pub rallies: i64,
+    pub rallies_race: Option<u32>,
+    pub rallies_generals: bool,
+    /// Its attack and health have changed places, which silence doesn't undo.
+    pub swapped: bool,
     /// When it dies, the General of the other side goes to its tile.
     pub teleports: bool,
     /// A unit comes next to it, by chance where, whenever another dies. The model doesn't follow what comes after that.
@@ -255,6 +261,10 @@ pub enum Does {
     /// Damage to the enemies next to it.
     DamageAround(i64),
     HealthBecomesAttack,
+    /// Its attack becomes its health, without damage, and its health its attack.
+    SwapStats,
+    /// This card takes its place, on the same side and as tired. That isn't a death.
+    Transform(u32),
     /// It changes sides, with the weaker enemy minions next to it.
     Exchange,
     SwapWithSource,
@@ -346,6 +356,8 @@ pub struct Artifact {
     pub weakens_generals: bool,
     /// Each enemy minion that its General hurts is stunned.
     pub freezes: bool,
+    /// So much less of the first damage to its General in a turn.
+    pub absorbs: i64,
     /// When it breaks, a card like it comes into the deck. Only known as long as nothing is drawn.
     pub reshuffles: bool,
     /// It does something as a turn starts or ends, which isn't known.
@@ -552,6 +564,22 @@ fn is_flash(spec: &ModifierSpec) -> bool {
     spec.ty == T::PlayerModifierFlashReincarnation && i64::from(spec.amt()) == FLASH && spec.aura.as_ref().is_some_and(|aura| reaches(aura))
 }
 
+/// The attack that an aura gives to all others on its side, to which tribe if not to any, and whether to the General.
+fn rallied(spec: &ModifierSpec) -> Option<(i64, Option<u32>, bool)> {
+    let aura: &Aura = spec.aura.as_ref()?;
+    let Aura { to, radius, generals, reaches, kind, itself, race, having, having_kind, joined, .. } = aura;
+    let Aura { beside_generals_column, tribal, only, min_cost, grants, .. } = aura;
+    let is_plain = (*to, *radius, *itself) == (Side::Ally, COLUMNS, false) && reaches.is_empty() && kind.is_none() && having.is_none();
+    let is_plain = is_plain && having_kind.is_none() && only.is_none() && min_cost.is_none() && !(*joined || *beside_generals_column || *tribal);
+    match &grants[..] {
+        [one] if is_plain && one.ty == T::Modifier => match buff_of(one) {
+            Ok(Buff { atk, hp: 0 }) if atk > 0 => Some((atk, *race, *generals)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// The tribe that an aura makes provoke, on its own side and all over the board.
 fn emboldened(spec: &ModifierSpec) -> Known<u32> {
     let aura: &Aura = spec.aura.as_ref().ok_or("an ability without an aura")?;
@@ -685,6 +713,9 @@ impl Traits {
             T::ModifierStunned | T::ModifierStunnedVanar => self.stunned = true,
             // Why a wall can't move. `Position::read` checks that nothing else has it.
             T::Modifier if spec.fixed == [Stat::Speed] && buff.get(Stat::Speed) == Some(0) => return Ok(()),
+            T::Modifier if self.rallies == 0 && rallied(spec).is_some() => {
+                (self.rallies, self.rallies_race, self.rallies_generals) = rallied(spec).expect("just seen");
+            }
             T::Modifier if spec.aura.is_some() && self.emboldens.is_none() => self.emboldens = Some(emboldened(spec)?),
             // Its stats are part of the unit's.
             T::Modifier | T::ModifierWraithlingFury => {
@@ -706,6 +737,8 @@ impl Traits {
             T::PlayerModifierBattlePetManager | T::PlayerModifierCardDrawModifier => {}
             // On every unit. One without it is refused with the position.
             T::ModifierStrikeback => {}
+            // How tired it was when it took another's place. That is over.
+            T::ModifierTransformed => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse == 0 && spec.amt() > 0 => self.curse = spec.amt().into(),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
             T::ModifierDyingWishDrawCard => self.wills += i64::from(spec.count.unwrap_or(1)),
@@ -938,6 +971,16 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             },
             Effects::BuffPerArtifact { atk } if of_our_general => Does::BuffPerArtifact((*atk).into()),
             Effects::HealthBecomesAttack {} if is_unit => Does::HealthBecomesAttack,
+            Effects::SwapStats {} if is_unit => Does::SwapStats,
+            // One that isn't as tired is only known as an enemy.
+            Effects::Transform { card, just_as_tired, tired_twice: _, turns: None, with, keeps_copy: false }
+                if with.is_empty()
+                    && effects.len() == 1
+                    && group.is_none()
+                    && (*just_as_tired || matches!(pick, Pick::Unit { side: Side::Enemy, .. })) =>
+            {
+                Does::Transform(*card)
+            }
             Effects::Kill {} if is_unit => Does::Kill,
             Effects::Dispel {} if matches!(pick, Pick::Spot { .. }) => Does::Dispel(Tiles::Chosen),
             Effects::Dispel {} if pick == Pick::Square => Does::Dispel(Tiles::Square),
@@ -1095,6 +1138,7 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
             [one] if weakens(one) => (artifact.weakens, artifact.weakens_generals) = (true, artifact.weakens_generals | one.also_generals),
             _ => return Err(format!("an artifact with an unusual {:?}", spec.ty)),
         },
+        T::ModifierAbsorbDamage if artifact.absorbs == 0 && spec.kind.is_none() && !spec.every_time => artifact.absorbs = spec.amt().into(),
         T::ModifierOnRemoveShuffleIntoDeck => artifact.reshuffles = true,
         T::ModifierBlastAttack if !artifact.blast => artifact.blast = true,
         T::ModifierBackstab => artifact.backstab += i64::from(spec.backstab_bonus),

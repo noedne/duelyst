@@ -45,6 +45,8 @@ pub enum Arrives {
     CopyOf { kind: usize, unit: usize },
     /// Where this unit dies.
     LeftBy { unit: usize },
+    /// In the place of this unit, by a card.
+    Becomes { unit: usize },
     /// Next to our General when that does damage, by chance where. There is only one.
     Beside,
 }
@@ -97,6 +99,8 @@ pub struct Worn {
     pub durability: i64,
     /// The kind of card that brings it.
     pub kind: Option<usize>,
+    /// Whether it has absorbed damage in this turn.
+    pub used: bool,
     /// The card that it is. Only for the engine's own artifacts is there none.
     pub id: Option<u32>,
 }
@@ -189,6 +193,7 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         (traits.by_deaths, traits.growth) = (Buff::default(), traits.by_deaths);
     }
     traits.rooted = definition.speed == 0;
+    traits.swapped = card.modifiers.iter().any(|m| m.active && m.absolute == [Stat::Atk, Stat::MaxHp]);
     traits.resized = card.modifiers.iter().any(|m| m.active && m.absolute == [Stat::MaxHp]);
     let mine = card.owner == Some(me);
     let stats = stats_of(ctx, card);
@@ -213,9 +218,12 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     let backed: i32 = backed.flat_map(|m| &m.gives).filter_map(|spec| spec.buff_of(Stat::Atk)).sum();
     let infiltrating = card.modifiers.iter().filter(|m| m.active && is_from_infiltrate(m));
     let infiltrating: i32 = infiltrating.filter_map(|m| m.buff_of(Stat::Atk)).sum();
-    // The aura of an artifact only reaches minions. What a General has like it is counted above.
-    let from_artifact = card.modifiers.iter().filter(|m| m.active && m.from_aura && m.ty == T::Modifier && !card.general && !is_from_infiltrate(m));
-    let from_artifact: i32 = from_artifact.filter_map(|m| m.buff_of(Stat::Atk)).sum();
+    // By an artifact, or by another unit.
+    let is_backing = |index: u32| card.modifiers.iter().any(|m| m.index == index && m.ty == T::ModifierSituationalBuffSelfIfUnitBehind);
+    let is_counted =
+        |m: &duelyst_kernel::types::Modifier| is_from_infiltrate(m) || m.parent.is_some_and(is_backing) || card.general && m.durability.is_some();
+    let from_auras = card.modifiers.iter().filter(|m| m.active && m.from_aura && m.ty == T::Modifier && !is_counted(m));
+    let from_auras: i32 = from_auras.filter_map(|m| m.buff_of(Stat::Atk)).sum();
     // Whatever replaces a General's stats for good is as if printed on it.
     let for_good =
         |m: &&duelyst_kernel::types::Modifier| m.active && m.ty == T::Modifier && m.removable == Some(false) && m.rebased == [Stat::Atk, Stat::MaxHp];
@@ -241,7 +249,7 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         arrives: Arrives::Already,
         at: Some(tile_at(card.at)),
         mine,
-        atk: (stats.atk - banded - worn - backed - from_artifact - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 }).into(),
+        atk: (stats.atk - banded - worn - backed - from_auras - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 }).into(),
         hp: stats.hp.into(),
         max_hp: stats.max_hp.into(),
         // The enemy's can only become ours too tired to do anything.
@@ -271,10 +279,11 @@ fn worn_by(state: &GameState, player: Player) -> Known<Vec<Worn>> {
     let general = state.general(player);
     let each = worn_artifacts(state, general).into_iter().map(|(card, parts)| {
         let id = card.map(|card| state.card(card).id);
-        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None, id };
+        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None, used: false, id };
         for (place, m) in general.modifiers.iter().filter(|m| parts.contains(&m.index)).enumerate() {
             one.durability = one.durability.min(m.durability.expect("durability").into());
             learn_artifact(&mut one.gives, m, place == 0)?;
+            one.used |= m.ty == T::ModifierAbsorbDamage && m.used;
         }
         Ok(one)
     });
@@ -426,7 +435,7 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
             if copies.most > 1 {
                 return Err(format!("{}: more than one", rule.name));
             }
-            artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind), id: Some(rule.id) }));
+            artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind), used: false, id: Some(rule.id) }));
         }
         if rule.is_unit {
             for copy in 0..copies.most as usize {
@@ -496,6 +505,42 @@ fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
     Ok(())
 }
 
+/// What each unit can become, and what that can become in turn.
+fn add_transformed(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
+    const MOST: usize = 60;
+    let does = kinds.iter().filter(|copies| copies.most > 0).flat_map(|copies| copies.rule.stages.iter().map(move |stage| (copies.most, stage)));
+    let mut found = does.filter_map(|(most, stage)| match stage.does[..] {
+        [Does::Transform(card)] => Some((most, stage, card)),
+        _ => None,
+    });
+    let Some((most, stage, card)) = found.next() else { return Ok(()) };
+    if found.next().is_some() {
+        return Err("two different cards that transform units".into());
+    }
+    let Pick::Unit { side, .. } = stage.pick else { return Err("a unit transformed without being chosen".into()) };
+    let card = engine.context.definition(card);
+    let new = newcomer(card, Arrives::Already)?;
+    if new.traits != (Traits { provoke: new.traits.provoke, ..Traits::default() }) {
+        return Err(format!("{}: a unit transformed into one with abilities", card.name));
+    }
+    let mut from: Vec<usize> = (0..units.len()).filter(|&u| !units[u].general).collect();
+    for _ in 0..most {
+        let mut next = Vec::new();
+        for unit in from {
+            let mine = units[unit].mine;
+            if side == Side::Any || mine == (side == Side::Ally) {
+                next.push(units.len());
+                units.push(Unit { arrives: Arrives::Becomes { unit }, mine, moved: false, attacked: false, ..new.clone() });
+            }
+        }
+        from = next;
+        if units.len() > MOST {
+            return Err("too many units that can be transformed".into());
+        }
+    }
+    Ok(())
+}
+
 impl Position {
     /// Reads a state of the engine, for the player whose turn it is.
     pub fn read(engine: &Engine, state: &GameState) -> Known<Position> {
@@ -537,9 +582,15 @@ impl Position {
         let mut artifacts = worn_by(state, me)?;
         let theirs = worn_by(state, 1 - me)?;
         for worn in &theirs {
-            let known = Artifact { atk: worn.gives.atk, heals: worn.gives.heals, later: worn.gives.later, ..Artifact::default() };
+            let known = Artifact {
+                atk: worn.gives.atk,
+                absorbs: worn.gives.absorbs,
+                heals: worn.gives.heals,
+                later: worn.gives.later,
+                ..Artifact::default()
+            };
             if worn.gives != known {
-                return Err("an artifact on the enemy General that does more than give attack and heal".into());
+                return Err("an artifact on the enemy General that does more than give attack, heal and absorb damage".into());
             }
         }
 
@@ -553,6 +604,7 @@ impl Position {
             units.push(newcomer(ctx.definition(id), Arrives::Beside)?);
         }
         add_those_left(engine, &mut units)?;
+        add_transformed(engine, &mut units, &kinds)?;
         let could_replace =
             (!us.deck.is_empty() || artifacts.iter().any(|worn| worn.gives.reshuffles)) && us.replaces_made < replaces_allowed(ctx, state, me);
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
@@ -589,8 +641,8 @@ impl Position {
         let already = position.units.iter().map(|unit| unit.traits.growth).find(|growth| *growth != Buff::default());
         position.growth = already.or(growth).unwrap_or_default();
         let watches = |t: &Traits| t.later || t.mourns > 0;
-        position.knows_end =
-            !position.any_unit(|unit| watches(&unit.traits)) && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later);
+        position.knows_end = !position.any_unit(|unit| watches(&unit.traits))
+            && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
         position.set_limits();
         position.check_mixtures()?;
         Ok(position)
@@ -670,6 +722,7 @@ impl Position {
         let readies: i64 = self.does().filter(|(_, does)| **does == Does::Ready).map(|(copies, _)| copies.most).sum();
         let added: i64 = self.does().filter(|(_, does)| **does == Does::AddHealthToAttack).map(|(copies, _)| copies.most).sum();
         let equal = self.has(|does| *does == Does::HealthBecomesAttack);
+        let swaps = self.has(|does| *does == Does::SwapStats);
         let banners: i64 = self.worn.iter().map(|worn| worn.gives.banner).sum();
         let others = self.units.len() as i64;
         let spells: i64 = self.kinds.iter().filter(|copies| copies.rule.is_spell()).map(|copies| copies.most).sum();
@@ -692,6 +745,12 @@ impl Position {
             let grown = given.hp + grows(|buff| buff.hp);
             unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
             unit.most_atk += added * unit.most_hp;
+            if swaps {
+                // Either can be where the other was.
+                let (atk, hp) = (unit.atk.max(unit.base.atk), unit.max_hp.max(unit.hp).max(unit.base.hp));
+                let top = atk.max(hp) + (unit.most_atk - atk) + (unit.most_hp - hp);
+                (unit.most_atk, unit.most_hp) = (top, top);
+            }
             if equal {
                 unit.most_hp = unit.most_hp.max(unit.most_atk + t.zeal + t.infiltrates + banners + grown);
             }
@@ -938,7 +997,8 @@ impl Position {
         let watches = |t: &Traits| t.by_spells != Buff::default() || t.by_their_spells != Buff::default() || t.leeches > 0;
         if all(watches) {
             // The spell already sees what they have gained.
-            let looks = |does: &Does| matches!(does, Does::AddHealthToAttack | Does::HealthBecomesAttack | Does::Martyr | Does::Rebase(_));
+            let looks =
+                |does: &Does| matches!(does, Does::SwapStats | Does::AddHealthToAttack | Does::HealthBecomesAttack | Does::Martyr | Does::Rebase(_));
             let by_attack = |stage: &Stage| stage.group.is_some_and(|group| group.most_atk.is_some());
             if self.has(looks) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(by_attack)) {
                 return refuse("a unit that grows with each spell, with a spell that looks at that");
@@ -1011,6 +1071,36 @@ impl Position {
         }
         if mine(|t| t.collects) || (exchange || copies) && all(|t| t.collects) {
             return refuse("a card for each spell that does damage");
+        }
+        let swaps = self.has(|does| *does == Does::SwapStats);
+        if swaps {
+            let others = |does: &Does| matches!(does, Does::AttackFollowsHealth | Does::HealthBecomesAttack | Does::AddHealthToAttack);
+            if self.has(others) || exchange || copies || all(|t| t.bonded || t.infiltrates > 0 || t.infiltrates_twice) {
+                return refuse("attack and health that change places, with something else that changes them");
+            }
+        }
+        if (swaps || all(|t| t.swapped)) && self.silences() {
+            return refuse("attack and health that change places, with silence");
+        }
+        let transforms = self.has(|does| matches!(does, Does::Transform(_)));
+        if transforms && (exchange || copies || all(|t| t.celerity || t.infiltrates_twice || t.restless)) {
+            return refuse("a unit that is transformed, with something that hasn't been tried");
+        }
+        if all(|t| t.rallies > 0) && (exchange || copies || self.has(|does| *does == Does::HealthBecomesAttack)) {
+            return refuse("attack for all on a side, with something that hasn't been tried");
+        }
+        if self.worn.iter().any(|worn| worn.gives.absorbs > 0) {
+            return refuse("an artifact on our General that absorbs damage");
+        }
+        let absorbing = self.theirs.iter().filter(|worn| worn.gives.absorbs > 0).count();
+        if absorbing > 0 {
+            // It isn't known whether these do anything if no damage is left.
+            let by_damage = self.worn.iter().any(|worn| worn.gives.spawns.is_some() || worn.gives.weakens);
+            let by_damage =
+                by_damage || self.has(|does| matches!(does, Does::Scholar | Does::Harmless)) || mine(|t| t.scholar || t.harmless || t.trample);
+            if absorbing > 1 || by_damage || theirs(|t| t.immune) || self.has(|does| *does == Does::Immune) {
+                return refuse("damage that is absorbed, with something that hasn't been tried");
+            }
         }
         const MOST_WORN: usize = 3; // the next takes the place of the oldest
         if self.worn.len() > MOST_WORN {
@@ -1123,11 +1213,15 @@ impl Position {
         let rushing = self.units.iter().filter(|unit| unit.traits.rush && !unit.general).count();
         let exchanges = self.does().filter(|(_, does)| **does == Does::Exchange).map(|(copies, _)| copies.most as usize).sum::<usize>();
         let readies = readies + 2 * rushing * exchanges;
+        // A wall that is transformed can move.
+        let transforms = self.does().filter(|(_, does)| matches!(does, Does::Transform(_))).map(|(copies, _)| copies.most as usize).sum::<usize>();
         cards
             + readies
+            + 2 * transforms
             + self
                 .units
                 .iter()
+                .filter(|unit| !matches!(unit.arrives, Arrives::Becomes { .. }))
                 .map(|unit| {
                     usize::from(!unit.moved && !unit.traits.wall && !unit.traits.rooted)
                         + usize::from(!unit.attacked)
