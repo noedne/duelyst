@@ -29,9 +29,17 @@ impl Game<'_> {
             }
         }
         let nobody = Vec::new();
-        if let Some(Gambit::DamageNearby(amount)) = rule.gambit {
+        if let Some(Gambit::DamageNearby(amount) | Gambit::DamageInFront(amount)) = rule.gambit {
             for v in 0..self.count() {
-                let near = self.near_spot(s, step, play, v);
+                let near = match rule.gambit {
+                    Some(Gambit::DamageInFront(_)) if self.position.units[v].general => FALSE,
+                    Some(Gambit::DamageInFront(_)) => {
+                        let pairs = (0..TILES).filter_map(|p| beside(p, 1).map(|q| (p, q)));
+                        let each: Vec<Lit> = pairs.map(|(p, q)| self.model.and([play, step.spot[p], s.on[v][q]])).collect();
+                        self.model.or(each)
+                    }
+                    _ => self.near_spot(s, step, play, v),
+                };
                 c.damage[v] += Sum::from(near) * amount;
                 if self.position.units[v].traits.chills == Some(Chills::WhoeverHurtsIt) {
                     for &new in &self.position.kinds[kind].units {
