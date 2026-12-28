@@ -1120,6 +1120,16 @@ fn a_unit_that_nothing_hurts_is_the_same() {
         (small2((8, 4, 20), &[BOUNDLESS_COURAGE, PHOENIX_FIRE], &boars), SECOND),
     ]);
 }
+/// Bounded Lifeforce gives our General more health than its maximum was, also beside a unit that can heal it.
+#[test]
+fn a_new_maximum_counts_for_healing() {
+    const BLOOD_SIREN: u32 = 370;
+    const BOUNDED_LIFEFORCE: u32 = 20482;
+    const TUSK_BOAR: u32 = 175;
+    let mut puzzle = small2((8, 4, 20), &[BOUNDED_LIFEFORCE], &[(BLOOD_SIREN, 1, 2, 2), (TUSK_BOAR, 2, 3, 2)]);
+    (puzzle.position.players[0].health, puzzle.position.players[0].max_health) = (Some(3), Some(3));
+    all_the_same(vec![(puzzle, SECOND)]);
+}
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]
 fn healing_eggs_and_double_damage_have_limits() {
