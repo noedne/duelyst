@@ -104,6 +104,8 @@ pub struct Traits {
     pub wills: i64,
     /// When it dies in our turn: damage to our General if it is theirs, and healing for ours if it is ours.
     pub sirens: i64,
+    /// A unit comes next to it, by chance where, whenever another dies. The model doesn't follow what comes after that.
+    pub moons: bool,
     /// Damage to the enemies next to it whenever anyone is healed.
     pub burns: i64,
     /// Units of this tribe on its side provoke as well.
@@ -147,6 +149,8 @@ pub enum Gambit {
     DispelNearby,
     /// Our artifacts are as good as new.
     RefreshArtifacts,
+    /// The enemy General loses an artifact, by chance which.
+    RemoveArtifact,
     /// A random artifact from the deck.
     DrawArtifact,
     /// For our other minions, or only for those next to it.
@@ -276,6 +280,8 @@ pub struct Group {
     pub minions: bool,
     /// Only on our half of the board, or only on theirs.
     pub half: Option<bool>,
+    /// Only those with no more attack than this.
+    pub most_atk: Option<i64>,
     /// Only in the column of the enemy General.
     pub column: bool,
 }
@@ -598,6 +604,7 @@ impl Traits {
             T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) && !self.scholar => self.scholar = true,
             T::ModifierSilence => self.silenced = true,
             T::ModifierWall => self.wall = true,
+            T::ModifierDeathWatchSpawnEntity => self.moons = true,
             T::ModifierStunWhenAttacked => self.chills = Some(Chills::Attackers),
             T::ModifierStunWhenDamaged => self.chills = Some(Chills::WhoeverHurtsIt),
             T::ModifierStunned | T::ModifierStunnedVanar => self.stunned = true,
@@ -639,6 +646,7 @@ impl Traits {
             | T::ModifierOpeningGambitDispel
             | T::ModifierOpeningGambitApplyModifiers
             | T::ModifierOpeningGambitRefreshArtifacts
+            | T::ModifierOpeningGambitRemoveRandomArtifact
             | T::ModifierOpeningGambitDrawArtifactFromDeck
             | T::ModifierOpeningGambitPutCardInHand => {}
             other => return Err(format!("{other:?}")),
@@ -741,7 +749,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
     let mut in_front = false;
-    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, column: false };
+    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
@@ -749,15 +757,17 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(of_one(Side::Ally)),
         Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(of_one(Side::Enemy)),
         Some(Area::Named(NamedArea::EnemiesInGeneralsColumn)) => {
-            group = Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, column: true });
+            group = Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, most_atk: None, column: true });
         }
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(of_one(Side::Any)),
         Some(Area::Units(area)) => {
             let UnitsArea { units, square, column, block, half, away_from_generals, by_tile, around_general, alone } = area;
-            let is_part = *square || *column || *block || *away_from_generals || *by_tile || *around_general || *alone;
+            // Who dies first makes no difference if they all die at once.
+            let by_tile = *by_tile && !matches!(effects, [Effect { when: None, does: Effects::Kill {} }]);
+            let is_part = *square || *column || *block || *away_from_generals || by_tile || *around_general || *alone;
             match unit_pick(units, &UnitTarget::default())? {
-                Pick::Unit { side, generals, race: None, most_atk: None, ranged: false, near: None, weakest: false, .. } if !is_part => {
-                    group = Some(Group { side, generals, minions: true, half: half.map(|half| half == Half::Mine), column: false })
+                Pick::Unit { side, generals, race: None, only: None, most_atk, ranged: false, near: None, weakest: false, .. } if !is_part => {
+                    group = Some(Group { side, generals, minions: true, half: half.map(|half| half == Half::Mine), most_atk, column: false })
                 }
                 _ => return Err(format!("an area of {area:?}")),
             }
@@ -871,10 +881,12 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         pick = Pick::Anywhere;
     }
     if group.is_some() {
+        let is_only = does.len() == 1;
         let is_simple = |does: &Does| match does {
             Does::Damage(_) | Does::Heal(_) | Does::Buff(_) | Does::Ready | Does::Stun => true,
             Does::Flash | Does::Rebase(_) | Does::BuffPerArtifact(_) | Does::Double | Does::Immune => of_our_general,
             Does::Draw(_) => of_a_general,
+            Does::Kill => is_only && group.is_some_and(|group| !group.generals),
             Does::DamageAround(_) => of_their_general,
             _ => false,
         };
@@ -904,6 +916,7 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                 T::ModifierOpeningGambitDamageNearby => Gambit::DamageNearby(spec.amt().into()),
                 T::ModifierOpeningGambitDispel => Gambit::DispelNearby,
                 T::ModifierOpeningGambitRefreshArtifacts => Gambit::RefreshArtifacts,
+                T::ModifierOpeningGambitRemoveRandomArtifact => Gambit::RemoveArtifact,
                 T::ModifierOpeningGambitDrawArtifactFromDeck if spec.count.unwrap_or(1) == 1 => Gambit::DrawArtifact,
                 T::ModifierOpeningGambitDrawArtifactFromDeck => return Err("more than one artifact from the deck".into()),
                 T::ModifierOpeningGambitDamageInFront => Gambit::DamageInFront(spec.amt().into()),

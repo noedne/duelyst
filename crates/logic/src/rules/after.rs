@@ -83,7 +83,8 @@ impl Game<'_> {
             .collect();
         let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u], !c.stillborn[u]])).collect();
         let durability = self.durability(s, step, &deaths, &c);
-        let theirs = self.wear(s, &deaths.damage[position.enemy]);
+        let theirs = self.wear(s, &deaths.damage[position.enemy], c.strips);
+        let lost = self.lost(s, &live, &deaths, &c);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
         let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
@@ -127,6 +128,7 @@ impl Game<'_> {
             creep,
             durability,
             maybe,
+            lost,
             theirs,
             flash,
         }
@@ -592,7 +594,7 @@ impl Game<'_> {
     }
 
     /// How much wear those of the enemy General can still take. It is never hurt twice at once: see Position::check_mixtures().
-    fn wear(&mut self, s: &State, damage: &Sum) -> Vec<Sum> {
+    fn wear(&mut self, s: &State, damage: &Sum, strips: Lit) -> Vec<Sum> {
         let m = &mut self.model;
         let hurt = m.is_at_least(damage, 1);
         s.theirs
@@ -600,9 +602,27 @@ impl Game<'_> {
             .map(|left| {
                 let works = m.is_at_least(left, 1);
                 let worn = m.and([hurt, works]);
-                if worn == FALSE { left.clone() } else { m.named(left.clone() - worn) }
+                let left = if worn == FALSE { left.clone() } else { m.named(left.clone() - worn) };
+                if strips == FALSE { left } else { m.when(!strips, &left) }
             })
             .collect()
+    }
+
+    /// Whether someone dies while a unit watches that brings others by chance, and the game goes on.
+    fn lost(&mut self, s: &State, live: &[Lit], deaths: &Deaths, c: &Changes) -> Lit {
+        let position = self.position;
+        let m = &mut self.model;
+        // Where one dies after the other, it can have seen the first even if it dies too.
+        let bursts: Vec<Lit> = (0..live.len()).map(|u| m.and([s.cursed[u], deaths.died[u]])).collect();
+        let in_turn = m.or(bursts.into_iter().chain([c.twice]));
+        let mut each = vec![s.lost];
+        for u in (0..live.len()).filter(|&u| position.units[u].traits.moons) {
+            let saw = m.and([in_turn, s.live[u]]);
+            let watches = m.or([live[u], saw]);
+            let another = m.or((0..live.len()).filter(|&v| v != u).flat_map(|v| [deaths.died[v], c.stillborn[v]]));
+            each.push(m.and([watches, another, !deaths.silenced[u], live[position.enemy], live[position.general]]));
+        }
+        m.or(each)
     }
 
     /// How much wear our artifacts can still take. Any damage to our General costs each of them one.

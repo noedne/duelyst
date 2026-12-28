@@ -70,6 +70,8 @@ pub struct State {
     pub durability: Vec<Sum>,
     /// Where the unit can be that comes by chance next to our General.
     pub maybe: [Lit; TILES],
+    /// Something has happened after which it isn't known how things stand. Nothing is done then.
+    pub lost: Lit,
     /// The same of the enemy General's artifacts.
     pub theirs: Vec<Sum>,
     /// Our next minion costs less, and is hurt.
@@ -166,6 +168,8 @@ struct Changes {
     fetches: Lit,
     /// Our artifacts are as good as new.
     refreshes: Lit,
+    /// The enemy General loses its artifact.
+    strips: Lit,
     killed: Vec<Vec<Lit>>,
     ready: Vec<Vec<Lit>>,
     silenced: Vec<Vec<Lit>>,
@@ -221,6 +225,7 @@ impl<'a> Game<'a> {
         let last = self.states.len() - 1;
         let dies = self.end_kills(last);
         self.model.any([!self.states[last].live[self.position.enemy], dies]);
+        self.model.any([!self.states[last].live[self.position.enemy], !self.states[last].lost]);
         self.stop_after_the_win();
     }
     /// Whether the enemy General would die if the turn ended in this state. Then each of our tiles of Shadow Creep hurts an
@@ -293,6 +298,7 @@ impl<'a> Game<'a> {
             picks: Vec::new(),
         };
         m.exactly_one([step.idle].into_iter().chain(step.moves.clone()).chain(step.attacks.clone()).chain(step.plays.clone()));
+        m.any([!s.lost, step.idle]);
         for u in (0..units).filter(|&u| self.position.units[u].traits.infiltrates_twice) {
             // The first of its two rounds can be anywhere, the second only on their half.
             m.any([!step.moves[u], s.again[u], seen.deep[u]]);
@@ -325,6 +331,7 @@ impl<'a> Game<'a> {
             twice: FALSE,
             fetches: FALSE,
             refreshes: FALSE,
+            strips: FALSE,
             killed: vec![Vec::new(); units],
             ready: vec![Vec::new(); units],
             silenced: vec![Vec::new(); units],
@@ -572,6 +579,7 @@ fn start(position: &Position) -> State {
         bonded: units.iter().map(|unit| unit.traits.bonded.into()).collect(),
         unafraid: units.iter().map(|unit| unit.traits.unafraid.into()).collect(),
         immune: units.iter().map(|unit| unit.traits.immune.into()).collect(),
+        lost: FALSE,
         maybe: [FALSE; TILES],
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),

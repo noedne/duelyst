@@ -25,6 +25,8 @@ pub enum Outcome {
     /// Whether our General lives, and theirs.
     Over(bool, bool),
     Goes(Seen),
+    /// The model doesn't know.
+    Unknown,
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Seen {
@@ -166,6 +168,9 @@ impl Game<'_> {
         if lives != [true, true] {
             return Outcome::Over(lives[0], lives[1]);
         }
+        if is(s.lost) {
+            return Outcome::Unknown;
+        }
         let units = self.position.units.iter().enumerate().filter(|(u, _)| is(s.live[*u]));
         let mut units: Vec<SeenUnit> = units
             .map(|(u, unit)| {
@@ -291,6 +296,9 @@ impl Observer for Dice {
         Some(pick)
     }
 }
+/// So many ways that chance can go are too many to look at. The rest is left out.
+const MOST_WAYS: usize = 3000;
+
 /// Every state that a legal command can lead to.
 pub fn results(engine: &Engine, state: &GameState, command: &Command) -> Vec<GameState> {
     let mut all = Vec::new();
@@ -300,6 +308,9 @@ pub fn results(engine: &Engine, state: &GameState, command: &Command) -> Vec<Gam
         all.push(engine.step_legal(state, command, Some(&mut dice)).0);
         while dice.draws.last().is_some_and(|(pick, max)| pick + 1 >= *max) {
             dice.draws.pop();
+        }
+        if all.len() >= MOST_WAYS {
+            return all;
         }
         let Some(last) = dice.draws.last_mut() else { return all };
         last.0 += 1;
@@ -423,7 +434,11 @@ pub fn wins(engine: &Engine, start: &GameState, line: &[Order]) -> Result<bool, 
                     if let Some(why) = engine.why_illegal(state, command) {
                         return Err(format!("{command:?}: {why}"));
                     }
-                    after.extend(results(engine, state, command));
+                    let ways = results(engine, state, command);
+                    if ways.len() >= MOST_WAYS {
+                        return Err("too many ways that chance can go".into());
+                    }
+                    after.extend(ways);
                 }
                 here = after;
             }
