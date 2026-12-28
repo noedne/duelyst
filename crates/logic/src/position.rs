@@ -195,7 +195,8 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         general: card.general,
         race: definition.race,
         traits,
-        base: Buff { atk: definition.atk.into(), hp: definition.hp.into() },
+        // A puzzle can give a General other health than its card does, which silence leaves as it is.
+        base: Buff { atk: definition.atk.into(), hp: card.base_hp.unwrap_or(definition.hp).into() },
         arrives: Arrives::Already,
         at: Some(tile_at(card.at)),
         mine,
@@ -632,7 +633,8 @@ impl Position {
             return refuse("a curse on our own unit, with a card for each blow");
         }
         let hurts = |does: &Does| matches!(does, Does::Damage(_) | Does::DamageAround(_) | Does::Kill);
-        let hurts = |rule: &Rule| rule.is_unit && (matches!(rule.gambit, Some(Gambit::DamageNearby(_))) || rule.does().any(hurts));
+        let hurts =
+            |rule: &Rule| rule.is_unit && (matches!(rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_))) || rule.does().any(hurts));
         if can_be_ours && self.kinds.iter().any(|copies| hurts(&copies.rule)) {
             return refuse("a curse on our own unit, with a minion that hurts as it arrives");
         }

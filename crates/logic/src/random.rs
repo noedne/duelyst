@@ -194,7 +194,12 @@ impl Accepted {
         const HEALTH: [i32; 3] = [3, 8, 20];
         let mut me = general(us, free(random), *random.one(&HEALTH));
         let (home, health) = (free(random), if has_creep { 1 + random.below(5) as i32 } else { *random.one(&HEALTH) });
-        let enemy = general(them, home, health);
+        let mut enemy = general(them, home, health);
+        // Puzzles can give Generals another maximum than their cards do, and silence goes back to that.
+        for general in [&mut me, &mut enemy] {
+            let health = general["health"].as_i64().expect("health");
+            general["maxHealth"] = json!(*random.one(&[25, health, 40]));
+        }
         if has_creep {
             let id = *random.one(&self.creep);
             let mut tiles: BTreeSet<Tile> = (0..1 + random.below(4)).map(|_| *random.one(&around)).collect();
