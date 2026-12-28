@@ -1,5 +1,6 @@
 //! Playing a card: its choices, and what each of its effects adds to the step.
 
+use super::after::harmless;
 use super::*;
 
 impl Game<'_> {
@@ -102,6 +103,38 @@ impl Game<'_> {
             picks.push(picked);
         }
         picks
+    }
+
+    /// Whoever does something at each spell does it before that has any effect.
+    pub(super) fn watch_spells(&mut self, s: &State, step: &Step, c: &mut Changes) {
+        let position = self.position;
+        let watches = |unit: &Unit| {
+            let t = &unit.traits;
+            if unit.mine { t.by_spells != Buff::default() || t.leeches > 0 } else { t.by_their_spells != Buff::default() }
+        };
+        if !position.any_unit(watches) {
+            return;
+        }
+        let spells = position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.is_spell());
+        let casts = self.model.or(spells.map(|(_, &play)| play));
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| watches(unit)) {
+            let m = &mut self.model;
+            let sees = m.and([casts, s.live[u], !s.silenced[u]]);
+            let buff = if unit.mine { unit.traits.by_spells } else { unit.traits.by_their_spells };
+            c.atk[u] += Sum::from(sees) * buff.atk;
+            c.hp[u] += Sum::from(sees) * buff.hp;
+            if unit.mine && unit.traits.leeches > 0 {
+                let hurts = harmless(m, s, c, u);
+                // What a spell gives is there first, but not the damage that it does.
+                let spared = m.or(c.immune[position.enemy].iter().copied());
+                let hurts = m.and([sees, !hurts, !spared]);
+                c.damage[position.enemy] += Sum::from(hurts) * unit.traits.leeches;
+                let general = position.general;
+                let lost = s.max_hp[general].clone() - s.hp[general].clone() - c.healing[general].clone();
+                let healed = m.min(&[lost, unit.traits.leeches.into()]);
+                c.healing[general] += m.when(sees, &healed);
+            }
+        }
     }
 
     /// Which tile a card is played on that takes any.
@@ -677,7 +710,7 @@ impl Game<'_> {
                 }
             }
             Does::Summon(_) | Does::SummonAgain => {} // see summon()
-            Does::Flash => {}                         // see flash()
+            Does::Flash | Does::Thrift { .. } => {}   // see flash() and thrift()
             Does::PutInHand(_) | Does::Draw(_) => {}  // counted in play()
         }
     }

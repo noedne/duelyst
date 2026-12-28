@@ -76,6 +76,8 @@ pub struct State {
     pub theirs: Vec<Sum>,
     /// Our next minion costs less, and is hurt.
     pub flash: Lit,
+    /// Our next spell costs less.
+    pub thrift: Lit,
 }
 
 /// What can be chosen in a step.
@@ -194,6 +196,7 @@ struct Changes {
 }
 
 /// Questions about the state before the step, answered once.
+#[derive(Clone)]
 struct Seen {
     own: Vec<Lit>,
     foe: Vec<Lit>,
@@ -362,6 +365,7 @@ impl<'a> Game<'a> {
             let picks = self.play(kind, &s, &seen, &mut step, &live, &mut c);
             step.picks.push(picks);
         }
+        self.watch_spells(&s, &step, &mut c);
         self.avoid(&s, &step, &c);
         let next = self.after(&s, &seen, &step, live, c);
         self.states.push(next);
@@ -600,5 +604,6 @@ fn start(position: &Position) -> State {
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
         theirs: position.theirs.iter().map(|worn| worn.durability.into()).collect(),
         flash: units[position.general].traits.flash.into(),
+        thrift: units[position.general].traits.thrift.into(),
     }
 }

@@ -39,6 +39,8 @@ pub struct Seen {
     pub theirs: Vec<i64>,
     /// Whether our next minion is cheaper.
     pub flash: bool,
+    /// Whether our next spell is.
+    pub thrift: bool,
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct SeenUnit {
@@ -217,6 +219,7 @@ impl Game<'_> {
             durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
             theirs: sorted(s.theirs.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
             flash: is(s.flash),
+            thrift: is(s.thrift),
         })
     }
 }
@@ -273,6 +276,7 @@ impl Position {
             durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
             theirs: sorted(self.theirs.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
             flash: self.units[self.general].traits.flash,
+            thrift: self.units[self.general].traits.thrift,
         }
     }
 }

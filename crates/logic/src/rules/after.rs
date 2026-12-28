@@ -26,7 +26,7 @@ struct Numbers {
 }
 
 /// Whether it does no damage to Generals, not even by an ability.
-fn harmless(m: &mut Model, s: &State, c: &Changes, u: usize) -> Lit {
+pub(super) fn harmless(m: &mut Model, s: &State, c: &Changes, u: usize) -> Lit {
     m.or(c.harmless[u].iter().copied().chain([s.harmless[u]]))
 }
 
@@ -88,7 +88,8 @@ impl Game<'_> {
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
         let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
-        let flash = self.flash(s, step, &c);
+        let flash = self.flash(s, step);
+        let thrift = self.thrift(s, step);
         let used = std::array::from_fn(|p| {
             let taken = position.mana_tiles.iter().zip(s.tiles.iter().zip(&tiles)).filter(|(tile, _)| **tile == p);
             let taken: Vec<Lit> = taken.map(|(_, (&before, &now))| self.model.and([before, !now])).collect();
@@ -131,11 +132,27 @@ impl Game<'_> {
             lost,
             theirs,
             flash,
+            thrift,
         }
     }
 
-    /// Any card from the hand uses it up, but for the one that brings it.
-    fn flash(&mut self, s: &State, step: &Step, c: &Changes) -> Lit {
+    /// The next spell uses it up, even one that brings it again. Silencing our General doesn't.
+    fn thrift(&mut self, s: &State, step: &Step) -> Lit {
+        let position = self.position;
+        if !position.can_thrift() {
+            return FALSE;
+        }
+        let brings = position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.does().any(|does| matches!(does, Does::Thrift { .. })));
+        let brings: Vec<Lit> = brings.map(|(_, &play)| play).collect();
+        let uses: Vec<Lit> = (0..step.plays.len()).filter(|&kind| position.is_thrifty(kind)).map(|kind| step.plays[kind]).collect();
+        let m = &mut self.model;
+        let uses = m.or(uses);
+        let kept = m.and([s.thrift, !uses]);
+        m.or(brings.into_iter().chain([kept]))
+    }
+
+    /// Any card from the hand uses it up, but for the one that brings it. Silencing our General doesn't.
+    fn flash(&mut self, s: &State, step: &Step) -> Lit {
         let position = self.position;
         if !position.can_flash() {
             return FALSE;
@@ -144,8 +161,7 @@ impl Game<'_> {
         let kinds = || position.kinds.iter().zip(&step.plays).enumerate();
         let brings = m.or(kinds().filter(|(_, (copies, _))| copies.rule.does().any(|does| *does == Does::Flash)).map(|(_, (_, &play))| play));
         let uses = m.or(kinds().filter(|(kind, _)| position.bloodbound != Some(*kind)).map(|(_, (_, &play))| play));
-        let hush = m.or(c.silenced[position.general].iter().copied());
-        let kept = m.and([s.flash, !uses, !hush]);
+        let kept = m.and([s.flash, !uses]);
         m.or([brings, kept])
     }
 
@@ -459,7 +475,7 @@ impl Game<'_> {
             let plain = s.hp[u].clone() + given_hp.clone() + c.healing[u].clone() - deaths.damage[u].clone() + deaths.early[u].clone();
             // What a General gets early is healing, which its maximum doesn't follow.
             let still_to_come = if unit.general { grown_hp.clone() } else { grown_hp.clone() - deaths.early[u].clone() };
-            let left = left_of(m, s, seen, unit, u, plain, &deaths.damage[u], hush, equal);
+            let left = left_of(m, s, seen, unit, u, plain, &(deaths.damage[u].clone() - c.healing[u].clone()), hush, equal);
             let killed = m.or(c.killed[u].iter().copied());
             m.any([!killed, !live[u]]);
             m.at_most(&left, 0, &[s.live[u], !live[u], !killed]);
@@ -499,9 +515,11 @@ impl Game<'_> {
                 now
             });
             let mut keep = |before: &Sum, more: Sum, base: i64, equal_to: &Sum, most: i64, all: &[Sum]| {
+                // Whoever dies of losing health can have less than none at most.
+                let least = m.range(&(before.clone() + more.clone())).0.min(0);
                 if let Arrives::CopyOf { unit: like, .. } = unit.arrives {
                     // As that of the unit that it becomes a copy of.
-                    let now = m.int(0, most);
+                    let now = m.int(least.min(m.range(&all[like]).0), most);
                     m.equal(now.clone(), before.clone() + more, &[!arrives, !hush, !equal]);
                     m.equal(now.clone(), all[like].clone(), &[arrives]);
                     m.equal(now.clone(), base, &[!arrives, hush]);
@@ -511,7 +529,7 @@ impl Game<'_> {
                 if more == 0.into() && hush == FALSE && equal == FALSE {
                     return before.clone();
                 }
-                let now = m.int(0, most);
+                let now = m.int(least, most);
                 m.equal(now.clone(), before.clone() + more, &[!hush, !equal]);
                 m.equal(now.clone(), base, &[hush]);
                 m.equal(now.clone(), equal_to.clone(), &[equal]);
@@ -738,8 +756,11 @@ impl Game<'_> {
     /// What the step costs, and who can still make a card cheaper. There has to be enough mana for it.
     fn cost(&mut self, s: &State, seen: &Seen, step: &Step) -> (Sum, Vec<Lit>) {
         let (position, units) = (self.position, self.count());
-        let m = &mut self.model;
         let mut cost = Sum::default();
+        for kind in (0..step.plays.len()).filter(|&kind| position.is_thrifty(kind) && position.kinds[kind].rule.cost > 0) {
+            cost += -Sum::from(self.model.and([step.plays[kind], s.thrift]));
+        }
+        let m = &mut self.model;
         // Once a turn, for a spell from the hand. One that costs nothing uses it up as well.
         let from_hand = |kind: usize| position.kinds[kind].rule.is_spell() && position.bloodbound != Some(kind);
         let casts = m.or((0..step.plays.len()).filter(|&kind| from_hand(kind)).map(|kind| step.plays[kind]));
@@ -808,7 +829,7 @@ fn minions_besides(position: &Position, died: &[Lit], u: usize) -> Sum {
     sum(minions.filter(|&v| v != u).map(|v| died[v]))
 }
 
-/// Health at the end of the step, `plain` if nothing replaces it. It can be less than 0.
+/// Health at the end of the step, `plain` if nothing replaces it. It can be less than 0. `damage` is without what is healed.
 #[allow(clippy::too_many_arguments)]
 fn left_of(m: &mut Model, s: &State, seen: &Seen, unit: &Unit, u: usize, plain: Sum, damage: &Sum, hush: Lit, equal: Lit) -> Sum {
     if hush == FALSE && equal == FALSE {
