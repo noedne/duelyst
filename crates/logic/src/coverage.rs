@@ -20,11 +20,14 @@ pub struct Count {
 #[derive(Default)]
 pub struct Coverage(pub BTreeMap<String, Count>);
 
-/// Nothing is left to choose without these, so all that the card changes counts as theirs.
+const CREEP: &str = "creep";
+const MANA_TILES: &str = "mana tiles";
+const PLAY: &str = "play: ";
+/// Nothing is left to choose without these, so they count if somebody goes.
 const GOES: [&str; 2] = ["play: GeneralGoes", "play: SourceGoes"];
 
 fn name_of(does: &dyn std::fmt::Debug) -> String {
-    format!("play: {}", format!("{does:?}").split(['(', ' ']).next().unwrap_or_default())
+    format!("{PLAY}{}", format!("{does:?}").split(['(', ' ']).next().unwrap_or_default())
 }
 
 /// Each ability in a position, with the position without it.
@@ -60,10 +63,10 @@ fn without(position: &Position) -> Vec<(String, Position)> {
     }
     artifacts!(atk backstab backed leads banner safe);
     if !position.creep.is_empty() {
-        all.insert("creep".into(), Position { creep: Vec::new(), ..position.clone() });
+        all.insert(CREEP.into(), Position { creep: Vec::new(), ..position.clone() });
     }
     if !position.mana_tiles.is_empty() {
-        all.insert("mana tiles".into(), Position { mana_tiles: Vec::new(), ..position.clone() });
+        all.insert(MANA_TILES.into(), Position { mana_tiles: Vec::new(), ..position.clone() });
     }
     let mut change = |name: String, kind: usize, change: &dyn Fn(&mut Rule)| {
         let other = all.entry(name).or_insert_with(|| position.clone());
@@ -84,32 +87,44 @@ fn without(position: &Position) -> Vec<(String, Position)> {
     all.into_iter().collect()
 }
 
-/// Leaves out what only shows that a unit has an ability.
-fn without_marks(results: &Results) -> Results {
+/// Leaves out what only shows that an ability is there.
+fn without_marks(results: &Results, name: &str) -> Results {
     let mut results = results.clone();
     for outcome in results.values_mut().flatten() {
         if let Outcome::Goes(seen) = outcome {
-            seen.units.iter_mut().for_each(|unit| unit.given = Default::default());
+            match name {
+                CREEP => seen.creep.clear(),
+                MANA_TILES => seen.tiles.clear(),
+                // A card that gives an ability does something.
+                _ if name.starts_with(PLAY) => {}
+                _ => seen.units.iter_mut().for_each(|unit| unit.given = Default::default()),
+            }
         }
     }
     results
 }
 
+/// Whether a unit that was there is somewhere else now.
+fn someone_goes(before: &Seen, after: &Outcome) -> bool {
+    let Outcome::Goes(after) = after else { return false };
+    let alike = |a: &SeenUnit, b: &SeenUnit| (a.id, a.mine) == (b.id, b.mine);
+    let count = |seen: &Seen, one: &SeenUnit| seen.units.iter().filter(|unit| alike(unit, one)).count();
+    let is_gone = |one: &&SeenUnit| !after.units.iter().any(|unit| unit.at == one.at && alike(unit, one));
+    before.units.iter().filter(is_gone).any(|one| count(after, one) >= count(before, one))
+}
+
 impl Coverage {
     /// Looks at one position, given what comes of each order there.
     pub fn look(&mut self, position: &Position, results: &Results, ask: impl Fn(&Position) -> Result<Results, String>) {
-        let unmarked = without_marks(results);
         for (name, other) in without(position) {
             let count = self.0.entry(name.clone()).or_default();
             count.there += 1;
             match ask(&other) {
                 Err(_) => count.unknown += 1,
-                // A card that gives an ability does something.
-                Ok(other) if name.starts_with("play: ") => count.worked += usize::from(other != *results),
-                Ok(other) => count.worked += usize::from(without_marks(&other) != unmarked),
+                Ok(other) => count.worked += usize::from(without_marks(&other, &name) != without_marks(results, &name)),
             }
         }
-        let before = Outcome::Goes(position.seen());
+        let before = position.seen();
         for name in GOES {
             let has = |copies: &&Copies| copies.rule.does().any(|does| name_of(does) == name);
             let ids: Vec<u32> = position.kinds.iter().filter(has).map(|copies| copies.rule.id).collect();
@@ -117,7 +132,7 @@ impl Coverage {
                 let count = self.0.entry(name.into()).or_default();
                 count.there += 1;
                 let mut plays = results.iter().filter(|(order, _)| matches!(order, Order::Play(id, _) if ids.contains(id)));
-                count.worked += usize::from(plays.any(|(_, outcomes)| outcomes.iter().any(|outcome| *outcome != before)));
+                count.worked += usize::from(plays.any(|(_, outcomes)| outcomes.iter().any(|outcome| someone_goes(&before, outcome))));
             }
         }
     }

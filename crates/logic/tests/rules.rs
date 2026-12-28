@@ -5,7 +5,6 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
-use duelyst_logic::coverage::Count;
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::model::Model;
 use duelyst_logic::play::wins;
@@ -406,11 +405,27 @@ fn an_ability_counts_only_where_it_makes_a_difference() {
     }
     const KAIDO_ASSASSIN: u32 = 164;
     const SILVERGUARD_KNIGHT: u32 = 64;
-    for (x, worked) in [(3, 0), (5, 1)] {
-        let mut puzzle = small((8, 4, 20), &[], &[(KAIDO_ASSASSIN, 1, x, 0), (SILVERGUARD_KNIGHT, 2, 4, 0)]);
-        (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
-        let (engine, start) = set_up(&puzzle, SECOND);
+    const REPULSOR_BEAST: u32 = 11165;
+    const CREEP: u32 = 40004; // of the first list
+    let worked = |name: &str, hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small((8, 4, 1), hand, board);
+        let cards = if name == "creep" { FIRST } else { SECOND };
+        if cards == SECOND {
+            (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+        }
+        let (engine, start) = set_up(&puzzle, cards);
         let tally = random_lines(&engine, &start, 1, Duration::from_secs(60), 1, true).unwrap();
-        assert_eq!(tally.coverage.0["backstab"], Count { there: 1, worked, unknown: 0 }, "from {x}");
-    }
+        let count = tally.coverage.0[name];
+        assert_eq!((count.there, count.unknown), (1, 0), "{name}");
+        count.worked == 1
+    };
+    // From the front, and from behind.
+    assert!(!worked("backstab", &[], &[(KAIDO_ASSASSIN, 1, 3, 0), (SILVERGUARD_KNIGHT, 2, 4, 0)]));
+    assert!(worked("backstab", &[], &[(KAIDO_ASSASSIN, 1, 5, 0), (SILVERGUARD_KNIGHT, 2, 4, 0)]));
+    // Under nobody, and under their General.
+    assert!(!worked("creep", &[], &[(CREEP, 1, 4, 0)]));
+    assert!(worked("creep", &[], &[(CREEP, 1, 8, 4)]));
+    // Without an enemy that could be moved, and with one.
+    assert!(!worked("play: SourceGoes", &[REPULSOR_BEAST], &[]));
+    assert!(worked("play: SourceGoes", &[REPULSOR_BEAST], &[(SILVERGUARD_KNIGHT, 2, 3, 2)]));
 }
