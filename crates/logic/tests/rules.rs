@@ -1201,6 +1201,9 @@ fn nothing_is_won_after_a_death_that_brings_a_unit() {
     assert_eq!(answer(&near, FIRST, 0, Luck::None).0, Status::Impossible);
     near.position.players[0].hand = vec![EPHEMERAL_SHROUD];
     assert_eq!(answer(&near, FIRST, 0, Luck::None), (Status::Solved, true));
+    // The last blow may kill others too: nothing comes after it.
+    let last = small((7, 2, 2), &[20044], &[(TIGER, 2, 6, 0), (PRIESTESS, 2, 8, 4)]);
+    assert_eq!(answer(&last, FIRST, 0, Luck::None), (Status::Solved, true));
 }
 /// A Coiled Crawler takes the only artifact of the enemy General. With two it is by chance which.
 #[test]
