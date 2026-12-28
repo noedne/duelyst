@@ -480,7 +480,8 @@ impl Game<'_> {
                 };
                 let end = if relief != 0.into() {
                     let healed = left.clone() + relief;
-                    m.min(&[healed, s.max_hp[u].clone()])
+                    // Its maximum can have grown in the same step.
+                    m.min(&[healed, s.max_hp[u].clone() + given_hp.clone()])
                 } else {
                     left + still_to_come.clone()
                 };
