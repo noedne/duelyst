@@ -34,6 +34,7 @@ pub struct Seen {
     pub tiles: Vec<Tile>,
     pub creep: Vec<Tile>,
     pub durability: Vec<i64>,
+    pub theirs: Vec<i64>,
     /// Whether our next minion is cheaper.
     pub flash: bool,
 }
@@ -208,6 +209,7 @@ impl Game<'_> {
             tiles: sorted(tiles),
             creep: (0..TILES).filter(|&p| is(s.creep[p])).collect(),
             durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
+            theirs: sorted(s.theirs.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
             flash: is(s.flash),
         })
     }
@@ -262,6 +264,7 @@ impl Position {
             tiles: sorted(self.mana_tiles.iter().copied()),
             creep: sorted(self.creep.iter().copied()),
             durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
+            theirs: sorted(self.theirs.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
             flash: self.units[self.general].traits.flash,
         }
     }

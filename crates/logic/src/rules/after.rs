@@ -54,7 +54,7 @@ impl Game<'_> {
         self.burns(s, seen, &live, &mut c);
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
-        let deaths = self.deaths(s, seen, &live, bursts, &dispelled, &mut c);
+        let deaths = self.deaths(s, seen, &step.attacks, &live, bursts, &dispelled, &mut c);
         let Numbers { hp, max_hp, atk } = self.numbers(s, seen, &live, &deaths, &c);
         let sides: Vec<Lit> = c.sides.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
         let mine = self.mine(s, &sides);
@@ -82,6 +82,7 @@ impl Game<'_> {
             .collect();
         let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u], !c.stillborn[u]])).collect();
         let durability = self.durability(s, step, &deaths, &c);
+        let theirs = self.wear(s, &deaths.damage[position.enemy]);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
         let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
@@ -122,6 +123,7 @@ impl Game<'_> {
             used,
             creep,
             durability,
+            theirs,
             flash,
         }
     }
@@ -268,7 +270,17 @@ impl Game<'_> {
     }
 
     /// Who has died, and what comes of it.
-    fn deaths(&mut self, s: &State, seen: &Seen, live: &[Lit], bursts: Vec<(usize, usize, Lit)>, dispelled: &[Lit], c: &mut Changes) -> Deaths {
+    #[allow(clippy::too_many_arguments)]
+    fn deaths(
+        &mut self,
+        s: &State,
+        seen: &Seen,
+        attacks: &[Lit],
+        live: &[Lit],
+        bursts: Vec<(usize, usize, Lit)>,
+        dispelled: &[Lit],
+        c: &mut Changes,
+    ) -> Deaths {
         let (position, units) = (self.position, self.count());
         let m = &mut self.model;
         let gone = |u: usize| if position.units[u].traits.wall { &c.silenced[u][..] } else { &[] };
@@ -328,6 +340,19 @@ impl Game<'_> {
                 grief += Sum::from(sings) * unit.traits.sirens;
                 hits += sings;
             }
+        }
+        // Healing for a kill: theirs by striking back, even if the blow breaks it.
+        for (worn, left) in position.theirs.iter().zip(&s.theirs).filter(|(worn, _)| worn.gives.heals > 0) {
+            let works = m.is_at_least(left, 1);
+            let kills: Vec<Lit> = (0..units).filter(|&u| u != position.general).map(|u| m.and([attacks[u], died[u]])).collect();
+            let kills = m.or(kills);
+            relief[1] += Sum::from(m.and([c.enemy_answers, kills, works])) * worn.gives.heals;
+        }
+        for (worn, left) in position.worn.iter().zip(&s.durability).filter(|(worn, _)| worn.gives.heals > 0) {
+            let works = m.is_at_least(left, 1);
+            let theirs = (0..units).filter(|&v| v != position.enemy);
+            let kills: Vec<Lit> = theirs.map(|v| m.and([attacks[position.general], works, died[v], !s.mine[v]])).collect();
+            relief[0] += sum(kills) * worn.gives.heals;
         }
         for (u, unit) in position.units.iter().enumerate() {
             if unit.traits.mourns > 0 {
@@ -550,6 +575,20 @@ impl Game<'_> {
                 let hush = m.or(c.silenced[u].iter().copied());
                 let kept = m.and([before[u], !hush]);
                 m.or(now[u].iter().copied().chain([kept, from]))
+            })
+            .collect()
+    }
+
+    /// How much wear those of the enemy General can still take. It is never hurt twice at once: see Position::check_mixtures().
+    fn wear(&mut self, s: &State, damage: &Sum) -> Vec<Sum> {
+        let m = &mut self.model;
+        let hurt = m.is_at_least(damage, 1);
+        s.theirs
+            .iter()
+            .map(|left| {
+                let works = m.is_at_least(left, 1);
+                let worn = m.and([hurt, works]);
+                if worn == FALSE { left.clone() } else { m.named(left.clone() - worn) }
             })
             .collect()
     }

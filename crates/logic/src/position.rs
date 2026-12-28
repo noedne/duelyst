@@ -121,6 +121,8 @@ pub struct Position {
     /// Damage when the one cursed unit dies.
     pub curse: i64,
     pub worn: Vec<Worn>,
+    /// The artifacts of the enemy General.
+    pub theirs: Vec<Worn>,
     /// The kind that is our Bloodbound Spell, if it is ready.
     pub bloodbound: Option<usize>,
     /// Of an artifact that has just been played.
@@ -497,8 +499,12 @@ impl Position {
         }
 
         let mut artifacts = worn_by(state, me)?;
-        if !worn_by(state, 1 - me)?.is_empty() {
-            return Err("an artifact on the enemy General".into());
+        let theirs = worn_by(state, 1 - me)?;
+        for worn in &theirs {
+            let known = Artifact { atk: worn.gives.atk, heals: worn.gives.heals, later: worn.gives.later, ..Artifact::default() };
+            if worn.gives != known {
+                return Err("an artifact on the enemy General that does more than give attack and heal".into());
+            }
         }
 
         let (mut kinds, deck, bloodbound) = cards_to_come(engine, state, &units)?;
@@ -523,6 +529,7 @@ impl Position {
             knows_end: false,
             curse: 0,
             worn: artifacts,
+            theirs,
             bloodbound,
             full_durability: rules.artifact_durability.into(),
             could_replace,
@@ -532,7 +539,8 @@ impl Position {
         let given = position.does().find_map(|(_, does)| curses(does));
         position.curse = printed.or(given).unwrap_or(0);
         let watches = |t: &Traits| t.later || t.mourns > 0;
-        position.knows_end = !position.any_unit(|unit| watches(&unit.traits)) && !position.worn.iter().any(|worn| worn.gives.later);
+        position.knows_end =
+            !position.any_unit(|unit| watches(&unit.traits)) && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later);
         position.set_limits();
         position.check_mixtures()?;
         Ok(position)
@@ -569,6 +577,12 @@ impl Position {
         let mut given = Buff::default();
         for (copies, does) in self.does() {
             if let Does::Buff(buff) | Does::Rebase(buff) = does {
+                given.atk += copies.most * buff.atk.max(0);
+                given.hp += copies.most * buff.hp.max(0);
+            }
+        }
+        for copies in &self.kinds {
+            if let Some(Gambit::Buff { buff, .. }) = copies.rule.gambit {
                 given.atk += copies.most * buff.atk.max(0);
                 given.hp += copies.most * buff.hp.max(0);
             }
@@ -643,6 +657,8 @@ impl Position {
         if exchange && all(|t| t.wills > 0) || self.any_unit(wills) {
             return refuse("cards for a death, with units that change sides or come in another way");
         }
+        let cursed = self.units.iter().filter(|unit| unit.traits.curse > 0).count() as i64;
+        let curses: i64 = self.does().filter(|(_, does)| matches!(does, Does::Curse(_))).map(|(copies, _)| copies.most).sum();
         let theirs = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| !unit.mine && wanted(&unit.traits));
         // What hurts one General heals the other, and which comes first can matter.
         if mine(|t| t.mourns > 0) && theirs(|t| t.mourns > 0 || t.sirens > 0) || mine(|t| t.sirens > 0) && theirs(|t| t.mourns > 0 || t.sirens > 0) {
@@ -666,6 +682,18 @@ impl Position {
             if mine(|t| t.burns > 0) && theirs(|t| t.burns > 0) || theirs(|t| t.burns > 0) && !self.worn.is_empty() {
                 return refuse("damage for healing on both sides, or to a General with artifacts");
             }
+        }
+        // Each hit wears their artifacts down by itself.
+        let hits = |rule: &Rule| {
+            let from_gambit = matches!(rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_)));
+            usize::from(from_gambit) + rule.does().filter(|does| matches!(does, Does::Damage(_) | Does::DamageAround(_))).count()
+        };
+        let several = self.kinds.iter().any(|copies| hits(&copies.rule) > 1);
+        if !self.theirs.is_empty() && (several || cursed + curses > 0 || mine(|t| t.mourns > 0 || t.burns > 0 || t.joined)) {
+            return refuse("an artifact on the enemy General that can take several hits at once");
+        }
+        if self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.heals > 0) && (blast || mine(|t| t.joined) || all(|t| t.burns > 0)) {
+            return refuse("healing for a kill, with something else that comes of it or with several kills");
         }
         if (exchange || copies) && all(|t| t.sirens > 0 || t.burns > 0 || t.emboldens.is_some() || t.rooted || t.harmless) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
@@ -790,8 +818,6 @@ impl Position {
         if all(|t| t.chills.is_some()) && all(|t| t.joined || t.curse > 0) {
             return refuse("a unit that stuns, with something that hasn't been tried");
         }
-        let cursed = self.units.iter().filter(|unit| unit.traits.curse > 0).count() as i64;
-        let curses: i64 = self.does().filter(|(_, does)| matches!(does, Does::Curse(_))).map(|(copies, _)| copies.most).sum();
         // The engine lets an enemy that dies second still act on the first death.
         if theirs(|t| t.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.kills_twice()) {
             return refuse("two that die one after the other, with a unit that hurts our General at each death");

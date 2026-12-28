@@ -74,14 +74,14 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
         by_deaths by_summons infiltrates infiltrates_twice returns mourns forges forges_once rush celerity deadly scholar curse wills sirens burns emboldens doubles harmless leaves leaves_unit aloof wall chills stunned);
     macro_rules! artifacts {
         ($($name:ident)*) => {$(
-            if position.worn.iter().any(|worn| is_its(worn) && worn.gives.$name != Artifact::default().$name) {
+            if position.worn.iter().chain(&position.theirs).any(|worn| is_its(worn) && worn.gives.$name != Artifact::default().$name) {
                 let mut other = position.clone();
-                other.worn.iter_mut().filter(|worn| is_its(worn)).for_each(|worn| worn.gives.$name = Artifact::default().$name);
+                other.worn.iter_mut().chain(&mut other.theirs).filter(|worn| is_its(worn)).for_each(|worn| worn.gives.$name = Artifact::default().$name);
                 all.insert(format!("artifact: {}", stringify!($name)), other);
             }
         )*};
     }
-    artifacts!(atk backstab backed leads banner blast safe);
+    artifacts!(atk backstab backed leads banner blast heals safe);
     if !position.creep.is_empty() && what.is_tiles() {
         all.insert(CREEP.into(), Position { creep: Vec::new(), ..position.clone() });
     }

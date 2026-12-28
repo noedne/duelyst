@@ -39,6 +39,14 @@ impl Game<'_> {
         if rule.gambit == Some(Gambit::RefreshArtifacts) {
             c.refreshes = self.model.or([c.refreshes, play]);
         }
+        if let Some(Gambit::Buff { buff, near }) = rule.gambit {
+            for u in (0..self.count()).filter(|&u| !position.units[u].general) {
+                let is = if near { self.near_spot(s, step, play, u) } else { play };
+                let is = self.model.and([is, seen.own[u]]);
+                c.atk[u] += Sum::from(is) * buff.atk;
+                c.hp[u] += Sum::from(is) * buff.hp;
+            }
+        }
         let nobody = Vec::new();
         if let Some(Gambit::DamageNearby(amount) | Gambit::DamageInFront(amount)) = rule.gambit {
             for v in 0..self.count() {
@@ -138,6 +146,14 @@ impl Game<'_> {
                 let there = match group.half {
                     None => TRUE,
                     Some(ours) => m.or((0..TILES).filter(|&p| is_on_half_of(ours, p)).map(|p| s.on[u][p])),
+                };
+                let there = if group.column && u != self.position.enemy {
+                    let mut in_column = |u: usize, x: i32| m.or((0..TILES).filter(|&p| xy(p).0 == x).map(|p| s.on[u][p]));
+                    let each: Vec<[Lit; 2]> = (0..COLUMNS).map(|x| [in_column(u, x), in_column(self.position.enemy, x)]).collect();
+                    let each: Vec<Lit> = each.into_iter().map(|both| m.and(both)).collect();
+                    m.or(each)
+                } else {
+                    there
                 };
                 m.and([play, on(group.side), on(only), there])
             })
