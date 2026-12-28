@@ -191,6 +191,29 @@ impl Game<'_> {
     }
 
     /// Several of the same: the first next to one of us, and each of the others next to the one before, as long as there is room.
+    /// Without luck nothing can depend on where a unit has come by chance: nobody goes where it could be, and nothing is
+    /// played for which it matters.
+    pub(super) fn avoid(&mut self, s: &State, step: &Step, c: &Changes) {
+        if self.luck == Luck::Chosen || self.position.spawned().is_none() {
+            return;
+        }
+        let m = &mut self.model;
+        let is_there = m.or(s.maybe);
+        for (copies, &play) in self.position.kinds.iter().zip(&step.plays) {
+            if copies.rule.looks_around() {
+                m.any([!is_there, !play]);
+            }
+        }
+        for p in 0..TILES {
+            for goes in [step.to[p], step.spot[p]].into_iter().chain(step.next.iter().map(|next| next[p])) {
+                m.any([!s.maybe[p], !goes]);
+            }
+        }
+        for (&tile, &there) in self.position.mana_tiles.iter().zip(&s.tiles) {
+            m.any([!c.maybe[tile], !there]);
+        }
+    }
+
     fn summon(&mut self, kind: usize, times: usize, s: &State, seen: &Seen, step: &mut Step, c: &mut Changes) {
         let m = &mut self.model;
         let play = step.plays[kind];
@@ -296,11 +319,14 @@ impl Game<'_> {
                     unreachable!("two cards that turn the board are refused with the position")
                 }
             }
-            &Pick::Unit { side, generals, race, near, weakest, most_atk, ranged, side_of_source, into_front } => {
+            &Pick::Unit { side, generals, race, only, near, weakest, most_atk, ranged, side_of_source, into_front } => {
                 let mut joined = seen.joined.clone();
                 let can: Vec<Lit> = (0..self.count())
                     .map(|u| {
                         let unit = &position.units[u];
+                        if self.luck == Luck::None && position.spawned() == Some(u) || only.is_some_and(|only| unit.id != only) {
+                            return FALSE;
+                        }
                         if unit.general && !generals || race.is_some_and(|race| unit.race != Some(race)) || ranged && !unit.traits.ranged {
                             return FALSE;
                         }
@@ -412,6 +438,12 @@ impl Game<'_> {
                     c.hp[u] += Sum::from(is) * buff.hp;
                 }
             }
+            Does::BuffTribe { race, others, buff } => {
+                for (u, is) in targets.into_iter().filter(|&(u, _)| (position.units[u].race == Some(race)) != others) {
+                    c.atk[u] += Sum::from(is) * buff.atk;
+                    c.hp[u] += Sum::from(is) * buff.hp;
+                }
+            }
             // Only for our General: see stage().
             Does::Rebase(buff) => {
                 for (u, is) in targets {
@@ -462,6 +494,7 @@ impl Game<'_> {
             Does::Blast => targets.iter().for_each(|&(u, is)| c.blast[u].push(is)),
             Does::Fly => targets.iter().for_each(|&(u, is)| c.flying[u].push(is)),
             Does::AttackFollowsHealth => targets.iter().for_each(|&(u, is)| c.bonded[u].push(is)),
+            Does::Immune => targets.iter().for_each(|&(u, is)| c.immune[u].push(is)),
             Does::Unafraid => targets.iter().for_each(|&(u, is)| c.unafraid[u].push(is)),
             Does::Scholar => targets.iter().for_each(|&(u, is)| c.scholar[u].push(is)),
             Does::Ready => targets.iter().for_each(|&(u, is)| c.ready[u].push(is)),

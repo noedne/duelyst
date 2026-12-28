@@ -45,6 +45,8 @@ pub enum Arrives {
     CopyOf { kind: usize, unit: usize },
     /// Where this unit dies.
     LeftBy { unit: usize },
+    /// Next to our General when that does damage, by chance where. There is only one.
+    Beside,
 }
 
 #[derive(Clone, Debug)]
@@ -509,6 +511,13 @@ impl Position {
 
         let (mut kinds, deck, bloodbound) = cards_to_come(engine, state, &units)?;
         add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
+        let spawns: Vec<u32> = artifacts.iter().filter_map(|worn| worn.gives.spawns).collect();
+        if let [id, ref more @ ..] = spawns[..] {
+            if !more.is_empty() {
+                return Err("two artifacts that bring units".into());
+            }
+            units.push(newcomer(ctx.definition(id), Arrives::Beside)?);
+        }
         add_those_left(engine, &mut units)?;
         let could_replace = !us.deck.is_empty() && us.replaces_made < replaces_allowed(ctx, state, me);
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
@@ -552,6 +561,10 @@ impl Position {
     pub fn has(&self, wanted: impl Fn(&Does) -> bool) -> bool {
         self.does().any(|(_, does)| wanted(does))
     }
+    /// The unit that comes when our General does damage.
+    pub fn spawned(&self) -> Option<usize> {
+        self.units.iter().position(|unit| unit.arrives == Arrives::Beside)
+    }
     /// Whether a minion can come cheaper and hurt.
     pub fn can_flash(&self) -> bool {
         self.units[self.general].traits.flash || self.has(|does| *does == Does::Flash)
@@ -576,7 +589,7 @@ impl Position {
     fn set_limits(&mut self) {
         let mut given = Buff::default();
         for (copies, does) in self.does() {
-            if let Does::Buff(buff) | Does::Rebase(buff) = does {
+            if let Does::Buff(buff) | Does::BuffTribe { buff, .. } | Does::Rebase(buff) = does {
                 given.atk += copies.most * buff.atk.max(0);
                 given.hp += copies.most * buff.hp.max(0);
             }
@@ -682,6 +695,26 @@ impl Position {
             if mine(|t| t.burns > 0) && theirs(|t| t.burns > 0) || theirs(|t| t.burns > 0) && !self.worn.is_empty() {
                 return refuse("damage for healing on both sides, or to a General with artifacts");
             }
+        }
+        if self.spawned().is_some() {
+            let twice = blast || self.has(|does| matches!(does, Does::Ready | Does::Blast));
+            let moves = exchange || copies || cursed + curses > 0 || self.worn.iter().any(|worn| worn.gives.leads || worn.gives.backed != 0);
+            // The two could want the same tile.
+            let leaves = theirs(|t| t.leaves_unit.is_some());
+            if twice || moves || leaves {
+                return refuse("a unit that damage brings, with something else that depends on it");
+            }
+        }
+        let each_blow = mine(|t| t.deadly || t.scholar) || self.has(|does| *does == Does::Scholar);
+        // Whoever strikes something icy is stunned even if that does nothing.
+        let each_blow = each_blow || all(|t| t.chills == Some(Chills::WhoeverHurtsIt));
+        if each_blow && (all(|t| t.immune) || self.has(|does| *does == Does::Immune)) {
+            return refuse("a unit that nothing hurts, with something that comes of each blow");
+        }
+        if (all(|t| t.immune) || self.has(|does| *does == Does::Immune))
+            && (cursed + curses > 0 || exchange || copies || all(|t| t.mourns > 0 || t.sirens > 0 || t.burns > 0 || t.trample || t.joined))
+        {
+            return refuse("a unit that nothing hurts, with something else that comes of damage");
         }
         // Each hit wears their artifacts down by itself.
         let hits = |rule: &Rule| {

@@ -1,6 +1,7 @@
 //! Random positions made of every card that the model accepts, to compare it with the engine. Puzzles only bring together
 //! the cards that somebody thought of, and rules can be wrong for the rest.
 
+use crate::cards::{Pick, rule_of};
 use crate::compare::{Tally, random_lines};
 use crate::coverage::Measure;
 use crate::position::{Position, TILES, Tile, xy};
@@ -31,6 +32,8 @@ pub struct Accepted {
     artifacts: Vec<u32>,
     /// Those that the enemy General can wear.
     their_artifacts: Vec<u32>,
+    /// The unit that a card can be played on, if there is only one.
+    aims: BTreeMap<u32, u32>,
     /// Those that silence something.
     silences: Vec<u32>,
     pub count: usize,
@@ -147,9 +150,14 @@ impl Accepted {
             let start = start_of(engine, &puzzle([general(us, 0, 20), enemy], Vec::new()));
             start.is_ok_and(|start| Position::read(engine, &start).is_ok())
         };
+        let aim = |id: u32| {
+            let rule = rule_of(&engine.context, id).ok()?;
+            rule.stages.iter().find_map(|stage| if let Pick::Unit { only: Some(only), .. } = stage.pick { Some((id, only)) } else { None })
+        };
+        let aims = by[2].values().flatten().filter_map(|&id| aim(id)).collect();
         let their_artifacts = artifacts.iter().copied().filter(|&id| worn(id)).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { artifacts, their_artifacts, silences, generals, spells, ours, theirs, in_hand, creep, count })
+        Ok(Accepted { artifacts, their_artifacts, aims, silences, generals, spells, ours, theirs, in_hand, creep, count })
     }
 
     /// A card by itself in each place where it can be, or why the model doesn't take it there.
@@ -219,6 +227,12 @@ impl Accepted {
             board.extend(tiles.into_iter().map(|tile| unit(id, 1, tile)));
         }
         let mut hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
+        for &id in hand.iter().filter_map(|id| self.aims.get(id)) {
+            near.retain(|&tile| board.iter().all(|one| one["at"] != at(tile)));
+            if !near.is_empty() {
+                board.push(unit(id, 1, near.swap_remove(random.below(near.len()))));
+            }
+        }
         let deck: Vec<u32> = (0..random.below(3)).map(|_| random.card(&self.in_hand)).collect();
         // Whoever is silenced or has worn an artifact for a while is rarely reached by the lines alone.
         if !self.silences.is_empty() && random.below(6) == 0 {

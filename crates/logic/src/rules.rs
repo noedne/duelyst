@@ -42,6 +42,7 @@ pub struct State {
     pub flying: Vec<Lit>,
     pub bonded: Vec<Lit>,
     pub unafraid: Vec<Lit>,
+    pub immune: Vec<Lit>,
     pub silenced: Vec<Lit>,
     pub scholar: Vec<Lit>,
     pub cursed: Vec<Lit>,
@@ -67,6 +68,8 @@ pub struct State {
     /// Our Shadow Creep, by tile.
     pub creep: [Lit; TILES],
     pub durability: Vec<Sum>,
+    /// Where the unit can be that comes by chance next to our General.
+    pub maybe: [Lit; TILES],
     /// The same of the enemy General's artifacts.
     pub theirs: Vec<Sum>,
     /// Our next minion costs less, and is hurt.
@@ -149,6 +152,7 @@ struct Changes {
     flying: Vec<Vec<Lit>>,
     bonded: Vec<Vec<Lit>>,
     unafraid: Vec<Vec<Lit>>,
+    immune: Vec<Vec<Lit>>,
     scholar: Vec<Vec<Lit>>,
     cursed: Vec<Vec<Lit>>,
     stunned: Vec<Vec<Lit>>,
@@ -170,6 +174,8 @@ struct Changes {
     strikes: Option<(Lit, Vec<Lit>)>,
     /// Whether the enemy General strikes back.
     enemy_answers: Lit,
+    /// Where a unit can come next to our General in this step.
+    maybe: [Lit; TILES],
     sides: Vec<Vec<Lit>>,
     arrives: Vec<Lit>,
     given: Vec<Sum>,
@@ -309,6 +315,7 @@ impl<'a> Game<'a> {
             flying: vec![Vec::new(); units],
             bonded: vec![Vec::new(); units],
             unafraid: vec![Vec::new(); units],
+            immune: vec![Vec::new(); units],
             scholar: vec![Vec::new(); units],
             cursed: vec![Vec::new(); units],
             stunned: vec![Vec::new(); units],
@@ -324,6 +331,7 @@ impl<'a> Game<'a> {
             equal: vec![Vec::new(); units],
             strikes: None,
             enemy_answers: FALSE,
+            maybe: [FALSE; TILES],
             sides: vec![Vec::new(); units],
             arrives: vec![FALSE; units],
             given: vec![Sum::default(); self.position.kinds.len()],
@@ -347,6 +355,7 @@ impl<'a> Game<'a> {
             let picks = self.play(kind, &s, &seen, &mut step, &live, &mut c);
             step.picks.push(picks);
         }
+        self.avoid(&s, &step, &c);
         let next = self.after(&s, &seen, &step, live, c);
         self.states.push(next);
         self.steps.push(step);
@@ -358,8 +367,11 @@ impl<'a> Game<'a> {
         let own: Vec<Lit> = (0..units).map(|u| m.and([s.live[u], s.mine[u]])).collect();
         let foe: Vec<Lit> = (0..units).map(|u| m.and([s.live[u], !s.mine[u]])).collect();
         let taken: Vec<Sum> = (0..TILES).map(|p| sum((0..units).map(|u| s.on[u][p]))).collect();
+        // Nothing can rely on where chance has put a unit.
+        let unsure = self.position.spawned().filter(|_| self.luck == Luck::None);
         let mut at = |p: Tile, ours: bool| {
-            let each: Vec<Lit> = (0..units).map(|u| m.and([s.on[u][p], if ours { s.mine[u] } else { !s.mine[u] }])).collect();
+            let each = (0..units).filter(|&u| !(ours && Some(u) == unsure));
+            let each: Vec<Lit> = each.map(|u| m.and([s.on[u][p], if ours { s.mine[u] } else { !s.mine[u] }])).collect();
             m.or(each)
         };
         let own_at = (0..TILES).map(|p| at(p, true)).collect();
@@ -559,6 +571,8 @@ fn start(position: &Position) -> State {
         flying: units.iter().map(|unit| unit.traits.flying.into()).collect(),
         bonded: units.iter().map(|unit| unit.traits.bonded.into()).collect(),
         unafraid: units.iter().map(|unit| unit.traits.unafraid.into()).collect(),
+        immune: units.iter().map(|unit| unit.traits.immune.into()).collect(),
+        maybe: [FALSE; TILES],
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
         cursed: units.iter().map(|unit| (unit.traits.curse > 0).into()).collect(),

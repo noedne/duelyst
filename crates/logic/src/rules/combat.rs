@@ -80,6 +80,7 @@ impl Game<'_> {
         self.special_blows(s, seen, step, &reach, &hit, c);
         let answers = self.answers(s, step, &reach, &hit, &behind);
         let strikes = self.strike_back(s, seen, step, &reach, &hit, &blow, &answers, &behind, c);
+        self.spawn(s, step, &blow, live, c);
         self.chill(s, step, &hit, c);
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
         self.joined_attack(s, seen, step, live, &reach.from, c);
@@ -259,7 +260,7 @@ impl Game<'_> {
         for v in 0..units {
             let harmless = m.and([step.attacks[general], s.unafraid[v]]);
             let spared = if position.units[v].general { spares } else { FALSE };
-            hurts[v] = m.and([hit.struck[v], !harmless, !spared]);
+            hurts[v] = m.and([hit.struck[v], !harmless, !spared, !s.immune[v]]);
             c.damage[v] += m.when(hurts[v], &blow);
             if !position.units[v].general {
                 let twice = m.and([hurts[v], doubles]);
@@ -304,13 +305,16 @@ impl Game<'_> {
         let Hit { far, close, struck, .. } = hit;
         let m = &mut self.model;
         let minion = m.or((0..units).filter(|&u| !position.units[u].general).map(|u| step.attacks[u]));
+        // Striking back does nothing to whoever can't be hurt.
+        let immune: Vec<Lit> = (0..units).map(|u| m.and([step.attacks[u], s.immune[u]])).collect();
+        let immune = m.or(immune);
         let answers: Vec<Lit> = (0..units)
             .map(|v| {
                 let shoots = if traits(v).ranged { !s.silenced[v] } else { FALSE };
                 let reaches = if *far { m.or([close[v], shoots]) } else { TRUE };
                 let dares = if position.units[v].general { !behind.fearless } else { TRUE };
                 let struck = struck_back(m, struck[v], step.target[v], reach.blast, hit.frenzy);
-                m.and([struck, reaches, dares, !behind.stab])
+                m.and([struck, reaches, dares, !behind.stab, !immune])
             })
             .collect();
         Answers { by: answers, minion }
@@ -399,6 +403,27 @@ impl Game<'_> {
             c.damage[u] += m.when(step.attacks[u], &answer);
         }
         strikes
+    }
+
+    /// A unit comes next to our General, who has done damage, if there is a free tile.
+    fn spawn(&mut self, s: &State, step: &Step, blow: &Blow, live: &[Lit], c: &mut Changes) {
+        let (position, general) = (self.position, self.position.general);
+        let Some(new) = position.spawned() else { return };
+        let m = &mut self.model;
+        let works = position.worn.iter().zip(&s.durability).filter(|(worn, _)| worn.gives.spawns.is_some());
+        let works: Vec<Lit> = works.map(|(_, left)| m.is_at_least(left, 1)).collect();
+        let works = m.or(works);
+        let hurts = m.or(blow.hurts.iter().copied());
+        let forceful = m.is_at_least(&blow.force, 1);
+        let brings = m.and([step.attacks[general], works, hurts, forceful, s.waiting[new]]);
+        for p in 0..TILES {
+            let near = m.or(around(p).map(|q| s.on[general][q]));
+            // It can come where the attack has just killed someone.
+            let stays: Vec<Lit> = (0..live.len()).map(|u| m.and([s.on[u][p], live[u]])).collect();
+            let taken = m.or(stays);
+            c.maybe[p] = m.and([brings, near, !taken]);
+        }
+        c.arrives[new] = m.or(c.maybe);
     }
 
     /// Who is stunned by hitting something icy next to it.

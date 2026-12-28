@@ -230,7 +230,7 @@ and positions that count as the same must have the same future. What it taught:
 `crates/logic` doesn't try commands. It writes the rules as constraints, for as many steps as the cards and units allow, and has
 CP-SAT, the solver in Google's OR-Tools, find a line that keeps to them all or prove that there is none. The engine plays every win.
 
-It knows only some of the cards: 46 of the puzzles in `packages` so far, three of them from the lists of those that nobody has won. A
+It knows only some of the cards: 48 of the puzzles in `packages` so far, three of them from the lists of those that nobody has won. A
 position with anything else is refused, with the name of the card and the ability. Of the end of the turn it knows Shadow Creep and
 curses. It wins AdvancedAbyssianChallenge1Changed, which the ways above don't, in about ten seconds. Replacing a card is left out, so
 its proofs say so where that is possible.
