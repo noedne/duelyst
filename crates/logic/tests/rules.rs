@@ -5,7 +5,7 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
-use duelyst_logic::cpsat::{Settings, Status, solve};
+use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::model::Model;
 use duelyst_logic::play::wins;
 use duelyst_logic::position::Position;
@@ -35,7 +35,7 @@ fn known(file: &str, name: &str) -> Puzzle {
     all.into_iter().find(|puzzle| puzzle.name == name).unwrap_or_else(|| panic!("no puzzle {name}"))
 }
 fn is_missing() -> bool {
-    let settings = Settings { seconds: 1.0, threads: 1, seed: 1, log: false, all: false };
+    let settings = Settings { seconds: 1.0, threads: 1, seed: 1, log: false, all: false, preparation: Preparation::Usual };
     let why = solve(&Model::default().bytes(), settings).err();
     assert!(why.is_none() || std::env::var_os("ORTOOLS").is_none(), "{why:?}"); // where it should be, nothing is skipped
     why.inspect(|why| eprintln!("skipped: {why}")).is_some()
@@ -127,7 +127,9 @@ fn answer(puzzle: &Puzzle, cards: &str, health: i32, luck: Luck) -> (Status, boo
     } else {
         game.must_win();
     }
-    let answer = solve(&game.model.bytes(), Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false }).unwrap();
+    let answer =
+        solve(&game.model.bytes(), Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual })
+            .unwrap();
     let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &game.line(values)).unwrap());
     (answer.status, is_won)
 }
@@ -376,7 +378,7 @@ fn is_needed(puzzle: &Puzzle, line: &str, wanted: fn(&Part) -> bool) -> bool {
     let (parts, end) = parts_of(&engine, &start, &read_line(line).unwrap()).unwrap();
     assert_eq!(end, End::Wins);
     let part = parts.into_iter().find(|(part, _)| wanted(part)).expect("it in the line");
-    let settings = || Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false };
+    let settings = || Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual };
     match &check(&engine, &start, &position, &[part], settings, |_, _, _| {}).unwrap()[..] {
         [Verdict::Needed] => true,
         [Verdict::Without(_)] => false,

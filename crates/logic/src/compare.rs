@@ -2,7 +2,7 @@
 //! come of it. The model has to allow the same commands, and say the same of each. It is asked twice: from the position as
 //! it is, and at the end of a model that goes through the whole line, which is how the solver uses it.
 
-use crate::cpsat::{Settings, Status, solve};
+use crate::cpsat::{Preparation, Settings, Status, solve};
 use crate::play::*;
 use crate::position::Position;
 use crate::rules::{Game, Luck};
@@ -121,7 +121,7 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
         game.must_do(step, order);
     }
     let dies = position.knows_end.then(|| game.end_kills(line.len()));
-    let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: true };
+    let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: true, preparation: Preparation::Usual };
     let answer = solve(&game.model.bytes(), settings)?;
     if answer.status != Status::Solved {
         return Err(format!("{line:?} can't be played in one model: {:?}", answer.status));

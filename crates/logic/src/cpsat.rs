@@ -2,7 +2,7 @@
 //! so nothing else in the workspace depends on it. A model goes in, and an answer comes out, in OR-Tools' own format.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
@@ -25,9 +25,18 @@ pub struct Settings {
     pub log: bool,
     /// Every solution rather than one.
     pub all: bool,
+    pub preparation: Preparation,
 }
 
-type Solve = unsafe extern "C" fn(*const c_void, c_int, *const c_void, c_int, *mut *mut c_void, *mut c_int);
+/// Lets a search be stopped from another thread.
+type Env = *mut c_void;
+#[derive(Clone, Copy)]
+struct Library {
+    new_env: unsafe extern "C" fn() -> Env,
+    destroy_env: unsafe extern "C" fn(Env),
+    stop: unsafe extern "C" fn(Env),
+    solve: unsafe extern "C" fn(Env, *const c_void, c_int, *const c_void, c_int, *mut *mut c_void, *mut c_int),
+}
 
 unsafe extern "C" {
     fn dlopen(path: *const c_char, flags: c_int) -> *mut c_void;
@@ -36,35 +45,136 @@ unsafe extern "C" {
     fn free(memory: *mut c_void);
 }
 
-fn library() -> Result<Solve, String> {
-    static LOADED: OnceLock<Result<Solve, String>> = OnceLock::new();
+fn library() -> Result<Library, String> {
+    static LOADED: OnceLock<Result<Library, String>> = OnceLock::new();
     let load = || {
         let here = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/ortools/ortools/.libs/libortools_core.so.10");
         let path = std::env::var("ORTOOLS").unwrap_or_else(|_| here.to_string());
         let name = CString::new(path.as_str()).map_err(|why| why.to_string())?;
         const NOW: c_int = 2;
-        // SAFETY: both names end in a zero, and the function has this type in OR-Tools' cp_solver_c.h.
+        // SAFETY: all names end in a zero, and the functions have these types in OR-Tools' cp_solver_c.h.
         unsafe {
             let library = dlopen(name.as_ptr(), NOW);
-            let solve = if library.is_null() { library } else { dlsym(library, c"SolveCpModelWithParameters".as_ptr()) };
-            if solve.is_null() {
-                let why = CStr::from_ptr(dlerror()).to_string_lossy().into_owned();
-                return Err(format!("OR-Tools can't be loaded: {why}. Set ORTOOLS to its library, see main.rs"));
-            }
-            Ok(std::mem::transmute::<*mut c_void, Solve>(solve))
+            let find = |name: &CStr| {
+                let found = if library.is_null() { library } else { dlsym(library, name.as_ptr()) };
+                if found.is_null() {
+                    let why = CStr::from_ptr(dlerror()).to_string_lossy().into_owned();
+                    return Err(format!("OR-Tools can't be loaded: {why}. Set ORTOOLS to its library, see main.rs"));
+                }
+                Ok(found)
+            };
+            Ok(Library {
+                new_env: std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> Env>(find(c"SolveCpNewEnv")?),
+                destroy_env: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(Env)>(find(c"SolveCpDestroyEnv")?),
+                stop: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(Env)>(find(c"SolveCpStopSearch")?),
+                solve: std::mem::transmute::<
+                    *mut c_void,
+                    unsafe extern "C" fn(Env, *const c_void, c_int, *const c_void, c_int, *mut *mut c_void, *mut c_int),
+                >(find(c"SolveCpInterruptible")?),
+            })
         }
     };
     LOADED.get_or_init(load).clone()
 }
 
+/// One search that others can stop. Stopping it before it starts counts too.
+struct Search {
+    library: Library,
+    env: Env,
+}
+// SAFETY: OR-Tools lets a search be stopped from any thread.
+unsafe impl Sync for Search {}
+impl Search {
+    fn new() -> Result<Search, String> {
+        let library = library()?;
+        // SAFETY: it takes nothing.
+        Ok(Search { library, env: unsafe { (library.new_env)() } })
+    }
+    fn stop(&self) {
+        // SAFETY: `env` is there until this is dropped.
+        unsafe { (self.library.stop)(self.env) }
+    }
+}
+impl Drop for Search {
+    fn drop(&mut self) {
+        // SAFETY: nothing uses it any more, as that would borrow this.
+        unsafe { (self.library.destroy_env)(self.env) }
+    }
+}
+
+/// How much CP-SAT prepares the model before it searches. It does that on one thread, and for most puzzles it takes longer than
+/// the search. The lighter ones also do without the linear relaxation, which seldom helps here.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Preparation {
+    Usual,
+    /// Two rounds.
+    Lighter,
+    /// One round, without probing or symmetry.
+    Lightest,
+}
+impl Preparation {
+    /// Fields of SatParameters: linearization_level, max_presolve_iterations, cp_model_probing_level and symmetry_level.
+    fn parameters(self) -> &'static [(u64, i64)] {
+        match self {
+            Preparation::Usual => &[],
+            Preparation::Lighter => &[(90, 0), (138, 2)],
+            Preparation::Lightest => &[(90, 0), (138, 1), (110, 0), (183, 0)],
+        }
+    }
+}
+
+/// Searches with every preparation side by side, and stops at the first answer. The usual one gets the threads that are left.
+/// With one thread there is only the lightest, and with two there are only the lighter ones.
+pub fn race(model: &[u8], settings: Settings) -> Result<Answer, String> {
+    let rest = settings.threads.saturating_sub(2);
+    let mut ways = vec![(Preparation::Lightest, 1)];
+    if settings.threads > 1 {
+        ways.push((Preparation::Lighter, 1));
+    }
+    if rest > 0 {
+        ways.push((Preparation::Usual, rest));
+    }
+    let searches: Vec<Search> = ways.iter().map(|_| Search::new()).collect::<Result<_, _>>()?;
+    let first: Mutex<Option<Answer>> = Mutex::new(None);
+    std::thread::scope(|scope| {
+        let tries: Vec<_> = ways
+            .iter()
+            .zip(&searches)
+            .map(|(&(preparation, threads), search)| {
+                let (searches, first) = (&searches, &first);
+                // One log is enough.
+                let log = settings.log && preparation == ways[ways.len() - 1].0;
+                scope.spawn(move || -> Result<(), String> {
+                    let answer = run(model, Settings { threads, log, preparation, ..settings }, search)?;
+                    let mut first = first.lock().expect("no search that crashed");
+                    if first.as_ref().is_none_or(|first| first.status == Status::Unknown) {
+                        if answer.status != Status::Unknown {
+                            searches.iter().for_each(Search::stop);
+                        }
+                        *first = Some(answer);
+                    }
+                    Ok(())
+                })
+            })
+            .collect();
+        tries.into_iter().try_for_each(|one| one.join().expect("a search that doesn't crash"))
+    })?;
+    Ok(first.into_inner().expect("no search that crashed").expect("an answer"))
+}
+
 /// Takes a CpModelProto.
 pub fn solve(model: &[u8], settings: Settings) -> Result<Answer, String> {
-    let solve = library()?;
+    run(model, settings, &Search::new()?)
+}
+fn run(model: &[u8], settings: Settings, search: &Search) -> Result<Answer, String> {
     let mut parameters = Message::default();
     parameters.double(36, settings.seconds);
     parameters.number(206, settings.threads as i64);
     parameters.number(31, settings.seed as i64);
     parameters.number(41, settings.log.into());
+    for &(field, value) in settings.preparation.parameters() {
+        parameters.number(field, value);
+    }
     if settings.all {
         parameters.number(87, 1);
         parameters.number(194, 1);
@@ -75,7 +185,15 @@ pub fn solve(model: &[u8], settings: Settings) -> Result<Answer, String> {
     let (mut answer, mut length) = (std::ptr::null_mut(), 0);
     // SAFETY: the sizes are those of the slices. The answer is `length` bytes from malloc, which are ours to free.
     let bytes = unsafe {
-        solve(model.as_ptr().cast(), model_size, parameters.0.as_ptr().cast(), parameters_size, &mut answer, &mut length);
+        (search.library.solve)(
+            search.env,
+            model.as_ptr().cast(),
+            model_size,
+            parameters.0.as_ptr().cast(),
+            parameters_size,
+            &mut answer,
+            &mut length,
+        );
         let bytes = std::slice::from_raw_parts(answer.cast::<u8>(), length as usize).to_vec();
         free(answer);
         bytes
@@ -189,5 +307,54 @@ fn fields(bytes: &[u8], mut each: impl FnMut(u64, u64, &[u8])) {
             5 => at += 4,
             other => panic!("not a protocol buffer: a field of kind {other}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Model;
+
+    fn settings(threads: u64) -> Settings {
+        Settings { seconds: 30.0, threads, seed: 1, log: false, all: false, preparation: Preparation::Usual }
+    }
+    /// So many pigeons in fewer holes, which takes a long search.
+    fn pigeons(pigeons: usize, holes: usize) -> Vec<u8> {
+        let mut m = Model::default();
+        let at: Vec<Vec<_>> = (0..pigeons).map(|_| (0..holes).map(|_| m.lit()).collect()).collect();
+        at.iter().for_each(|one| m.any(one.iter().copied()));
+        for hole in 0..holes {
+            for one in 0..pigeons {
+                (0..one).for_each(|other| m.any([!at[one][hole], !at[other][hole]]));
+            }
+        }
+        m.bytes()
+    }
+    fn is_missing() -> bool {
+        let why = library().err();
+        assert!(why.is_none() || std::env::var_os("ORTOOLS").is_none(), "{why:?}"); // where it should be, nothing is skipped
+        why.is_some()
+    }
+
+    #[test]
+    fn a_race_has_the_same_answers() {
+        if is_missing() {
+            return;
+        }
+        for threads in [1, 2, 4] {
+            assert_eq!(race(&pigeons(4, 4), settings(threads)).unwrap().status, Status::Solved);
+            assert_eq!(race(&pigeons(5, 4), settings(threads)).unwrap().status, Status::Impossible);
+        }
+    }
+    #[test]
+    fn a_search_stops_when_told() {
+        if is_missing() {
+            return;
+        }
+        let search = Search::new().unwrap();
+        search.stop();
+        let began = std::time::Instant::now();
+        let answer = run(&pigeons(5, 4), settings(1), &search).unwrap();
+        assert_eq!(answer.status, Status::Unknown, "after {:?}", began.elapsed());
     }
 }
