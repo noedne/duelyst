@@ -1,0 +1,14 @@
+{
+  "name": "bonded-phantom",
+  "position": {
+    "board": [
+      { "at": { "x": 3, "y": 2 }, "id": 592, "player": 1 },
+      { "at": { "x": 5, "y": 0 }, "health": 4, "id": 165, "player": 1 },
+      { "at": { "x": 4, "y": 1 }, "health": 2, "id": 171, "player": 2 }
+    ],
+    "players": [
+      { "at": { "x": 5, "y": 1 }, "deck": [], "general": 60, "hand": [20416], "health": 4, "mana": 9, "maxHealth": 25, "spellReady": true },
+      { "at": { "x": 5, "y": 2 }, "general": 593, "health": 1, "mana": 9, "maxHealth": 25 }
+    ]
+  }
+}

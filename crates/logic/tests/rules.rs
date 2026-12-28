@@ -91,6 +91,11 @@ fn copies_and_flying_units_are_the_same() {
 fn martyrs_and_units_made_ready_are_the_same() {
     same_as_the_engine(&ours("martyrs"), FIRST);
 }
+/// Celestial Phantom, whose attack is gone with its health when it strikes back.
+#[test]
+fn a_strike_for_nothing_doesnt_kill() {
+    same_as_the_engine(&ours("bonded-phantom"), SECOND);
+}
 #[test]
 fn whoever_follows_our_general_is_the_same() {
     same_as_the_engine(&ours("dominion"), SECOND);
