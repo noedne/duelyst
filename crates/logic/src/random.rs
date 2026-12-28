@@ -2,6 +2,7 @@
 //! the cards that somebody thought of, and rules can be wrong for the rest.
 
 use crate::compare::{Tally, random_lines};
+use crate::coverage::Measure;
 use crate::position::{Position, TILES, Tile, xy};
 use duelyst_kernel::Engine;
 use duelyst_kernel::rules::MANA_TILE_ID;
@@ -83,18 +84,21 @@ fn abilities(card: &Value, found: &mut BTreeSet<String>) {
     }
 }
 
+const MIDDLE: Tile = TILES / 2;
+/// A position with nothing but the Generals and these cards.
+fn alone(engine: &Engine, (us, them): (u32, u32), hand: &[u32], board: Vec<Value>, spell: bool) -> Result<Position, String> {
+    let mut me = general(us, 0, 20);
+    me["hand"] = json!(hand);
+    me["spellReady"] = json!(spell);
+    Position::read(engine, &start_of(engine, &puzzle([me, general(them, TILES - 1, 20)], board))?)
+}
+
 impl Accepted {
     pub fn read(engine: &Engine, cards: &str) -> Result<Accepted, String> {
         let game: Value = serde_json::from_str(cards).map_err(|why| why.to_string())?;
         let cards = game["cards"].as_array().ok_or("no list of cards")?;
         let id_of = |card: &Value| card["id"].as_u64().map(|id| id as u32).ok_or("a card without an id");
-        let (ours_at, theirs_at, between) = (0, TILES - 1, TILES / 2);
-        let accepts = |us: u32, them: u32, hand: &[u32], board: Vec<Value>, spell: bool| {
-            let mut me = general(us, ours_at, 20);
-            me["hand"] = json!(hand);
-            me["spellReady"] = json!(spell);
-            start_of(engine, &puzzle([me, general(them, theirs_at, 20)], board)).is_ok_and(|start| Position::read(engine, &start).is_ok())
-        };
+        let accepts = |us: u32, them: u32, hand: &[u32], board: Vec<Value>, spell: bool| alone(engine, (us, them), hand, board, spell).is_ok();
         let mut all = Vec::new();
         for card in cards.iter().filter(|card| card["general"] == true) {
             all.push(id_of(card)?);
@@ -109,7 +113,7 @@ impl Accepted {
         for card in cards.iter().filter(|card| card["general"] != true) {
             let id = id_of(card)?;
             if engine.context.definition(id).kind == Kind::Tile {
-                if accepts(us, them, &[], vec![unit(id, 1, between)], false) {
+                if accepts(us, them, &[], vec![unit(id, 1, MIDDLE)], false) {
                     (count, creep) = (count + 1, [creep, vec![id]].concat());
                 }
                 continue;
@@ -120,8 +124,8 @@ impl Accepted {
                 does.insert(String::new());
             }
             let is = [
-                accepts(us, them, &[], vec![unit(id, 1, between)], false),
-                accepts(us, them, &[], vec![unit(id, 2, between)], false),
+                accepts(us, them, &[], vec![unit(id, 1, MIDDLE)], false),
+                accepts(us, them, &[], vec![unit(id, 2, MIDDLE)], false),
                 accepts(us, them, &[id], Vec::new(), false),
             ];
             count += usize::from(is.contains(&true));
@@ -137,6 +141,23 @@ impl Accepted {
         let artifacts = held.into_iter().filter(|&id| engine.context.definition(id).kind == Kind::Artifact).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
         Ok(Accepted { artifacts, silences, generals, spells, ours, theirs, in_hand, creep, count })
+    }
+
+    /// A card by itself in each place where it can be, or why the model doesn't take it there.
+    pub fn places_of(&self, engine: &Engine, id: u32) -> Vec<(&'static str, Result<Position, String>)> {
+        let generals = self.generals[0];
+        let kind = engine.context.definition(id).kind;
+        let mut places = Vec::new();
+        if kind != Kind::Tile {
+            places.push(("in hand", alone(engine, generals, &[id], Vec::new(), false)));
+        }
+        if matches!(kind, Kind::Unit | Kind::Tile) {
+            places.push(("on our side", alone(engine, generals, &[], vec![unit(id, 1, MIDDLE)], false)));
+        }
+        if kind == Kind::Unit {
+            places.push(("on theirs", alone(engine, generals, &[], vec![unit(id, 2, MIDDLE)], false)));
+        }
+        places
     }
 
     /// Whether a card is one of them, in hand or on the board.
@@ -212,8 +233,10 @@ pub enum Outcome {
 }
 
 /// The same seed gives the same position and the same lines.
-pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, seed: u64, measure: bool) -> Outcome {
-    let puzzle = accepted.position(&mut Random::new(seed), wanted);
+pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, seed: u64, measure: Measure) -> Outcome {
+    compare_puzzle(engine, accepted.position(&mut Random::new(seed), wanted), seed, measure)
+}
+fn compare_puzzle(engine: &Engine, puzzle: Value, seed: u64, measure: Measure) -> Outcome {
     let start = match start_of(engine, &puzzle) {
         Ok(start) => start,
         Err(why) => return Outcome::Different(puzzle, format!("the engine refuses the position: {why}")),
@@ -226,4 +249,24 @@ pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, se
         Ok(tally) => Outcome::Different(puzzle, tally.wrong.join("\n")),
         Err(why) => Outcome::Different(puzzle, why),
     }
+}
+
+/// A position with a difference, without the units and cards that it doesn't take. The lines are random, so a few are tried.
+pub fn smaller(engine: &Engine, mut puzzle: Value, mut why: String) -> (Value, String) {
+    const TRIES: u64 = 8;
+    for part in ["/position/board", "/position/players/0/hand", "/position/players/0/deck", "/position/players/0/artifacts"] {
+        let count = |puzzle: &Value| puzzle.pointer(part).and_then(Value::as_array).map_or(0, Vec::len);
+        for place in (0..count(&puzzle)).rev() {
+            let mut other = puzzle.clone();
+            other.pointer_mut(part).and_then(Value::as_array_mut).expect("a list").remove(place);
+            let found = (0..TRIES).find_map(|seed| match compare_puzzle(engine, other.clone(), seed, Measure::Nothing) {
+                Outcome::Different(puzzle, why) => Some((puzzle, why)),
+                _ => None,
+            });
+            if let Some(found) = found {
+                (puzzle, why) = found;
+            }
+        }
+    }
+    (puzzle, why)
 }

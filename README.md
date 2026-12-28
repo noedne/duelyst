@@ -241,6 +241,7 @@ its proofs say so where that is possible.
     target/release/logic check my-puzzle.json out/duelyst2.json --line="play 0 2,2; move 2,1 4,1; attack 4,1 5,2"
     target/release/logic compare my-puzzle.json out/duelyst2.json   # whether its rules are the engine's, on random lines
     target/release/logic random out/duelyst2.json --with=20407      # the same on random positions, with this card in each
+    target/release/logic card out/duelyst2.json "Tusk Boar"         # whether a card is taken, is the same, and has been tested enough
 
 `check` is for puzzles you make. It takes your solution apart into what it does (a card, on whom, who attacks whom, who moves), and for each
 part finds a win without it or proves that it is needed. So it shows shortcuts, but also mere free choices.
