@@ -548,6 +548,13 @@ fn silencing_creep_is_the_same() {
     let creep = [(SHADOW_CREEP, 1, 2, 2), (SHADOW_CREEP, 1, 2, 3), (SHADOW_CREEP, 1, 3, 2)];
     same_as_the_engine(&small((8, 4, 20), &[EPHEMERAL_SHROUD, SUN_BLOOM], &creep), FIRST);
 }
+/// Dancing Blades hurts the minion in front of it, also one of ours, but no General.
+#[test]
+fn damage_in_front_is_the_same() {
+    const DANCING_BLADES: u32 = 10959;
+    const TIGER: u32 = 10012;
+    same_as_the_engine(&small((3, 2, 20), &[DANCING_BLADES], &[(TIGER, 1, 3, 1), (TIGER, 2, 3, 3)]), FIRST);
+}
 /// Creep has no card in a position, so it is counted by itself.
 #[test]
 fn creep_is_an_ability_of_a_tile() {

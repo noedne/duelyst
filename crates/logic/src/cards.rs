@@ -95,6 +95,8 @@ pub struct Traits {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Gambit {
     DamageNearby(i64),
+    /// To the minion in front of it, whoever's it is.
+    DamageInFront(i64),
     PutInHand {
         card: u32,
         count: i64,
@@ -439,6 +441,7 @@ impl Traits {
             T::ModifierAirdrop
             | T::ModifierOpeningGambitRetrieveRandomSpell
             | T::ModifierOpeningGambitDamageNearby
+            | T::ModifierOpeningGambitDamageInFront
             | T::ModifierOpeningGambitDispel
             | T::ModifierOpeningGambitPutCardInHand => {}
             other => return Err(format!("{other:?}")),
@@ -641,6 +644,7 @@ fn read_rule(card: &Definition) -> Known<Rule> {
             let one = match spec.ty {
                 T::ModifierOpeningGambitDamageNearby => Gambit::DamageNearby(spec.amt().into()),
                 T::ModifierOpeningGambitDispel => Gambit::DispelNearby,
+                T::ModifierOpeningGambitDamageInFront => Gambit::DamageInFront(spec.amt().into()),
                 T::ModifierOpeningGambitPutCardInHand => Gambit::PutInHand { card: spec.summons(), count: spec.count.unwrap_or(1).into() },
                 T::ModifierOpeningGambitRetrieveRandomSpell => return Err(format!("playing it with {:?}", spec.ty)),
                 _ => continue,
