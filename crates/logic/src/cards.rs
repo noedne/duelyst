@@ -110,6 +110,8 @@ pub struct Traits {
     pub harmless: bool,
     /// It has no speed.
     pub rooted: bool,
+    /// Its health has been made equal to its attack.
+    pub resized: bool,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
