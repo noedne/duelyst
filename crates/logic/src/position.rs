@@ -695,6 +695,10 @@ impl Position {
         if self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.heals > 0) && (blast || mine(|t| t.joined) || all(|t| t.burns > 0)) {
             return refuse("healing for a kill, with something else that comes of it or with several kills");
         }
+        // That healing comes before the damage for a death.
+        if self.worn.iter().any(|worn| worn.gives.heals > 0) && theirs(|t| t.mourns > 0 || t.sirens > 0) {
+            return refuse("healing for a kill, with damage for a death");
+        }
         if (exchange || copies) && all(|t| t.sirens > 0 || t.burns > 0 || t.emboldens.is_some() || t.rooted || t.harmless) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
