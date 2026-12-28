@@ -454,3 +454,13 @@ fn creep_is_an_ability_of_a_tile() {
     assert_eq!(abilities_of(&position, Measure::Tiles).len(), 1);
     assert!(abilities_of(&position, Measure::Card(SHADOW_CREEP)).is_empty());
 }
+/// Each Pandora summons one of seven minions around it as the turn ends: too many ways to go through.
+#[test]
+fn the_end_of_the_turn_is_left_alone_when_it_isnt_known() {
+    const PANDORA: u32 = 11230;
+    let mut puzzle = small((8, 4, 20), &[], &[(PANDORA, 1, 3, 2), (PANDORA, 1, 5, 2), (PANDORA, 1, 4, 0), (PANDORA, 1, 4, 4)]);
+    (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+    let (engine, start) = set_up(&puzzle, SECOND);
+    assert!(!Position::read(&engine, &start).unwrap().knows_end);
+    same_as_the_engine(&puzzle, SECOND);
+}

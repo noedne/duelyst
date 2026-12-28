@@ -280,8 +280,9 @@ pub fn outcome_of(engine: &Engine, state: &GameState) -> Known<Outcome> {
     Position::read(engine, state).map(|position| Outcome::Goes(position.seen()))
 }
 
-/// Each order that is possible, with the states that it can lead to.
-pub fn orders(engine: &Engine, state: &GameState) -> Known<BTreeMap<Order, Vec<GameState>>> {
+/// Each order that is possible, with the states that it can lead to. The end of the turn only if it is wanted: when chance
+/// decides much there, it can lead to millions.
+pub fn orders(engine: &Engine, state: &GameState, with_end: bool) -> Known<BTreeMap<Order, Vec<GameState>>> {
     let mut all = BTreeMap::new();
     for command in engine.legal_commands(state) {
         match command {
@@ -291,7 +292,7 @@ pub fn orders(engine: &Engine, state: &GameState) -> Known<BTreeMap<Order, Vec<G
             Command::Attack { from, to } => {
                 all.insert(Order::Attack(on(from), on(to)), results(engine, state, &command));
             }
-            Command::EndTurn => {
+            Command::EndTurn if with_end => {
                 all.insert(Order::End, results(engine, state, &command));
             }
             Command::Play { at, .. } | Command::Spell { at } => {
