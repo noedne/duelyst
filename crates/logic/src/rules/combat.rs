@@ -69,7 +69,7 @@ impl Game<'_> {
         let behind = self.behind(s, step, &reach);
         let blow = self.blow(s, seen, step, &reach, &hit, &behind, c);
         self.special_blows(s, seen, step, &reach, &hit, c);
-        let answers = self.answers(s, step, &reach, &hit, &behind, c);
+        let answers = self.answers(s, step, &reach, &hit, &behind);
         let strikes = self.strike_back(s, seen, step, &reach, &blow, &answers, &behind, c);
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
         self.joined_attack(s, seen, step, live, &reach.from, c);
@@ -261,8 +261,7 @@ impl Game<'_> {
     }
 
     /// Who strikes back. A silenced unit has no abilities to strike back with.
-    #[allow(clippy::too_many_arguments)]
-    fn answers(&mut self, s: &State, step: &Step, reach: &Reach, hit: &Hit, behind: &Behind, c: &mut Changes) -> Answers {
+    fn answers(&mut self, s: &State, step: &Step, reach: &Reach, hit: &Hit, behind: &Behind) -> Answers {
         let (position, units) = (self.position, self.count());
         let traits = |u: usize| &position.units[u].traits;
         let Hit { far, close, struck, .. } = hit;
@@ -276,11 +275,6 @@ impl Game<'_> {
                 m.and([struck_back(struck[v], step.target[v], reach.blast), reaches, dares, !behind.stab])
             })
             .collect();
-        for v in (0..units).filter(|&v| answers[v] != FALSE && traits(v).deadly) {
-            for u in (0..units).filter(|&u| step.attacks[u] != FALSE && !position.units[u].general) {
-                c.killed[u].push(m.and([answers[v], !s.silenced[v], step.attacks[u]]));
-            }
-        }
         Answers { by: answers, minion }
     }
 
@@ -340,6 +334,13 @@ impl Game<'_> {
                 answer += strikes[v].clone();
             }
             answer = m.named(answer);
+        }
+        for v in (0..units).filter(|&v| answers[v] != FALSE && traits(v).deadly) {
+            // Only what is hurt dies of it, and attack that follows health can be down to nothing.
+            let hurts = m.is_at_least(if reach.blast == FALSE { &answer } else { &strikes[v] }, 1);
+            for u in (0..units).filter(|&u| step.attacks[u] != FALSE && !position.units[u].general) {
+                c.killed[u].push(m.and([answers[v], hurts, !s.silenced[v], step.attacks[u]]));
+            }
         }
         for u in (0..units).filter(|&u| step.attacks[u] != FALSE) {
             c.damage[u] += m.when(step.attacks[u], &answer);
