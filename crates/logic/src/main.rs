@@ -18,7 +18,7 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
 use duelyst_logic::compare::{Tally, random_lines};
-use duelyst_logic::cpsat::{Preparation, Settings, Status, race};
+use duelyst_logic::cpsat::{Preparation, Settings, Status, race_with_shorter};
 use duelyst_logic::play::*;
 use duelyst_logic::position::Position;
 use duelyst_logic::random::{Accepted, Outcome, compare_one};
@@ -128,19 +128,29 @@ fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) 
     let steps = options.number("steps").map_or(enough, |steps| steps as usize);
     let luck = if options.has("luck") { Luck::Chosen } else { Luck::None };
     let began = Instant::now();
-    let mut game = Game::new(&position, steps, luck, true);
-    if !ends_turn {
-        game.must_win();
-    } else if position.knows_end {
-        game.must_win_by_the_end();
-    } else {
-        fail("not a position that the model knows: something else happens as the turn ends");
-    }
+    let made = |steps: usize| {
+        let mut game = Game::new(&position, steps, luck, true);
+        if !ends_turn {
+            game.must_win();
+        } else if position.knows_end {
+            game.must_win_by_the_end();
+        } else {
+            fail("not a position that the model knows: something else happens as the turn ends");
+        }
+        game
+    };
+    let mut game = made(steps);
+    // A win is often much shorter than the longest line, and easier to find in a smaller model.
+    let shorter = [(2, 3), (5, 6)].map(|(of, all)| made((steps * of).div_ceil(all)));
+    let short_models = shorter.each_ref().map(|game| game.model.bytes());
     let model = game.model.bytes();
     let (variables, constraints) = game.model.size();
     println!("{steps} steps of at most {enough}, {variables} variables, {constraints} constraints, built in {:.1} s", began.elapsed().as_secs_f64());
     let began = Instant::now();
-    let answer = race(&model, settings(options)).unwrap_or_else(|why| fail(why));
+    let (which, answer) = race_with_shorter(&model, &short_models, settings(options)).unwrap_or_else(|why| fail(why));
+    if let Some(which) = which {
+        game = shorter.into_iter().nth(which).expect("one of them");
+    }
     let took = began.elapsed().as_secs_f64();
     match answer.status {
         Status::Invalid => fail("CP-SAT doesn't accept the model"),

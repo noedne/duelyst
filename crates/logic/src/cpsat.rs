@@ -2,7 +2,9 @@
 //! so nothing else in the workspace depends on it. A model goes in, and an answer comes out, in OR-Tools' own format.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
@@ -77,7 +79,7 @@ fn library() -> Result<Library, String> {
     LOADED.get_or_init(load).clone()
 }
 
-/// One search that others can stop. Stopping it before it starts counts too.
+/// One search that others can stop. Stopping it before it starts counts too. It can't be used for a second one.
 struct Search {
     library: Library,
     env: Env,
@@ -126,32 +128,83 @@ impl Preparation {
 /// Searches with every preparation side by side, and stops at the first answer. The usual one gets the threads that are left.
 /// With one thread there is only the lightest, and with two there are only the lighter ones.
 pub fn race(model: &[u8], settings: Settings) -> Result<Answer, String> {
+    race_with_shorter(model, &[], settings).map(|(_, answer)| answer)
+}
+/// Many searches at once slow each other down while they prepare, and most puzzles are solved by then.
+const WAIT: Duration = Duration::from_secs(10);
+/// The same, but half of the threads that are left go to searches of models for shorter lines, on one thread each. That there is
+/// no short win proves nothing, so then such a search goes on to the next of them. They start after `WAIT`. Says which of them the answer is for, if any.
+pub fn race_with_shorter(model: &[u8], shorter: &[Vec<u8>], settings: Settings) -> Result<(Option<usize>, Answer), String> {
+    race_after(WAIT, model, shorter, settings)
+}
+fn race_after(wait: Duration, model: &[u8], shorter: &[Vec<u8>], settings: Settings) -> Result<(Option<usize>, Answer), String> {
+    struct Way {
+        preparation: Preparation,
+        threads: u64,
+        /// Its number, if it is for the shorter ones.
+        short: Option<u64>,
+    }
+    let long = |preparation, threads| Way { preparation, threads, short: None };
     let rest = settings.threads.saturating_sub(2);
-    let mut ways = vec![(Preparation::Lightest, 1)];
+    let mut ways = vec![long(Preparation::Lightest, 1)];
     if settings.threads > 1 {
-        ways.push((Preparation::Lighter, 1));
+        ways.push(long(Preparation::Lighter, 1));
     }
-    if rest > 0 {
-        ways.push((Preparation::Usual, rest));
+    let shorts = if shorter.is_empty() { 0 } else { rest / 2 };
+    for n in 0..shorts {
+        let preparation = if n % 2 == 0 { Preparation::Lightest } else { Preparation::Lighter };
+        ways.push(Way { preparation, threads: 1, short: Some(n) });
     }
-    let searches: Vec<Search> = ways.iter().map(|_| Search::new()).collect::<Result<_, _>>()?;
-    let first: Mutex<Option<Answer>> = Mutex::new(None);
+    if rest > shorts {
+        ways.push(long(Preparation::Usual, rest - shorts));
+    }
+    let last = ways.len() - 1;
+    let count = |way: &Way| if way.short.is_some() { shorter.len() } else { 1 };
+    let searches: Vec<Vec<Search>> = ways.iter().map(|way| (0..count(way)).map(|_| Search::new()).collect()).collect::<Result<_, _>>()?;
+    let first: Mutex<Option<(Option<usize>, Answer)>> = Mutex::new(None);
+    let answered = AtomicBool::new(false);
+    let began = Instant::now();
     std::thread::scope(|scope| {
         let tries: Vec<_> = ways
             .iter()
             .zip(&searches)
-            .map(|(&(preparation, threads), search)| {
-                let (searches, first) = (&searches, &first);
-                // One log is enough.
-                let log = settings.log && preparation == ways[ways.len() - 1].0;
+            .enumerate()
+            .map(|(place, (way, search))| {
+                let (searches, first, answered) = (&searches, &first, &answered);
                 scope.spawn(move || -> Result<(), String> {
-                    let answer = run(model, Settings { threads, log, preparation, ..settings }, search)?;
-                    let mut first = first.lock().expect("no search that crashed");
-                    if first.as_ref().is_none_or(|first| first.status == Status::Unknown) {
-                        if answer.status != Status::Unknown {
-                            searches.iter().for_each(Search::stop);
+                    // One log is enough.
+                    let settings = Settings { threads: way.threads, log: settings.log && place == last, preparation: way.preparation, ..settings };
+                    let tell = |which: Option<usize>, answer: Answer| {
+                        let mut first = first.lock().expect("no search that crashed");
+                        if first.as_ref().is_none_or(|(_, first)| first.status == Status::Unknown) {
+                            if answer.status != Status::Unknown {
+                                answered.store(true, Ordering::Relaxed);
+                                searches.iter().flatten().for_each(Search::stop);
+                            }
+                            *first = Some((which, answer));
                         }
-                        *first = Some(answer);
+                    };
+                    let Some(n) = way.short else {
+                        tell(None, run(model, settings, &search[0])?);
+                        return Ok(());
+                    };
+                    while began.elapsed() < wait && !answered.load(Ordering::Relaxed) {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    for (which, (model, search)) in shorter.iter().zip(search).enumerate() {
+                        let seconds = settings.seconds - began.elapsed().as_secs_f64();
+                        if answered.load(Ordering::Relaxed) || seconds <= 0.0 {
+                            break;
+                        }
+                        let answer = run(model, Settings { seconds, seed: settings.seed + n + 1, ..settings }, search)?;
+                        match answer.status {
+                            Status::Impossible => {}
+                            Status::Unknown => break,
+                            Status::Solved | Status::Invalid => {
+                                tell(Some(which), answer);
+                                break;
+                            }
+                        }
                     }
                     Ok(())
                 })
@@ -313,7 +366,7 @@ fn fields(bytes: &[u8], mut each: impl FnMut(u64, u64, &[u8])) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Model;
+    use crate::model::{Model, Sum};
 
     fn settings(threads: u64) -> Settings {
         Settings { seconds: 30.0, threads, seed: 1, log: false, all: false, preparation: Preparation::Usual }
@@ -345,6 +398,28 @@ mod tests {
             assert_eq!(race(&pigeons(4, 4), settings(threads)).unwrap().status, Status::Solved);
             assert_eq!(race(&pigeons(5, 4), settings(threads)).unwrap().status, Status::Impossible);
         }
+    }
+    #[test]
+    fn a_shorter_model_can_win_but_proves_nothing() {
+        if is_missing() {
+            return;
+        }
+        // Sums of large numbers that have to come out exactly take very long.
+        let mut m = Model::default();
+        let lits: Vec<_> = (0..40).map(|_| m.lit()).collect();
+        let mut random = crate::random::Random::new(1);
+        for _ in 0..4 {
+            let by: Vec<i64> = lits.iter().map(|_| random.below(1000) as i64).collect();
+            let sum = lits.iter().zip(&by).fold(Sum::default(), |sum, (&lit, &by)| sum + Sum::from(lit) * by);
+            let half = by.iter().sum::<i64>() / 2;
+            m.within(&sum, half, half, &[]);
+        }
+        let race = |model: &[u8], shorter: &[Vec<u8>]| {
+            let (which, answer) = race_after(Duration::ZERO, model, shorter, Settings { seconds: 10.0, ..settings(4) }).unwrap();
+            (which, answer.status)
+        };
+        assert_eq!(race(&m.bytes(), &[pigeons(5, 4), pigeons(4, 4)]), (Some(1), Status::Solved));
+        assert_eq!(race(&pigeons(5, 4), &[pigeons(5, 4)]), (None, Status::Impossible));
     }
     #[test]
     fn a_search_stops_when_told() {
