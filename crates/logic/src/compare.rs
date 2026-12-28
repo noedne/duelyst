@@ -2,6 +2,7 @@
 //! come of it. The model has to allow the same commands, and say the same of each. It is asked twice: from the position as
 //! it is, and at the end of a model that goes through the whole line, which is how the solver uses it.
 
+use crate::coverage::Coverage;
 use crate::cpsat::{Preparation, Settings, Status, solve};
 use crate::play::*;
 use crate::position::Position;
@@ -24,13 +25,15 @@ pub struct Tally {
     pub kinds: BTreeMap<String, usize>,
     /// Orders with more than one result.
     pub random: usize,
+    /// Only if that is asked for.
+    pub coverage: Coverage,
     pub wrong: Vec<String>,
     /// Why a line couldn't go on.
     pub refused: BTreeMap<String, usize>,
 }
 
 /// Plays random lines until there is no time left, or enough positions have been looked at. An error is a fault in the comparison itself.
-pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duration, positions: usize) -> Result<Tally, String> {
+pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duration, positions: usize, measure: bool) -> Result<Tally, String> {
     let began = Instant::now();
     let mut tally = Tally::default();
     let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
@@ -60,6 +63,9 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
             }
             let ours = after_line(&position, &[], &[])?;
             tally.positions += 1;
+            if measure {
+                tally.coverage.look(&position, &ours, |other| after_line(other, &[], &[]));
+            }
             if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
                 tally.wrong.push(format!("after {line:?}\n  {why}"));
                 break;

@@ -4,6 +4,7 @@
 pub mod cards;
 pub mod check;
 pub mod compare;
+pub mod coverage;
 pub mod cpsat;
 pub mod model;
 pub mod play;

@@ -10,6 +10,7 @@
 //! `logic random <cards.json>`                  the same, on random positions of all the cards that it accepts
 //!     --seconds=40 --threads=10 --seed=1
 //!     --with=20381                            with this card in each of them, after a change to its rule
+//!     --coverage                              also how often each ability took effect; takes several times as long
 //!
 //! Needs OR-Tools. Unzip its Python package, `pip download --no-deps ortools==10.0.0rc1`, into target/ortools, or set
 //! ORTOOLS to a library with its C interface. Version 9.15 works too, but took ten times as long for one of the proofs.
@@ -18,6 +19,7 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
 use duelyst_logic::compare::{Tally, random_lines};
+use duelyst_logic::coverage::Coverage;
 use duelyst_logic::cpsat::{Preparation, Settings, Status, race_with_shorter};
 use duelyst_logic::play::*;
 use duelyst_logic::position::Position;
@@ -186,7 +188,7 @@ fn compare(engine: &Engine, start: &GameState, options: &Options) {
         fail(format!("not a position that the model knows: {why}"));
     }
     let tallies: Vec<Tally> = thread::scope(|scope| {
-        let each: Vec<_> = (0..threads).map(|n| scope.spawn(move || random_lines(engine, start, seed * 1000 + n, time, usize::MAX))).collect();
+        let each: Vec<_> = (0..threads).map(|n| scope.spawn(move || random_lines(engine, start, seed * 1000 + n, time, usize::MAX, false))).collect();
         each.into_iter().map(|one| one.join().expect("a comparison that doesn't crash").unwrap_or_else(|why| fail(why))).collect()
     });
     let mut all = Tally::default();
@@ -226,6 +228,7 @@ fn compare_random(cards: &str, options: &Options) {
     if wanted.is_some_and(|id| !accepted.has(id)) {
         fail("the card of --with isn't accepted");
     }
+    let (measure, mut coverage) = (options.has("coverage"), Coverage::default());
     let time = Duration::from_secs(options.number("seconds").unwrap_or(40) as u64);
     let threads = options.number("threads").unwrap_or(10);
     // Seeds are far apart, so that another one gives other positions.
@@ -235,7 +238,7 @@ fn compare_random(cards: &str, options: &Options) {
         let lane = || {
             let mut outcomes = Vec::new();
             while began.elapsed() < time {
-                outcomes.push(compare_one(&engine, &accepted, wanted, next.fetch_add(1, Ordering::Relaxed)));
+                outcomes.push(compare_one(&engine, &accepted, wanted, next.fetch_add(1, Ordering::Relaxed), measure));
             }
             outcomes
         };
@@ -250,6 +253,7 @@ fn compare_random(cards: &str, options: &Options) {
                 same += 1;
                 places += tally.positions;
                 orders += tally.orders;
+                coverage.add(tally.coverage);
             }
             Outcome::Refused(why) => *refused.entry(why).or_default() += 1,
             Outcome::Different(puzzle, why) => {
@@ -261,6 +265,9 @@ fn compare_random(cards: &str, options: &Options) {
         }
     }
     println!("refused: {refused:?}");
+    if measure {
+        coverage.print();
+    }
     println!("{same} random positions are the same, at {places} places on their lines, {orders} orders compared");
     println!("RESULT {different} differences");
     if different > 0 {
