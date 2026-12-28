@@ -251,10 +251,15 @@ impl Game<'_> {
             }
         }
         let doubles = attacker_with(m, s, step, |u| traits(u).double_to_minions);
+        let given: Vec<Lit> = (0..units).map(|u| m.and([step.attacks[u], s.doubles[u]])).collect();
+        let doubles = m.or(given.into_iter().chain([doubles]));
+        let spares: Vec<Lit> = (0..units).map(|u| m.and([step.attacks[u], s.harmless[u]])).collect();
+        let spares = m.or(spares);
         let mut hurts = vec![FALSE; units];
         for v in 0..units {
             let harmless = m.and([step.attacks[general], s.unafraid[v]]);
-            hurts[v] = m.and([hit.struck[v], !harmless]);
+            let spared = if position.units[v].general { spares } else { FALSE };
+            hurts[v] = m.and([hit.struck[v], !harmless, !spared]);
             c.damage[v] += m.when(hurts[v], &blow);
             if !position.units[v].general {
                 let twice = m.and([hurts[v], doubles]);
@@ -279,7 +284,15 @@ impl Game<'_> {
             let zealous = self.next_to(s, &mut seen.joined.clone(), u, general);
             let m = &mut self.model;
             let draws = m.and([step.attacks[u], s.scholar[u], zealous]);
-            let blows = if hit.frenzy == FALSE && reach.blast == FALSE { draws.into() } else { m.when(draws, &sum(struck.iter().copied())) };
+            // Only for a blow that does damage.
+            let blows = if hit.frenzy == FALSE && reach.blast == FALSE {
+                let spared = m.and([s.harmless[u], struck[position.enemy]]);
+                m.and([draws, !spared]).into()
+            } else {
+                let hurt: Vec<Lit> =
+                    (0..units).map(|v| if position.units[v].general { m.and([struck[v], !s.harmless[u]]) } else { struck[v] }).collect();
+                m.when(draws, &sum(hurt))
+            };
             c.draws += blows;
         }
     }

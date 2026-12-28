@@ -48,8 +48,8 @@ pub struct SeenUnit {
     pub can_move: bool,
     pub can_attack: bool,
     /// Blast, Flying, attack that follows health, no fear of Generals, a card for each blow, another round to come, and
-    /// a card still to be made cheaper, and a curse.
-    pub given: [bool; 9],
+    /// a card still to be made cheaper, a curse, a stun, double damage to minions, and no damage to Generals.
+    pub given: [bool; 11],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -171,7 +171,7 @@ impl Game<'_> {
                     atk: s.atk[u].value(values),
                     hp: s.hp[u].value(values),
                     max_hp: s.max_hp[u].value(values),
-                    can_move: ready && !unit.traits.wall && moves,
+                    can_move: ready && !unit.traits.wall && !unit.traits.rooted && moves,
                     can_attack: ready && attacks,
                     given: [
                         is(s.blast[u]),
@@ -183,6 +183,8 @@ impl Game<'_> {
                         mine && is(s.fresh[u]) && !is(s.silenced[u]),
                         is(s.cursed[u]),
                         is(s.stunned[u]),
+                        is(s.doubles[u]),
+                        is(s.harmless[u]),
                     ],
                 }
             })
@@ -224,7 +226,7 @@ impl Position {
                 atk: unit.atk,
                 hp: unit.hp,
                 max_hp: unit.max_hp,
-                can_move: unit.mine && moves && !unit.attacked && !unit.traits.stunned && !unit.traits.wall,
+                can_move: unit.mine && moves && !unit.attacked && !unit.traits.stunned && !unit.traits.wall && !unit.traits.rooted,
                 can_attack: unit.mine && attacks && !unit.attacked && !unit.traits.stunned,
                 given: {
                     let t = &unit.traits;
@@ -238,6 +240,8 @@ impl Position {
                         unit.fresh,
                         t.curse > 0,
                         t.stunned,
+                        t.doubles,
+                        t.harmless,
                     ]
                 },
             })

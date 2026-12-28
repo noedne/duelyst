@@ -3,9 +3,12 @@
 use duelyst_kernel::names::ModifierType as T;
 use duelyst_kernel::queries::Context;
 use duelyst_kernel::types::{
-    Area, Aura, Definition, Does as Effects, Effect, Kind, ModifierSpec, NamedArea, Near, Side, Stat, Targets, TileTarget, UnitFilter, UnitTarget,
-    UnitsArea, When, Who,
+    Area, Aura, Definition, Does as Effects, Effect, Half, Kind, ModifierSpec, NamedArea, Near, Side, Stat, Targets, TileTarget, UnitFilter,
+    UnitTarget, UnitsArea, When, Who,
 };
+
+/// How far an aura has to reach to be everywhere.
+const COLUMNS: i32 = 9;
 
 pub type Known<X> = Result<X, String>;
 
@@ -95,6 +98,18 @@ pub struct Traits {
     pub curse: i64,
     /// The cards that its player draws when it dies.
     pub wills: i64,
+    /// When it dies in our turn: damage to our General if it is theirs, and healing for ours if it is ours.
+    pub sirens: i64,
+    /// Damage to the enemies next to it whenever anyone is healed.
+    pub burns: i64,
+    /// Units of this tribe on its side provoke as well.
+    pub emboldens: Option<u32>,
+    /// Double damage to minions that silence doesn't take away.
+    pub doubles: bool,
+    /// It does no damage to Generals. Silence doesn't take that away either.
+    pub harmless: bool,
+    /// It has no speed.
+    pub rooted: bool,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
@@ -124,6 +139,10 @@ pub enum Gambit {
     },
     /// All around it, on both sides, is silenced.
     DispelNearby,
+    /// Our artifacts are as good as new.
+    RefreshArtifacts,
+    /// A random artifact from the deck.
+    DrawArtifact,
 }
 
 /// What a chosen unit has to stand next to.
@@ -178,6 +197,13 @@ pub enum Does {
     Buff(Buff),
     /// Our General has this attack and health in place of its own, and is healed completely.
     Rebase(Buff),
+    /// Attack for each artifact that our General wears.
+    BuffPerArtifact(i64),
+    Stun,
+    /// Double damage to minions, for our General.
+    Double,
+    /// No damage to Generals.
+    Harmless,
     Silence,
     /// Whatever is on some tiles is silenced, Generals too. Creep and mana tiles go away.
     Dispel(Tiles),
@@ -223,6 +249,8 @@ pub struct Group {
     pub side: Side,
     pub generals: bool,
     pub minions: bool,
+    /// Only on our half of the board, or only on theirs.
+    pub half: Option<bool>,
 }
 
 /// One choice, and what it does.
@@ -268,6 +296,10 @@ pub struct Rule {
     pub gambit: Option<Gambit>,
 }
 impl Rule {
+    /// Whether it destroys two units, one after the other.
+    pub fn kills_twice(&self) -> bool {
+        self.does().filter(|does| **does == Does::Kill).count() > 1
+    }
     /// All the cards that it can put in hand, with how many.
     pub fn gives(&self) -> Vec<(u32, i64)> {
         let from_effects = self.does().filter_map(|does| if let Does::PutInHand(card) = does { Some((*card, 1)) } else { None });
@@ -392,6 +424,19 @@ fn is_flash(spec: &ModifierSpec) -> bool {
     spec.ty == T::PlayerModifierFlashReincarnation && i64::from(spec.amt()) == FLASH && spec.aura.as_ref().is_some_and(|aura| reaches(aura))
 }
 
+/// The tribe that an aura makes provoke, on its own side and all over the board.
+fn emboldened(spec: &ModifierSpec) -> Known<u32> {
+    let aura: &Aura = spec.aura.as_ref().ok_or("an ability without an aura")?;
+    let Aura { to, radius, generals, reaches, kind, itself: _, race, having, having_kind, joined, .. } = aura;
+    let Aura { beside_generals_column, tribal, only, min_cost, grants, .. } = aura;
+    let is_plain = (*to, *radius, *generals) == (Side::Ally, COLUMNS, false) && reaches.is_empty() && kind.is_none() && having.is_none();
+    let is_plain = is_plain && having_kind.is_none() && only.is_none() && min_cost.is_none() && !(*joined || *beside_generals_column || *tribal);
+    match (&grants[..], race) {
+        ([one], Some(race)) if is_plain && one.ty == T::ModifierProvoke => Ok(*race),
+        _ => Err("an ability that gives others something".into()),
+    }
+}
+
 /// One card on its tile where it dies.
 fn leaves_one(spec: &ModifierSpec) -> bool {
     let has_more = spec.nearby || spec.duelyst2 || !spec.summon_with.is_empty() || !spec.summon_from.is_empty() || !spec.summon_one_of.is_empty();
@@ -421,6 +466,7 @@ impl Traits {
             T::ModifierDealDamageWhileAttackingWatchTrampleGeneral => self.trample = true,
             T::ModifierMyAttackWatchDamageJoinedEnemiesAndSwapPositions => self.joined = true,
             T::ModifierBackstab => self.backstab += i64::from(spec.backstab_bonus),
+            T::ModifierDoubleDamageToMinions if spec.removable == Some(false) => self.doubles = true,
             T::ModifierDoubleDamageToMinions => self.double_to_minions = true,
             T::ModifierBandingAttack => {
                 for given in &spec.gives {
@@ -482,6 +528,11 @@ impl Traits {
             T::ModifierTranscendance if buff.get(Stat::Attacks) == Some(1) && buff.get(Stat::Moves) == Some(1) && !self.celerity => {
                 self.celerity = true;
             }
+            T::ModifierHealWatchDamageNearbyEnemies => self.burns += amount,
+            T::ModifierDyingWishHealOrDealDamage => self.sirens += amount,
+            T::ModifierD2Rebirth | T::ModifierRebirth if self.leaves.is_none() && spec.summon.is_some() => self.leaves = spec.summon,
+            T::ModifierEgg | T::ModifierD2Egg => self.later = true,
+            T::ModifierCannotDamageGenerals if spec.removable == Some(false) => self.harmless = true,
             T::ModifierDealDamageWatchKillTarget => self.deadly = true,
             T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) && !self.scholar => self.scholar = true,
             T::ModifierSilence => self.silenced = true,
@@ -491,6 +542,7 @@ impl Traits {
             T::ModifierStunned | T::ModifierStunnedVanar => self.stunned = true,
             // Why a wall can't move. `Position::read` checks that nothing else has it.
             T::Modifier if spec.fixed == [Stat::Speed] && buff.get(Stat::Speed) == Some(0) => return Ok(()),
+            T::Modifier if spec.aura.is_some() && self.emboldens.is_none() => self.emboldens = Some(emboldened(spec)?),
             // Its stats are part of the unit's.
             T::Modifier => {
                 if spec.aura.is_some() || !spec.gives.is_empty() {
@@ -524,6 +576,8 @@ impl Traits {
             | T::ModifierOpeningGambitDamageNearby
             | T::ModifierOpeningGambitDamageInFront
             | T::ModifierOpeningGambitDispel
+            | T::ModifierOpeningGambitRefreshArtifacts
+            | T::ModifierOpeningGambitDrawArtifactFromDeck
             | T::ModifierOpeningGambitPutCardInHand => {}
             other => return Err(format!("{other:?}")),
         }
@@ -547,7 +601,8 @@ pub fn traits_of(card: &Definition) -> Known<Traits> {
     for spec in &card.abilities {
         traits.learn(spec).map_err(|why| format!("{}: {why}", card.name))?;
     }
-    if (card.speed, card.reach) != (2, 1) {
+    traits.rooted = card.speed == 0;
+    if !matches!((card.speed, card.reach), (0 | 2, 1)) {
         return Err(format!("{}: a speed of {} and a reach of {}", card.name, card.speed, card.reach));
     }
     Ok(traits)
@@ -614,27 +669,28 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
     let mut in_front = false;
+    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
         Some(Area::Named(NamedArea::InFrontOfEnemies)) => in_front = true,
-        Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(Group { side: Side::Ally, generals: true, minions: false }),
-        Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(Group { side: Side::Enemy, generals: true, minions: false }),
-        Some(Area::Named(NamedArea::BothGenerals)) => group = Some(Group { side: Side::Any, generals: true, minions: false }),
+        Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(of_one(Side::Ally)),
+        Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(of_one(Side::Enemy)),
+        Some(Area::Named(NamedArea::BothGenerals)) => group = Some(of_one(Side::Any)),
         Some(Area::Units(area)) => {
             let UnitsArea { units, square, column, block, half, away_from_generals, by_tile, around_general, alone } = area;
-            let is_part = *square || *column || *block || half.is_some() || *away_from_generals || *by_tile || *around_general || *alone;
+            let is_part = *square || *column || *block || *away_from_generals || *by_tile || *around_general || *alone;
             match unit_pick(units, &UnitTarget::default())? {
                 Pick::Unit { side, generals, race: None, most_atk: None, ranged: false, near: None, weakest: false, .. } if !is_part => {
-                    group = Some(Group { side, generals, minions: true })
+                    group = Some(Group { side, generals, minions: true, half: half.map(|half| half == Half::Mine) })
                 }
                 _ => return Err(format!("an area of {area:?}")),
             }
         }
         Some(other) => return Err(format!("an area of {other:?}")),
     }
-    let of_our_general = group == Some(Group { side: Side::Ally, generals: true, minions: false });
-    let of_their_general = group == Some(Group { side: Side::Enemy, generals: true, minions: false });
+    let of_our_general = group == Some(of_one(Side::Ally));
+    let of_their_general = group == Some(of_one(Side::Enemy));
     let of_a_general = of_our_general || of_their_general;
     for effect in effects {
         if is_for_later(&effect.does) {
@@ -668,6 +724,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         }
                         T::Modifier => Does::Buff(buff_of(spec)?),
                         T::ModifierSilence => Does::Silence,
+                        T::ModifierStunned | T::ModifierStunnedVanar => Does::Stun,
+                        T::ModifierCannotDamageGenerals if spec.removable == Some(false) => Does::Harmless,
+                        T::ModifierDoubleDamageToMinions if of_our_general && spec.removable == Some(false) => Does::Double,
                         T::PlayerModifierFlashReincarnation if is_flash(spec) && of_our_general => Does::Flash,
                         T::ModifierBlastAttack => Does::Blast,
                         T::ModifierFlying if spec.buff_of(Stat::Speed) == Some(14) => Does::Fly,
@@ -685,6 +744,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 [Effect { when: None, does: Effects::Damage { amount } }] => Does::DamageAround((*amount).into()),
                 other => return Err(format!("{other:?} around a unit")),
             },
+            Effects::BuffPerArtifact { atk } if of_our_general => Does::BuffPerArtifact((*atk).into()),
             Effects::HealthBecomesAttack {} if is_unit => Does::HealthBecomesAttack,
             Effects::Kill {} if is_unit => Does::Kill,
             Effects::Dispel {} if matches!(pick, Pick::Spot { .. }) => Does::Dispel(Tiles::Chosen),
@@ -716,8 +776,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     }
     if group.is_some() {
         let is_simple = |does: &Does| match does {
-            Does::Damage(_) | Does::Heal(_) | Does::Buff(_) => true,
-            Does::Ready | Does::Flash | Does::Rebase(_) => of_our_general,
+            Does::Damage(_) | Does::Heal(_) | Does::Buff(_) | Does::Ready | Does::Stun => true,
+            Does::Flash | Does::Rebase(_) | Does::BuffPerArtifact(_) | Does::Double => of_our_general,
             Does::Draw(_) => of_a_general,
             Does::DamageAround(_) => of_their_general,
             _ => false,
@@ -747,6 +807,9 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
             let one = match spec.ty {
                 T::ModifierOpeningGambitDamageNearby => Gambit::DamageNearby(spec.amt().into()),
                 T::ModifierOpeningGambitDispel => Gambit::DispelNearby,
+                T::ModifierOpeningGambitRefreshArtifacts => Gambit::RefreshArtifacts,
+                T::ModifierOpeningGambitDrawArtifactFromDeck if spec.count.unwrap_or(1) == 1 => Gambit::DrawArtifact,
+                T::ModifierOpeningGambitDrawArtifactFromDeck => return Err("more than one artifact from the deck".into()),
                 T::ModifierOpeningGambitDamageInFront => Gambit::DamageInFront(spec.amt().into()),
                 T::ModifierOpeningGambitPutCardInHand => Gambit::PutInHand { card: spec.summons(), count: spec.count.unwrap_or(1).into() },
                 T::ModifierOpeningGambitRetrieveRandomSpell => return Err(format!("playing it with {:?}", spec.ty)),
@@ -895,7 +958,9 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
         if wants_two && !(place == 1 && before[0].does.is_empty() && matches!(stage.pick, Pick::Unit { side_of_source: true, .. })) {
             return Err("swapping with something other than the first choice".into());
         }
-        let is_large = |does: &&Does| !matches!(does, Does::Buff(_) | Does::Draw(_) | Does::PutInHand(_) | Does::Heal(_) | Does::DamageAround(_));
+        let is_large = |does: &&Does| {
+            !matches!(does, Does::Buff(_) | Does::Draw(_) | Does::PutInHand(_) | Does::Heal(_) | Does::DamageAround(_) | Does::Harmless | Does::Stun)
+        };
         if stage.does.iter().filter(is_large).count() > 1 {
             return Err(format!("{:?} at once", stage.does));
         }

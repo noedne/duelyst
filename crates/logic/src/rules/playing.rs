@@ -27,6 +27,15 @@ impl Game<'_> {
                 c.dispelled[p].push(self.model.and([play, near]));
             }
         }
+        if rule.kills_twice() {
+            c.twice = self.model.or([c.twice, play]);
+        }
+        if rule.gambit == Some(Gambit::DrawArtifact) {
+            c.fetches = self.model.or([c.fetches, play]);
+        }
+        if rule.gambit == Some(Gambit::RefreshArtifacts) {
+            c.refreshes = self.model.or([c.refreshes, play]);
+        }
         let nobody = Vec::new();
         if let Some(Gambit::DamageNearby(amount) | Gambit::DamageInFront(amount)) = rule.gambit {
             for v in 0..self.count() {
@@ -123,7 +132,11 @@ impl Game<'_> {
                     Side::Enemy => seen.foe[u],
                     Side::Any => s.live[u],
                 };
-                m.and([play, on(group.side), on(only)])
+                let there = match group.half {
+                    None => TRUE,
+                    Some(ours) => m.or((0..TILES).filter(|&p| is_on_half_of(ours, p)).map(|p| s.on[u][p])),
+                };
+                m.and([play, on(group.side), on(only), there])
             })
             .collect()
     }
@@ -340,9 +353,20 @@ impl Game<'_> {
                     let lost = s.max_hp[u].clone() - s.hp[u].clone();
                     let lost = m.when(s.live[u], &lost);
                     let healed = m.min(&[lost, amount.into()]);
-                    c.healing[u] += m.when(is, &healed);
+                    let healed = m.when(is, &healed);
+                    c.healed += m.is_at_least(&healed, 1);
+                    c.healing[u] += healed;
                 }
             }
+            Does::BuffPerArtifact(atk) => {
+                let worn: Vec<Lit> = s.durability.iter().map(|left| self.model.is_at_least(left, 1)).collect();
+                for (u, is) in targets {
+                    c.atk[u] += self.model.when(is, &(sum(worn.iter().copied()) * atk));
+                }
+            }
+            Does::Stun => targets.iter().for_each(|&(u, is)| c.stunned[u].push(is)),
+            Does::Double => targets.iter().for_each(|&(u, is)| c.doubles[u].push(is)),
+            Does::Harmless => targets.iter().for_each(|&(u, is)| c.harmless[u].push(is)),
             Does::Silence => targets.iter().for_each(|&(u, is)| c.silenced[u].push(is)),
             Does::Dispel(Tiles::Chosen) => (0..TILES).for_each(|p| c.dispelled[p].push(self.model.and([play, step.aim[p]]))),
             Does::Dispel(Tiles::Square) => {
@@ -381,7 +405,9 @@ impl Game<'_> {
                     }
                     let lost = s.max_hp[general].clone() - s.hp[general].clone();
                     let lost = m.when(s.live[general], &lost);
-                    c.healing[general] += m.min(&[given, lost]);
+                    let healed = m.min(&[given, lost]);
+                    c.healed += m.is_at_least(&healed, 1);
+                    c.healing[general] += healed;
                 }
                 targets.iter().for_each(|&(u, is)| c.killed[u].push(is));
             }
