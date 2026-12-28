@@ -252,6 +252,28 @@ fn walls_and_stuns_are_the_same() {
         }
     });
 }
+/// A minion without attack doesn't strike back at a wall that stuns, so it isn't stunned. With some attack it is.
+#[test]
+fn who_doesnt_strike_back_isnt_stunned() {
+    const ICE_BARRIER: u32 = 591;
+    const GREATER_FORTITUDE: u32 = 20480;
+    const SWAMP_ENTANGLER: u32 = 11191; // no attack
+    const FRIGID_SPINES: u32 = 590;
+    let mut puzzle = small((8, 4, 20), &[GREATER_FORTITUDE], &[(ICE_BARRIER, 1, 3, 2), (SWAMP_ENTANGLER, 2, 4, 2), (FRIGID_SPINES, 2, 3, 3)]);
+    (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+    same_as_the_engine(&puzzle, SECOND);
+}
+/// A copy is stunned if the other one is at that time. No card that is taken stuns a unit of theirs, so one is made up.
+#[test]
+fn a_copy_of_a_stunned_unit_is_the_same() {
+    const MIRROR_MASTER: u32 = 219;
+    const SIPHON_ENERGY: u32 = 20073;
+    const INNER_FOCUS: u32 = 20086;
+    const SQUIRE: u32 = 14;
+    let mut puzzle = small((8, 4, 20), &[SIPHON_ENERGY, MIRROR_MASTER, INNER_FOCUS], &[(SQUIRE, 2, 2, 2)]);
+    puzzle.cards.insert(SQUIRE.to_string(), json!({"abilities": [{"type": "ModifierStunned"}]}));
+    same_as_the_engine(&puzzle, FIRST);
+}
 /// Mask of Dominion: whoever stands behind our General follows it, but not a wall, nor a lion that the ice has stunned.
 #[test]
 fn walls_and_stunned_units_dont_follow() {

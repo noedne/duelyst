@@ -476,7 +476,8 @@ fn start(position: &Position) -> State {
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
         cursed: units.iter().map(|unit| (unit.traits.curse > 0).into()).collect(),
-        stunned: units.iter().map(|unit| unit.traits.stunned.into()).collect(),
+        // A copy is as stunned as the other one is at that time.
+        stunned: units.iter().map(|unit| (unit.traits.stunned && unit.arrives == Arrives::Already).into()).collect(),
         again: units.iter().map(|unit| unit.again.into()).collect(),
         fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
         waiting: units.iter().map(|unit| unit.at.is_none().into()).collect(),
