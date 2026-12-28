@@ -286,11 +286,16 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
     let (ctx, me) = (&engine.context, state.current);
     let us = state.player(me);
     let mut kinds: Vec<Copies> = Vec::new();
+    let dearer: i64 = state.general(me).modifiers.iter().filter(|m| m.active).filter_map(|m| dearer_by(m)).sum();
     let place_of = |kinds: &mut Vec<Copies>, id: u32| -> Known<usize> {
         if let Some(place) = kinds.iter().position(|kind| kind.rule.id == id) {
             return Ok(place);
         }
-        kinds.push(Copies { rule: Rc::new(rule_of(ctx, id)?), in_hand: 0, most: 0, units: Vec::new() });
+        let mut rule = rule_of(ctx, id)?;
+        if rule.is_spell() {
+            rule.cost += dearer;
+        }
+        kinds.push(Copies { rule: Rc::new(rule), in_hand: 0, most: 0, units: Vec::new() });
         Ok(kinds.len() - 1)
     };
     let fresh = units.iter().filter(|unit| unit.fresh).count() as i32;
@@ -1003,6 +1008,9 @@ impl Position {
         }
         if self.retrieves() && self.bloodbound.is_some() {
             return refuse("a spell that comes back, with a Bloodbound Spell");
+        }
+        if mine(|t| t.collects) || (exchange || copies) && all(|t| t.collects) {
+            return refuse("a card for each spell that does damage");
         }
         const MOST_WORN: usize = 3; // the next takes the place of the oldest
         if self.worn.len() > MOST_WORN {
