@@ -18,7 +18,7 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
 use duelyst_logic::compare::{Tally, random_lines};
-use duelyst_logic::cpsat::{Settings, Status, solve};
+use duelyst_logic::cpsat::{Preparation, Settings, Status, race};
 use duelyst_logic::play::*;
 use duelyst_logic::position::Position;
 use duelyst_logic::random::{Accepted, Outcome, compare_one};
@@ -86,6 +86,7 @@ fn settings(options: &Options) -> Settings {
         seed: options.number("seed").unwrap_or(1) as u64,
         log: options.has("log"),
         all: false,
+        preparation: Preparation::Usual,
     }
 }
 
@@ -139,7 +140,7 @@ fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) 
     let (variables, constraints) = game.model.size();
     println!("{steps} steps of at most {enough}, {variables} variables, {constraints} constraints, built in {:.1} s", began.elapsed().as_secs_f64());
     let began = Instant::now();
-    let answer = solve(&model, settings(options)).unwrap_or_else(|why| fail(why));
+    let answer = race(&model, settings(options)).unwrap_or_else(|why| fail(why));
     let took = began.elapsed().as_secs_f64();
     match answer.status {
         Status::Invalid => fail("CP-SAT doesn't accept the model"),

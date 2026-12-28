@@ -1,9 +1,9 @@
 //! Checks the way to the solver and back, and the parts that models are made of. Does nothing without OR-Tools.
 
-use duelyst_logic::cpsat::{Settings, Status, solve};
+use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::model::*;
 
-const ALL: Settings = Settings { seconds: 30.0, threads: 1, seed: 1, log: false, all: true };
+const ALL: Settings = Settings { seconds: 30.0, threads: 1, seed: 1, log: false, all: true, preparation: Preparation::Usual };
 
 /// Every solution, as the values of these sums, in order.
 fn solutions(model: &Model, sums: &[Sum]) -> Vec<Vec<i64>> {

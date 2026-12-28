@@ -2,7 +2,7 @@
 //! plays, on whom, who attacks whom, and who moves. For each of these: is there a win that does it fewer times?
 
 use crate::cards::*;
-use crate::cpsat::{Settings, Status, solve};
+use crate::cpsat::{Settings, Status, race};
 use crate::model::Sum;
 use crate::play::{Order, results, wins};
 use crate::position::*;
@@ -218,7 +218,7 @@ pub fn check(
         game.must_win();
         let times: Vec<Sum> = parts.iter().map(|(part, _)| game.times(part)).collect();
         game.model.at_most(&times[now], parts[now].1 - 1, &[]);
-        let answer = solve(&game.model.bytes(), settings())?;
+        let answer = race(&game.model.bytes(), settings())?;
         let took = began.elapsed().as_secs_f64();
         let verdict = match answer.status {
             Status::Invalid => return Err("CP-SAT doesn't accept the model".into()),
