@@ -26,6 +26,9 @@ pub struct Accepted {
     in_hand: ByAbility,
     /// Our Shadow Creep.
     creep: Vec<u32>,
+    artifacts: Vec<u32>,
+    /// Those that silence something.
+    silences: Vec<u32>,
     pub count: usize,
 }
 
@@ -126,8 +129,11 @@ impl Accepted {
         if by.iter().any(BTreeMap::is_empty) {
             return Err("no cards that the model accepts".into());
         }
+        let silences = by[2].get("ModifierSilence").cloned().unwrap_or_default();
+        let held: BTreeSet<u32> = by[2].values().flatten().copied().collect();
+        let artifacts = held.into_iter().filter(|&id| engine.context.definition(id).kind == Kind::Artifact).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { generals, spells, ours, theirs, in_hand, creep, count })
+        Ok(Accepted { artifacts, silences, generals, spells, ours, theirs, in_hand, creep, count })
     }
 
     /// Whether a card is one of them, in hand or on the board.
@@ -171,8 +177,15 @@ impl Accepted {
             }
             board.extend(tiles.into_iter().map(|tile| unit(id, 1, tile)));
         }
-        let hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
+        let mut hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
         let deck: Vec<u32> = (0..random.below(3)).map(|_| random.card(&self.in_hand)).collect();
+        // Whoever is silenced or has worn an artifact for a while is rarely reached by the lines alone.
+        if !self.silences.is_empty() && random.below(6) == 0 {
+            hand.push(*random.one(&self.silences));
+        }
+        if !self.artifacts.is_empty() && random.below(5) == 0 {
+            me["artifacts"] = json!([{"id": random.one(&self.artifacts), "durability": 1 + random.below(3)}]);
+        }
         (me["hand"], me["deck"]) = (json!(hand), json!(deck));
         me["spellReady"] = json!(self.spells.contains(&us) && random.below(2) == 0);
         puzzle([me, enemy], board)
@@ -188,7 +201,7 @@ pub enum Outcome {
 }
 
 /// The same seed gives the same position and the same lines.
-pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, seed: u64) -> Outcome {
+pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, seed: u64, measure: bool) -> Outcome {
     let puzzle = accepted.position(&mut Random::new(seed), wanted);
     let start = match start_of(engine, &puzzle) {
         Ok(start) => start,
@@ -197,7 +210,7 @@ pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, se
     if let Err(why) = Position::read(engine, &start) {
         return Outcome::Refused(why);
     }
-    match random_lines(engine, &start, seed, Duration::from_secs(60), PLACES) {
+    match random_lines(engine, &start, seed, Duration::from_secs(60), PLACES, measure) {
         Ok(tally) if tally.wrong.is_empty() => Outcome::Same(tally),
         Ok(tally) => Outcome::Different(puzzle, tally.wrong.join("\n")),
         Err(why) => Outcome::Different(puzzle, why),

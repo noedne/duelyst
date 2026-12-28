@@ -199,7 +199,7 @@ fn sorted<T: Ord>(all: impl Iterator<Item = T>) -> Vec<T> {
 }
 
 impl Position {
-    fn seen(&self) -> Seen {
+    pub fn seen(&self) -> Seen {
         let units = self.units.iter().filter_map(|unit| {
             Some(SeenUnit {
                 at: unit.at?,
