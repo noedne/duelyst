@@ -5,7 +5,7 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
-use duelyst_logic::coverage::Measure;
+use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::model::Model;
 use duelyst_logic::play::wins;
@@ -444,4 +444,13 @@ fn an_ability_counts_only_where_it_makes_a_difference() {
     // Without an enemy that could be moved, and with one.
     assert!(!worked("play: SourceGoes", &[REPULSOR_BEAST], &[]));
     assert!(worked("play: SourceGoes", &[REPULSOR_BEAST], &[(SILVERGUARD_KNIGHT, 2, 3, 2)]));
+}
+/// Creep has no card in a position, so it is counted by itself.
+#[test]
+fn creep_is_an_ability_of_a_tile() {
+    const SHADOW_CREEP: u32 = 40004;
+    let (engine, start) = set_up(&small((8, 4, 20), &[], &[(SHADOW_CREEP, 1, 4, 2)]), FIRST);
+    let position = Position::read(&engine, &start).unwrap();
+    assert_eq!(abilities_of(&position, Measure::Tiles).len(), 1);
+    assert!(abilities_of(&position, Measure::Card(SHADOW_CREEP)).is_empty());
 }

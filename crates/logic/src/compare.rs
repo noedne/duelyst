@@ -2,14 +2,14 @@
 //! come of it. The model has to allow the same commands, and say the same of each. It is asked twice: from the position as
 //! it is, and at the end of a model that goes through the whole line, which is how the solver uses it.
 
-use crate::coverage::{Coverage, Measure};
+use crate::coverage::{Coverage, Measure, Results};
 use crate::cpsat::{Preparation, Settings, Status, solve};
 use crate::play::*;
 use crate::position::Position;
 use crate::rules::{Game, Luck};
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{GameState, Status as Over};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 /// The longest line to go through again in one model.
@@ -63,13 +63,20 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
             }
             let ours = after_line(&position, &[], &[])?;
             tally.positions += 1;
-            if measure != Measure::Nothing {
-                let only = if let Measure::Card(id) = measure { Some(id) } else { None };
-                tally.coverage.look(&position, only, &ours, |other| after_line(other, &[], &[]));
-            }
             if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
                 tally.wrong.push(format!("after {line:?}\n  {why}"));
                 break;
+            }
+            if measure != Measure::Nothing {
+                // What the model can't read of the engine's results wasn't compared, and shows nothing.
+                let is_read = |state: &GameState| outcome_of(engine, state).is_ok();
+                let unread = theirs.iter().filter(|(order, states)| **order != Order::End && !states.iter().all(is_read));
+                let unread: BTreeSet<&Order> = unread.map(|(order, _)| order).collect();
+                let only_compared = |mut results: Results| {
+                    results.retain(|order, _| !unread.contains(order));
+                    results
+                };
+                tally.coverage.look(&position, measure, &only_compared(ours), |other| after_line(other, &[], &[]).map(only_compared));
             }
             if line.len() == again_at {
                 if !first.knows_end {

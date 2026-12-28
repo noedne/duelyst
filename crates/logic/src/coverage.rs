@@ -22,7 +22,18 @@ pub struct Count {
 pub enum Measure {
     Nothing,
     All,
+    /// Only what this card has.
     Card(u32),
+    /// Only creep and mana tiles: a position doesn't say which card a tile is.
+    Tiles,
+}
+impl Measure {
+    fn is_card(self, id: u32) -> bool {
+        self == Measure::All || self == Measure::Card(id)
+    }
+    fn is_tiles(self) -> bool {
+        matches!(self, Measure::All | Measure::Tiles)
+    }
 }
 #[derive(Default)]
 pub struct Coverage(pub BTreeMap<String, Count>);
@@ -37,10 +48,10 @@ fn name_of(does: &dyn std::fmt::Debug) -> String {
     format!("{PLAY}{}", format!("{does:?}").split(['(', ' ']).next().unwrap_or_default())
 }
 
-/// Each ability in a position, with the position without it. For one card, only what that card has.
-fn without(position: &Position, only: Option<u32>) -> Vec<(String, Position)> {
-    let is_it = |id: u32| only.is_none_or(|only| only == id);
-    let is_its = |worn: &Worn| only.is_none() || worn.id == only;
+/// Each ability in a position, with the position without it.
+fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
+    let is_it = |id: u32| what.is_card(id);
+    let is_its = |worn: &Worn| worn.id.map_or(what == Measure::All, is_it);
     let mut all: BTreeMap<String, Position> = BTreeMap::new();
     macro_rules! traits {
         ($($name:ident)*) => {$(
@@ -71,10 +82,10 @@ fn without(position: &Position, only: Option<u32>) -> Vec<(String, Position)> {
         )*};
     }
     artifacts!(atk backstab backed leads banner safe);
-    if !position.creep.is_empty() && only.is_none() {
+    if !position.creep.is_empty() && what.is_tiles() {
         all.insert(CREEP.into(), Position { creep: Vec::new(), ..position.clone() });
     }
-    if !position.mana_tiles.is_empty() && only.is_none() {
+    if !position.mana_tiles.is_empty() && what.is_tiles() {
         all.insert(MANA_TILES.into(), Position { mana_tiles: Vec::new(), ..position.clone() });
     }
     let mut change = |name: String, kind: usize, change: &dyn Fn(&mut Rule)| {
@@ -96,11 +107,11 @@ fn without(position: &Position, only: Option<u32>) -> Vec<(String, Position)> {
     all.into_iter().collect()
 }
 
-/// The abilities that a card has in a position.
-pub fn abilities_of(position: &Position, id: u32) -> BTreeSet<String> {
-    let goes = position.kinds.iter().filter(|copies| copies.rule.id == id).flat_map(|copies| copies.rule.does().map(|does| name_of(does)));
+/// The abilities in a position.
+pub fn abilities_of(position: &Position, what: Measure) -> BTreeSet<String> {
+    let goes = position.kinds.iter().filter(|copies| what.is_card(copies.rule.id)).flat_map(|copies| copies.rule.does().map(|does| name_of(does)));
     let goes = goes.filter(|name| GOES.contains(&name.as_str()));
-    without(position, Some(id)).into_iter().map(|(name, _)| name).chain(goes).collect()
+    without(position, what).into_iter().map(|(name, _)| name).chain(goes).collect()
 }
 
 /// Leaves out what only shows that an ability is there.
@@ -130,9 +141,9 @@ fn someone_goes(before: &Seen, after: &Outcome) -> bool {
 }
 
 impl Coverage {
-    /// Looks at one position, given what comes of each order there.
-    pub fn look(&mut self, position: &Position, only: Option<u32>, results: &Results, ask: impl Fn(&Position) -> Result<Results, String>) {
-        for (name, other) in without(position, only) {
+    /// Looks at one position, given what comes of each order there that could be compared with the engine.
+    pub fn look(&mut self, position: &Position, what: Measure, results: &Results, ask: impl Fn(&Position) -> Result<Results, String>) {
+        for (name, other) in without(position, what) {
             let count = self.0.entry(name.clone()).or_default();
             count.there += 1;
             match ask(&other) {
@@ -142,7 +153,7 @@ impl Coverage {
         }
         let before = position.seen();
         for name in GOES {
-            let has = |copies: &&Copies| only.is_none_or(|only| only == copies.rule.id) && copies.rule.does().any(|does| name_of(does) == name);
+            let has = |copies: &&Copies| what.is_card(copies.rule.id) && copies.rule.does().any(|does| name_of(does) == name);
             let ids: Vec<u32> = position.kinds.iter().filter(has).map(|copies| copies.rule.id).collect();
             if !ids.is_empty() {
                 let count = self.0.entry(name.into()).or_default();
