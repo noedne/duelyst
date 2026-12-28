@@ -29,6 +29,8 @@ pub struct Accepted {
     /// Our Shadow Creep.
     creep: Vec<u32>,
     artifacts: Vec<u32>,
+    /// Those that the enemy General can wear.
+    their_artifacts: Vec<u32>,
     /// Those that silence something.
     silences: Vec<u32>,
     pub count: usize,
@@ -138,9 +140,16 @@ impl Accepted {
         }
         let silences = by[2].get("ModifierSilence").cloned().unwrap_or_default();
         let held: BTreeSet<u32> = by[2].values().flatten().copied().collect();
-        let artifacts = held.into_iter().filter(|&id| engine.context.definition(id).kind == Kind::Artifact).collect();
+        let artifacts: Vec<u32> = held.into_iter().filter(|&id| engine.context.definition(id).kind == Kind::Artifact).collect();
+        let worn = |id: u32| {
+            let mut enemy = general(them, TILES - 1, 20);
+            enemy["artifacts"] = json!([{"id": id, "durability": 3}]);
+            let start = start_of(engine, &puzzle([general(us, 0, 20), enemy], Vec::new()));
+            start.is_ok_and(|start| Position::read(engine, &start).is_ok())
+        };
+        let their_artifacts = artifacts.iter().copied().filter(|&id| worn(id)).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { artifacts, silences, generals, spells, ours, theirs, in_hand, creep, count })
+        Ok(Accepted { artifacts, their_artifacts, silences, generals, spells, ours, theirs, in_hand, creep, count })
     }
 
     /// A card by itself in each place where it can be, or why the model doesn't take it there.
@@ -180,6 +189,7 @@ impl Accepted {
         let can_be = [&self.ours, &self.theirs, &self.in_hand].map(|by| wanted.filter(|id| by.iter().flatten().any(|card| card == id)));
         let places: Vec<usize> = (0..can_be.len()).filter(|&place| can_be[place].is_some()).collect();
         let place = if places.is_empty() { None } else { Some(*random.one(&places)) };
+        let their_artifact = wanted.filter(|id| self.their_artifacts.contains(id));
         let mut wanted = [0, 1, 2].map(|here| wanted.filter(|_| place == Some(here)));
         let mut card = |random: &mut Random, here: usize, by: &ByAbility| wanted[here].take().unwrap_or_else(|| random.card(by));
         // The smallest corner has 9 tiles, for at most 3 + 4 units and the Generals.
@@ -216,6 +226,10 @@ impl Accepted {
         }
         if !self.artifacts.is_empty() && random.below(5) == 0 {
             me["artifacts"] = json!([{"id": random.one(&self.artifacts), "durability": 1 + random.below(3)}]);
+        }
+        if !self.their_artifacts.is_empty() && random.below(if their_artifact.is_some() { 2 } else { 6 }) == 0 {
+            let id = their_artifact.unwrap_or_else(|| *random.one(&self.their_artifacts));
+            enemy["artifacts"] = json!([{"id": id, "durability": 1 + random.below(3)}]);
         }
         if random.below(4) == 0 || wants_mana {
             // With less mana than there can be, or the tiles would bring nothing. They aren't on creep.

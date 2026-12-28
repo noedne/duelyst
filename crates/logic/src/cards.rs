@@ -147,6 +147,11 @@ pub enum Gambit {
     RefreshArtifacts,
     /// A random artifact from the deck.
     DrawArtifact,
+    /// For our other minions, or only for those next to it.
+    Buff {
+        buff: Buff,
+        near: bool,
+    },
 }
 
 /// What a chosen unit has to stand next to.
@@ -260,6 +265,8 @@ pub struct Group {
     pub minions: bool,
     /// Only on our half of the board, or only on theirs.
     pub half: Option<bool>,
+    /// Only in the column of the enemy General.
+    pub column: bool,
 }
 
 /// One choice, and what it does.
@@ -286,6 +293,8 @@ pub struct Artifact {
     /// Attack for our minions next to our General.
     pub banner: i64,
     pub blast: bool,
+    /// Healing for its General whenever that kills an enemy minion.
+    pub heals: i64,
     /// It doesn't wear down in our own turn.
     pub safe: bool,
     /// It does something as a turn starts or ends, which isn't known.
@@ -528,6 +537,8 @@ impl Traits {
             T::PlayerModifierFlashReincarnation if is_flash(spec) => self.flash = true,
             // Mana at the start of turns to come.
             T::PlayerModifierStartTurnGainBonusMana => {}
+            // A mana crystal more, which only brings mana from the next turn on.
+            T::ModifierDyingWishBonusManaCrystal => {}
             T::ModifierDeathWatchDamageEnemyGeneral => self.mourns += amount,
             T::ModifierCardControlledPlayerModifiers => {
                 if spec.affects != [Who::Me] || !matches!(&spec.gives[..], [one] if is_discount(one)) || self.forges || self.forges_once {
@@ -591,6 +602,7 @@ impl Traits {
             | T::ModifierOpeningGambitDamageNearby
             | T::ModifierOpeningGambitDamageInFront
             | T::ModifierOpeningGambitDispel
+            | T::ModifierOpeningGambitApplyModifiers
             | T::ModifierOpeningGambitRefreshArtifacts
             | T::ModifierOpeningGambitDrawArtifactFromDeck
             | T::ModifierOpeningGambitPutCardInHand => {}
@@ -688,20 +700,23 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
     let mut in_front = false;
-    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None };
+    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, column: false };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
         Some(Area::Named(NamedArea::InFrontOfEnemies)) => in_front = true,
         Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(of_one(Side::Ally)),
         Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(of_one(Side::Enemy)),
+        Some(Area::Named(NamedArea::EnemiesInGeneralsColumn)) => {
+            group = Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, column: true });
+        }
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(of_one(Side::Any)),
         Some(Area::Units(area)) => {
             let UnitsArea { units, square, column, block, half, away_from_generals, by_tile, around_general, alone } = area;
             let is_part = *square || *column || *block || *away_from_generals || *by_tile || *around_general || *alone;
             match unit_pick(units, &UnitTarget::default())? {
                 Pick::Unit { side, generals, race: None, most_atk: None, ranged: false, near: None, weakest: false, .. } if !is_part => {
-                    group = Some(Group { side, generals, minions: true, half: half.map(|half| half == Half::Mine) })
+                    group = Some(Group { side, generals, minions: true, half: half.map(|half| half == Half::Mine), column: false })
                 }
                 _ => return Err(format!("an area of {area:?}")),
             }
@@ -833,6 +848,15 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                 T::ModifierOpeningGambitDrawArtifactFromDeck => return Err("more than one artifact from the deck".into()),
                 T::ModifierOpeningGambitDamageInFront => Gambit::DamageInFront(spec.amt().into()),
                 T::ModifierOpeningGambitPutCardInHand => Gambit::PutInHand { card: spec.summons(), count: spec.count.unwrap_or(1).into() },
+                T::ModifierOpeningGambitApplyModifiers if spec.reaching.is_none() && !spec.with_self => {
+                    let near = match spec.radius.unwrap_or(1) {
+                        1 => true,
+                        COLUMNS => false,
+                        other => return Err(format!("playing it with {:?} as far as {other}", spec.ty)),
+                    };
+                    Gambit::Buff { buff: buffs_given(spec)?, near }
+                }
+                T::ModifierOpeningGambitApplyModifiers => return Err(format!("playing it with {:?}", spec.ty)),
                 T::ModifierOpeningGambitRetrieveRandomSpell => return Err(format!("playing it with {:?}", spec.ty)),
                 _ => continue,
             };
@@ -899,6 +923,7 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
             }
             artifact.atk += buff.atk;
         }
+        T::ModifierKillWatchHealSelf => artifact.heals += i64::from(spec.amt()),
         T::ModifierBlastAttack if !artifact.blast => artifact.blast = true,
         T::ModifierBackstab => artifact.backstab += i64::from(spec.backstab_bonus),
         T::ModifierSituationalBuffSelfIfUnitBehind => {

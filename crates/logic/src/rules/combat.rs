@@ -341,6 +341,7 @@ impl Game<'_> {
             let lost = m.when(blow.hurts[v], &lost);
             back_atk[v] = seen.atk[v].clone() - m.when(s.bonded[v], &lost);
         }
+        c.enemy_answers = answers[position.enemy];
         let mut answer = Sum::default();
         let mut strikes = vec![Sum::default(); units];
         if reach.blast == FALSE {

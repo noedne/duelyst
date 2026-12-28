@@ -67,6 +67,8 @@ pub struct State {
     /// Our Shadow Creep, by tile.
     pub creep: [Lit; TILES],
     pub durability: Vec<Sum>,
+    /// The same of the enemy General's artifacts.
+    pub theirs: Vec<Sum>,
     /// Our next minion costs less, and is hurt.
     pub flash: Lit,
 }
@@ -166,6 +168,8 @@ struct Changes {
     equal: Vec<Vec<Lit>>,
     /// With Blast, each that strikes our General back hurts it by itself. Whether it attacks so, and who does.
     strikes: Option<(Lit, Vec<Lit>)>,
+    /// Whether the enemy General strikes back.
+    enemy_answers: Lit,
     sides: Vec<Vec<Lit>>,
     arrives: Vec<Lit>,
     given: Vec<Sum>,
@@ -319,6 +323,7 @@ impl<'a> Game<'a> {
             silenced: vec![Vec::new(); units],
             equal: vec![Vec::new(); units],
             strikes: None,
+            enemy_answers: FALSE,
             sides: vec![Vec::new(); units],
             arrives: vec![FALSE; units],
             given: vec![Sum::default(); self.position.kinds.len()],
@@ -382,6 +387,10 @@ impl<'a> Game<'a> {
                 let zealous = self.model.and([near, !s.silenced[u]]);
                 seen.atk[u] += Sum::from(zealous) * unit.traits.zeal;
             }
+        }
+        for (worn, left) in self.position.theirs.iter().zip(&s.theirs) {
+            let works = self.model.is_at_least(left, 1);
+            seen.atk[self.position.enemy] += Sum::from(works) * worn.gives.atk;
         }
         for (worn, left) in self.position.worn.iter().zip(&s.durability) {
             let works = self.model.is_at_least(left, 1);
@@ -567,6 +576,7 @@ fn start(position: &Position) -> State {
         used: std::array::from_fn(|p| position.used_tiles.contains(&p).into()),
         creep: std::array::from_fn(|p| position.creep.contains(&p).into()),
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
+        theirs: position.theirs.iter().map(|worn| worn.durability.into()).collect(),
         flash: units[position.general].traits.flash.into(),
     }
 }

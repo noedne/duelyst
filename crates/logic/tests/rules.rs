@@ -978,7 +978,9 @@ fn what_artifacts_do_is_the_same() {
 fn puzzles_two_rules_away_are_won() {
     let puzzles = [
         ("parity", "BeginnerVetruvianChallenge2", FIRST),
+        ("parity", "BeginnerVanarChallenge3", FIRST),
         ("parity", "BeginnerVanarChallenge4", FIRST),
+        ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
         ("duelyst2", "BeginnerLyonarChallenge4", SECOND),
@@ -987,6 +989,52 @@ fn puzzles_two_rules_away_are_won() {
     for (file, name, cards) in puzzles {
         assert_eq!(answer(&known(&format!("{file}/puzzles.json"), name), cards, 0, Luck::None), (Status::Solved, true), "{name}");
     }
+}
+/// Their artifact gives attack, heals for each kill and wears down, but still works for the hit that breaks it.
+#[test]
+fn an_artifact_of_the_enemy_general_is_the_same() {
+    const SPECTRAL_BLADE: u32 = 30112;
+    const CRYSTAL_WISP: u32 = 572;
+    const PHOENIX_FIRE: u32 = 20423;
+    const TUSK_BOAR: u32 = 175;
+    const SUNSTONE_BRACERS: u32 = 30102;
+    const JOINED: u32 = 11292; // hurts all that stand joined to its target
+    let board = [(CRYSTAL_WISP, 1, 2, 1), (CRYSTAL_WISP, 1, 3, 1), (TUSK_BOAR, 1, 4, 2), (CRYSTAL_WISP, 2, 2, 3)];
+    let worn = |durability: i32, ours: bool| {
+        let mut puzzle = small2((3, 2, 12), &[PHOENIX_FIRE, SPECTRAL_BLADE], &board);
+        let artifact: Vec<_> = serde_json::from_value(json!([{"id": SPECTRAL_BLADE, "durability": durability}])).unwrap();
+        puzzle.position.players[1].artifacts = artifact.clone();
+        if ours {
+            puzzle.position.players[0].artifacts = artifact;
+        }
+        puzzle
+    };
+    all_the_same(vec![(worn(1, false), SECOND), (worn(2, true), SECOND), (worn(3, false), SECOND)]);
+    // Several hits at once would wear it down several times.
+    let refused = |id: u32| {
+        let mut puzzle = small2((3, 2, 12), &[], &[(id, 1, 2, 1)]);
+        puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": SUNSTONE_BRACERS, "durability": 3}])).unwrap();
+        let (engine, start) = set_up(&puzzle, SECOND);
+        Position::read(&engine, &start).err().unwrap_or_default()
+    };
+    assert_eq!(refused(TUSK_BOAR), "");
+    assert!(refused(JOINED).contains("several hits at once"));
+}
+/// Attack for all our other minions or for those near, and damage in the column of the enemy General.
+#[test]
+fn attack_for_minions_and_damage_in_a_column_are_the_same() {
+    const RAZORBACK: u32 = 513;
+    const WARBIRD: u32 = 501; // the General whose Bloodbound Spell it is
+    const TIGER: u32 = 10012;
+    const RAZORBACK_2: u32 = 579;
+    const PRIMUS_FIST: u32 = 11203;
+    const CRYSTAL_WISP: u32 = 572;
+    let mut column =
+        small((4, 2, 20), &[RAZORBACK, TIGER], &[(TIGER, 2, 4, 0), (TIGER, 2, 4, 3), (TIGER, 2, 5, 2), (TIGER, 1, 4, 1), (TIGER, 1, 7, 4)]);
+    column.position.players[0].general = WARBIRD;
+    column.position.players[0].spell_ready = true;
+    let near = [(CRYSTAL_WISP, 1, 2, 2), (CRYSTAL_WISP, 1, 4, 2), (CRYSTAL_WISP, 2, 3, 3)];
+    all_the_same(vec![(column, FIRST), (small2((5, 2, 20), &[RAZORBACK_2, PRIMUS_FIST], &near), SECOND)]);
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]
