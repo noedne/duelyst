@@ -356,6 +356,7 @@ fn curses_that_do_more_are_refused() {
     const LIONHEART_BLESSING: u32 = 20410;
     const FIREWHIRL: u32 = 20557;
     const FROSTBONE_NAGA: u32 = 11207;
+    const DANCING_BLADES: u32 = 11224;
     const CELESTIAL_PHANTOM: u32 = 171;
     let read = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
         let mut puzzle = small((8, 4, 20), hand, board);
@@ -364,7 +365,12 @@ fn curses_that_do_more_are_refused() {
         Position::read(&engine, &start).map(|_| ())
     };
     assert_eq!(read(&[GRASP_OF_AGONY], &[]), Ok(()));
-    for (other, why) in [(LIONHEART_BLESSING, "a card for each blow"), (FIREWHIRL, "turn before"), (FROSTBONE_NAGA, "hurts as it arrives")] {
+    for (other, why) in [
+        (LIONHEART_BLESSING, "a card for each blow"),
+        (FIREWHIRL, "turn before"),
+        (FROSTBONE_NAGA, "hurts as it arrives"),
+        (DANCING_BLADES, "hurts as it arrives"),
+    ] {
         assert_eq!(read(&[other], &[]), Ok(()));
         let refused = read(&[GRASP_OF_AGONY, other], &[]).unwrap_err();
         assert!(refused.contains("curse") && refused.contains(why), "{refused}");
@@ -542,6 +548,29 @@ fn silencing_anything_is_the_same() {
             });
         }
     });
+}
+/// A silenced General goes back to the health that the puzzle gives it, not to what its card says.
+#[test]
+fn a_silenced_general_keeps_its_own_health() {
+    const SUN_BLOOM: u32 = 20411;
+    const LIGHTBENDER: u32 = 11181;
+    for (health, most) in [(8, 8), (30, 40)] {
+        let mut puzzle = small((2, 3, health), &[SUN_BLOOM, LIGHTBENDER], &[]);
+        for (player, general) in puzzle.position.players.iter_mut().zip([60, 161]) {
+            (player.general, player.health, player.max_health) = (general, Some(health), Some(most));
+        }
+        same_as_the_engine(&puzzle, SECOND);
+    }
+}
+/// Rush can only be lost once: whoever is made ready after that stays ready when silenced again.
+#[test]
+fn silencing_twice_tires_once() {
+    const TUSK_BOAR: u32 = 175;
+    const SIPHON_ENERGY: u32 = 20440;
+    const INNER_FOCUS: u32 = 20553;
+    let mut puzzle = small((8, 4, 20), &[TUSK_BOAR, SIPHON_ENERGY, SIPHON_ENERGY, INNER_FOCUS], &[]);
+    (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+    same_as_the_engine(&puzzle, SECOND);
 }
 /// Shadow Creep of ours goes away as well.
 #[test]

@@ -320,7 +320,9 @@ impl Game<'_> {
             .map(|u| {
                 // A copy of a silenced unit is silenced too, and so it has no Rush.
                 let tired = copied(m, position, c, u, silenced);
-                let calms = if position.units[u].traits.rush && position.units[u].new { m.or(c.silenced[u].iter().copied()) } else { FALSE };
+                // Rush is lost only once: whoever is made ready after that stays ready.
+                let hush = m.or(c.silenced[u].iter().copied());
+                let calms = if position.units[u].traits.rush && position.units[u].new { m.and([hush, !s.silenced[u]]) } else { FALSE };
                 let spent = m.or([before[u], now[u], sides[u], tired, calms]);
                 // Rush also works for whoever has just changed sides. Silence isn't mixed with that.
                 let rushes = if position.units[u].traits.rush { m.and([sides[u], !silenced[u]]) } else { FALSE };
