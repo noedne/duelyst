@@ -964,6 +964,7 @@ fn what_artifacts_do_is_the_same() {
 fn puzzles_two_rules_away_are_won() {
     let puzzles = [
         ("parity", "BeginnerVetruvianChallenge2", FIRST),
+        ("parity", "BeginnerVanarChallenge4", FIRST),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
         ("duelyst2", "BeginnerLyonarChallenge4", SECOND),
@@ -998,4 +999,50 @@ fn healing_eggs_and_double_damage_have_limits() {
     for unit in [EGG, YOUNG_SILITHAR] {
         assert!(refused(&[ASTRAL_PHASING], &[(unit, 1, 2, 2)]).contains("without speed"));
     }
+}
+/// Each next to the one before. There are fewer only when there is no free tile left for the next.
+#[test]
+fn several_of_the_same_are_the_same() {
+    const BONECHILL_BARRIER: u32 = 20491;
+    const BLAZING_SPINES: u32 = 20493;
+    const WRAITHLING_SWARM: u32 = 20472;
+    const TUSK_BOAR: u32 = 175;
+    const MANA_TILE: u32 = 40001;
+    // Two free tiles in the corner, and one more.
+    let walled = |hand: &[u32]| {
+        let mut puzzle =
+            small2((8, 4, 20), hand, &[(TUSK_BOAR, 2, 2, 0), (TUSK_BOAR, 2, 2, 1), (TUSK_BOAR, 2, 1, 2), (TUSK_BOAR, 2, 0, 3), (TUSK_BOAR, 2, 1, 3)]);
+        (puzzle.position.players[0].at.x, puzzle.position.players[0].at.y) = (0, 0);
+        puzzle
+    };
+    all_the_same(vec![
+        (walled(&[BONECHILL_BARRIER, BONECHILL_BARRIER]), SECOND),
+        (walled(&[WRAITHLING_SWARM, BLAZING_SPINES]), SECOND),
+        (small2((8, 4, 20), &[BLAZING_SPINES, BLAZING_SPINES], &[(TUSK_BOAR, 2, 2, 2), (MANA_TILE, 0, 2, 1)]), SECOND),
+    ]);
+}
+/// It comes back to our hand if it dies on their half of the board, and can be played again.
+#[test]
+fn a_unit_that_comes_back_to_the_hand_is_the_same() {
+    const SNOWCHASER: u32 = 576;
+    const EPHEMERAL_SHROUD: u32 = 11169;
+    const MARTYRDOM: u32 = 20409;
+    const SHADOWDANCER: u32 = 375;
+    const RITUAL_BANISHING: u32 = 20466;
+    const SIPHON_ENERGY: u32 = 20440;
+    const TUSK_BOAR: u32 = 175;
+    let board = [(SNOWCHASER, 1, 5, 2), (SNOWCHASER, 1, 3, 2), (TUSK_BOAR, 2, 6, 2), (SNOWCHASER, 2, 2, 3)];
+    all_the_same(vec![
+        (small2((8, 4, 20), &[RITUAL_BANISHING], &board), SECOND),
+        (small2((6, 3, 20), &[SIPHON_ENERGY], &board[..3]), SECOND),
+        (small2((8, 4, 20), &[EPHEMERAL_SHROUD], &[board[0], board[2]]), SECOND),
+    ]);
+    // Shadowdancer does a damage for each death, and only the same unit three times gives enough of them.
+    if is_missing() {
+        return;
+    }
+    let mut puzzle = small2((8, 4, 3), &[MARTYRDOM; 3], &[(SHADOWDANCER, 1, 0, 0), (SNOWCHASER, 1, 5, 0)]);
+    (puzzle.position.players[0].at.x, puzzle.position.players[0].at.y) = (5, 1);
+    assert_eq!(answer(&puzzle, SECOND, 0, Luck::None), (Status::Solved, true));
+    assert_eq!(answer(&puzzle, SECOND, 1, Luck::None).0, Status::Impossible);
 }

@@ -54,7 +54,7 @@ impl Game<'_> {
         self.burns(s, seen, &live, &mut c);
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
-        let deaths = self.deaths(s, &live, bursts, &dispelled, &mut c);
+        let deaths = self.deaths(s, seen, &live, bursts, &dispelled, &mut c);
         let Numbers { hp, max_hp, atk } = self.numbers(s, seen, &live, &deaths, &c);
         let sides: Vec<Lit> = c.sides.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
         let mine = self.mine(s, &sides);
@@ -193,6 +193,11 @@ impl Game<'_> {
             m.exactly_one(step.spot.into_iter().chain([!spot_used]));
         }
 
+        for (nth, next) in step.next.iter().enumerate() {
+            // Nowhere if none is played that brings so many.
+            let used = m.or(c.summons.iter().filter(|(times, _)| *times > nth + 1).map(|(_, play)| *play));
+            next.iter().for_each(|&lit| m.any([!lit, used]));
+        }
         let goes: Vec<Lit> = c.goes.iter().map(|lits| m.or(lits.iter().copied())).collect();
         let someone = m.or(goes.iter().copied());
         m.exactly_one(step.to.into_iter().chain([!someone]));
@@ -241,6 +246,10 @@ impl Game<'_> {
                     Arrives::Played { .. } | Arrives::CopyOf { .. } => {
                         m.implies(&[arrives, step.spot[p]], swapped.iter().map(|(_, _, swap)| *swap).chain([place[p]]));
                     }
+                    Arrives::Summoned { nth } => {
+                        let tile = if nth == 0 { step.spot[p] } else { step.next.get(nth - 1).map_or(FALSE, |next| next[p]) };
+                        m.implies(&[arrives, tile], [place[p]]);
+                    }
                     Arrives::InFrontOf { unit, .. } => {
                         if let Some(q) = beside(p, -1) {
                             m.implies(&[arrives, s.on[unit][p]], [place[q]]);
@@ -259,7 +268,7 @@ impl Game<'_> {
     }
 
     /// Who has died, and what comes of it.
-    fn deaths(&mut self, s: &State, live: &[Lit], bursts: Vec<(usize, usize, Lit)>, dispelled: &[Lit], c: &mut Changes) -> Deaths {
+    fn deaths(&mut self, s: &State, seen: &Seen, live: &[Lit], bursts: Vec<(usize, usize, Lit)>, dispelled: &[Lit], c: &mut Changes) -> Deaths {
         let (position, units) = (self.position, self.count());
         let m = &mut self.model;
         let gone = |u: usize| if position.units[u].traits.wall { &c.silenced[u][..] } else { &[] };
@@ -298,6 +307,12 @@ impl Game<'_> {
         // No unit with this changes sides: see Position::check_mixtures().
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.wills > 0) {
             c.draws += Sum::from(m.and([died[u], !silenced[u]])) * unit.traits.wills;
+        }
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine) {
+            if let Some(id) = unit.traits.returns {
+                let kind = position.kinds.iter().position(|copies| copies.rule.id == id).expect("a kind for each card given");
+                c.given[kind] += m.and([died[u], seen.deep[u], !silenced[u]]);
+            }
         }
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.traits.sirens > 0) {
             let sings = m.and([died[u], !silenced[u]]);

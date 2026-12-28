@@ -81,6 +81,8 @@ pub struct Step {
     /// Where a unit goes, or a new one arrives.
     pub to: [Lit; TILES],
     pub spot: [Lit; TILES],
+    /// Where a spell brings the second unit, the third and so on.
+    pub next: Vec<[Lit; TILES]>,
     pub centre: [Lit; TILES],
     /// The tile that is silenced, or the first of them.
     pub aim: [Lit; TILES],
@@ -170,6 +172,8 @@ struct Changes {
     draws: Sum,
     /// How often our General is hurt matters to an artifact.
     spot_used: Vec<Lit>,
+    /// How many units a spell brings, if it is played.
+    summons: Vec<(usize, Lit)>,
     aim_used: Vec<Lit>,
     /// By tile, what silences all that is there.
     dispelled: Vec<Vec<Lit>>,
@@ -273,6 +277,7 @@ impl<'a> Game<'a> {
             plays: self.position.kinds.iter().map(|copies| maybe(m, copies.most > 0)).collect(),
             to: std::array::from_fn(|_| m.lit()),
             spot: [FALSE; TILES],
+            next: Vec::new(),
             centre: [FALSE; TILES],
             aim: [FALSE; TILES],
             picks: Vec::new(),
@@ -319,6 +324,7 @@ impl<'a> Game<'a> {
             given: vec![Sum::default(); self.position.kinds.len()],
             draws: Sum::default(),
             spot_used: Vec::new(),
+            summons: Vec::new(),
             aim_used: Vec::new(),
             dispelled: vec![Vec::new(); TILES],
         };
@@ -355,7 +361,7 @@ impl<'a> Game<'a> {
         let foe_at = (0..TILES).map(|p| at(p, false)).collect();
         // No unit with Infiltrate changes sides: see Position::check_mixtures().
         let deep = self.position.units.iter().enumerate().map(|(u, unit)| {
-            if unit.traits.infiltrates == 0 && !unit.traits.infiltrates_twice {
+            if unit.traits.infiltrates == 0 && !unit.traits.infiltrates_twice && unit.traits.returns.is_none() {
                 return FALSE;
             }
             let there = m.or((0..TILES).filter(|&p| is_on_half_of(!unit.mine, p)).map(|p| s.on[u][p]));
