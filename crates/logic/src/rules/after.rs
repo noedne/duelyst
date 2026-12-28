@@ -242,6 +242,10 @@ impl Game<'_> {
             let kept = m.and([s.creep[p], !dispelled[p]]);
             m.or(left.into_iter().chain([kept]))
         });
+        // No unit with this changes sides: see Position::check_mixtures().
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.wills > 0) {
+            c.draws += Sum::from(m.and([died[u], !silenced[u]])) * unit.traits.wills;
+        }
         for (u, unit) in position.units.iter().enumerate() {
             if unit.traits.mourns > 0 {
                 // Not for those that die together with it, and not once the game is over.
@@ -260,7 +264,11 @@ impl Game<'_> {
         let m = &mut self.model;
         // Those that others leave come after everything else, too late to save anyone by it.
         let is_left = |u: &usize| matches!(position.units[*u].arrives, Arrives::LeftBy { .. });
-        let counts = |t: &Traits, u: usize| t.summons_of.is_none_or(|id| position.units[u].id == id);
+        let counts = |t: &Traits, u: usize| match t.summons_of {
+            None => true,
+            Some(Watched::Card(id)) => position.units[u].id == id,
+            Some(Watched::Race(race)) => position.units[u].race == Some(race),
+        };
         let summoned = |t: &Traits| sum((0..c.arrives.len()).filter(|u| !is_left(u) && counts(t, *u)).map(|u| c.arrives[u]));
         let left_by = |mine: bool, t: &Traits| {
             sum((0..c.arrives.len()).filter(|u| is_left(u) && position.units[*u].mine == mine && counts(t, *u)).map(|u| c.arrives[u]))

@@ -37,6 +37,13 @@ pub enum Chills {
     WhoeverHurtsIt,
 }
 
+/// Who is watched for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Watched {
+    Card(u32),
+    Race(u32),
+}
+
 /// What a unit's abilities do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Traits {
@@ -63,8 +70,8 @@ pub struct Traits {
     pub by_attacking: Buff,
     pub by_deaths: Buff,
     pub by_summons: Buff,
-    /// Only this card counts for that, if there is one.
-    pub summons_of: Option<u32>,
+    /// Who counts for that, if not anyone.
+    pub summons_of: Option<Watched>,
     /// Attack while it stands on the other side's half of the board, without the middle.
     pub infiltrates: i64,
     /// There it can also move and attack twice.
@@ -86,6 +93,8 @@ pub struct Traits {
     pub scholar: bool,
     /// Damage to its neighbours on its own side when it dies.
     pub curse: i64,
+    /// The cards that its player draws when it dies.
+    pub wills: i64,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
@@ -135,6 +144,8 @@ pub enum Pick {
         /// None of those that could be chosen has less attack.
         weakest: bool,
         most_atk: Option<i64>,
+        /// With Ranged, and not silenced.
+        ranged: bool,
         /// Another on the side of the first, which there must be.
         side_of_source: bool,
         /// Only if the tile in front of our General is free.
@@ -165,6 +176,8 @@ pub enum Does {
     Damage(i64),
     Heal(i64),
     Buff(Buff),
+    /// Our General has this attack and health in place of its own, and is healed completely.
+    Rebase(Buff),
     Silence,
     /// Whatever is on some tiles is silenced, Generals too. Creep and mana tiles go away.
     Dispel(Tiles),
@@ -255,7 +268,7 @@ pub struct Rule {
     pub gambit: Option<Gambit>,
 }
 impl Rule {
-    /// The cards that it puts in hand, with how many.
+    /// All the cards that it can put in hand, with how many.
     pub fn gives(&self) -> Vec<(u32, i64)> {
         let from_effects = self.does().filter_map(|does| if let Does::PutInHand(card) = does { Some((*card, 1)) } else { None });
         let from_gambit = if let Some(Gambit::PutInHand { card, count }) = self.gambit { Some((card, count)) } else { None };
@@ -423,12 +436,16 @@ impl Traits {
             }
             T::ModifierMyAttackWatchBuffSelf => self.by_attacking.add(buffs_given(spec)?),
             T::ModifierDeathWatchBuffSelf => self.by_deaths.add(buffs_given(spec)?),
-            T::ModifierSummonWatchBuffSelf | T::ModifierSummonWatchByEntityBuffSelf => {
+            T::ModifierSummonWatchBuffSelf | T::ModifierSummonWatchByEntityBuffSelf | T::ModifierSummonWatchByRaceBuffSelf => {
                 if self.by_summons != Buff::default() {
                     return Err("two abilities that watch who is summoned".into());
                 }
                 self.by_summons = buffs_given(spec)?;
-                self.summons_of = spec.card.filter(|_| spec.ty == T::ModifierSummonWatchByEntityBuffSelf);
+                self.summons_of = match spec.ty {
+                    T::ModifierSummonWatchByEntityBuffSelf => Some(Watched::Card(spec.card.ok_or("a card to watch for")?)),
+                    T::ModifierSummonWatchByRaceBuffSelf => Some(Watched::Race(spec.race.ok_or("a tribe to watch for")?)),
+                    _ => None,
+                };
             }
             T::ModifierInfiltrate => {
                 for given in &spec.gives {
@@ -492,6 +509,7 @@ impl Traits {
             T::ModifierStrikeback => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse == 0 && spec.amt() > 0 => self.curse = spec.amt().into(),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
+            T::ModifierDyingWishDrawCard => self.wills += i64::from(spec.count.unwrap_or(1)),
             T::ModifierImmuneToSpellsByEnemy => self.aloof = true,
             // More cards at the end of a turn, which is too late to matter.
             T::ModifierMyAttackWatchApplyModifiers if draws_later(spec) => {}
@@ -540,7 +558,7 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
     let UnitFilter { side, generals, only, except, max_atk, max_cost, race, .. } = filter;
     let UnitFilter { carrying, having, having_kind, damaged, not_battle_pet, on_enemy_half, not_race, token_or, .. } = filter;
     let has_more = only.is_some() || except.is_some() || max_cost.is_some() || carrying.is_some() || having.is_some();
-    let has_more = has_more || having_kind.is_some() || damaged.is_some() || *on_enemy_half || not_race.is_some();
+    let has_more = has_more || having_kind.is_some_and(|kind| kind != T::ModifierRanged) || damaged.is_some() || *on_enemy_half || not_race.is_some();
     let _ = not_battle_pet; // a position with one is refused
     if has_more || token_or.is_some() {
         return Err(format!("a target of {filter:?}"));
@@ -565,6 +583,7 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
         near,
         weakest: *weakest,
         most_atk: max_atk.map(i64::from),
+        ranged: having_kind.is_some(),
         side_of_source: *side_of_source,
         into_front: *into_front_of_general,
     })
@@ -600,12 +619,13 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
         Some(Area::Named(NamedArea::InFrontOfEnemies)) => in_front = true,
         Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(Group { side: Side::Ally, generals: true, minions: false }),
+        Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(Group { side: Side::Enemy, generals: true, minions: false }),
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(Group { side: Side::Any, generals: true, minions: false }),
         Some(Area::Units(area)) => {
             let UnitsArea { units, square, column, block, half, away_from_generals, by_tile, around_general, alone } = area;
             let is_part = *square || *column || *block || half.is_some() || *away_from_generals || *by_tile || *around_general || *alone;
             match unit_pick(units, &UnitTarget::default())? {
-                Pick::Unit { side, generals, race: None, most_atk: None, near: None, weakest: false, .. } if !is_part => {
+                Pick::Unit { side, generals, race: None, most_atk: None, ranged: false, near: None, weakest: false, .. } if !is_part => {
                     group = Some(Group { side, generals, minions: true })
                 }
                 _ => return Err(format!("an area of {area:?}")),
@@ -614,12 +634,18 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         Some(other) => return Err(format!("an area of {other:?}")),
     }
     let of_our_general = group == Some(Group { side: Side::Ally, generals: true, minions: false });
+    let of_their_general = group == Some(Group { side: Side::Enemy, generals: true, minions: false });
+    let of_a_general = of_our_general || of_their_general;
     for effect in effects {
         if is_for_later(&effect.does) {
             continue;
         }
         let mut side = Side::Any;
-        if let Some(when) = &effect.when {
+        let is_sure = |when: &When| {
+            let When { side, minion, general, race, not_race, carrying, zeal } = when;
+            of_a_general && *general && side.is_none() && !*minion && race.is_none() && not_race.is_none() && carrying.is_none() && !*zeal
+        };
+        if let Some(when) = effect.when.as_ref().filter(|when| !is_sure(when)) {
             let When { side: wanted, minion, general, race, not_race, carrying, zeal } = when;
             let has_more = *minion || *general || race.is_some() || not_race.is_some() || carrying.is_some() || *zeal;
             side = wanted
@@ -636,6 +662,10 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 for spec in modifiers.iter().filter(|spec| spec.ty != T::PlayerModifierStartTurnGainBonusMana) {
                     only.push(side);
                     does.push(match spec.ty {
+                        T::Modifier if of_our_general && spec.rebased == [Stat::Atk, Stat::MaxHp] && spec.removable == Some(false) => {
+                            let one = |stat: Stat| spec.buff_of(stat).map(i64::from).ok_or("a stat that is replaced by nothing");
+                            Does::Rebase(Buff { atk: one(Stat::Atk)?, hp: one(Stat::MaxHp)? })
+                        }
                         T::Modifier => Does::Buff(buff_of(spec)?),
                         T::ModifierSilence => Does::Silence,
                         T::PlayerModifierFlashReincarnation if is_flash(spec) && of_our_general => Does::Flash,
@@ -650,7 +680,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 }
                 continue;
             }
-            Effects::Around { side: Side::Enemy, generals: true, effects } if is_unit => match &effects[..] {
+            // The enemy General has no other General next to it.
+            Effects::Around { side: Side::Enemy, generals, effects } if is_unit && (*generals || of_their_general) => match &effects[..] {
                 [Effect { when: None, does: Effects::Damage { amount } }] => Does::DamageAround((*amount).into()),
                 other => return Err(format!("{other:?} around a unit")),
             },
@@ -686,7 +717,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     if group.is_some() {
         let is_simple = |does: &Does| match does {
             Does::Damage(_) | Does::Heal(_) | Does::Buff(_) => true,
-            Does::Ready | Does::Draw(_) | Does::Flash => of_our_general,
+            Does::Ready | Does::Flash | Does::Rebase(_) => of_our_general,
+            Does::Draw(_) => of_a_general,
+            Does::DamageAround(_) => of_their_general,
             _ => false,
         };
         if pick != Pick::Anywhere || !does.iter().all(is_simple) {
@@ -815,9 +848,13 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
     for (place, stage) in stages.iter().enumerate() {
         let before = &stages[..place];
         let is_buff = |does: &Does| matches!(does, Does::Buff(_) | Does::Draw(_));
+        // Who of ours dies first makes no difference to which enemy can be chosen.
+        let kills_ours = |stage: &Stage| stage.does == [Does::Kill] && matches!(stage.pick, Pick::Unit { side: Side::Ally, .. });
         match &stage.pick {
             Pick::Unit { near, side_of_source, weakest, most_atk, .. } => {
-                if !before.iter().flat_map(|stage| &stage.does).all(is_buff) {
+                let is_enemy = matches!(stage.pick, Pick::Unit { side: Side::Enemy, near: None, .. });
+                let changes = before.iter().filter(|stage| !(is_enemy && kills_ours(stage)));
+                if !changes.flat_map(|stage| &stage.does).all(is_buff) {
                     return Err("a choice of unit after something else happened".into());
                 }
                 if (*weakest || most_atk.is_some()) && (is_unit || place > 0) {

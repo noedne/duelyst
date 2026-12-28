@@ -8,7 +8,7 @@ use duelyst_logic::compare::random_lines;
 use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::model::Model;
-use duelyst_logic::play::wins;
+use duelyst_logic::play::{Order, orders, wins};
 use duelyst_logic::position::Position;
 use duelyst_logic::random::{Accepted, Outcome, compare_one};
 use duelyst_logic::rules::{Game, Luck};
@@ -711,8 +711,104 @@ fn flash_reincarnation_is_the_same() {
     puzzles.push((puzzle, FIRST));
     all_the_same(puzzles);
 }
+/// As `same_as_the_engine`, from where something has been done that random lines rarely do.
+fn same_after(puzzle: &Puzzle, cards: &str, order: Order) {
+    if is_missing() {
+        return;
+    }
+    let (engine, start) = set_up(puzzle, cards);
+    let after = &orders(&engine, &start, false).unwrap()[&order][0];
+    let tally = random_lines(&engine, after, 1, Duration::from_secs(60), 40, Measure::Nothing).unwrap();
+    assert!(tally.wrong.is_empty() && tally.positions == 40, "{} {:?}", tally.wrong.join("\n"), tally.refused);
+}
+/// With cards in the deck, and the next to be drawn last.
+fn with_deck(mut puzzle: Puzzle, deck: &[u32]) -> Puzzle {
+    puzzle.position.players[0].deck = deck.to_vec();
+    puzzle
+}
+/// One of ours dies, then one of theirs. Whoever grows by deaths counts those that a curse brings as well.
 #[test]
-fn puzzles_with_four_more_rules_are_won() {
+fn deaths_one_after_the_other_are_the_same() {
+    const SHADOW_WATCHER: u32 = 311;
+    const RITUAL_BANISHING: u32 = 20057;
+    const TIGER: u32 = 10012;
+    const FIRE_SPITTER: u32 = 10017;
+    const CROSSBONES: u32 = 10953;
+    const SIPHON: u32 = 20073;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    let hand = [RITUAL_BANISHING, CURSE_OF_AGONY];
+    let near = [(SHADOW_WATCHER, 1, 4, 2), (TIGER, 1, 2, 2), (TIGER, 2, 5, 2), (TIGER, 2, 5, 3), (SHADOW_WATCHER, 1, 4, 3)];
+    let ranged = [(FIRE_SPITTER, 2, 3, 2), (TIGER, 2, 3, 3), (SHADOW_WATCHER, 1, 2, 2)];
+    all_the_same(vec![
+        (small((6, 2, 20), &hand, &near), FIRST),
+        (small((6, 2, 20), &hand, &near[..4]), FIRST),
+        (small((8, 4, 20), &[CROSSBONES, EPHEMERAL_SHROUD], &ranged), FIRST),
+        (small((8, 4, 20), &[CROSSBONES, RITUAL_BANISHING], &ranged), FIRST),
+    ]);
+    // Whoever is silenced has lost its Ranged.
+    same_as_the_engine(&small((8, 4, 20), &[CROSSBONES, SIPHON], &[(FIRE_SPITTER, 2, 2, 2)]), FIRST);
+}
+/// Void Hunter, also silenced, and one with more to draw than there is.
+#[test]
+fn cards_for_a_death_are_the_same() {
+    const VOID_HUNTER: u32 = 10982;
+    const RITUAL_BANISHING: u32 = 20057;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const TIGER: u32 = 10012;
+    const SOUL_SCYTHE: u32 = 383;
+    const VOID_HUNTER_2: u32 = 11246;
+    const TUSK_BOAR: u32 = 175;
+    let board = [(VOID_HUNTER, 1, 2, 2), (VOID_HUNTER, 1, 2, 3), (VOID_HUNTER, 2, 3, 2), (TIGER, 2, 3, 3)];
+    let scythe = |board: &[(u32, u8, i32, i32)]| {
+        with_deck(small2((8, 4, 20), &[SOUL_SCYTHE], board), &[TUSK_BOAR, TUSK_BOAR, VOID_HUNTER_2, TUSK_BOAR, TUSK_BOAR])
+    };
+    all_the_same(vec![
+        (with_deck(small((8, 4, 20), &[RITUAL_BANISHING, EPHEMERAL_SHROUD], &board), &[TIGER, VOID_HUNTER]), FIRST),
+        (with_deck(small((8, 4, 20), &[RITUAL_BANISHING], &board), &[TIGER]), FIRST),
+        (scythe(&[(VOID_HUNTER_2, 1, 4, 2)]), SECOND),
+        // Without anyone to destroy there is nothing to draw either.
+        (scythe(&[(TUSK_BOAR, 2, 4, 2)]), SECOND),
+    ]);
+}
+/// Ten attack and ten health in place of its own. What is added before and after stays.
+#[test]
+fn other_stats_for_our_general_are_the_same() {
+    const BOUNDED_LIFEFORCE: u32 = 20118;
+    const OVERLOAD: u32 = 20182;
+    const GREATER_FORTITUDE: u32 = 20116;
+    const TIGER: u32 = 10012;
+    let board = [(TIGER, 2, 2, 2), (TIGER, 2, 2, 3)];
+    for hand in [&[BOUNDED_LIFEFORCE, OVERLOAD, OVERLOAD][..], &[BOUNDED_LIFEFORCE, GREATER_FORTITUDE]] {
+        same_as_the_engine(&small((8, 4, 20), hand, &board), FIRST);
+    }
+    // Once it has them, silence doesn't take them away.
+    const SUN_BLOOM: u32 = 20064;
+    same_after(&small((8, 4, 20), &[BOUNDED_LIFEFORCE, SUN_BLOOM], &board), FIRST, Order::Play(BOUNDED_LIFEFORCE, Vec::new()));
+}
+#[test]
+fn double_damage_to_minions_is_the_same() {
+    const SCORPION: u32 = 19029;
+    const BONE_SWARM: u32 = 20151;
+    const TIGER: u32 = 10012;
+    const IRONCLIFFE_GUARDIAN: u32 = 17;
+    const GREATER_FORTITUDE: u32 = 20116;
+    let board = [(SCORPION, 1, 5, 2), (SCORPION, 2, 5, 3), (IRONCLIFFE_GUARDIAN, 2, 6, 2), (TIGER, 2, 7, 3)];
+    same_as_the_engine(&small((7, 2, 20), &[BONE_SWARM, GREATER_FORTITUDE], &board), FIRST);
+    // Beside their General, with nobody that provokes.
+    same_as_the_engine(&small((6, 2, 20), &[GREATER_FORTITUDE], &[(SCORPION, 1, 5, 2), (TIGER, 2, 5, 3)]), FIRST);
+}
+/// Only its own tribe makes Borean Bear grow.
+#[test]
+fn watching_for_a_tribe_is_the_same() {
+    const BOREAN_BEAR: u32 = 512;
+    const CRYSTAL_CLOAKER: u32 = 505;
+    const TIGER: u32 = 10012;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    let board = [(BOREAN_BEAR, 1, 2, 2), (BOREAN_BEAR, 2, 3, 2)];
+    same_as_the_engine(&small((8, 4, 20), &[CRYSTAL_CLOAKER, BOREAN_BEAR, TIGER, EPHEMERAL_SHROUD], &board), FIRST);
+}
+#[test]
+fn puzzles_with_several_rules_are_won() {
     if is_missing() {
         return;
     }
@@ -720,6 +816,10 @@ fn puzzles_with_four_more_rules_are_won() {
         ("parity", "BeginnerVetruvianChallenge1", FIRST),
         ("parity", "BeginnerMagmarChallenge2", FIRST),
         ("parity", "BeginnerVanarChallenge5", FIRST),
+        ("parity", "BeginnerMagmarChallenge3", FIRST),
+        ("parity", "BeginnerVetruvianChallenge4", FIRST),
+        ("parity", "BeginnerAbyssianChallenge1", FIRST),
+        ("parity", "BeginnerAbyssianChallenge5", FIRST),
         ("duelyst2", "BeginnerVanarChallenge5", SECOND),
     ] {
         assert_eq!(answer(&known(&format!("{file}/puzzles.json"), name), cards, 0, Luck::None), (Status::Solved, true), "{name}");
