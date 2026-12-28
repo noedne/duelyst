@@ -17,6 +17,13 @@ pub struct Count {
     /// The model couldn't say what happens without it.
     pub unknown: usize,
 }
+/// What to look at in a comparison. All but nothing takes several times as long.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Measure {
+    Nothing,
+    All,
+    Card(u32),
+}
 #[derive(Default)]
 pub struct Coverage(pub BTreeMap<String, Count>);
 
@@ -30,14 +37,16 @@ fn name_of(does: &dyn std::fmt::Debug) -> String {
     format!("{PLAY}{}", format!("{does:?}").split(['(', ' ']).next().unwrap_or_default())
 }
 
-/// Each ability in a position, with the position without it.
-fn without(position: &Position) -> Vec<(String, Position)> {
+/// Each ability in a position, with the position without it. For one card, only what that card has.
+fn without(position: &Position, only: Option<u32>) -> Vec<(String, Position)> {
+    let is_it = |id: u32| only.is_none_or(|only| only == id);
+    let is_its = |worn: &Worn| only.is_none() || worn.id == only;
     let mut all: BTreeMap<String, Position> = BTreeMap::new();
     macro_rules! traits {
         ($($name:ident)*) => {$(
-            if position.units.iter().any(|unit| unit.traits.$name != Traits::default().$name) {
+            if position.units.iter().any(|unit| is_it(unit.id) && unit.traits.$name != Traits::default().$name) {
                 let mut other = position.clone();
-                for unit in other.units.iter_mut().filter(|unit| unit.traits.$name != Traits::default().$name) {
+                for unit in other.units.iter_mut().filter(|unit| is_it(unit.id) && unit.traits.$name != Traits::default().$name) {
                     unit.traits.$name = Traits::default().$name;
                     match stringify!($name) {
                         "rush" if unit.arrives != Arrives::Already => (unit.moved, unit.attacked) = (true, true),
@@ -54,25 +63,25 @@ fn without(position: &Position) -> Vec<(String, Position)> {
         by_deaths by_summons mourns forges forges_once rush celerity deadly scholar curse leaves);
     macro_rules! artifacts {
         ($($name:ident)*) => {$(
-            if position.worn.iter().any(|worn| worn.gives.$name != Artifact::default().$name) {
+            if position.worn.iter().any(|worn| is_its(worn) && worn.gives.$name != Artifact::default().$name) {
                 let mut other = position.clone();
-                other.worn.iter_mut().for_each(|worn| worn.gives.$name = Artifact::default().$name);
+                other.worn.iter_mut().filter(|worn| is_its(worn)).for_each(|worn| worn.gives.$name = Artifact::default().$name);
                 all.insert(format!("artifact: {}", stringify!($name)), other);
             }
         )*};
     }
     artifacts!(atk backstab backed leads banner safe);
-    if !position.creep.is_empty() {
+    if !position.creep.is_empty() && only.is_none() {
         all.insert(CREEP.into(), Position { creep: Vec::new(), ..position.clone() });
     }
-    if !position.mana_tiles.is_empty() {
+    if !position.mana_tiles.is_empty() && only.is_none() {
         all.insert(MANA_TILES.into(), Position { mana_tiles: Vec::new(), ..position.clone() });
     }
     let mut change = |name: String, kind: usize, change: &dyn Fn(&mut Rule)| {
         let other = all.entry(name).or_insert_with(|| position.clone());
         change(Rc::make_mut(&mut other.kinds[kind].rule));
     };
-    for (kind, copies) in position.kinds.iter().enumerate() {
+    for (kind, copies) in position.kinds.iter().enumerate().filter(|(_, copies)| is_it(copies.rule.id)) {
         let names: BTreeSet<String> = copies.rule.does().map(|does| name_of(does)).collect();
         for name in names.into_iter().filter(|name| !GOES.contains(&name.as_str())) {
             change(name.clone(), kind, &|rule| rule.stages.iter_mut().for_each(|stage| stage.does.retain(|does| name_of(does) != name)));
@@ -85,6 +94,13 @@ fn without(position: &Position) -> Vec<(String, Position)> {
         }
     }
     all.into_iter().collect()
+}
+
+/// The abilities that a card has in a position.
+pub fn abilities_of(position: &Position, id: u32) -> BTreeSet<String> {
+    let goes = position.kinds.iter().filter(|copies| copies.rule.id == id).flat_map(|copies| copies.rule.does().map(|does| name_of(does)));
+    let goes = goes.filter(|name| GOES.contains(&name.as_str()));
+    without(position, Some(id)).into_iter().map(|(name, _)| name).chain(goes).collect()
 }
 
 /// Leaves out what only shows that an ability is there.
@@ -115,8 +131,8 @@ fn someone_goes(before: &Seen, after: &Outcome) -> bool {
 
 impl Coverage {
     /// Looks at one position, given what comes of each order there.
-    pub fn look(&mut self, position: &Position, results: &Results, ask: impl Fn(&Position) -> Result<Results, String>) {
-        for (name, other) in without(position) {
+    pub fn look(&mut self, position: &Position, only: Option<u32>, results: &Results, ask: impl Fn(&Position) -> Result<Results, String>) {
+        for (name, other) in without(position, only) {
             let count = self.0.entry(name.clone()).or_default();
             count.there += 1;
             match ask(&other) {
@@ -126,7 +142,7 @@ impl Coverage {
         }
         let before = position.seen();
         for name in GOES {
-            let has = |copies: &&Copies| copies.rule.does().any(|does| name_of(does) == name);
+            let has = |copies: &&Copies| only.is_none_or(|only| only == copies.rule.id) && copies.rule.does().any(|does| name_of(does) == name);
             let ids: Vec<u32> = position.kinds.iter().filter(has).map(|copies| copies.rule.id).collect();
             if !ids.is_empty() {
                 let count = self.0.entry(name.into()).or_default();

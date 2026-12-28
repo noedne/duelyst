@@ -5,6 +5,7 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
+use duelyst_logic::coverage::Measure;
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::model::Model;
 use duelyst_logic::play::wins;
@@ -46,7 +47,7 @@ fn same_as_the_engine(puzzle: &Puzzle, cards: &str) {
         return;
     }
     let (engine, start) = set_up(puzzle, cards);
-    let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150, false).unwrap();
+    let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150, Measure::Nothing).unwrap();
     assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
     assert!(tally.refused.is_empty(), "{:?}", tally.refused);
     assert_eq!(tally.positions, 150);
@@ -184,7 +185,7 @@ fn random_positions_are_the_same() {
                 let accepted = Accepted::read(&engine, &cards).unwrap();
                 let mut same = 0;
                 for seed in 0..EACH {
-                    match compare_one(&engine, &accepted, None, seed, false) {
+                    match compare_one(&engine, &accepted, None, seed, Measure::Nothing) {
                         Outcome::Same(_) => same += 1,
                         Outcome::Refused(_) => {}
                         Outcome::Different(puzzle, why) => panic!("{puzzle}\n{why}"),
@@ -195,6 +196,21 @@ fn random_positions_are_the_same() {
             });
         }
     });
+}
+/// Tusk Boar goes back to the hand as our next turn starts, and Rage Reactor hurts us then.
+#[test]
+fn what_happens_as_a_turn_starts_is_left_open() {
+    const TUSK_BOAR: u32 = 175;
+    const RAGE_REACTOR: u32 = 310609;
+    let end_is_known = |hand: &[u32]| {
+        let mut puzzle = small((8, 4, 20), hand, &[]);
+        (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+        let (engine, start) = set_up(&puzzle, SECOND);
+        Position::read(&engine, &start).unwrap().knows_end
+    };
+    assert!(end_is_known(&[]));
+    assert!(!end_is_known(&[TUSK_BOAR]));
+    assert!(!end_is_known(&[RAGE_REACTOR]));
 }
 #[test]
 fn abilities_that_stop_working_are_the_same() {
@@ -414,7 +430,7 @@ fn an_ability_counts_only_where_it_makes_a_difference() {
             (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
         }
         let (engine, start) = set_up(&puzzle, cards);
-        let tally = random_lines(&engine, &start, 1, Duration::from_secs(60), 1, true).unwrap();
+        let tally = random_lines(&engine, &start, 1, Duration::from_secs(60), 1, Measure::All).unwrap();
         let count = tally.coverage.0[name];
         assert_eq!((count.there, count.unknown), (1, 0), "{name}");
         count.worked == 1

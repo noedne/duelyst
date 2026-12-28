@@ -84,6 +84,8 @@ pub struct Worn {
     pub durability: i64,
     /// The kind of card that brings it.
     pub kind: Option<usize>,
+    /// The card that it is. Only for the engine's own artifacts is there none.
+    pub id: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -213,8 +215,9 @@ fn is_creep(definition: &Definition) -> bool {
 
 fn worn_by(state: &GameState, player: Player) -> Known<Vec<Worn>> {
     let general = state.general(player);
-    let each = worn_artifacts(state, general).into_iter().map(|(_, parts)| {
-        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None };
+    let each = worn_artifacts(state, general).into_iter().map(|(card, parts)| {
+        let id = card.map(|card| state.card(card).id);
+        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None, id };
         for (place, m) in general.modifiers.iter().filter(|m| parts.contains(&m.index)).enumerate() {
             one.durability = one.durability.min(m.durability.expect("durability").into());
             learn_artifact(&mut one.gives, m, place == 0)?;
@@ -319,7 +322,7 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
             if copies.most > 1 {
                 return Err(format!("{}: more than one", rule.name));
             }
-            artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind) }));
+            artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind), id: Some(rule.id) }));
         }
         if rule.is_unit {
             for copy in 0..copies.most as usize {
@@ -435,7 +438,7 @@ impl Position {
         let given = position.does().find_map(|(_, does)| curses(does));
         position.curse = printed.or(given).unwrap_or(0);
         let watches = |t: &Traits| t.later || t.mourns > 0;
-        position.knows_end = !position.any_unit(|unit| watches(&unit.traits));
+        position.knows_end = !position.any_unit(|unit| watches(&unit.traits)) && !position.worn.iter().any(|worn| worn.gives.later);
         position.set_limits();
         position.check_mixtures()?;
         Ok(position)

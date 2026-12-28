@@ -11,6 +11,8 @@
 //!     --seconds=40 --threads=10 --seed=1
 //!     --with=20381                            with this card in each of them, after a change to its rule
 //!     --coverage                              also how often each ability took effect; takes several times as long
+//! `logic card <cards.json> 79 "Tusk Boar"`     whether the model takes a card, by itself and in random positions, and what of it took effect
+//!     --seconds=10 --threads=10 --seed=1      for each card
 //!
 //! Needs OR-Tools. Unzip its Python package, `pip download --no-deps ortools==10.0.0rc1`, into target/ortools, or set
 //! ORTOOLS to a library with its C interface. Version 9.15 works too, but took ten times as long for one of the proofs.
@@ -19,14 +21,14 @@ use duelyst_kernel::Engine;
 use duelyst_kernel::types::GameState;
 use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
 use duelyst_logic::compare::{Tally, random_lines};
-use duelyst_logic::coverage::Coverage;
+use duelyst_logic::coverage::{Count, Coverage, Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, race_with_shorter};
 use duelyst_logic::play::*;
 use duelyst_logic::position::Position;
-use duelyst_logic::random::{Accepted, Outcome, compare_one};
+use duelyst_logic::random::{Accepted, Outcome, compare_one, smaller};
 use duelyst_logic::rules::{Game, Luck};
 use duelyst_solver::{Puzzle, challenge_engine, use_challenge_rules};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use std::{env, fs, process, thread};
@@ -60,7 +62,15 @@ fn main() {
     {
         return compare_random(&read(cards), &options);
     }
-    let [what, puzzle, cards] = &plain[..] else { fail("logic solve|check|compare <puzzle.json> <cards.json>, or logic random <cards.json>") };
+    if let [what, cards, wanted @ ..] = &plain[..]
+        && what == "card"
+        && !wanted.is_empty()
+    {
+        return check_cards(&read(cards), wanted, &options);
+    }
+    let [what, puzzle, cards] = &plain[..] else {
+        fail("logic solve|check|compare <puzzle.json> <cards.json>, logic random <cards.json>, or logic card <cards.json> <card>...")
+    };
     let mut puzzle: Puzzle = serde_json::from_str(&read(puzzle)).unwrap_or_else(|why| fail(why));
     if puzzle.ends_turn && what == "check" {
         fail("a puzzle where the end of the turn counts");
@@ -188,7 +198,8 @@ fn compare(engine: &Engine, start: &GameState, options: &Options) {
         fail(format!("not a position that the model knows: {why}"));
     }
     let tallies: Vec<Tally> = thread::scope(|scope| {
-        let each: Vec<_> = (0..threads).map(|n| scope.spawn(move || random_lines(engine, start, seed * 1000 + n, time, usize::MAX, false))).collect();
+        let each: Vec<_> =
+            (0..threads).map(|n| scope.spawn(move || random_lines(engine, start, seed * 1000 + n, time, usize::MAX, Measure::Nothing))).collect();
         each.into_iter().map(|one| one.join().expect("a comparison that doesn't crash").unwrap_or_else(|why| fail(why))).collect()
     });
     let mut all = Tally::default();
@@ -219,6 +230,109 @@ fn compare(engine: &Engine, start: &GameState, options: &Options) {
     }
 }
 
+fn random_positions(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, measure: Measure, options: &Options, time: Duration) -> Vec<Outcome> {
+    // Seeds are far apart, so that another one gives other positions.
+    let next = AtomicU64::new(options.number("seed").unwrap_or(1) as u64 * 1_000_000);
+    let began = Instant::now();
+    thread::scope(|scope| {
+        let lane = || {
+            let mut outcomes = Vec::new();
+            while began.elapsed() < time {
+                outcomes.push(compare_one(engine, accepted, wanted, next.fetch_add(1, Ordering::Relaxed), measure));
+            }
+            outcomes
+        };
+        let each: Vec<_> = (0..options.number("threads").unwrap_or(10)).map(|_| scope.spawn(lane)).collect();
+        each.into_iter().flat_map(|one| one.join().expect("a comparison that doesn't crash")).collect()
+    })
+}
+
+/// All that there is to know of a card before it is trusted.
+fn check_cards(cards: &str, wanted: &[String], options: &Options) {
+    /// An ability that worked in fewer positions than this has hardly been tested.
+    const FEW: usize = 20;
+    let mut engine = Engine::from_json(cards).unwrap_or_else(|why| fail(why));
+    use_challenge_rules(&mut engine);
+    let accepted = Accepted::read(&engine, cards).unwrap_or_else(|why| fail(why));
+    let definitions = &engine.context.cards;
+    let time = Duration::from_secs(options.number("seconds").unwrap_or(10) as u64);
+    let mut good = 0;
+    let ids: Vec<u32> = wanted
+        .iter()
+        .flat_map(|wanted| {
+            let is_it = |id: u32, name: &str| wanted.parse() == Ok(id) || name.eq_ignore_ascii_case(wanted);
+            let mut ids: Vec<u32> = definitions.iter().filter(|(id, card)| is_it(**id, &card.name)).map(|(id, _)| *id).collect();
+            if ids.is_empty() {
+                fail(format!("no card {wanted}"));
+            }
+            ids.sort_unstable();
+            ids
+        })
+        .collect();
+    for &id in &ids {
+        println!("{id} {}", engine.context.definition(id).name);
+        let mut doubts = Vec::new();
+        let places = accepted.places_of(&engine, id);
+        for (place, position) in &places {
+            match position {
+                Ok(position) if !position.knows_end => println!("  {place}: taken, without what it does as a turn starts or ends"),
+                Ok(_) => println!("  {place}: taken"),
+                Err(why) => {
+                    println!("  {place}: REFUSED, {why}");
+                    doubts.push("refused");
+                }
+            }
+        }
+        if places.iter().all(|(_, position)| position.is_err()) {
+            continue;
+        }
+        let (mut same, mut coverage, mut refused, mut different) = (0, Coverage::default(), BTreeMap::<String, usize>::new(), None);
+        for outcome in random_positions(&engine, &accepted, Some(id), Measure::Card(id), options, time) {
+            match outcome {
+                Outcome::Same(tally) => {
+                    same += tally.positions;
+                    coverage.add(tally.coverage);
+                }
+                Outcome::Refused(why) => *refused.entry(why).or_default() += 1,
+                Outcome::Different(puzzle, why) => different = different.or(Some((puzzle, why))),
+            }
+        }
+        println!("  {same} places on random lines are the same");
+        if same == 0 {
+            doubts.push("never compared");
+        }
+        // Not what others gave it, or what it was turned into.
+        let own: BTreeSet<String> =
+            places.iter().filter_map(|(_, position)| position.as_ref().ok()).flat_map(|position| abilities_of(position, id)).collect();
+        for name in own {
+            let Count { there, worked, unknown } = coverage.0.entry(name.clone()).or_default();
+            let few = if *worked < FEW { "  HARDLY TESTED" } else { "" };
+            let unknown = if *unknown > 0 { format!(", unknown in {unknown}") } else { String::new() };
+            println!("  {name}: took effect in {worked} of {there}{unknown}{few}");
+            if *worked < FEW {
+                doubts.push("hardly tested");
+            }
+        }
+        let mut refused: Vec<_> = refused.into_iter().collect();
+        refused.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        for (why, count) in refused.into_iter().take(3) {
+            println!("  refused {count} times: {why}");
+        }
+        if let Some((puzzle, why)) = different {
+            let (puzzle, why) = smaller(&engine, puzzle, why);
+            println!("  DIFFERENT from the engine:\n{puzzle}\n{why}");
+            doubts.push("different");
+        }
+        doubts.dedup();
+        println!("  {}", if doubts.is_empty() { "good".to_string() } else { doubts.join(", ") });
+        good += usize::from(doubts.is_empty());
+    }
+    println!("RESULT {good} of {} are good", ids.len());
+    if good < ids.len() {
+        process::exit(1);
+    }
+}
+
 fn compare_random(cards: &str, options: &Options) {
     let mut engine = Engine::from_json(cards).unwrap_or_else(|why| fail(why));
     use_challenge_rules(&mut engine);
@@ -228,23 +342,10 @@ fn compare_random(cards: &str, options: &Options) {
     if wanted.is_some_and(|id| !accepted.has(id)) {
         fail("the card of --with isn't accepted");
     }
-    let (measure, mut coverage) = (options.has("coverage"), Coverage::default());
+    let measure = if options.has("coverage") { Measure::All } else { Measure::Nothing };
+    let mut coverage = Coverage::default();
     let time = Duration::from_secs(options.number("seconds").unwrap_or(40) as u64);
-    let threads = options.number("threads").unwrap_or(10);
-    // Seeds are far apart, so that another one gives other positions.
-    let next = AtomicU64::new(options.number("seed").unwrap_or(1) as u64 * 1_000_000);
-    let began = Instant::now();
-    let outcomes: Vec<Outcome> = thread::scope(|scope| {
-        let lane = || {
-            let mut outcomes = Vec::new();
-            while began.elapsed() < time {
-                outcomes.push(compare_one(&engine, &accepted, wanted, next.fetch_add(1, Ordering::Relaxed), measure));
-            }
-            outcomes
-        };
-        let each: Vec<_> = (0..threads).map(|_| scope.spawn(lane)).collect();
-        each.into_iter().flat_map(|one| one.join().expect("a comparison that doesn't crash")).collect()
-    });
+    let outcomes = random_positions(&engine, &accepted, wanted, measure, options, time);
     let (mut same, mut places, mut orders, mut different) = (0, 0, 0, 0);
     let mut refused: BTreeMap<String, usize> = BTreeMap::new();
     for outcome in outcomes {
@@ -265,7 +366,7 @@ fn compare_random(cards: &str, options: &Options) {
         }
     }
     println!("refused: {refused:?}");
-    if measure {
+    if measure == Measure::All {
         coverage.print();
     }
     println!("{same} random positions are the same, at {places} places on their lines, {orders} orders compared");

@@ -184,6 +184,8 @@ pub struct Artifact {
     pub banner: i64,
     /// It doesn't wear down in our own turn.
     pub safe: bool,
+    /// It does something as a turn starts or ends, which isn't known.
+    pub later: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -250,6 +252,55 @@ fn buffs_given(spec: &ModifierSpec) -> Known<Buff> {
 /// A card more or less at the end of a turn, which is too late to matter.
 fn is_for_later(does: &Effects) -> bool {
     matches!(does, Effects::ApplyToOwnGeneral { modifiers, .. } if modifiers.iter().all(|spec| spec.ty == T::PlayerModifierCardDrawModifier))
+}
+/// Whether an ability only does something as a turn starts or ends. The engine has them under these two only, though some
+/// cards make them work at once: an effect that the model doesn't know.
+fn waits_for_a_turn(ty: T) -> bool {
+    matches!(
+        ty,
+        T::ModifierEndTurnWatchApplyModifiers
+            | T::ModifierEndTurnWatchApplyModifiersRandomly
+            | T::ModifierEndTurnWatchApplyModifiersToGeneral
+            | T::ModifierEndTurnWatchCadenceCorporal
+            | T::ModifierEndTurnWatchDamageAllMinions
+            | T::ModifierEndTurnWatchDamageAndBuffRandom
+            | T::ModifierEndTurnWatchDamageEnemyGeneral
+            | T::ModifierEndTurnWatchDamageNearbyEnemy
+            | T::ModifierEndTurnWatchDispelNearbySpaces
+            | T::ModifierEndTurnWatchHealGenerals
+            | T::ModifierEndTurnWatchHealNearby
+            | T::ModifierEndTurnWatchHealSelfAndGeneral
+            | T::ModifierEndTurnWatchRefreshArtifacts
+            | T::ModifierEndTurnWatchSensuOfEpochs
+            | T::ModifierEndTurnWatchSpawnD2Egg
+            | T::ModifierEndTurnWatchSpawnEgg
+            | T::ModifierEndTurnWatchSpawnRandomEntity
+            | T::ModifierEndTurnWatchSpawnTile
+            | T::ModifierEndTurnWatchSummonMinionInFrontAndBehind
+            | T::ModifierEndTurnWatchTimekeeper
+            | T::ModifierEndTurnWatchTransformNearbyEnemies
+            | T::ModifierEndTurnWatchTransformUnitsMatchingPattern
+            | T::ModifierEndTurnWatchUnspentManaApplyModifiers
+            | T::ModifierEndTUrnWatchDebuffFromAfar
+            | T::ModifierGateway
+            | T::ModifierGrow
+            | T::ModifierGrowPermanent
+            | T::ModifierStartTurnWatchBounceToActionBar
+            | T::ModifierStartTurnWatchDamageBothGenerals
+            | T::ModifierStartTurnWatchDamageEnemiesInRow
+            | T::ModifierStartTurnWatchDamageEnemyGeneralBuffSelf
+            | T::ModifierStartTurnWatchDamageMyGeneral
+            | T::ModifierStartTurnWatchDamageRandom
+            | T::ModifierStartTurnWatchDestroySelfAndEnemies
+            | T::ModifierStartTurnWatchPutCardInHand
+            | T::ModifierStartTurnWatchSpawnEntity
+            | T::ModifierStartTurnWatchStealGeneralHealth
+            | T::ModifierStartTurnWatchSummonDervish
+            | T::ModifierStartTurnWatchSwapGenerals
+            | T::ModifierStartTurnWatchSwapStats
+            | T::ModifierStrongestOfTribe
+            | T::ModifierSwapAttackHealthBuffs
+    )
 }
 /// One mana less for our spells.
 fn is_discount(spec: &ModifierSpec) -> bool {
@@ -342,7 +393,8 @@ impl Traits {
             // How much creep there is, for show, and a unit that comes back as the turn ends.
             T::ModifierCounterShadowCreep | T::ModifierCounterShadowCreepDescriptionProgressDescription => {}
             T::PlayerModifierEndTurnRespawnEntityWithBuff => {}
-            T::ModifierEphemeral | T::ModifierEndTurnWatchDamageNearbyEnemy => self.later = true,
+            T::ModifierEphemeral => self.later = true,
+            ty if waits_for_a_turn(ty) => self.later = true,
             // They work when it is played, or at the end of a turn.
             T::ModifierAirdrop
             | T::ModifierOpeningGambitRetrieveRandomSpell
@@ -610,6 +662,7 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
             artifact.backed += buff.atk;
         }
         T::ModifierMyMoveWatchUnitBehindFollows => artifact.leads = true,
+        ty if waits_for_a_turn(ty) => artifact.later = true,
         other => return Err(format!("an artifact with {other:?}")),
     }
     Ok(())
