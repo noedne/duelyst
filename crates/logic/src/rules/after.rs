@@ -39,6 +39,7 @@ impl Game<'_> {
             let each: Vec<Lit> = (0..TILES).map(|p| self.model.and([s.on[u][p], dispelled[p]])).collect();
             c.silenced[u].extend(each.into_iter().filter(|&lit| lit != FALSE));
         }
+        self.those_left(s, &live, &mut c);
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
         let deaths = self.deaths(s, seen, &live, bursts, &dispelled, &mut c);
@@ -62,7 +63,7 @@ impl Game<'_> {
             })
             .collect();
         let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u]])).collect();
-        let durability = self.durability(s, step, &deaths.damage[self.position.general]);
+        let durability = self.durability(s, step, &deaths.damage[self.position.general], &c);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
         let (tiles, mana) = self.mana(s, cost, &on, &mine, &dispelled);
@@ -100,6 +101,18 @@ impl Game<'_> {
             used,
             creep,
             durability,
+        }
+    }
+
+    /// A unit comes where another dies, unless that one is silenced.
+    fn those_left(&mut self, s: &State, live: &[Lit], c: &mut Changes) {
+        for (new, unit) in self.position.units.iter().enumerate() {
+            if let Arrives::LeftBy { unit: u } = unit.arrives
+                && self.position.units[u].traits.leaves_unit.is_some()
+            {
+                let hush = self.model.or(c.silenced[u].iter().copied());
+                c.arrives[new] = self.model.and([s.live[u], !live[u], !s.silenced[u], !hush]);
+            }
         }
     }
 
@@ -169,6 +182,7 @@ impl Game<'_> {
                             m.implies(&[arrives, s.on[unit][p]], [place[q]]);
                         }
                     }
+                    Arrives::LeftBy { unit } => m.implies(&[arrives, s.on[unit][p]], [place[p]]),
                     Arrives::Already => {}
                 }
             }
@@ -217,7 +231,10 @@ impl Game<'_> {
     fn numbers(&mut self, s: &State, seen: &Seen, live: &[Lit], deaths: &Deaths, c: &Changes) -> Numbers {
         let position = self.position;
         let m = &mut self.model;
-        let summoned = sum(c.arrives.iter().copied());
+        // Those that others leave come after everything else, too late to save anyone by it.
+        let is_left = |u: &usize| matches!(position.units[*u].arrives, Arrives::LeftBy { .. });
+        let summoned = sum((0..c.arrives.len()).filter(|u| !is_left(u)).map(|u| c.arrives[u]));
+        let left_by = |mine: bool| sum((0..c.arrives.len()).filter(|u| is_left(u) && position.units[*u].mine == mine).map(|u| c.arrives[u]));
         let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
         for (u, unit) in position.units.iter().enumerate() {
             let arrives = c.arrives[u];
@@ -236,7 +253,14 @@ impl Game<'_> {
                 let watches = m.and([seen.own[u], !s.silenced[u]]);
                 m.when(watches, &summoned)
             };
-            let (grown_hp, grown_atk) = (grown.clone() * traits.by_deaths.hp, grown * traits.by_deaths.atk);
+            let (mut grown_hp, mut grown_atk) = (grown.clone() * traits.by_deaths.hp, grown * traits.by_deaths.atk);
+            let later = left_by(unit.mine);
+            if traits.by_summons != Buff::default() && later != 0.into() {
+                let watches = m.and([s.live[u], live[u], !deaths.silenced[u]]);
+                let later = m.when(watches, &later);
+                grown_hp += later.clone() * traits.by_summons.hp;
+                grown_atk += later * traits.by_summons.atk;
+            }
             let given_hp = c.hp[u].clone() + cheered.clone() * traits.by_summons.hp;
             let given_atk = c.atk[u].clone() + cheered * traits.by_summons.atk;
 
@@ -366,9 +390,24 @@ impl Game<'_> {
     }
 
     /// How much wear our artifacts can still take. Any damage to our General costs each of them one.
-    fn durability(&mut self, s: &State, step: &Step, damage: &Sum) -> Vec<Sum> {
+    fn durability(&mut self, s: &State, step: &Step, damage: &Sum, c: &Changes) -> Vec<Sum> {
         let position = self.position;
         let m = &mut self.model;
+        if let Some((attacks, strikes)) = &c.strikes {
+            let hurt = m.is_at_least(damage, 1);
+            let times = m.int(0, position.units.len() as i64);
+            m.equal(times.clone(), sum(strikes.iter().copied()), &[*attacks]);
+            m.equal(times.clone(), hurt, &[!*attacks]);
+            let durability = s.durability.iter().zip(&position.worn).map(|(left, artifact)| {
+                let left_now = if artifact.gives.safe { left.clone() } else { m.max(&[left.clone() - times.clone(), 0.into()]) };
+                let Some(kind) = artifact.kind else { return left_now };
+                let now = m.int(0, position.full_durability);
+                m.equal(now.clone(), position.full_durability, &[step.plays[kind]]);
+                m.equal(now.clone(), left_now, &[!step.plays[kind]]);
+                now
+            });
+            return durability.collect();
+        }
         let durability = s.durability.iter().zip(&position.worn).map(|(left, artifact)| {
             if let Some(kind) = artifact.kind {
                 // One that isn't there yet can't wear down.

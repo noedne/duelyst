@@ -54,7 +54,7 @@ impl Game<'_> {
             if matches!(stage.pick, Pick::Spot { .. } | Pick::Square) {
                 self.aim(&stage.pick, play, s, seen, step, c);
             }
-            let picked = self.pick(&stage.pick, place, play, &picks, s, seen, step, rule.is_unit);
+            let picked = self.pick(stage, place, play, &picks, s, seen, step, rule.is_unit);
             c.room = TRUE;
             if let Pick::Tile { within: Some(within) } = stage.pick {
                 c.room = self.stay_within(within, play, stage.does[0] == Does::GeneralGoes, picks.last(), s, seen, step);
@@ -167,7 +167,7 @@ impl Game<'_> {
     #[allow(clippy::too_many_arguments)]
     fn pick(
         &mut self,
-        pick: &Pick,
+        stage: &Stage,
         place: usize,
         play: Lit,
         before: &[Vec<Lit>],
@@ -177,7 +177,7 @@ impl Game<'_> {
         is_unit: bool,
     ) -> Vec<Lit> {
         let position = self.position;
-        match pick {
+        match &stage.pick {
             Pick::Anywhere | Pick::Tile { .. } => Vec::new(),
             Pick::Square => Vec::new(),
             // Whoever stands there.
@@ -224,6 +224,10 @@ impl Game<'_> {
                 let picked: Vec<Lit> = can.iter().map(|&can| if can == FALSE { FALSE } else { m.lit() }).collect();
                 for (&pick, &can) in picked.iter().zip(&can) {
                     m.implies(&[pick], [can]);
+                }
+                // If nobody else can be chosen, the card can't be played.
+                for u in (0..picked.len()).filter(|&u| stage.aimed && position.units[u].traits.aloof) {
+                    m.any([!picked[u], s.mine[u], s.silenced[u]]);
                 }
                 for u in (0..picked.len()).filter(|&u| picked[u] != FALSE) {
                     if let Some(most) = most_atk {

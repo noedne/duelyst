@@ -588,6 +588,67 @@ fn damage_in_front_is_the_same() {
     const TIGER: u32 = 10012;
     same_as_the_engine(&small((3, 2, 20), &[DANCING_BLADES], &[(TIGER, 1, 3, 1), (TIGER, 2, 3, 3)]), FIRST);
 }
+/// A puzzle on Duelyst II's board, with its own Generals.
+fn small2(theirs: (i32, i32, i32), hand: &[u32], board: &[(u32, u8, i32, i32)]) -> Puzzle {
+    let mut puzzle = small(theirs, hand, board);
+    (puzzle.position.players[0].general, puzzle.position.players[1].general) = (60, 161);
+    puzzle
+}
+/// A wolf comes where Fenrir dies, on its own side and too tired to act, but not if Fenrir is silenced. Who watches summons grows.
+#[test]
+fn what_a_unit_leaves_is_the_same() {
+    const FENRIR: u32 = 569;
+    const CHROMATIC_COLD: u32 = 20494;
+    const SIPHON_ENERGY: u32 = 20440;
+    const INNER_FOCUS: u32 = 20553;
+    const PORTAL_GUARDIAN: u32 = 278; // grows when a minion is summoned
+    const PIERCING_MANTIS: u32 = 11206; // Frenzy
+    std::thread::scope(|scope| {
+        for (hand, board) in [
+            (vec![SIPHON_ENERGY], vec![(PIERCING_MANTIS, 1, 3, 2), (FENRIR, 2, 4, 2), (FENRIR, 2, 4, 3), (PORTAL_GUARDIAN, 2, 4, 1)]),
+            (vec![INNER_FOCUS], vec![(FENRIR, 1, 3, 2), (FENRIR, 2, 4, 2), (PORTAL_GUARDIAN, 1, 3, 1)]),
+        ] {
+            scope.spawn(move || same_as_the_engine(&small2((2, 3, 20), &hand, &board), SECOND));
+        }
+        // Silenced by what kills it.
+        let mut puzzle = small2((8, 4, 20), &[CHROMATIC_COLD], &[(FENRIR, 2, 2, 2)]);
+        puzzle.position.board[0].health = Some(2);
+        scope.spawn(move || same_as_the_engine(&puzzle, SECOND));
+    });
+}
+/// Each that strikes back wears the artifacts down by itself, and only the target of Frenzy strikes back.
+#[test]
+fn an_artifact_with_blast_is_the_same() {
+    const WILDFIRE_ANKH: u32 = 30108;
+    const PIERCING_MANTIS: u32 = 11206; // Frenzy
+    const VALE_HUNTER: u32 = 11170; // Ranged, with little attack
+    let board = [(VALE_HUNTER, 2, 3, 2), (VALE_HUNTER, 2, 4, 2), (VALE_HUNTER, 2, 2, 3), (PIERCING_MANTIS, 1, 1, 3)];
+    let mut puzzle = small2((5, 2, 20), &[], &board);
+    std::thread::scope(|scope| {
+        for durability in 1..=3 {
+            puzzle.position.players[0].artifacts = serde_json::from_value(json!([{"id": WILDFIRE_ANKH, "durability": durability}])).unwrap();
+            let puzzle = puzzle.clone();
+            scope.spawn(move || same_as_the_engine(&puzzle, SECOND));
+        }
+    });
+}
+/// Our spells can't be aimed at their Sand Howler, unless it is silenced, but at ours.
+#[test]
+fn a_unit_that_shrugs_off_spells_is_the_same() {
+    const SAND_HOWLER: u32 = 210;
+    const PHOENIX_FIRE: u32 = 20081;
+    const CHROMATIC_COLD: u32 = 20134;
+    const SQUIRE: u32 = 14;
+    let board = [(SAND_HOWLER, 2, 3, 2), (SAND_HOWLER, 1, 1, 3), (SQUIRE, 2, 4, 2)];
+    same_as_the_engine(&small((8, 4, 20), &[PHOENIX_FIRE, CHROMATIC_COLD], &board), FIRST);
+    same_as_the_engine(&small((8, 4, 20), &[PHOENIX_FIRE, CHROMATIC_COLD], &[(SAND_HOWLER, 2, 2, 2)]), FIRST);
+}
+#[test]
+fn a_buff_and_then_a_move_is_the_same() {
+    const MIST_DRAGON_SEAL: u32 = 20422;
+    const PLAIN: u32 = 570;
+    same_as_the_engine(&small2((8, 4, 20), &[MIST_DRAGON_SEAL], &[(PLAIN, 1, 2, 2), (PLAIN, 2, 7, 3)]), SECOND);
+}
 /// Creep has no card in a position, so it is counted by itself.
 #[test]
 fn creep_is_an_ability_of_a_tile() {
