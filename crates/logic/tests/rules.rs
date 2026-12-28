@@ -987,6 +987,7 @@ fn puzzles_two_rules_away_are_won() {
         ("parity", "BeginnerSonghaiChallenge1", FIRST),
         ("duelyst2", "BeginnerAbyssianChallenge5", SECOND),
         ("duelyst2", "BeginnerVetruvianChallenge4", SECOND),
+        ("duelyst2", "BeginnerLyonarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
@@ -1357,6 +1358,29 @@ fn a_spell_that_comes_back_is_the_same() {
     const MANA_TILE: u32 = 40001;
     let frail = small((8, 4, 20), &[FLASH_REINCARNATION, ALCUIN], &[(MANA_TILE, 0, 2, 2)]);
     all_the_same(vec![(puzzle, SECOND), (frail, FIRST)]);
+}
+/// Spells that cost more: also those that come later, free ones and the Bloodbound Spell, together with what makes them cheaper, and
+/// even if our General is silenced. Keshrai Fanblade only does that to the other player.
+#[test]
+fn dearer_spells_are_the_same() {
+    const KESHRAI_FANBLADE: u32 = 174;
+    const STORM_KAGE: u32 = 172; // watches its own player's spells
+    const MANA_VORTEX: u32 = 20428;
+    const ALCUIN_LOREMASTER: u32 = 11179;
+    const SUN_BLOOM: u32 = 20064; // silences four tiles
+    const PHOENIX_FIRE: u32 = 20081;
+    const MANA_VORTEX_1: u32 = 20085;
+    let dearer = |mut puzzle: Puzzle, more: i32| {
+        puzzle.position.players[0].spell_cost = Some(more);
+        puzzle.position.players[0].spell_ready = true;
+        puzzle
+    };
+    let board = [(STORM_KAGE, 2, 3, 2), (TIGER2, 1, 2, 2)];
+    let hand = [MANA_VORTEX, SIPHON_ENERGY, KESHRAI_FANBLADE];
+    let mut back = dearer(small2((8, 4, 20), &[SIPHON_ENERGY, ALCUIN_LOREMASTER], &board), 1);
+    back.position.players[0].spell_ready = false;
+    let silenced = small((8, 4, 20), &[SUN_BLOOM, PHOENIX_FIRE, MANA_VORTEX_1], &[(TIGER, 2, 2, 3)]);
+    all_the_same(vec![(dearer(small2((8, 4, 20), &hand, &board), 2), SECOND), (back, SECOND), (dearer(silenced, 1), FIRST)]);
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]

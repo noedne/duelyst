@@ -253,6 +253,9 @@ impl Accepted {
                 board.push(json!({"id": MANA_TILE_ID, "at": at(near.swap_remove(random.below(near.len())))}));
             }
         }
+        if random.below(8) == 0 {
+            me["spellCost"] = json!(1 + random.below(2));
+        }
         (me["hand"], me["deck"]) = (json!(hand), json!(deck));
         me["spellReady"] = json!(self.spells.contains(&us) && random.below(2) == 0);
         puzzle([me, enemy], board)

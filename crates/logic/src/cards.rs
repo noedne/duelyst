@@ -117,6 +117,8 @@ pub struct Traits {
     pub wills: i64,
     /// When it dies in our turn: damage to our General if it is theirs, and healing for ours if it is ours.
     pub sirens: i64,
+    /// A card for each spell of its player that does damage. Only known for theirs, whose spells are for another turn.
+    pub collects: bool,
     /// When it dies, the General of the other side goes to its tile.
     pub teleports: bool,
     /// A unit comes next to it, by chance where, whenever another dies. The model doesn't follow what comes after that.
@@ -528,6 +530,22 @@ pub fn thrift_of(spec: &ModifierSpec) -> Option<bool> {
     (spec.ty == T::PlayerModifierManaModifierSingleUse && is_grant && is_plain).then_some(bloodbound)
 }
 
+/// How much more all of its player's spells cost, also a Bloodbound Spell.
+pub fn dearer_by(spec: &ModifierSpec) -> Option<i64> {
+    let aura = spec.aura.as_ref()?;
+    let [one] = &aura.grants[..] else { return None };
+    let more = one.buff_of(Stat::ManaCost).filter(|&more| more > 0 && one.ty == T::ModifierManaCostChange && one.absolute.is_empty())?;
+    let is_plain = aura.to == Side::Ally && aura.kind == Some(Kind::Spell) && aura.reaches == [Location::Hand, Location::Spell];
+    let is_plain = is_plain && spec.bonus_mana.unwrap_or(0) == 0 && spec.bonus_mana_limit == 0;
+    (spec.ty == T::PlayerModifierManaModifier && is_plain).then_some(more.into())
+}
+/// Whether all that a minion does as it arrives is too late for this turn: cards at the end of turns, or dearer spells for the other player.
+fn is_too_late(spec: &ModifierSpec) -> bool {
+    let is_late =
+        |given: &ModifierSpec| given.ty == T::PlayerModifierCardDrawModifier || spec.affects == [Who::Opponent] && dearer_by(given).is_some();
+    spec.gives.iter().all(|given| is_late(given))
+}
+
 fn is_flash(spec: &ModifierSpec) -> bool {
     let is_grant = |aura: &Aura| matches!(&aura.grants[..], [one] if one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost).map(i64::from) == Some(-FLASH));
     let reaches = |aura: &Aura| aura.to == Side::Ally && aura.kind == Some(Kind::Unit) && is_grant(aura);
@@ -679,6 +697,10 @@ impl Traits {
             T::ModifierProvoked | T::ModifierRangedProvoked | T::ModifierBanded => {}
             // From a unit on the board that makes spells cheaper, and counted there, or mana that has been collected already.
             T::PlayerModifierManaModifier if is_discount(spec) || spec.aura.is_none() && spec.bonus_mana_limit == 0 => {}
+            // The cost of each spell says so: see cards_to_come().
+            T::PlayerModifierManaModifier if dearer_by(spec).is_some() => {}
+            T::ModifierOpeningGambitApplyPlayerModifiers if is_too_late(spec) => {}
+            T::ModifierSpellDamageWatchPutCardInHand => self.collects = true,
             T::PlayerModifierManaModifierOncePerTurn if is_discount(spec) => {}
             // On every General. It does nothing without a Battle Pet, and those are refused.
             T::PlayerModifierBattlePetManager | T::PlayerModifierCardDrawModifier => {}
