@@ -63,6 +63,14 @@ pub struct Traits {
     pub by_attacking: Buff,
     pub by_deaths: Buff,
     pub by_summons: Buff,
+    /// Only this card counts for that, if there is one.
+    pub summons_of: Option<u32>,
+    /// Attack while it stands on the other side's half of the board, without the middle.
+    pub infiltrates: i64,
+    /// There it can also move and attack twice.
+    pub infiltrates_twice: bool,
+    /// On a General: its next minion from the hand costs less, and is hurt.
+    pub flash: bool,
     /// Damage to the enemy General for each death, and as much healing for its own.
     pub mourns: i64,
     /// Its player's spells cost 1 less.
@@ -191,7 +199,10 @@ pub enum Does {
     /// It dies, and comes back as the turn ends: too late to do or to change anything.
     Consume,
     SourceBecomesCopy,
+    /// Our next minion from the hand costs `FLASH` less and is hurt by as much, if no other card comes first.
+    Flash,
 }
+pub const FLASH: i64 = 2;
 
 /// All of the units that something happens to, without a choice.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -252,6 +263,10 @@ impl Rule {
     }
     pub fn is_spell(&self) -> bool {
         !self.is_unit && self.artifact.is_none()
+    }
+    /// Two units that it chooses take each other's place.
+    pub fn swaps_two(&self) -> bool {
+        !self.is_unit && self.does().any(|does| *does == Does::SwapWithSource)
     }
     pub fn draws(&self) -> i64 {
         self.does().map(|does| if let Does::Draw(count) = does { *count } else { 0 }).sum()
@@ -358,6 +373,12 @@ fn is_discount(spec: &ModifierSpec) -> bool {
         && spec.bonus_mana_limit == 0
 }
 
+fn is_flash(spec: &ModifierSpec) -> bool {
+    let is_grant = |aura: &Aura| matches!(&aura.grants[..], [one] if one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost).map(i64::from) == Some(-FLASH));
+    let reaches = |aura: &Aura| aura.to == Side::Ally && aura.kind == Some(Kind::Unit) && is_grant(aura);
+    spec.ty == T::PlayerModifierFlashReincarnation && i64::from(spec.amt()) == FLASH && spec.aura.as_ref().is_some_and(|aura| reaches(aura))
+}
+
 /// One card on its tile where it dies.
 fn leaves_one(spec: &ModifierSpec) -> bool {
     let has_more = spec.nearby || spec.duelyst2 || !spec.summon_with.is_empty() || !spec.summon_from.is_empty() || !spec.summon_one_of.is_empty();
@@ -402,7 +423,33 @@ impl Traits {
             }
             T::ModifierMyAttackWatchBuffSelf => self.by_attacking.add(buffs_given(spec)?),
             T::ModifierDeathWatchBuffSelf => self.by_deaths.add(buffs_given(spec)?),
-            T::ModifierSummonWatchBuffSelf => self.by_summons.add(buffs_given(spec)?),
+            T::ModifierSummonWatchBuffSelf | T::ModifierSummonWatchByEntityBuffSelf => {
+                if self.by_summons != Buff::default() {
+                    return Err("two abilities that watch who is summoned".into());
+                }
+                self.by_summons = buffs_given(spec)?;
+                self.summons_of = spec.card.filter(|_| spec.ty == T::ModifierSummonWatchByEntityBuffSelf);
+            }
+            T::ModifierInfiltrate => {
+                for given in &spec.gives {
+                    let buff = given.buffs.unwrap_or_default();
+                    match given.ty {
+                        T::Modifier => match buff_of(given)? {
+                            Buff { atk, hp: 0 } => self.infiltrates += atk,
+                            _ => return Err("Infiltrate that gives health".into()),
+                        },
+                        T::ModifierTranscendance
+                            if buff.get(Stat::Attacks) == Some(1) && buff.get(Stat::Moves) == Some(1) && !self.infiltrates_twice =>
+                        {
+                            self.infiltrates_twice = true;
+                        }
+                        other => return Err(format!("Infiltrate that gives {other:?}")),
+                    }
+                }
+            }
+            T::PlayerModifierFlashReincarnation if is_flash(spec) => self.flash = true,
+            // Mana at the start of turns to come.
+            T::PlayerModifierStartTurnGainBonusMana => {}
             T::ModifierDeathWatchDamageEnemyGeneral => self.mourns += amount,
             T::ModifierCardControlledPlayerModifiers => {
                 if spec.affects != [Who::Me] || !matches!(&spec.gives[..], [one] if is_discount(one)) || self.forges || self.forges_once {
@@ -552,6 +599,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
         Some(Area::Named(NamedArea::InFrontOfEnemies)) => in_front = true,
+        Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(Group { side: Side::Ally, generals: true, minions: false }),
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(Group { side: Side::Any, generals: true, minions: false }),
         Some(Area::Units(area)) => {
             let UnitsArea { units, square, column, block, half, away_from_generals, by_tile, around_general, alone } = area;
@@ -565,6 +613,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         }
         Some(other) => return Err(format!("an area of {other:?}")),
     }
+    let of_our_general = group == Some(Group { side: Side::Ally, generals: true, minions: false });
     for effect in effects {
         if is_for_later(&effect.does) {
             continue;
@@ -584,11 +633,12 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::Damage { amount } if is_unit => Does::Damage((*amount).into()),
             Effects::Heal { amount } if is_unit => Does::Heal((*amount).into()),
             Effects::Apply { modifiers } if is_unit => {
-                for spec in modifiers {
+                for spec in modifiers.iter().filter(|spec| spec.ty != T::PlayerModifierStartTurnGainBonusMana) {
                     only.push(side);
                     does.push(match spec.ty {
                         T::Modifier => Does::Buff(buff_of(spec)?),
                         T::ModifierSilence => Does::Silence,
+                        T::PlayerModifierFlashReincarnation if is_flash(spec) && of_our_general => Does::Flash,
                         T::ModifierBlastAttack => Does::Blast,
                         T::ModifierFlying if spec.buff_of(Stat::Speed) == Some(14) => Does::Fly,
                         T::ModifierImmuneToDamageByGeneral => Does::Unafraid,
@@ -634,7 +684,11 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         pick = Pick::Anywhere;
     }
     if group.is_some() {
-        let is_simple = |does: &Does| matches!(does, Does::Damage(_) | Does::Heal(_) | Does::Buff(_));
+        let is_simple = |does: &Does| match does {
+            Does::Damage(_) | Does::Heal(_) | Does::Buff(_) => true,
+            Does::Ready | Does::Draw(_) | Does::Flash => of_our_general,
+            _ => false,
+        };
         if pick != Pick::Anywhere || !does.iter().all(is_simple) {
             return Err(format!("{does:?} for a whole group"));
         }
@@ -798,7 +852,9 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
         if stage.does.contains(&Does::Silence) && stage.does.len() > 1 {
             return Err(format!("{:?} at once", stage.does));
         }
-        let wants_two = stage.does.contains(&Does::SwapWithSource);
+        // A minion that has just come swaps with whoever is chosen.
+        let swaps = stage.does.contains(&Does::SwapWithSource);
+        let wants_two = swaps && !(is_unit && stages.len() == 1 && stage.does.len() == 1);
         if wants_two && !(place == 1 && before[0].does.is_empty() && matches!(stage.pick, Pick::Unit { side_of_source: true, .. })) {
             return Err("swapping with something other than the first choice".into());
         }

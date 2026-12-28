@@ -138,12 +138,15 @@ impl Game<'_> {
         // Copies are used in order. With only one there is nothing to choose.
         let units = &self.position.kinds[kind].units;
         for (copy, &u) in units.iter().enumerate() {
-            c.arrives[u] = if units.len() == 1 {
+            let comes = if units.len() == 1 {
                 step.plays[kind]
             } else {
                 let before = if copy == 0 { TRUE } else { !s.waiting[units[copy - 1]] };
                 m.and([step.plays[kind], s.waiting[u], before])
             };
+            let is_frail = self.position.units[u].base.hp <= FLASH;
+            let hurt = if is_frail { s.flash } else { FALSE };
+            (c.arrives[u], c.stillborn[u]) = (m.and([comes, !hurt]), m.and([comes, hurt]));
         }
     }
     /// Whether a unit stands next to where the minion played now arrives.
@@ -404,6 +407,17 @@ impl Game<'_> {
                     }
                 }
             }
+            Does::SwapWithSource if rule.is_unit => {
+                let own = &position.kinds.iter().find(|copies| copies.rule.id == rule.id).expect("its own kind").units;
+                for &new in own {
+                    for &(u, is) in &targets {
+                        let swap = self.model.and([c.arrives[new], is]);
+                        if swap != FALSE {
+                            c.swaps.push((new, u, swap));
+                        }
+                    }
+                }
+            }
             Does::SwapWithSource => {
                 for (a, &first) in first.iter().enumerate() {
                     for &(b, second) in targets.iter().filter(|(b, _)| a < *b) {
@@ -483,6 +497,7 @@ impl Game<'_> {
                     c.arrives[new] = arrives;
                 }
             }
+            Does::Flash => {}                        // see flash()
             Does::PutInHand(_) | Does::Draw(_) => {} // counted in play()
         }
     }

@@ -62,11 +62,12 @@ impl Game<'_> {
                 self.model.or([deaths.silenced[u], from])
             })
             .collect();
-        let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u]])).collect();
+        let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u], !c.stillborn[u]])).collect();
         let durability = self.durability(s, step, &deaths.damage[self.position.general], &c);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
-        let (tiles, mana) = self.mana(s, cost, &on, &mine, &dispelled);
+        let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
+        let flash = self.flash(s, step, &c);
         let used = std::array::from_fn(|p| {
             let taken = position.mana_tiles.iter().zip(s.tiles.iter().zip(&tiles)).filter(|(tile, _)| **tile == p);
             let taken: Vec<Lit> = taken.map(|(_, (&before, &now))| self.model.and([before, !now])).collect();
@@ -101,7 +102,23 @@ impl Game<'_> {
             used,
             creep,
             durability,
+            flash,
         }
+    }
+
+    /// Any card from the hand uses it up, but for the one that brings it.
+    fn flash(&mut self, s: &State, step: &Step, c: &Changes) -> Lit {
+        let position = self.position;
+        if !position.can_flash() {
+            return FALSE;
+        }
+        let m = &mut self.model;
+        let kinds = || position.kinds.iter().zip(&step.plays).enumerate();
+        let brings = m.or(kinds().filter(|(_, (copies, _))| copies.rule.does().any(|does| *does == Does::Flash)).map(|(_, (_, &play))| play));
+        let uses = m.or(kinds().filter(|(kind, _)| position.bloodbound != Some(*kind)).map(|(_, (_, &play))| play));
+        let hush = m.or(c.silenced[position.general].iter().copied());
+        let kept = m.and([s.flash, !uses, !hush]);
+        m.or([brings, kept])
     }
 
     /// A unit comes where another dies, unless that one is silenced.
@@ -149,7 +166,9 @@ impl Game<'_> {
         let mut on = Vec::new();
         for u in 0..units {
             let places: Vec<&(usize, usize, Lit)> = c.takes_place.iter().filter(|(who, _, _)| *who == u).collect();
-            let can_shift = goes[u] != FALSE || !places.is_empty() || c.turns != FALSE;
+            let swaps: Vec<&(usize, usize, Lit)> = c.swaps.iter().filter(|(_, other, _)| *other == u).collect();
+            let swapped: Vec<&(usize, usize, Lit)> = c.swaps.iter().filter(|(new, _, _)| *new == u).collect();
+            let can_shift = goes[u] != FALSE || !places.is_empty() || !swaps.is_empty() || c.turns != FALSE;
             let can_shift = can_shift && s.live[u] != FALSE;
             let arrives = c.arrives[u];
             let known: Vec<Tile> = (0..TILES).filter(|&p| s.on[u][p] != FALSE).collect();
@@ -163,12 +182,18 @@ impl Game<'_> {
                 std::array::from_fn(|p| if s.on[u][p] == FALSE { FALSE } else { m.lit() })
             };
             m.exactly_one(place.into_iter().chain([!live[u]]));
-            let shifts: Vec<Lit> = places.iter().map(|(_, _, lit)| *lit).chain([goes[u], c.turns]).collect();
+            let shifts: Vec<Lit> = places.iter().chain(&swaps).map(|(_, _, lit)| *lit).chain([goes[u], c.turns]).collect();
             for p in 0..TILES {
                 m.implies(&[s.on[u][p], live[u]], shifts.iter().copied().chain([place[p]]));
                 m.implies(&[goes[u], step.to[p], live[u]], [place[p]]);
                 for (_, other, swap) in &places {
                     m.implies(&[*swap, s.on[*other][p], live[u]], [place[p]]);
+                }
+                for (_, _, swap) in &swaps {
+                    m.implies(&[*swap, step.spot[p]], [place[p]]);
+                }
+                for (_, other, swap) in &swapped {
+                    m.implies(&[*swap, s.on[*other][p]], [place[p]]);
                 }
                 if c.turns != FALSE {
                     for centre in (0..TILES).filter(|&q| step.centre[q] != FALSE) {
@@ -176,7 +201,9 @@ impl Game<'_> {
                     }
                 }
                 match position.units[u].arrives {
-                    Arrives::Played { .. } | Arrives::CopyOf { .. } => m.implies(&[arrives, step.spot[p]], [place[p]]),
+                    Arrives::Played { .. } | Arrives::CopyOf { .. } => {
+                        m.implies(&[arrives, step.spot[p]], swapped.iter().map(|(_, _, swap)| *swap).chain([place[p]]));
+                    }
                     Arrives::InFrontOf { unit, .. } => {
                         if let Some(q) = beside(p, -1) {
                             m.implies(&[arrives, s.on[unit][p]], [place[q]]);
@@ -233,8 +260,11 @@ impl Game<'_> {
         let m = &mut self.model;
         // Those that others leave come after everything else, too late to save anyone by it.
         let is_left = |u: &usize| matches!(position.units[*u].arrives, Arrives::LeftBy { .. });
-        let summoned = sum((0..c.arrives.len()).filter(|u| !is_left(u)).map(|u| c.arrives[u]));
-        let left_by = |mine: bool| sum((0..c.arrives.len()).filter(|u| is_left(u) && position.units[*u].mine == mine).map(|u| c.arrives[u]));
+        let counts = |t: &Traits, u: usize| t.summons_of.is_none_or(|id| position.units[u].id == id);
+        let summoned = |t: &Traits| sum((0..c.arrives.len()).filter(|u| !is_left(u) && counts(t, *u)).map(|u| c.arrives[u]));
+        let left_by = |mine: bool, t: &Traits| {
+            sum((0..c.arrives.len()).filter(|u| is_left(u) && position.units[*u].mine == mine && counts(t, *u)).map(|u| c.arrives[u]))
+        };
         let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
         for (u, unit) in position.units.iter().enumerate() {
             let arrives = c.arrives[u];
@@ -251,10 +281,10 @@ impl Game<'_> {
                 Sum::default()
             } else {
                 let watches = m.and([seen.own[u], !s.silenced[u]]);
-                m.when(watches, &summoned)
+                m.when(watches, &summoned(traits))
             };
             let (mut grown_hp, mut grown_atk) = (grown.clone() * traits.by_deaths.hp, grown * traits.by_deaths.atk);
-            let later = left_by(unit.mine);
+            let later = left_by(unit.mine, traits);
             if traits.by_summons != Buff::default() && later != 0.into() {
                 let watches = m.and([s.live[u], live[u], !deaths.silenced[u]]);
                 let later = m.when(watches, &later);
@@ -289,7 +319,11 @@ impl Game<'_> {
                     left + grown_hp.clone()
                 };
                 m.equal(now.clone(), end, &[live[u], !arrives]);
-                let arriving = if let Arrives::CopyOf { unit: like, .. } = unit.arrives { s.hp[like].clone() } else { unit.base.hp.into() };
+                let arriving = match unit.arrives {
+                    Arrives::CopyOf { unit: like, .. } => s.hp[like].clone(),
+                    Arrives::Played { .. } if s.flash != FALSE => Sum::from(unit.base.hp) - Sum::from(s.flash) * FLASH,
+                    _ => unit.base.hp.into(),
+                };
                 m.equal(now.clone(), arriving, &[arrives]);
                 m.equal(now.clone(), 0, &[!live[u]]);
                 m.at_least(&now, 1, &[live[u]]);
@@ -479,6 +513,10 @@ impl Game<'_> {
         }
         for (copies, &play) in position.kinds.iter().zip(&step.plays) {
             cost += Sum::from(play) * copies.rule.cost;
+            if copies.rule.is_unit {
+                let cheaper = m.and([play, s.flash]);
+                cost += -Sum::from(cheaper) * FLASH.min(copies.rule.cost);
+            }
             if copies.rule.is_spell() && copies.rule.cost > 0 {
                 for u in (0..units).filter(|&u| position.units[u].traits.forges) {
                     let cheaper = m.and([play, seen.own[u], !s.silenced[u]]);
@@ -491,12 +529,18 @@ impl Game<'_> {
     }
 
     /// The mana tiles that are left, and the mana.
-    fn mana(&mut self, s: &State, cost: Sum, on: &[[Lit; TILES]], mine: &[Lit], dispelled: &[Lit]) -> (Vec<Lit>, Sum) {
+    #[allow(clippy::too_many_arguments)]
+    fn mana(&mut self, s: &State, step: &Step, cost: Sum, on: &[[Lit; TILES]], mine: &[Lit], dispelled: &[Lit], c: &Changes) -> (Vec<Lit>, Sum) {
         let (position, units) = (self.position, self.count());
         let m = &mut self.model;
         let (mut tiles, mut found) = (Vec::new(), Sum::default());
+        // Who dies as it arrives only does so after its follow-up, and has taken the tile by then. Without one it is too late.
+        let has_follow_up =
+            |u: &usize| matches!(position.units[*u].arrives, Arrives::Played { kind, .. } if !position.kinds[kind].rule.stages.is_empty());
+        let passes = m.or((0..units).filter(has_follow_up).map(|u| c.stillborn[u]));
         for (&there, &p) in s.tiles.iter().zip(&position.mana_tiles) {
-            let ours: Vec<Lit> = (0..units).map(|u| m.and([on[u][p], mine[u]])).collect();
+            let mut ours: Vec<Lit> = (0..units).map(|u| m.and([on[u][p], mine[u]])).collect();
+            ours.push(m.and([passes, step.spot[p]]));
             let ours = m.or(ours);
             let theirs: Vec<Lit> = (0..units).map(|u| m.and([on[u][p], !mine[u]])).collect();
             let theirs = m.or(theirs);

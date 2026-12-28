@@ -63,6 +63,8 @@ pub struct State {
     /// Our Shadow Creep, by tile.
     pub creep: [Lit; TILES],
     pub durability: Vec<Sum>,
+    /// Our next minion costs less, and is hurt.
+    pub flash: Lit,
 }
 
 /// What can be chosen in a step.
@@ -128,6 +130,10 @@ struct Changes {
     goes: Vec<Vec<Lit>>,
     /// The first takes the place of the second.
     takes_place: Vec<(usize, usize, Lit)>,
+    /// The first arrives where the second stands, which goes where it was played.
+    swaps: Vec<(usize, usize, Lit)>,
+    /// Whoever dies as it arrives, and is never on the board.
+    stillborn: Vec<Lit>,
     turns: Lit,
     /// Whether there is a free tile for whoever a card moves.
     room: Lit,
@@ -165,6 +171,8 @@ struct Seen {
     /// Attack, with what neighbours and artifacts add.
     atk: Vec<Sum>,
     joined: HashMap<(usize, usize), Lit>,
+    /// On the other side's half, with an ability for that.
+    deep: Vec<Lit>,
 }
 
 impl<'a> Game<'a> {
@@ -255,6 +263,12 @@ impl<'a> Game<'a> {
             picks: Vec::new(),
         };
         m.exactly_one([step.idle].into_iter().chain(step.moves.clone()).chain(step.attacks.clone()).chain(step.plays.clone()));
+        for u in (0..units).filter(|&u| self.position.units[u].traits.infiltrates_twice) {
+            // The first of its two rounds can be anywhere, the second only on their half.
+            m.any([!step.moves[u], s.again[u], seen.deep[u]]);
+            m.any([!step.moves[u], !s.moved[u], seen.deep[u]]);
+            m.any([!step.attacks[u], s.again[u], seen.deep[u]]);
+        }
         let nothing = || vec![Sum::default(); units];
         let mut c = Changes {
             damage: nothing(),
@@ -263,6 +277,8 @@ impl<'a> Game<'a> {
             hp: nothing(),
             goes: vec![Vec::new(); units],
             takes_place: Vec::new(),
+            swaps: Vec::new(),
+            stillborn: vec![FALSE; units],
             turns: FALSE,
             room: TRUE,
             blast: vec![Vec::new(); units],
@@ -316,8 +332,18 @@ impl<'a> Game<'a> {
         };
         let own_at = (0..TILES).map(|p| at(p, true)).collect();
         let foe_at = (0..TILES).map(|p| at(p, false)).collect();
-        let mut seen = Seen { own, foe, taken, own_at, foe_at, atk: s.atk.clone(), joined: HashMap::new() };
+        // No unit with Infiltrate changes sides: see Position::check_mixtures().
+        let deep = self.position.units.iter().enumerate().map(|(u, unit)| {
+            if unit.traits.infiltrates == 0 && !unit.traits.infiltrates_twice {
+                return FALSE;
+            }
+            let there = m.or((0..TILES).filter(|&p| is_on_half_of(!unit.mine, p)).map(|p| s.on[u][p]));
+            m.and([there, !s.silenced[u]])
+        });
+        let deep = deep.collect();
+        let mut seen = Seen { own, foe, taken, own_at, foe_at, atk: s.atk.clone(), joined: HashMap::new(), deep };
         for (u, unit) in self.position.units.iter().enumerate() {
+            seen.atk[u] += Sum::from(seen.deep[u]) * unit.traits.infiltrates;
             if unit.traits.bonded || self.position.has(|does| *does == Does::AttackFollowsHealth) {
                 let more = s.hp[u].clone() - unit.base.atk;
                 seen.atk[u] += self.model.when(s.bonded[u], &more);
@@ -501,5 +527,6 @@ fn start(position: &Position) -> State {
         used: std::array::from_fn(|p| position.used_tiles.contains(&p).into()),
         creep: std::array::from_fn(|p| position.creep.contains(&p).into()),
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
+        flash: units[position.general].traits.flash.into(),
     }
 }

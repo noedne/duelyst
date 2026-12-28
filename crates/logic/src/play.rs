@@ -34,6 +34,8 @@ pub struct Seen {
     pub tiles: Vec<Tile>,
     pub creep: Vec<Tile>,
     pub durability: Vec<i64>,
+    /// Whether our next minion is cheaper.
+    pub flash: bool,
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct SeenUnit {
@@ -52,7 +54,7 @@ pub struct SeenUnit {
 
 /// A pair that swaps places is the same either way around.
 fn in_order(rule: &Rule, mut tiles: Vec<Tile>) -> Vec<Tile> {
-    if rule.does().any(|does| *does == Does::SwapWithSource) {
+    if rule.swaps_two() {
         tiles.sort_unstable();
     }
     tiles
@@ -121,7 +123,7 @@ impl Game<'_> {
             Order::Play(id, tiles) => {
                 let kind = self.position.kinds.iter().position(|copies| copies.rule.id == *id).expect("a card that can come to hand");
                 let rule = &self.position.kinds[kind].rule;
-                let is_swap = rule.does().any(|does| *does == Does::SwapWithSource);
+                let is_swap = rule.swaps_two();
                 let mut left = tiles.iter().copied();
                 let mut fixed = vec![step.plays[kind]];
                 if rule.is_unit {
@@ -159,22 +161,25 @@ impl Game<'_> {
             .map(|(u, unit)| {
                 let mine = is(s.mine[u]);
                 let ready = mine && !is(s.attacked[u]) && !is(s.stunned[u]);
+                let at = s.on[u].iter().position(|&lit| is(lit)).expect("a place");
+                let is_deep = !is(s.silenced[u]) && is_on_half_of(!unit.mine, at);
+                let (moves, attacks) = left_to_do(&unit.traits, is(s.moved[u]), is(s.again[u]), is_deep);
                 SeenUnit {
-                    at: s.on[u].iter().position(|&lit| is(lit)).expect("a place"),
+                    at,
                     id: unit.id,
                     mine,
                     atk: s.atk[u].value(values),
                     hp: s.hp[u].value(values),
                     max_hp: s.max_hp[u].value(values),
-                    can_move: ready && !unit.traits.wall && (!is(s.moved[u]) || is(s.again[u])),
-                    can_attack: ready,
+                    can_move: ready && !unit.traits.wall && moves,
+                    can_attack: ready && attacks,
                     given: [
                         is(s.blast[u]),
                         is(s.flying[u]),
                         is(s.bonded[u]),
                         is(s.unafraid[u]),
                         is(s.scholar[u]),
-                        mine && !is(s.attacked[u]) && is(s.again[u]),
+                        mine && !is(s.attacked[u]) && is(s.again[u]) && !(unit.traits.infiltrates_twice && is(s.silenced[u])),
                         mine && is(s.fresh[u]) && !is(s.silenced[u]),
                         is(s.cursed[u]),
                         is(s.stunned[u]),
@@ -192,8 +197,14 @@ impl Game<'_> {
             tiles: sorted(tiles),
             creep: (0..TILES).filter(|&p| is(s.creep[p])).collect(),
             durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
+            flash: is(s.flash),
         })
     }
+}
+/// Whether a unit that hasn't had all of its attacks can still move, and attack. One that can only do so twice on the other
+/// half needs to be there for the second time.
+fn left_to_do(traits: &Traits, moved: bool, again: bool, is_deep: bool) -> (bool, bool) {
+    if traits.infiltrates_twice && !is_deep { (again && !moved, again) } else { (!moved || again, true) }
 }
 fn sorted<T: Ord>(all: impl Iterator<Item = T>) -> Vec<T> {
     let mut all: Vec<T> = all.collect();
@@ -204,6 +215,8 @@ fn sorted<T: Ord>(all: impl Iterator<Item = T>) -> Vec<T> {
 impl Position {
     pub fn seen(&self) -> Seen {
         let units = self.units.iter().filter_map(|unit| {
+            let is_deep = is_on_half_of(!unit.mine, unit.at?);
+            let (moves, attacks) = left_to_do(&unit.traits, unit.moved, unit.again, is_deep);
             Some(SeenUnit {
                 at: unit.at?,
                 id: unit.id,
@@ -211,8 +224,8 @@ impl Position {
                 atk: unit.atk,
                 hp: unit.hp,
                 max_hp: unit.max_hp,
-                can_move: unit.mine && (!unit.moved || unit.again) && !unit.attacked && !unit.traits.stunned && !unit.traits.wall,
-                can_attack: unit.mine && !unit.attacked && !unit.traits.stunned,
+                can_move: unit.mine && moves && !unit.attacked && !unit.traits.stunned && !unit.traits.wall,
+                can_attack: unit.mine && attacks && !unit.attacked && !unit.traits.stunned,
                 given: {
                     let t = &unit.traits;
                     [
@@ -236,6 +249,7 @@ impl Position {
             tiles: sorted(self.mana_tiles.iter().copied()),
             creep: sorted(self.creep.iter().copied()),
             durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
+            flash: self.units[self.general].traits.flash,
         }
     }
 }

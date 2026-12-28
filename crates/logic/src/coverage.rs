@@ -61,7 +61,7 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
                     unit.traits.$name = Traits::default().$name;
                     match stringify!($name) {
                         "rush" if unit.arrives != Arrives::Already => (unit.moved, unit.attacked) = (true, true),
-                        "celerity" => unit.again = false,
+                        "celerity" | "infiltrates_twice" => unit.again = false,
                         "forges_once" => unit.fresh = false,
                         _ => {}
                     }
@@ -71,7 +71,7 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
         )*};
     }
     traits!(provoke ranged frenzy blast flying bonded unafraid trample joined backstab double_to_minions zeal by_attacking
-        by_deaths by_summons mourns forges forges_once rush celerity deadly scholar curse leaves leaves_unit aloof wall chills stunned);
+        by_deaths by_summons infiltrates infiltrates_twice mourns forges forges_once rush celerity deadly scholar curse leaves leaves_unit aloof wall chills stunned);
     macro_rules! artifacts {
         ($($name:ident)*) => {$(
             if position.worn.iter().any(|worn| is_its(worn) && worn.gives.$name != Artifact::default().$name) {
