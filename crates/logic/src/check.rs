@@ -108,7 +108,7 @@ pub fn parts_of(engine: &Engine, start: &GameState, line: &[Command]) -> Known<(
             let Some(stage) = place.checked_sub(usize::from(rule.is_unit)) else { return Ok(None) };
             let Some(Stage { pick: Pick::Unit { .. }, .. }) = rule.stages.get(stage) else { return Ok(first) };
             let Some(on) = sort(tile) else { return Ok(first) };
-            let is_swap = rule.does().any(|does| *does == Does::SwapWithSource);
+            let is_swap = rule.swaps_two();
             match first {
                 _ if !is_swap => add(Part::PlayOn(id, stage, on)),
                 Some(first) => add(Part::Swap(id, first, on)),

@@ -649,6 +649,82 @@ fn a_buff_and_then_a_move_is_the_same() {
     const PLAIN: u32 = 570;
     same_as_the_engine(&small2((8, 4, 20), &[MIST_DRAGON_SEAL], &[(PLAIN, 1, 2, 2), (PLAIN, 2, 7, 3)]), SECOND);
 }
+fn all_the_same(puzzles: Vec<(Puzzle, &'static str)>) {
+    std::thread::scope(|scope| {
+        for (puzzle, cards) in puzzles {
+            scope.spawn(move || same_as_the_engine(&puzzle, cards));
+        }
+    });
+}
+/// More attack on their half of the board, and a second move and attack only there. Theirs have it on our half.
+#[test]
+fn infiltrate_is_the_same() {
+    const RHYNO: u32 = 573;
+    const CLOAKER: u32 = 571;
+    const HEARTH_SISTER: u32 = 583;
+    const SIPHON_ENERGY: u32 = 20440;
+    const INNER_FOCUS: u32 = 20553;
+    const TUSK_BOAR: u32 = 175;
+    const MANA_TILE: u32 = 40001;
+    all_the_same(vec![
+        (small2((8, 4, 20), &[], &[(RHYNO, 1, 4, 2), (TUSK_BOAR, 2, 6, 2)]), SECOND),
+        (small2((7, 2, 20), &[HEARTH_SISTER, SIPHON_ENERGY], &[(RHYNO, 1, 5, 2), (TUSK_BOAR, 2, 6, 3)]), SECOND),
+        (small2((8, 4, 20), &[HEARTH_SISTER, INNER_FOCUS], &[(CLOAKER, 1, 4, 1), (CLOAKER, 2, 3, 2), (RHYNO, 1, 5, 3)]), SECOND),
+        (small2((8, 4, 20), &[HEARTH_SISTER], &[(CLOAKER, 1, 5, 1), (CLOAKER, 2, 2, 3), (MANA_TILE, 0, 1, 1), (MANA_TILE, 0, 1, 3)]), SECOND),
+    ]);
+}
+/// Only Wraithlings of its own side make Black Solus grow.
+#[test]
+fn watching_for_one_card_is_the_same() {
+    const BLACK_SOLUS: u32 = 321;
+    const WRAITHLING: u32 = 315;
+    const TIGER: u32 = 10012;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    let board = [(BLACK_SOLUS, 1, 2, 2), (BLACK_SOLUS, 2, 3, 2)];
+    same_as_the_engine(&small((8, 4, 20), &[WRAITHLING, WRAITHLING, TIGER, EPHEMERAL_SHROUD], &board), FIRST);
+}
+/// The next card from the hand uses it up, whatever it is. A minion with 2 health dies of it, but still does what it does.
+#[test]
+fn flash_reincarnation_is_the_same() {
+    const FLASH_REINCARNATION: u32 = 20112;
+    const OVERLOAD: u32 = 20182;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const SILHOUETTE_TRACER: u32 = 19044;
+    const ADAMANTINE_CLAWS: u32 = 30012;
+    const SUN_BLOOM: u32 = 20064;
+    const DANCING_BLADES: u32 = 10959;
+    const REPULSOR_BEAST: u32 = 10016;
+    const TIGER: u32 = 10012;
+    const MANA_TILE: u32 = 40001;
+    let board = [(TIGER, 2, 2, 2), (TIGER, 1, 3, 2), (MANA_TILE, 0, 1, 1)];
+    let hands: [&[u32]; 5] = [
+        &[FLASH_REINCARNATION, EPHEMERAL_SHROUD, EPHEMERAL_SHROUD],
+        &[FLASH_REINCARNATION, SILHOUETTE_TRACER, ADAMANTINE_CLAWS],
+        &[FLASH_REINCARNATION, SUN_BLOOM, DANCING_BLADES],
+        &[FLASH_REINCARNATION, FLASH_REINCARNATION, REPULSOR_BEAST, TIGER],
+        &[FLASH_REINCARNATION, OVERLOAD, TIGER],
+    ];
+    let mut puzzles: Vec<_> = hands.iter().map(|hand| (small((8, 4, 20), hand, &board), FIRST)).collect();
+    // Our Bloodbound Spell isn't from the hand, and leaves it.
+    let mut puzzle = known("parity/puzzles.json", "BeginnerMagmarChallenge2");
+    puzzle.position.players[1].health = Some(25);
+    puzzles.push((puzzle, FIRST));
+    all_the_same(puzzles);
+}
+#[test]
+fn puzzles_with_four_more_rules_are_won() {
+    if is_missing() {
+        return;
+    }
+    for (file, name, cards) in [
+        ("parity", "BeginnerVetruvianChallenge1", FIRST),
+        ("parity", "BeginnerMagmarChallenge2", FIRST),
+        ("parity", "BeginnerVanarChallenge5", FIRST),
+        ("duelyst2", "BeginnerVanarChallenge5", SECOND),
+    ] {
+        assert_eq!(answer(&known(&format!("{file}/puzzles.json"), name), cards, 0, Luck::None), (Status::Solved, true), "{name}");
+    }
+}
 /// Creep has no card in a position, so it is counted by itself.
 #[test]
 fn creep_is_an_ability_of_a_tile() {

@@ -22,6 +22,11 @@ pub fn at(tile: Tile) -> duelyst_kernel::types::Position {
     let (x, y) = xy(tile);
     duelyst_kernel::types::Position { x, y }
 }
+/// Our half of the board or theirs, without the middle column.
+pub fn is_on_half_of(mine: bool, tile: Tile) -> bool {
+    let middle = COLUMNS / 2;
+    if mine { xy(tile).0 < middle } else { xy(tile).0 > middle }
+}
 fn tile_at(at: duelyst_kernel::types::Position) -> Tile {
     tile(at.x, at.y).expect("a tile on the board")
 }
@@ -141,7 +146,7 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         max_hp: base.hp,
         moved: !traits.rush,
         attacked: !traits.rush,
-        again: traits.celerity,
+        again: traits.celerity || traits.infiltrates_twice,
         fresh: traits.forges_once,
         new: true,
         most_atk: 0,
@@ -153,10 +158,13 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     let ctx = &engine.context;
     let definition = ctx.definition(card.id);
     let mut traits = Traits::default();
+    // What Infiltrate gives is worked out in the same way.
+    let is_infiltrate = |index: u32| card.modifiers.iter().any(|m| m.index == index && m.ty == T::ModifierInfiltrate);
+    let is_from_infiltrate = |m: &duelyst_kernel::types::Modifier| m.parent.is_some_and(is_infiltrate);
     for m in card.modifiers.iter().filter(|m| m.active) {
         // What Zeal gives is worked out from where the unit stands.
         let is_from_zeal = m.ty == T::ModifierDealDamageWatchDrawCard && m.parent.is_some();
-        if m.durability.is_none() && !is_from_zeal {
+        if m.durability.is_none() && !is_from_zeal && !is_from_infiltrate(m) {
             traits.learn(m).map_err(|why| format!("{}: {why}", definition.name))?;
         }
     }
@@ -173,8 +181,10 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     } else {
         2
     };
-    let rounds = if traits.celerity { 2 } else { 1 };
-    if (stats.speed, stats.moves, stats.attacks, usual_reach) != (usual_speed, rounds, rounds, true) {
+    let is_twice = |m: &duelyst_kernel::types::Modifier| m.active && is_from_infiltrate(m) && m.ty == T::ModifierTranscendance;
+    let usual_rounds = if traits.celerity || card.modifiers.iter().any(is_twice) { 2 } else { 1 };
+    let rounds = if traits.celerity || traits.infiltrates_twice { 2 } else { 1 };
+    if (stats.speed, stats.moves, stats.attacks, usual_reach) != (usual_speed, usual_rounds, usual_rounds, true) {
         return Err(format!("{}: unusual stats: {stats:?}", definition.name));
     }
     let banded: i32 = card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierBanded).filter_map(|m| m.buff_of(Stat::Atk)).sum();
@@ -182,12 +192,15 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     let has_backing = state.board_cards().any(|(_, other)| other.kind == Kind::Unit && is_behind(other.at, card));
     let backed = card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierSituationalBuffSelfIfUnitBehind && has_backing);
     let backed: i32 = backed.flat_map(|m| &m.gives).filter_map(|spec| spec.buff_of(Stat::Atk)).sum();
+    let infiltrating = card.modifiers.iter().filter(|m| m.active && is_from_infiltrate(m));
+    let infiltrating: i32 = infiltrating.filter_map(|m| m.buff_of(Stat::Atk)).sum();
     // The aura of an artifact only reaches minions. What a General has like it is counted above.
-    let from_artifact = card.modifiers.iter().filter(|m| m.active && m.from_aura && m.ty == T::Modifier && !card.general);
+    let from_artifact = card.modifiers.iter().filter(|m| m.active && m.from_aura && m.ty == T::Modifier && !card.general && !is_from_infiltrate(m));
     let from_artifact: i32 = from_artifact.filter_map(|m| m.buff_of(Stat::Atk)).sum();
     let ready = !card.exhausted && mine && state.current == me;
     // A move counts as an attack given up, unless it is the first, and an attack as a move. So there are two rounds.
-    let again = traits.celerity && card.attacks_made == 0 && card.moves_made <= 1;
+    // For a unit that can only do so on their half this says how often it has moved and attacked, wherever it stands.
+    let again = rounds == 2 && card.attacks_made == 0 && card.moves_made <= 1;
     let rounds_over = if again { 0 } else { rounds - 1 };
     let once = |m: &&duelyst_kernel::types::Modifier| m.active && m.ty == T::PlayerModifierManaModifierOncePerTurn && !m.triggered;
     let fresh = traits.forges_once && mine && state.general(me).modifiers.iter().any(|m| once(&m));
@@ -202,7 +215,7 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         arrives: Arrives::Already,
         at: Some(tile_at(card.at)),
         mine,
-        atk: (stats.atk - banded - worn - backed - from_artifact - if traits.bonded { stats.hp - definition.atk } else { 0 }).into(),
+        atk: (stats.atk - banded - worn - backed - from_artifact - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 }).into(),
         hp: stats.hp.into(),
         max_hp: stats.max_hp.into(),
         // The enemy's can only become ours too tired to do anything.
@@ -261,7 +274,12 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         let card = state.card(card);
         let kind = place_of(&mut kinds, card.id)?;
         let rule = &kinds[kind].rule;
-        let discount = if rule.is_spell() { (forges + fresh).min(rule.cost as i32) } else { 0 };
+        let flash = if units.iter().any(|unit| unit.mine && unit.traits.flash) { FLASH } else { 0 };
+        let discount = match () {
+            () if rule.is_spell() => (forges + fresh).min(rule.cost as i32),
+            () if rule.is_unit => flash.min(rule.cost) as i32,
+            () => 0,
+        };
         if i64::from(cost_of(ctx, card) + discount) != rule.cost {
             return Err(format!("{}: a changed cost", rule.name));
         }
@@ -484,6 +502,10 @@ impl Position {
     pub fn has(&self, wanted: impl Fn(&Does) -> bool) -> bool {
         self.does().any(|(_, does)| wanted(does))
     }
+    /// Whether a minion can come cheaper and hurt.
+    pub fn can_flash(&self) -> bool {
+        self.units[self.general].traits.flash || self.has(|does| *does == Does::Flash)
+    }
     /// Whether a unit can be silenced.
     fn silences(&self) -> bool {
         self.has(|does| *does == Does::Silence) || self.dispels()
@@ -514,14 +536,16 @@ impl Position {
         for unit in &mut self.units {
             let t = &unit.traits;
             let grows = |part: fn(&Buff) -> i64| {
-                (1 + readies) * (1 + i64::from(t.celerity)) * part(&t.by_attacking) + others * part(&t.by_deaths) + summons * part(&t.by_summons)
+                (1 + readies) * (1 + i64::from(t.celerity || t.infiltrates_twice)) * part(&t.by_attacking)
+                    + others * part(&t.by_deaths)
+                    + summons * part(&t.by_summons)
             };
             unit.most_atk = unit.atk.max(unit.base.atk) + given.atk + grows(|buff| buff.atk);
             let grown = given.hp + grows(|buff| buff.hp);
             unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
             unit.most_atk += added * unit.most_hp;
             if equal {
-                unit.most_hp = unit.most_hp.max(unit.most_atk + t.zeal + banners + grown);
+                unit.most_hp = unit.most_hp.max(unit.most_atk + t.zeal + t.infiltrates + banners + grown);
             }
         }
     }
@@ -623,6 +647,29 @@ impl Position {
         if self.worn.iter().any(|worn| worn.gives.leads) && (mine(|t| t.provoke) || exchange || !self.mana_tiles.is_empty() || all(|t| t.restless)) {
             return refuse("a unit that follows our General, with something that hasn't been tried");
         }
+        if (exchange || copies) && all(|t| t.infiltrates > 0 || t.infiltrates_twice) {
+            return refuse("Infiltrate, with copies or units that change sides");
+        }
+        if all(|t| t.infiltrates_twice && t.celerity) {
+            return refuse("Infiltrate with Celerity");
+        }
+        if self.can_flash() {
+            if copies {
+                return refuse("a cheaper minion that is hurt, with copies");
+            }
+            // It dies as it arrives.
+            let is_frail = |unit: &&Unit| matches!(unit.arrives, Arrives::Played { .. }) && unit.base.hp <= FLASH;
+            let does_more = |unit: &Unit| {
+                let t = &unit.traits;
+                let swaps = self.kinds.iter().any(|copies| copies.rule.id == unit.id && copies.rule.does().any(|does| *does == Does::SwapWithSource));
+                t.leaves.is_some() || t.leaves_unit.is_some() || t.curse > 0 || swaps
+            };
+            let watches = |t: &Traits| t.mourns > 0 || t.by_deaths != Buff::default() || t.by_summons != Buff::default();
+            let mut frail = self.units.iter().filter(is_frail).peekable();
+            if frail.peek().is_some() && all(watches) || frail.any(does_more) {
+                return refuse("a minion that dies as it arrives, with something that hasn't been tried");
+            }
+        }
         const MOST_WORN: usize = 3; // the next takes the place of the oldest
         if self.worn.len() > MOST_WORN {
             return refuse("too many artifacts");
@@ -712,13 +759,15 @@ impl Position {
         let mut costs: Vec<i64> = self.kinds.iter().flat_map(|copies| std::iter::repeat_n(cost(copies), copies.most as usize)).collect();
         costs.sort_unstable();
         let once = self.units.iter().filter(|unit| unit.traits.forges_once && unit.mine).count() as i64;
-        let mut mana = self.mana + self.mana_tiles.len() as i64 + once;
+        let flashes: i64 = self.does().filter(|(_, does)| **does == Does::Flash).map(|(copies, _)| copies.most).sum();
+        let flashes = flashes + i64::from(self.units[self.general].traits.flash);
+        let mut mana = self.mana + self.mana_tiles.len() as i64 + once + flashes * FLASH;
         let cards = costs.into_iter().take_while(|cost| {
             mana -= cost;
             mana >= 0
         });
         let cards = cards.count();
-        let rounds = if self.any_unit(|unit| unit.traits.celerity) { 2 } else { 1 };
+        let rounds = if self.any_unit(|unit| unit.traits.celerity || unit.traits.infiltrates_twice) { 2 } else { 1 };
         let readies = self.does().filter(|(_, does)| **does == Does::Ready).map(|(copies, _)| 2 * rounds * copies.most as usize).sum::<usize>();
         // Whoever has Rush is ready as soon as it changes sides.
         let rushing = self.units.iter().filter(|unit| unit.traits.rush && !unit.general).count();
