@@ -1530,6 +1530,16 @@ fn a_unit_that_hurts_ice_by_an_ability_is_stunned() {
     puzzle.position.players[0].health = Some(5);
     same_as_the_engine(&puzzle, SECOND);
 }
+/// A mana tile that has been used stays on the board, but there is no more mana for a second Reaper of the Nine Moons.
+#[test]
+fn a_used_mana_tile_pays_for_nothing() {
+    const REAPER_OF_THE_NINE_MOONS: u32 = 379;
+    const HAILSTONE_PRISON: u32 = 20505;
+    let mut puzzle = small2((8, 4, 20), &[REAPER_OF_THE_NINE_MOONS, HAILSTONE_PRISON], &[(TIGER2, 1, 2, 2)]);
+    puzzle.position.players[0].mana = 6;
+    puzzle.position.board.push(serde_json::from_value(json!({"id": 40001, "at": {"x": 3, "y": 2}})).unwrap());
+    same_as_the_engine(&puzzle, SECOND);
+}
 /// What hasn't been tried together is refused from the start, also if a card, another unit or a change of sides brings it later.
 #[test]
 fn what_comes_later_is_refused_from_the_start() {
