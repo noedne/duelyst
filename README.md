@@ -242,6 +242,7 @@ its proofs say so where that is possible.
     target/release/logic check my-puzzle.json out/duelyst2.json --line="play 0 2,2; move 2,1 4,1; attack 4,1 5,2"
     target/release/logic compare my-puzzle.json out/duelyst2.json   # whether its rules are the engine's, on random lines
     target/release/logic random out/duelyst2.json --with=20407      # the same on random positions, with this card in each
+    target/release/logic lines out/duelyst2.json                    # whether long lines and known wins fit in its model
     target/release/logic card out/duelyst2.json "Tusk Boar"         # whether a card is taken, is the same, and has been tested enough
 
 `check` is for puzzles you make. It takes your solution apart into what it does (a card, on whom, who attacks whom, who moves), and for each
@@ -250,7 +251,8 @@ part finds a win without it or proves that it is needed. So it shows shortcuts, 
 The rules are written a second time in `rules.rs`, so they can be wrong. `compare` plays random lines, and at each position compares every legal
 command and all that can come of it. Run it on a new position before trusting a proof. `random` does the same on positions made of
 every card that is accepted. Run it after each change to the rules, with and without the card in question: cards that seldom meet are only
-found with it. The crate's tests do a little of both, but do nothing if OR-Tools is missing.
+found with it. Neither shows whether the model has room for all that can be done in a turn. `lines` plays lines for as long as they go on, and
+has the usual solver find wins, and sees that the model allows each of them. The crate's tests do a little of all three, but do nothing if OR-Tools is missing.
 
 ## Adding a card
 

@@ -1,7 +1,7 @@
 //! Random positions made of every card that the model accepts, to compare it with the engine. Puzzles only bring together
 //! the cards that somebody thought of, and rules can be wrong for the rest.
 
-use crate::cards::{Does, Pick, rule_of};
+use crate::cards::{Does, Gambit, Pick, Traits, rule_of, traits_of};
 use crate::compare::{Tally, random_lines};
 use crate::coverage::Measure;
 use crate::position::{Position, TILES, Tile, xy};
@@ -38,7 +38,33 @@ pub struct Accepted {
     aims: BTreeMap<u32, u32>,
     /// Those that silence something.
     silences: Vec<u32>,
+    /// Those that change how much can be done in a turn.
+    busy: Vec<u32>,
     pub count: usize,
+}
+
+/// Whether a card changes how much can be done: it makes others cheaper, brings cards back, or lets units act again.
+fn is_busy(engine: &Engine, id: u32) -> bool {
+    let acts = |t: Traits| {
+        t.forges || t.forges_times > 0 || t.cheapens || t.flash || t.thrift || t.celerity || t.infiltrates_twice || t.spurs || t.returns.is_some()
+    };
+    let does = |does: &Does| {
+        matches!(
+            does,
+            Does::Ready
+                | Does::ReturnToHand
+                | Does::Flash
+                | Does::Thrift { .. }
+                | Does::Exchange
+                | Does::Transform(_)
+                | Does::Take(_)
+                | Does::StealHand
+                | Does::Scholar
+        )
+    };
+    let card = engine.context.definition(id);
+    card.kind == Kind::Unit && traits_of(card).is_ok_and(acts)
+        || rule_of(&engine.context, id).is_ok_and(|rule| rule.does().any(does) || rule.gambit == Some(Gambit::RetrieveSpell))
 }
 
 pub struct Random(u64);
@@ -61,7 +87,7 @@ impl Random {
     }
 }
 
-fn at(tile: Tile) -> Value {
+pub(crate) fn at(tile: Tile) -> Value {
     let (x, y) = xy(tile);
     json!({"x": x, "y": y})
 }
@@ -74,7 +100,7 @@ fn general(id: u32, tile: Tile, health: i32) -> Value {
 fn puzzle(players: [Value; 2], board: Vec<Value>) -> Value {
     json!({"name": "random", "position": {"players": players, "board": board}})
 }
-fn start_of(engine: &Engine, puzzle: &Value) -> Result<GameState, String> {
+pub(crate) fn puzzle_start(engine: &Engine, puzzle: &Value) -> Result<GameState, String> {
     let puzzle: Puzzle = serde_json::from_value(puzzle.clone()).map_err(|why| why.to_string())?;
     engine.create_position(&puzzle.position, None)
 }
@@ -97,7 +123,7 @@ fn alone(engine: &Engine, (us, them): (u32, u32), hand: &[u32], board: Vec<Value
     let mut me = general(us, 0, 20);
     me["hand"] = json!(hand);
     me["spellReady"] = json!(spell);
-    Position::read(engine, &start_of(engine, &puzzle([me, general(them, TILES - 1, 20)], board))?)
+    Position::read(engine, &puzzle_start(engine, &puzzle([me, general(them, TILES - 1, 20)], board))?)
 }
 
 impl Accepted {
@@ -149,7 +175,7 @@ impl Accepted {
         let worn = |id: u32| {
             let mut enemy = general(them, TILES - 1, 20);
             enemy["artifacts"] = json!([{"id": id, "durability": 3}]);
-            let start = start_of(engine, &puzzle([general(us, 0, 20), enemy], Vec::new()));
+            let start = puzzle_start(engine, &puzzle([general(us, 0, 20), enemy], Vec::new()));
             start.is_ok_and(|start| Position::read(engine, &start).is_ok())
         };
         let aim = |id: u32| {
@@ -162,8 +188,10 @@ impl Accepted {
         let their_artifacts = all.filter(|&id| rule_of(&engine.context, id).is_ok() && worn(id)).collect();
         let steals = by[2].get("").into_iter().flatten().copied();
         let steals = steals.filter(|&id| rule_of(&engine.context, id).is_ok_and(|rule| rule.does().any(|does| *does == Does::StealHand))).collect();
+        let all: BTreeSet<u32> = by[0].values().chain(by[2].values()).flatten().copied().collect();
+        let busy = all.into_iter().filter(|&id| is_busy(engine, id)).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { artifacts, their_artifacts, steals, aims, silences, generals, spells, ours, theirs, in_hand, creep, count })
+        Ok(Accepted { artifacts, their_artifacts, steals, aims, silences, busy, generals, spells, ours, theirs, in_hand, creep, count })
     }
 
     /// A card by itself in each place where it can be, or why the model doesn't take it there.
@@ -182,6 +210,11 @@ impl Accepted {
             places.push(("on theirs", alone(engine, generals, &[], vec![unit(id, 2, MIDDLE)], false)));
         }
         places
+    }
+
+    /// One of the cards that change how much can be done in a turn, if there are any.
+    pub(crate) fn busy_card(&self, random: &mut Random) -> Option<u32> {
+        (!self.busy.is_empty()).then(|| *random.one(&self.busy))
     }
 
     /// Whether a card is one of them, in hand or on the board.
@@ -290,7 +323,7 @@ pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, se
     compare_puzzle(engine, accepted.position(&mut Random::new(seed), wanted), seed, measure)
 }
 fn compare_puzzle(engine: &Engine, puzzle: Value, seed: u64, measure: Measure) -> Outcome {
-    let start = match start_of(engine, &puzzle) {
+    let start = match puzzle_start(engine, &puzzle) {
         Ok(start) => start,
         Err(why) => return Outcome::Different(puzzle, format!("the engine refuses the position: {why}")),
     };

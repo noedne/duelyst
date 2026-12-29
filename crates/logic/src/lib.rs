@@ -6,6 +6,7 @@ pub mod check;
 pub mod compare;
 pub mod coverage;
 pub mod cpsat;
+pub mod lines;
 pub mod model;
 pub mod play;
 pub mod position;

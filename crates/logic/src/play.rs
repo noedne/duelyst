@@ -372,6 +372,15 @@ pub fn outcome_of(engine: &Engine, state: &GameState) -> Known<Outcome> {
     Position::read(engine, state).map(|position| Outcome::Goes(position.seen()))
 }
 
+/// Whether it makes no difference where it is played.
+fn is_free(rule: &Rule) -> bool {
+    rule.artifact.is_some() || matches!(rule.stages.first(), Some(Stage { pick: Pick::Anywhere, .. }))
+}
+/// The tile that it is played on, if that matters.
+fn first_tile(rule: &Rule, tile: Tile) -> Vec<Tile> {
+    if is_free(rule) && !rule.is_unit { Vec::new() } else { vec![tile] }
+}
+
 /// Each order that is possible, with the states that it can lead to. The end of the turn only if it is wanted: when chance
 /// decides much there, it can lead to millions.
 pub fn orders(engine: &Engine, state: &GameState, with_end: bool) -> Known<BTreeMap<Order, Vec<GameState>>> {
@@ -392,8 +401,8 @@ pub fn orders(engine: &Engine, state: &GameState, with_end: bool) -> Known<BTree
                 let card = if let Command::Play { hand, .. } = command { us.hand[hand] } else { us.spell };
                 let card = card.expect("a card to play");
                 let rule = rule_of(&engine.context, state.card(card).id)?;
-                let is_free = rule.artifact.is_some() || matches!(rule.stages.first(), Some(Stage { pick: Pick::Anywhere, .. }));
-                let tiles = if is_free && !rule.is_unit { Vec::new() } else { vec![on(at)] };
+                let is_free = is_free(&rule);
+                let tiles = first_tile(&rule, on(at));
                 let mut order = Order::Play(rule.id, in_order(&rule, tiles.clone()));
                 if !all.contains_key(&order) || !rule.stages.is_empty() && !is_free {
                     for after in results(engine, state, &command) {
@@ -454,6 +463,34 @@ pub fn commands(engine: &Engine, state: &GameState, order: &Order) -> Option<Vec
             [first].into_iter().chain(tiles.map(|tile| Command::Followup { at: at(tile) })).collect()
         }
     })
+}
+
+/// The steps that a line of commands takes. It can't depend on chance.
+pub fn orders_of(engine: &Engine, start: &GameState, line: &[Command]) -> Known<Vec<Order>> {
+    let mut all: Vec<Order> = Vec::new();
+    let mut state = start.clone();
+    for command in line {
+        let us = state.player(state.current);
+        match command {
+            Command::Move { from, to } => all.push(Order::Move(on(*from), on(*to))),
+            Command::Attack { from, to } => all.push(Order::Attack(on(*from), on(*to))),
+            Command::Play { at, .. } | Command::Spell { at } => {
+                let card = if let Command::Play { hand, .. } = command { us.hand[*hand] } else { us.spell };
+                let rule = rule_of(&engine.context, state.card(card.ok_or("no card to play")?).id)?;
+                all.push(Order::Play(rule.id, first_tile(&rule, on(*at))));
+            }
+            Command::Followup { at } => match all.last_mut() {
+                Some(Order::Play(id, tiles)) => {
+                    tiles.push(on(*at));
+                    *tiles = in_order(&rule_of(&engine.context, *id)?, std::mem::take(tiles));
+                }
+                _ => return Err("a choice without a card".into()),
+            },
+            other => return Err(format!("{other:?} in a line")),
+        }
+        state = engine.step_legal(&state, command, None).0;
+    }
+    Ok(all)
 }
 
 /// Plays a line in the engine. True if it wins whatever is drawn.

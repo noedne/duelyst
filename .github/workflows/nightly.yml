@@ -1,7 +1,7 @@
 # 1,500 themed games a night, in about 35 minutes. The seeds come from the date, so no two nights share one.
 # A difference opens an issue, unless one is already open for that theme. So does a crash.
 # The logic solver's rules are compared with the Rust engine as well, on random positions
-# of each list of cards, for ten minutes.
+# of each list of cards, for ten minutes. So long it also looks whether whole lines and known wins fit in its model.
 name: Nightly themed games
 on:
   schedule:
@@ -51,6 +51,7 @@ jobs:
       fail-fast: false
       matrix:
         cards: [cards, duelyst2]
+        what: [random, lines]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -59,13 +60,13 @@ jobs:
       - uses: ./.github/actions/ortools
       - run: node scripts/export-cards.ts && node scripts/export-cards.ts --duelyst2
       - run: cargo build --release -p duelyst-logic
-      - name: Compare random positions
+      - name: Compare
         id: compare
         timeout-minutes: 20 # less than the job's, so that taking too long is reported too
         shell: bash # stops at a failure anywhere in a pipe, unlike the default
         run: |
           seed=$(( $(date -u +%s) / 86400 )) # each has room for a million positions
-          command="target/release/logic random out/${{ matrix.cards }}.json --seconds=600 --threads=$(nproc) --seed=$seed"
+          command="target/release/logic ${{ matrix.what }} out/${{ matrix.cards }}.json --seconds=600 --threads=$(nproc) --seed=$seed"
           echo "command=$command" >> "$GITHUB_OUTPUT"
           $command 2>&1 | tee out/logic.log
       - name: Describe what happened
@@ -77,9 +78,9 @@ jobs:
           CARDS: out/${{ matrix.cards }}.json
         run: |
           {
-            echo "The logic solver's rules differ from the engine, or the comparison crashed, in [the nightly run]($RUN_URL). Until this is fixed, don't trust its proofs that there is no win."
+            echo "The logic solver's rules differ from the engine, or it has no room for a line that is possible, or the comparison crashed, in [the nightly run]($RUN_URL). Until this is fixed, don't trust its proofs that there is no win."
             echo
-            echo "Save a position below as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. The same positions again, in the same order. A slower machine needs more seconds to get as far:"
+            echo "Below each position is what is wrong. If that is a difference on a line, save the position as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. The same positions again, in the same order. A slower machine needs more seconds to get as far:"
             echo
             echo '```'
             echo "$COMMAND"
@@ -87,13 +88,13 @@ jobs:
             echo
             echo '```'
             # Positions whole, so that they can be used, and the start of what differs.
-            awk '/^refused: /{next} /^[{]"name"/{print; next} {print substr($0, 1, 400)}' out/logic.log | head -c 50000
+            awk '/^refused: /{next} /^[{]"name"/{print; next} {print substr($0, 1, 1000)}' out/logic.log | head -c 50000
             echo '```'
           } > out/issue.md
       - uses: ./.github/actions/issue
         if: failure() && steps.issue.outcome == 'success'
         with:
-          title: "The logic solver differs from the engine: ${{ matrix.cards }}"
+          title: "The logic solver differs from the engine: ${{ matrix.what }}, ${{ matrix.cards }}"
           body-file: out/issue.md
           label: logic
           label-description: The logic solver's rules differ from the engine
