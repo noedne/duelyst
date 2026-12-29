@@ -51,6 +51,7 @@ pub struct Ruleset {
     pub fatigue_damage: i32,
     pub true_fatigue: bool,
     pub max_artifacts: usize,
+    pub broken_artifacts_count: bool,
     pub latest_death_first: bool,
     pub artifact_durability: i32,
     pub mana_tiles: Vec<Position>,

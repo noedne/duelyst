@@ -4,7 +4,7 @@
 import type { Action, ActionType, Card, Position, PlayerIndex } from './types.ts';
 import type { Resolver } from './resolver.ts';
 import {
-  allTiles, availableMana, baseSpellOf, boardCards, cardAt, definitionOf, generalOf, has, isActive, manaCrystals, must, onBoard, statsOf, wornArtifacts,
+  allTiles, availableMana, baseSpellOf, boardCards, cardAt, definitionOf, destructibleArtifacts, generalOf, has, isActive, manaCrystals, must, onBoard, statsOf, wornArtifacts,
   opponentOf,
 } from './queries.ts';
 import { damageOf } from './behaviour.ts';
@@ -317,7 +317,7 @@ export const EXECUTE: Record<ActionType, (r: Resolver, action: Action) => void> 
   RemoveRandomArtifactAction(r, action) {
     if (action.target === null) return;
     const general = targetOf(r, action);
-    const worn = wornArtifacts(r.state, general);
+    const worn = destructibleArtifacts(r.ctx, r.state, general);
     if (worn.length === 0) return;
     for (const modifier of [...worn[r.randomInt(worn.length)]!].reverse()) removeModifier(r, general, modifier);
   },

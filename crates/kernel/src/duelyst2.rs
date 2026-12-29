@@ -1201,7 +1201,7 @@ fn odd_ones(table: &mut Table) {
     // Eternity Sage
     let sage = dying_wish(|r, card, _, _| {
         let general = r.my_general(card);
-        if !worn_artifacts(&r.state, r.card(general)).is_empty() && !is_blocked(r, r.at(card)) {
+        if !destructible_artifacts(r.ctx, &r.state, r.card(general)).is_empty() && !is_blocked(r, r.at(card)) {
             r.submit(act(A::RemoveRandomArtifactAction).on(general));
             let with = identity_of(r, card);
             r.submit(act(A::PlayCardSilentlyAction).by(r.owner(card)).from(card).to(r.at(card)).summon(r.card(card).id).with(with));

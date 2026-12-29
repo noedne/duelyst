@@ -326,7 +326,7 @@ pub fn execute(r: &mut R, action: Act) {
         }
         A::RemoveRandomArtifactAction => {
             let Some(general) = target else { return };
-            let worn = worn_artifacts(&r.state, r.card(general));
+            let worn = destructible_artifacts(r.ctx, &r.state, r.card(general));
             if !worn.is_empty() {
                 for &modifier in worn[r.random_int(worn.len())].1.iter().rev() {
                     remove_modifier(r, general, modifier);

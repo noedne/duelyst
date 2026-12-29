@@ -691,6 +691,15 @@ pub fn worn_artifacts(state: &GameState, general: &Card) -> Vec<(Option<Ix>, Vec
     worn
 }
 
+/// Those that something can destroy at random.
+pub fn destructible_artifacts(ctx: &Context, state: &GameState, general: &Card) -> Vec<(Option<Ix>, Vec<u32>)> {
+    let mut worn = worn_artifacts(state, general);
+    if !ctx.rules.broken_artifacts_count {
+        worn.retain(|(_, given)| general.modifiers.iter().any(|m| given.contains(&m.index) && m.durability.is_some_and(|left| left > 0)));
+    }
+    worn
+}
+
 /// A player's dead minions, latest turn first, with any that have died in a step not yet over.
 pub fn fallen_minions(ctx: &Context, state: &GameState, player: Player, step: Option<(i32, Vec<Ix>)>) -> Vec<Ix> {
     let mut turns = state.fallen.clone();
