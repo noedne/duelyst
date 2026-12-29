@@ -317,6 +317,10 @@ impl Game<'_> {
             let harmless = m.and([step.attacks[general], s.unafraid[v]]);
             let spared = if position.units[v].general { spares } else { FALSE };
             hurts[v] = m.and([hit.struck[v], !harmless, !spared, !s.immune[v]]);
+            if v == position.enemy && s.shield != FALSE {
+                let is = m.and([hit.struck[v], spared]);
+                c.blocked = m.or([c.blocked, is]);
+            }
             c.damage[v] += m.when(hurts[v], &blow);
             if !position.units[v].general {
                 let twice = m.and([hurts[v], doubles]);

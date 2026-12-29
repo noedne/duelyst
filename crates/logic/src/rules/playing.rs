@@ -154,7 +154,8 @@ impl Game<'_> {
             let spared = m.and([casts, s.warded[u], !hush]);
             if u == self.position.enemy && s.shield != FALSE {
                 let hits = m.is_at_least(&c.damage[u], 1);
-                c.blocked = m.and([spared, hits]);
+                let is = m.and([spared, hits]);
+                c.blocked = m.or([c.blocked, is]);
             }
             c.damage[u] = m.when(!spared, &c.damage[u]);
         }

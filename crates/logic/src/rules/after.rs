@@ -458,7 +458,9 @@ impl Game<'_> {
                 .collect()
         };
         for (u, v, near) in bursts {
-            damage[v] += Sum::from(m.and([died[u], near])) * position.curse;
+            // It is the damage of the unit itself.
+            let spared = if position.units[v].general { harmless(m, s, c, u) } else { FALSE };
+            damage[v] += Sum::from(m.and([died[u], near, !spared])) * position.curse;
         }
         let silenced: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied().chain([s.silenced[u]]))).collect();
         // Shadow Creep where a unit dies that leaves it.

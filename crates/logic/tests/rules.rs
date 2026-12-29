@@ -1446,6 +1446,32 @@ fn blocked_damage_uses_up_what_an_artifact_absorbs() {
     puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": ARCLYTE_REGALIA, "durability": 3}])).unwrap();
     same_as_the_engine(&puzzle, SECOND);
 }
+/// So does an attack by a minion that does no damage to Generals, because of Vindicator or Assassination Protocol.
+#[test]
+fn a_harmless_attack_uses_up_what_an_artifact_absorbs() {
+    const ARCLYTE_REGALIA: u32 = 30103;
+    const VINDICATOR: u32 = 475;
+    const ASSASSINATION_PROTOCOL: u32 = 20429;
+    let with = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small2((3, 2, 9), hand, board);
+        puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": ARCLYTE_REGALIA, "durability": 3}])).unwrap();
+        puzzle
+    };
+    all_the_same(vec![
+        (with(&[REAPER], &[(VINDICATOR, 1, 2, 3)]), SECOND),
+        (with(&[ASSASSINATION_PROTOCOL], &[(TIGER2, 1, 2, 2), (TIGER2, 1, 2, 3)]), SECOND),
+    ]);
+}
+/// The curse of such a minion is its own damage, so it doesn't hurt our General either, but it does hurt our minions.
+#[test]
+fn a_harmless_minion_with_a_curse_spares_our_general() {
+    const VINDICATOR: u32 = 475;
+    const GRASP_OF_AGONY: u32 = 20469;
+    const TUSK_BOAR: u32 = 175;
+    let mut puzzle = small2((8, 4, 20), &[TIGER2, GRASP_OF_AGONY], &[(VINDICATOR, 1, 2, 2), (TUSK_BOAR, 2, 3, 2)]);
+    puzzle.position.players[0].health = Some(3);
+    same_as_the_engine(&puzzle, SECOND);
+}
 /// The new minion can take the last tile that our General could go to. Then it stays where it is, and the card can be played.
 #[test]
 fn a_minion_on_the_last_free_tile_leaves_no_room() {

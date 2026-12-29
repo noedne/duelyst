@@ -1305,8 +1305,7 @@ impl Position {
         if absorbing > 0 {
             // It isn't known whether these do anything if no damage is left.
             let by_damage = self.worn.iter().any(|worn| worn.gives.spawns.is_some() || worn.gives.weakens);
-            let by_damage =
-                by_damage || self.has(|does| matches!(does, Does::Scholar | Does::Harmless)) || mine(|t| t.scholar || t.harmless || t.trample);
+            let by_damage = by_damage || self.has(|does| *does == Does::Scholar) || mine(|t| t.scholar || t.trample);
             if absorbing > 1 || by_damage || theirs(|t| t.immune) || self.has(|does| *does == Does::Immune) {
                 return refuse("damage that is absorbed, with something that hasn't been tried");
             }
