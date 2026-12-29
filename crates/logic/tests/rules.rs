@@ -7,10 +7,11 @@ use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
 use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
+use duelyst_logic::lines;
 use duelyst_logic::model::Model;
 use duelyst_logic::play::{Order, orders, wins};
 use duelyst_logic::position::Position;
-use duelyst_logic::random::{Accepted, Outcome, compare_one};
+use duelyst_logic::random::{Accepted, Outcome, Random, compare_one};
 use duelyst_logic::rules::{Game, Luck};
 use duelyst_solver::{Puzzle, challenge_engine, read_puzzles, use_challenge_rules};
 use serde_json::json;
@@ -197,6 +198,53 @@ fn random_positions_are_the_same() {
             });
         }
     });
+}
+/// Whole lines, long ones and wins that the usual solver finds: the model has to have room for them, or it could say that there is no
+/// win where there is one. `logic lines` looks at more.
+#[test]
+fn whole_lines_fit() {
+    if is_missing() {
+        return;
+    }
+    const EVIL_TWIN: u32 = 260000; // makes our spells cheaper, and so does another one
+    const HAILSTONE_PRISON: u32 = 20505; // brings a unit back to the hand
+    std::thread::scope(|scope| {
+        for (list, wanted, seeds) in [(FIRST, None, 40), (SECOND, None, 40), (SECOND, Some(EVIL_TWIN), 20), (SECOND, Some(HAILSTONE_PRISON), 20)] {
+            scope.spawn(move || {
+                let cards = read(list);
+                let mut engine = Engine::from_json(&cards).unwrap();
+                use_challenge_rules(&mut engine);
+                let accepted = Accepted::read(&engine, &cards).unwrap();
+                let mut all = lines::Tally::default();
+                for seed in 0..seeds {
+                    if let lines::Outcome::Tried(puzzle, tally) = lines::try_one(&engine, &accepted, wanted, seed) {
+                        assert!(tally.wrong.is_empty(), "{puzzle}\n{}", tally.wrong.join("\n"));
+                        all.add(tally);
+                    }
+                }
+                assert!(all.given > 5 && all.won > 0, "only {} lines and {} wins", all.given, all.won);
+            });
+        }
+    });
+}
+/// As much as there can be: spells that two of ours make free, and a minion that comes back to the hand and is played again.
+#[test]
+fn lines_with_all_that_can_be_done_fit() {
+    if is_missing() {
+        return;
+    }
+    const EVIL_TWIN: u32 = 260000;
+    const PHOENIX_FIRE: u32 = 20423; // costs 2
+    const PORTAL_GUARDIAN: u32 = 278; // costs 3
+    let mut free = small2((8, 4, 20), &[PHOENIX_FIRE; 4], &[(EVIL_TWIN, 1, 0, 0), (EVIL_TWIN, 1, 0, 4)]);
+    free.position.players[0].mana = 2;
+    let mut back = small2((8, 4, 20), &[HAILSTONE], &[(PORTAL_GUARDIAN, 1, 2, 2)]);
+    back.position.players[0].mana = 5;
+    for puzzle in [free, back] {
+        let (engine, start) = set_up(&puzzle, SECOND);
+        let tally = lines::look_at(&engine, &start, &mut Random::new(1)).unwrap();
+        assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
+    }
 }
 /// Tusk Boar goes back to the hand as our next turn starts, and Rage Reactor hurts us then.
 #[test]

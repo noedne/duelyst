@@ -1384,6 +1384,10 @@ impl Position {
 
     /// Enough steps for everything that can be done: each card that there is mana for, and a move and an attack for each unit.
     pub fn most_steps(&self) -> usize {
+        self.most_cards() + self.most_actions()
+    }
+    /// How many cards there can be mana for.
+    pub fn most_cards(&self) -> usize {
         let forges = self.units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i64;
         let cheapening = self.cheapening();
         let cost = |copies: &Copies| match copies.rule.is_unit {
@@ -1402,7 +1406,10 @@ impl Position {
             mana -= cost;
             mana >= 0
         });
-        let cards = cards.count();
+        cards.count()
+    }
+    /// How many moves and attacks there can be.
+    pub fn most_actions(&self) -> usize {
         let rounds = if self.any_unit(|unit| unit.traits.celerity || unit.traits.infiltrates_twice) { 2 } else { 1 };
         // For one unit, or for all of ours.
         let readied =
@@ -1418,8 +1425,7 @@ impl Position {
         let readies = readies + 2 * rushing * exchanges;
         // A wall that is transformed can move.
         let transforms = self.does().filter(|(_, does)| matches!(does, Does::Transform(_))).map(|(copies, _)| copies.most as usize).sum::<usize>();
-        cards
-            + readies
+        readies
             + 2 * transforms
             + 2 * rounds * self.units.iter().filter(|unit| unit.mine && unit.traits.spurs).count()
             + self

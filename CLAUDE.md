@@ -76,6 +76,8 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
 6. Plant mistakes in the new rule, one at a time, and see that a test fails for each. Take them out again.
 7. `logic random <cards>` for both `out/cards.json` and `out/duelyst2.json`, with `--with=<card>` and without, and with several values of `--seed`.
    One seed isn't enough: another has found older mistakes several times. A difference is printed as a puzzle for `logic compare`.
+8. `logic lines <cards>` for both, in the same way, above all if the card lets a player do more in a turn. Those comparisons don't show whether
+   `most_steps()` and the number of copies of each card are high enough. This does.
 
 ## Where things are
 
@@ -108,7 +110,7 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
 - `crates/logic` finds a win this turn, or proves that there is none, with constraints for OR-Tools' CP-SAT. `cards.rs` reads card data as rules,
   `position.rs` a position with all that can still come, and decides what is refused. `rules.rs` and `rules/` are the rules, `model.rs` what they
   are written with, and `cpsat.rs` calls the library. `play.rs` turns a solution into commands and back. `compare.rs` and `random.rs` compare the rules
-  with the engine, `coverage.rs` counts which abilities took effect, and `check.rs` asks which parts of a line are needed.
+  with the engine, `lines.rs` looks whether whole lines fit in the model, `coverage.rs` counts which abilities took effect, and `check.rs` asks which parts of a line are needed.
 - `.github/workflows` runs `npm test` and `npm run test:rust` on each push, themed games and the logic solver's random positions each night, and
   mutations each week.
 

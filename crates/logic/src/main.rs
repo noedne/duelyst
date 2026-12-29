@@ -11,6 +11,8 @@
 //!     --seconds=40 --threads=10 --seed=1
 //!     --with=20381                            with this card in each of them, after a change to its rule
 //!     --coverage                              also how often each ability took effect; takes several times as long
+//! `logic lines <cards.json>`                   whether the model has room for whole lines, long ones and wins of the usual solver
+//!     --seconds=40 --threads=10 --seed=1 --with=20381
 //! `logic card <cards.json> 79 "Tusk Boar"`     whether the model takes a card, by itself and in random positions, and what of it took effect
 //!     --seconds=10 --threads=10 --seed=1      for each card
 //!
@@ -23,6 +25,7 @@ use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
 use duelyst_logic::compare::{Tally, random_lines};
 use duelyst_logic::coverage::{Count, Coverage, Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, free_memory, race_with_shorter, threads_that_fit};
+use duelyst_logic::lines;
 use duelyst_logic::play::*;
 use duelyst_logic::position::Position;
 use duelyst_logic::random::{Accepted, Outcome, compare_one, smaller};
@@ -62,6 +65,11 @@ fn main() {
     {
         return compare_random(&read(cards), &options);
     }
+    if let [what, cards] = &plain[..]
+        && what == "lines"
+    {
+        return try_lines(&read(cards), &options);
+    }
     if let [what, cards, wanted @ ..] = &plain[..]
         && what == "card"
         && !wanted.is_empty()
@@ -69,7 +77,7 @@ fn main() {
         return check_cards(&read(cards), wanted, &options);
     }
     let [what, puzzle, cards] = &plain[..] else {
-        fail("logic solve|check|compare <puzzle.json> <cards.json>, logic random <cards.json>, or logic card <cards.json> <card>...")
+        fail("logic solve|check|compare <puzzle.json> <cards.json>, logic random|lines <cards.json>, or logic card <cards.json> <card>...")
     };
     let mut puzzle: Puzzle = serde_json::from_str(&read(puzzle)).unwrap_or_else(|why| fail(why));
     if puzzle.ends_turn && what == "check" {
@@ -254,6 +262,9 @@ fn compare(engine: &Engine, start: &GameState, options: &Options) {
 }
 
 fn random_positions(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, measure: Measure, options: &Options, time: Duration) -> Vec<Outcome> {
+    for_each_seed(options, time, |seed| compare_one(engine, accepted, wanted, seed, measure))
+}
+fn for_each_seed<T: Send>(options: &Options, time: Duration, look: impl Fn(u64) -> T + Sync) -> Vec<T> {
     // Seeds are far apart, so that another one gives other positions.
     let next = AtomicU64::new(options.number("seed").unwrap_or(1) as u64 * 1_000_000);
     let began = Instant::now();
@@ -261,7 +272,7 @@ fn random_positions(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, m
         let lane = || {
             let mut outcomes = Vec::new();
             while began.elapsed() < time {
-                outcomes.push(compare_one(engine, accepted, wanted, next.fetch_add(1, Ordering::Relaxed), measure));
+                outcomes.push(look(next.fetch_add(1, Ordering::Relaxed)));
             }
             outcomes
         };
@@ -362,15 +373,55 @@ fn check_cards(cards: &str, wanted: &[String], options: &Options) {
     }
 }
 
+/// The card of `--with`, if there is one.
+fn wanted_card(accepted: &Accepted, options: &Options) -> Option<u32> {
+    let wanted = options.number("with").map(|id| id as u32);
+    if wanted.is_some_and(|id| !accepted.has(id)) {
+        fail("the card of --with isn't accepted");
+    }
+    wanted
+}
+
+fn try_lines(cards: &str, options: &Options) {
+    let mut engine = Engine::from_json(cards).unwrap_or_else(|why| fail(why));
+    use_challenge_rules(&mut engine);
+    let accepted = Accepted::read(&engine, cards).unwrap_or_else(|why| fail(why));
+    let wanted = wanted_card(&accepted, options);
+    let time = Duration::from_secs(options.number("seconds").unwrap_or(40) as u64);
+    let mut refused: BTreeMap<String, usize> = BTreeMap::new();
+    let (mut all, mut positions, mut different) = (lines::Tally::default(), 0, 0);
+    for outcome in for_each_seed(options, time, |seed| lines::try_one(&engine, &accepted, wanted, seed)) {
+        match outcome {
+            lines::Outcome::Refused(why) => *refused.entry(why).or_default() += 1,
+            lines::Outcome::Tried(puzzle, tally) => {
+                positions += 1;
+                if let Some(why) = tally.wrong.first() {
+                    different += 1;
+                    if different <= 6 {
+                        println!("{puzzle}\n{why}\n");
+                    }
+                }
+                all.add(tally);
+            }
+        }
+    }
+    println!("refused: {refused:?}");
+    println!(
+        "{positions} random positions, {} lines of at most {} steps, {} of them given to the model, and {} wins; {} wins were left out",
+        all.lines, all.longest, all.given, all.won, all.left_out
+    );
+    println!("RESULT {different} differences");
+    if different > 0 {
+        process::exit(1);
+    }
+}
+
 fn compare_random(cards: &str, options: &Options) {
     let mut engine = Engine::from_json(cards).unwrap_or_else(|why| fail(why));
     use_challenge_rules(&mut engine);
     let accepted = Accepted::read(&engine, cards).unwrap_or_else(|why| fail(why));
     println!("{} cards are accepted.", accepted.count);
-    let wanted = options.number("with").map(|id| id as u32);
-    if wanted.is_some_and(|id| !accepted.has(id)) {
-        fail("the card of --with isn't accepted");
-    }
+    let wanted = wanted_card(&accepted, options);
     let measure = if options.has("coverage") { Measure::All } else { Measure::Nothing };
     let mut coverage = Coverage::default();
     let time = Duration::from_secs(options.number("seconds").unwrap_or(40) as u64);
