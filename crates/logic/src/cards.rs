@@ -18,6 +18,19 @@ fn is_not_negative(spec: &ModifierSpec) -> Known<()> {
     if is_less { Err(format!("{:?} that takes attack away", spec.ty)) } else { Ok(()) }
 }
 
+/// Damage to the friends around a unit when it dies.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Curse {
+    pub damage: i64,
+    /// Silence doesn't take it away: that of the original game.
+    pub stays: bool,
+}
+impl Curse {
+    fn of(spec: &ModifierSpec) -> Curse {
+        Curse { damage: spec.amt().into(), stays: spec.removable == Some(false) }
+    }
+}
+
 /// Attack and health.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Buff {
@@ -117,7 +130,7 @@ pub struct Traits {
     /// Next to its General it draws a card for each blow.
     pub scholar: bool,
     /// Damage to its neighbours on its own side when it dies.
-    pub curse: i64,
+    pub curse: Curse,
     /// The cards that its player draws when it dies.
     pub wills: i64,
     /// When it dies in our turn: damage to our General if it is theirs, and healing for ours if it is ours.
@@ -314,7 +327,7 @@ pub enum Does {
     /// It gets this for each other minion that dies.
     Grow(Buff),
     /// Damage to its neighbours on its own side when it dies.
-    Curse(i64),
+    Curse(Curse),
     /// It dies, and comes back as the turn ends: too late to do or to change anything.
     Consume,
     SourceBecomesCopy,
@@ -470,7 +483,7 @@ fn buff_of(spec: &ModifierSpec) -> Known<Buff> {
     }
     Ok(buff)
 }
-fn buffs_given(spec: &ModifierSpec) -> Known<Buff> {
+pub fn buffs_given(spec: &ModifierSpec) -> Known<Buff> {
     let mut buff = Buff::default();
     for given in &spec.gives {
         if given.ty != T::Modifier {
@@ -776,7 +789,7 @@ impl Traits {
             T::ModifierStrikeback => {}
             // How tired it was when it took another's place. That is over.
             T::ModifierTransformed => {}
-            T::ModifierDyingWishDamageNearbyAllies if self.curse == 0 && spec.amt() > 0 => self.curse = spec.amt().into(),
+            T::ModifierDyingWishDamageNearbyAllies if self.curse.damage == 0 && spec.amt() > 0 => self.curse = Curse::of(spec),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
             T::ModifierDyingWishDrawCard => self.wills += i64::from(spec.count.unwrap_or(1)),
             T::ModifierImmuneToSpellsByEnemy => self.aloof = true,
@@ -1013,7 +1026,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         T::ModifierImmuneToDamageByGeneral => Does::Unafraid,
                         T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => Does::Scholar,
                         T::ModifierDeathWatchBuffSelf => Does::Grow(buffs_given(spec)?),
-                        T::ModifierDyingWishDamageNearbyAllies if spec.amt() > 0 => Does::Curse(spec.amt().into()),
+                        T::ModifierDyingWishDamageNearbyAllies if spec.amt() > 0 => Does::Curse(Curse::of(spec)),
                         T::ModifierAttackEqualsHealth if spec.rebased == [Stat::Atk] => Does::AttackFollowsHealth,
                         other => return Err(format!("giving {other:?}")),
                     });

@@ -288,7 +288,7 @@ impl<'a> Game<'a> {
             let near = self.next_to(&s, &mut HashMap::new(), u, enemy);
             let m = &mut self.model;
             let dies = m.is_at_least(&(hurt[u].clone() - s.hp[u].clone()), 0);
-            burst += Sum::from(m.and([dies, near, s.cursed[u], s.live[u]])) * position.curse;
+            burst += Sum::from(m.and([dies, near, s.cursed[u], s.live[u]])) * position.curse.damage;
         }
         let m = &mut self.model;
         let dies = m.is_at_least(&(hurt[enemy].clone() + burst - s.hp[enemy].clone()), 0);
@@ -665,7 +665,7 @@ fn start(position: &Position) -> State {
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
         grows: units.iter().map(|unit| (unit.traits.growth != Buff::default()).into()).collect(),
-        cursed: units.iter().map(|unit| (unit.traits.curse > 0).into()).collect(),
+        cursed: units.iter().map(|unit| (unit.traits.curse.damage > 0).into()).collect(),
         // A copy is as stunned as the other one is at that time.
         stunned: units.iter().map(|unit| (unit.traits.stunned && unit.arrives == Arrives::Already).into()).collect(),
         doubles: units.iter().map(|unit| unit.traits.doubles.into()).collect(),

@@ -679,6 +679,26 @@ fn what_a_unit_leaves_is_the_same() {
         scope.spawn(move || same_as_the_engine(&puzzle, SECOND));
     });
 }
+/// It hears of the death that brought it, but not of the second of two that are held back together. A curse can bring it as well.
+#[test]
+fn a_unit_that_is_left_watches_for_deaths() {
+    const SHADOWDANCER: u32 = 375;
+    const SHADOW_WATCHER: u32 = 368;
+    const RITUAL_BANISHING: u32 = 20466;
+    const GRASP_OF_AGONY: u32 = 20469;
+    const TEMPEST: u32 = 20405;
+    const PLAIN: u32 = 392;
+    let mut all = Vec::new();
+    for left in [SHADOWDANCER, SHADOW_WATCHER] {
+        for hand in [[RITUAL_BANISHING, TEMPEST], [GRASP_OF_AGONY, TEMPEST]] {
+            let mut puzzle = small2((8, 0, 20), &hand, &[(PLAIN, 1, 2, 2), (PLAIN, 2, 3, 2), (PLAIN, 2, 4, 2)]);
+            puzzle.position.board.iter_mut().for_each(|unit| unit.dying_wish = Some(left));
+            puzzle.position.board.iter_mut().for_each(|unit| unit.health = Some(2));
+            all.push((puzzle, SECOND));
+        }
+    }
+    all_the_same(all);
+}
 /// Each that strikes back wears the artifacts down by itself, and only the target of Frenzy strikes back.
 #[test]
 fn an_artifact_with_blast_is_the_same() {
@@ -1115,9 +1135,82 @@ fn our_artifact_heals_only_for_our_kills() {
     all_the_same(vec![(worn(&[GRASP_OF_AGONY], &[(TUSK_BOAR, 2, 2, 2), (TUSK_BOAR, 2, 3, 2), (TUSK_BOAR, 2, 3, 3)]), SECOND)]);
     // The engine heals before the damage for a death, which could save our General.
     for unit in [SHADOWDANCER, BLOOD_SIREN] {
-        let (engine, start) = set_up(&worn(&[], &[(TUSK_BOAR, 2, 2, 2), (unit, 2, 5, 2)]), SECOND);
-        assert!(Position::read(&engine, &start).unwrap_err().contains("healing for a kill"));
+        let puzzle = worn(&[], &[(TUSK_BOAR, 2, 2, 2), (unit, 2, 5, 2)]);
+        all_the_same(vec![(puzzle, SECOND)]);
     }
+}
+/// What heals our General and what hurts it at the same deaths, in the engine's order, also with a curse, silence, or two deaths in turn.
+#[test]
+fn healing_and_damage_for_the_same_deaths_are_the_same() {
+    const SHADOWDANCER: u32 = 375;
+    const BLOOD_SIREN: u32 = 370;
+    const PLAIN: u32 = 392;
+    const TEMPEST: u32 = 20405; // 2 damage to everybody
+    const GRASP_OF_AGONY: u32 = 20469;
+    const RITUAL_BANISHING: u32 = 20466;
+    const CHROMATIC_COLD: u32 = 20494; // silence
+    const SYNAPTIC_ARBITRAGE: u32 = 20544; // changes sides
+    let mut all = Vec::new();
+    for hand in [[TEMPEST, GRASP_OF_AGONY], [RITUAL_BANISHING, TEMPEST], [CHROMATIC_COLD, GRASP_OF_AGONY], [SYNAPTIC_ARBITRAGE, CHROMATIC_COLD]] {
+        for theirs in [SHADOWDANCER, BLOOD_SIREN] {
+            let board = [(SHADOWDANCER, 1, 2, 2), (theirs, 2, 3, 2), (PLAIN, 1, 2, 3), (PLAIN, 2, 3, 3)];
+            let mut puzzle = small2((8, 0, 20), &hand, &board);
+            puzzle.position.players[0].health = Some(3);
+            all.push((puzzle, SECOND));
+        }
+    }
+    all_the_same(all);
+}
+/// Silence leaves the curse of the original game where it is.
+#[test]
+fn a_curse_that_silence_leaves_is_the_same() {
+    const CURSE_OF_AGONY: u32 = 20070;
+    const SIPHON_ENERGY: u32 = 20073;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const PHOENIX_FIRE: u32 = 20081;
+    const TIGER: u32 = 10012;
+    let mut all = Vec::new();
+    for silence in [SIPHON_ENERGY, EPHEMERAL_SHROUD] {
+        let board = [(TIGER, 2, 5, 2), (TIGER, 2, 6, 2), (TIGER, 1, 5, 3)];
+        let puzzle = small((4, 2, 20), &[CURSE_OF_AGONY, silence, PHOENIX_FIRE], &board);
+        all.push((puzzle, FIRST));
+    }
+    all_the_same(all);
+}
+/// An enemy that is cursed can become ours, which is refused before anything is played.
+#[test]
+fn a_curse_that_changes_sides_is_ours() {
+    const CURSE_OF_AGONY: u32 = 20070;
+    const THOUGHT_EXCHANGE: u32 = 20381;
+    const DANCING_BLADES: u32 = 10959; // hurts whoever is in front of it as it arrives
+    const TIGER: u32 = 10012;
+    let read = |hand: &[u32]| {
+        let puzzle = small((4, 2, 20), hand, &[(TIGER, 1, 2, 2), (TIGER, 2, 3, 2)]);
+        let (engine, start) = set_up(&puzzle, FIRST);
+        Position::read(&engine, &start).map(|_| ())
+    };
+    assert!(read(&[CURSE_OF_AGONY, THOUGHT_EXCHANGE, DANCING_BLADES]).is_err_and(|why| why.contains("a curse on our own unit")));
+    assert_eq!(read(&[CURSE_OF_AGONY, DANCING_BLADES]), Ok(()));
+    assert_eq!(read(&[CURSE_OF_AGONY, THOUGHT_EXCHANGE]), Ok(()));
+}
+/// Two Blood Sirens die at once, and only one of them has changed sides: one heals our General and the other hurts it.
+#[test]
+fn sirens_on_both_sides_after_an_exchange_are_the_same() {
+    const SYNAPTIC_ARBITRAGE: u32 = 20544;
+    const TEMPEST: u32 = 20405; // 2 damage to everybody
+    const BLOOD_SIREN: u32 = 370;
+    const PLAIN: u32 = 392;
+    // The first can be exchanged for ours, the second is too far away.
+    let (near, far) = ((BLOOD_SIREN, 2, 3, 2), (BLOOD_SIREN, 2, 6, 4));
+    let mut all = Vec::new();
+    for sirens in [[near, far], [far, near]] {
+        for health in [3, 4, 25] {
+            let mut puzzle = small2((8, 0, 20), &[SYNAPTIC_ARBITRAGE, TEMPEST], &[(PLAIN, 1, 2, 2), sirens[0], sirens[1]]);
+            puzzle.position.players[0].health = Some(health);
+            all.push((puzzle, SECOND));
+        }
+    }
+    all_the_same(all);
 }
 /// Attack for all our other minions or for those near, and damage in the column of the enemy General.
 #[test]

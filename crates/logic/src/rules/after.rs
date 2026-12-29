@@ -1,6 +1,7 @@
 //! The state after a step: where everybody is, who has died and what that does, and what is left of everything.
 
 use super::*;
+use crate::phases::{self, Ability, Start, What, When};
 
 /// What comes of the deaths in a step.
 struct Deaths {
@@ -9,10 +10,6 @@ struct Deaths {
     hits_shield: Lit,
     /// All damage of the step, with what the deaths add.
     damage: Vec<Sum>,
-    /// What our General and theirs are healed by, once everything else has happened.
-    relief: [Sum; 2],
-    /// Health that minions gain from deaths before the damage of a curse. What heals our General comes after it.
-    early: Vec<Sum>,
     /// How often our General is hurt by deaths, each time by itself.
     hits: Sum,
     /// All that these take.
@@ -21,6 +18,7 @@ struct Deaths {
     /// Whoever was silenced before or in this step.
     silenced: Vec<Lit>,
 }
+/// Health and attack.
 struct Numbers {
     hp: Vec<Sum>,
     max_hp: Vec<Sum>,
@@ -58,8 +56,7 @@ impl Game<'_> {
         self.burns(s, seen, &live, &mut c);
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
-        let deaths = self.deaths(s, seen, step, &live, bursts, &dispelled, &mut c);
-        let Numbers { hp, max_hp, atk } = self.numbers(s, seen, &live, &deaths, &c);
+        let (deaths, Numbers { hp, max_hp, atk }) = self.deaths(s, seen, step, &live, bursts, &dispelled, &mut c);
         let sides: Vec<Lit> = c.sides.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
         let mine = self.mine(s, &sides);
         let moved = self.spent(&s.moved, &step.moves, s, step, &sides, &deaths.silenced, &c);
@@ -81,7 +78,7 @@ impl Game<'_> {
         });
         let spurs = spurs.collect();
         let parts = self.parts(s, &deaths);
-        let cursed = self.gained(&s.cursed, &c.cursed, &c);
+        let removable = self.gained(&s.cursed, &c.cursed, &c);
         let stunned = self.gained(&s.stunned, &c.stunned, &c);
         // Silence doesn't take these away, and they aren't copied.
         let mut kept = |before: &[Lit], now: &[Vec<Lit>]| -> Vec<Lit> {
@@ -89,6 +86,7 @@ impl Game<'_> {
         };
         let doubles = kept(&s.doubles, &c.doubles);
         let harmless = kept(&s.harmless, &c.harmless);
+        let cursed = if position.curse.stays { kept(&s.cursed, &c.cursed) } else { removable };
         let silenced = (0..units)
             .map(|u| {
                 let from = copied(&mut self.model, self.position, &c, u, &deaths.silenced);
@@ -302,13 +300,18 @@ impl Game<'_> {
 
     /// A cursed unit that dies hurts its neighbours: who hurts whom if it does.
     fn bursts(&mut self, s: &State, seen: &Seen) -> Vec<(usize, usize, Lit)> {
-        let (position, units) = (self.position, self.count());
+        let units = self.count();
         // Only one is ever cursed: see Position::check_mixtures().
         let mut bursts: Vec<(usize, usize, Lit)> = Vec::new();
         for u in (0..units).filter(|&u| s.cursed[u] != FALSE) {
-            for v in (0..units).filter(|&v| v != u && position.units[v].mine == position.units[u].mine) {
-                let near = self.next_to(s, &mut seen.joined.clone(), u, v);
-                bursts.push((u, v, self.model.and([s.cursed[u], near])));
+            for v in (0..units).filter(|&v| v != u) {
+                let m = &mut self.model;
+                let (ours, theirs) = (m.and([s.mine[u], s.mine[v]]), m.and([!s.mine[u], !s.mine[v]]));
+                let friends = m.or([ours, theirs]);
+                if friends != FALSE {
+                    let near = self.next_to(s, &mut seen.joined.clone(), u, v);
+                    bursts.push((u, v, self.model.and([s.cursed[u], near, friends])));
+                }
             }
         }
         bursts
@@ -404,7 +407,7 @@ impl Game<'_> {
         on
     }
 
-    /// Who has died, and what comes of it.
+    /// Health and attack after the step, and who has died. What the command does itself is added up. What comes of that is for `phases`.
     #[allow(clippy::too_many_arguments)]
     fn deaths(
         &mut self,
@@ -415,29 +418,18 @@ impl Game<'_> {
         bursts: Vec<(usize, usize, Lit)>,
         dispelled: &[Lit],
         c: &mut Changes,
-    ) -> Deaths {
+    ) -> (Deaths, Numbers) {
         let (position, units) = (self.position, self.count());
+        let tolls: Vec<Sum> = (0..position.kinds.len()).map(|kind| self.cheapening(s, seen, &self.still_acts(kind, live))).collect();
         let m = &mut self.model;
-        let gone = |u: usize| if position.units[u].traits.wall { &c.silenced[u][..] } else { &[] };
-        let gone: Vec<Lit> = (0..units).map(|u| m.or(gone(u).iter().copied())).collect();
-        // A silenced wall is taken away, which is no death, unless it only lived by the health that it was given.
-        let died = (0..units).map(|u| {
-            let spent = if gone[u] == FALSE { FALSE } else { m.is_at_least(&(s.max_hp[u].clone() - s.hp[u].clone()), position.units[u].base.hp) };
-            let stays = m.or([!gone[u], spent]);
-            let leaves = m.or(c.leaves[u].iter().copied());
-            m.and([s.live[u], !live[u], stays, !leaves])
-        });
-        let died: Vec<Lit> = died.collect();
-        gone.into_iter().enumerate().filter(|(_, gone)| *gone != FALSE).for_each(|(u, gone)| c.killed[u].push(gone));
         let mut damage = std::mem::take(&mut c.damage);
-        let mut hits_shield = FALSE;
-        for u in (0..units).filter(|&u| s.immune[u] != FALSE) {
-            // Silence comes before the damage of the same card.
-            let hush = m.or(c.silenced[u].iter().copied());
-            let hurts = m.or([!s.immune[u], hush]);
-            damage[u] = m.when(hurts, &damage[u]);
+        let hushes: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied())).collect();
+        let silenced: Vec<Lit> = (0..units).map(|u| m.or([hushes[u], s.silenced[u]])).collect();
+        let immune: Vec<Lit> = (0..units).map(|u| m.and([s.immune[u], !hushes[u]])).collect();
+        for u in (0..units).filter(|&u| immune[u] != FALSE) {
+            damage[u] = m.when(!immune[u], &damage[u]);
         }
-        // The enemy General is never hurt twice at once then: see Position::check_mixtures().
+        let mut hits_shield = FALSE;
         for (worn, left) in position.theirs.iter().zip(&s.theirs).filter(|(worn, _)| worn.gives.absorbs > 0) {
             let works = m.is_at_least(left, 1);
             let works = m.and([works, s.shield]);
@@ -446,37 +438,238 @@ impl Game<'_> {
             hits_shield = m.or([hits, c.blocked]);
             damage[position.enemy] += -m.when(works, &absorbed);
         }
-        let mut relief = [Sum::default(), Sum::default()];
-        let mut hits = Sum::default();
-        let mut grief = Sum::default();
-        // When one of ours and then an enemy is destroyed, the curse of ours waits until both deaths have had their effect.
-        let ours: Vec<Lit> = (0..units).map(|u| m.and([c.twice, s.cursed[u], s.mine[u], died[u]])).collect();
-        let waits = m.or(ours);
-        let mut early = vec![Sum::default(); units];
-        let destroyed: Vec<Lit> = if waits == FALSE {
-            Vec::new()
-        } else {
-            (0..units)
-                .map(|u| {
-                    let killed = m.or(c.killed[u].iter().copied());
-                    m.and([waits, killed])
-                })
-                .collect()
-        };
-        for (u, v, near) in bursts {
-            // It is the damage of the unit itself.
-            let spared = if position.units[v].general { harmless(m, s, c, u) } else { FALSE };
-            damage[v] += Sum::from(m.and([died[u], near, !spared])) * position.curse;
+
+        // Abilities as data, one by one.
+        let mut abilities: Vec<Vec<Ability<Lit>>> = vec![Vec::new(); units];
+        for (u, unit) in position.units.iter().enumerate() {
+            let t = &unit.traits;
+            let mut has = |when: When, what: Vec<What>, works: Lit| {
+                if works != FALSE {
+                    let fixed = when == When::Kills || position.curse.stays && matches!(what[..], [What::HurtFriendsAround(_)]);
+                    abilities[u].push(Ability { when, what, works, fixed });
+                }
+            };
+            let speaks = !s.silenced[u];
+            if t.by_deaths != Buff::default() {
+                has(When::AnotherDies, vec![What::Grow { atk: t.by_deaths.atk, hp: t.by_deaths.hp }], speaks);
+            }
+            has(When::AnotherDies, vec![What::Grow { atk: position.growth.atk, hp: position.growth.hp }], s.grows[u]);
+            if t.mourns > 0 {
+                has(When::AnotherDies, vec![What::HurtTheirGeneral(t.mourns), What::HealItsGeneral(t.mourns)], speaks);
+            }
+            if t.sirens > 0 {
+                has(When::Dies, vec![What::HealOrHurt(t.sirens)], speaks);
+            }
+            has(When::Dies, vec![What::HurtFriendsAround(position.curse.damage)], s.cursed[u]);
+            if t.leaves_unit.is_some() {
+                let left = position.units.iter().position(|other| matches!(other.arrives, Arrives::LeftBy { unit } if unit == u));
+                has(When::Dies, vec![What::Leaves(left.expect("the one that it leaves"))], speaks);
+            }
+            let (worn, left) = match u {
+                _ if u == position.general => (&position.worn, &s.durability),
+                _ if u == position.enemy => (&position.theirs, &s.theirs),
+                _ => continue,
+            };
+            for (worn, left) in worn.iter().zip(left).filter(|(worn, _)| worn.gives.heals > 0) {
+                has(When::Kills, vec![What::HealItsGeneral(worn.gives.heals)], m.is_at_least(left, 1));
+            }
         }
-        let silenced: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied().chain([s.silenced[u]]))).collect();
-        // Shadow Creep where a unit dies that leaves it.
+        let mut kills = Vec::new();
+        if abilities.iter().flatten().any(|ability| ability.when == When::Kills) {
+            for u in (0..units).filter(|&u| u != position.general && u != position.enemy) {
+                kills.push((position.general, u, m.and([step.attacks[position.general], step.target[u]])));
+                kills.push((position.enemy, u, m.and([step.attacks[u], c.enemy_answers])));
+            }
+        }
+        // Whose health the rounds can change. For all others there is only what the command itself does.
+        let mut touched = vec![false; units];
+        for (u, of) in abilities.iter().enumerate() {
+            for what in of.iter().flat_map(|ability| &ability.what) {
+                match *what {
+                    What::HurtTheirGeneral(_) | What::HealItsGeneral(_) | What::HealOrHurt(_) => {
+                        touched[position.general] = true;
+                        touched[position.enemy] = true;
+                    }
+                    What::HurtFriendsAround(_) => bursts.iter().filter(|burst| burst.0 == u).for_each(|burst| touched[burst.1] = true),
+                    What::Leaves(new) => touched[new] = true,
+                    What::Grow { .. } => touched[u] = true,
+                }
+            }
+        }
+
+        // The command's own effects.
+        let is_left = |u: usize| matches!(position.units[u].arrives, Arrives::LeftBy { .. });
+        let is_other = |u: usize| matches!(position.units[u].arrives, Arrives::Becomes);
+        let counts = |t: &Traits, u: usize| match t.summons_of {
+            None => true,
+            Some(Watched::Card(id)) => position.units[u].id == id,
+            Some(Watched::Race(race)) => position.units[u].race == Some(race),
+        };
+        let (mut all, mut atks, mut laters): (Vec<phases::Unit<Model>>, _, _) = (Vec::new(), Vec::new(), Vec::new());
+        // Whoever comes to the board and isn't touched gets its health only once, at the end.
+        let mut direct: Vec<Option<(Lit, Sum)>> = vec![None; units];
+        for (u, unit) in position.units.iter().enumerate() {
+            let (traits, hush) = (&unit.traits, hushes[u]);
+            let arrives = if is_left(u) { FALSE } else { c.arrives[u] };
+            let equal = m.or(c.equal[u].iter().copied());
+            let (mut cheered, mut later) = (Sum::default(), Sum::default());
+            if traits.by_summons != Buff::default() {
+                let watches = m.and([seen.own[u], !s.silenced[u]]);
+                let summoned = sum((0..units).filter(|&v| !is_left(v) && !is_other(v) && counts(traits, v)).map(|v| c.arrives[v]));
+                cheered = m.when(watches, &summoned);
+                let left = (0..units).filter(|&v| is_left(v) && position.units[v].mine == unit.mine && counts(traits, v));
+                let watches = m.and([s.live[u], live[u], !silenced[u]]);
+                later = m.when(watches, &sum(left.map(|v| c.arrives[v])));
+            }
+            let given_hp = c.hp[u].clone() + cheered.clone() * traits.by_summons.hp;
+            let given_atk = c.atk[u].clone() + cheered * traits.by_summons.atk;
+            let swap = m.or(c.swapped[u].iter().copied());
+            let before_hp = s.hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.hp[u].clone() + c.learnt[u].clone()));
+            let weak = m.or(c.weakened[u].iter().copied());
+            let before_max = s.max_hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.max_hp[u].clone() + c.learnt[u].clone()));
+            let before_atk = s.atk[u].clone()
+                + m.when(swap, &(s.hp[u].clone() - s.atk[u].clone() - c.learnt[u].clone()))
+                + m.when(weak, &(Sum::from(1) - s.atk[u].clone()));
+            // Equality Constraint gives all its health back.
+            let before_hp = before_hp + m.when(equal, &(seen.atk[u].clone() - s.hp[u].clone()));
+            let before_max = before_max + m.when(equal, &(seen.atk[u].clone() - s.max_hp[u].clone()));
+            let before = phases::Stats { atk: before_atk, hp: before_hp, max_hp: before_max };
+            let does =
+                phases::Command { gives_atk: given_atk, gives_hp: given_hp, silences: hush, heals: c.healing[u].clone(), hurts: damage[u].clone() };
+            let now = phases::command(m, &before, [unit.base.atk, unit.base.hp], &does);
+            let left = now.hp;
+
+            // A silenced wall is taken away, which is no death, unless it only lived by the health that it was given.
+            let gone = if traits.wall { hush } else { FALSE };
+            let spent = if gone == FALSE { FALSE } else { m.is_at_least(&(s.max_hp[u].clone() - s.hp[u].clone()), unit.base.hp) };
+            c.killed[u].push(gone);
+            let killed = m.or(c.killed[u].iter().copied());
+            let stands = if s.live[u] == FALSE && arrives == FALSE {
+                FALSE
+            } else if !touched[u] || u == position.general && live[u] == TRUE {
+                live[u]
+            } else {
+                m.lit()
+            };
+            m.any([!killed, !stands]);
+            m.at_most(&left, 0, &[s.live[u], !stands, !killed]);
+            m.at_least(&left, 1, &[s.live[u], stands]);
+            m.implies(&[stands], [s.live[u], arrives]);
+            m.implies(&[arrives], [stands]);
+            m.implies(&[arrives], [!s.live[u]]);
+            let stays = m.or([!gone, spent]);
+            let leaves = m.or(c.leaves[u].iter().copied());
+            let died = m.and([s.live[u], !stands, stays, !leaves]);
+
+            let hp = if is_left(u) && c.arrives[u] != FALSE {
+                // It comes in the rounds.
+                let base = m.when(c.arrives[u], &unit.base.hp.into());
+                let stays = m.when(!c.arrives[u], &left);
+                base + stays
+            } else if arrives == FALSE {
+                left
+            } else {
+                let arriving = match unit.arrives {
+                    Arrives::CopyOf { unit: like, .. } => s.hp[like].clone(),
+                    Arrives::Played { .. } if s.flash != FALSE => Sum::from(unit.base.hp) - Sum::from(s.flash) * FLASH,
+                    Arrives::Played { kind, .. } => Sum::from(unit.base.hp) - tolls[kind].clone(),
+                    _ => unit.base.hp.into(),
+                };
+                if touched[u] {
+                    let ranges = [&left, &arriving].map(|sum| m.range(sum));
+                    let now = m.int(ranges[0].0.min(ranges[1].0), ranges[0].1.max(ranges[1].1));
+                    m.equal(now.clone(), left, &[!arrives]);
+                    m.equal(now.clone(), arriving, &[arrives]);
+                    now
+                } else {
+                    direct[u] = Some((arrives, arriving));
+                    left
+                }
+            };
+            // A copy is as the other one is.
+            let mut as_copied = |now: Sum, all: &[Sum]| {
+                let Arrives::CopyOf { unit: like, .. } = unit.arrives else { return now };
+                let ranges = [m.range(&now), m.range(&all[like])];
+                let either = m.int(ranges[0].0.min(ranges[1].0), ranges[0].1.max(ranges[1].1));
+                m.equal(either.clone(), now, &[!c.arrives[u]]);
+                m.equal(either.clone(), all[like].clone(), &[c.arrives[u]]);
+                either
+            };
+            let max_hp = as_copied(now.max_hp, &s.max_hp);
+            atks.push(as_copied(now.atk, &s.atk));
+            laters.push(later);
+            all.push(phases::Unit {
+                mine: s.mine[u],
+                hears_first: unit.hears_first,
+                general: unit.general,
+                abilities: std::mem::take(&mut abilities[u]),
+                silenced: hush,
+                immune: immune[u],
+                harmless: harmless(m, s, c, u),
+                around: bursts.iter().filter(|burst| burst.0 == u).map(|&(_, v, near)| (v, near)).collect(),
+                alive: stands,
+                died,
+                hp,
+                max_hp,
+            });
+        }
+        // Everything that comes of them.
+        let max_hps: Vec<Sum> = all.iter().map(|unit| unit.max_hp.clone()).collect();
+        let curses = usize::from(s.cursed.iter().any(|&lit| lit != FALSE)); // only one: see Position::check_mixtures()
+        // Units are told of as they came to the board, but whoever attacks comes last.
+        let attackers = step.attacks.clone();
+        let before: phases::Before<Model> = Box::new(move |_, a, b| if a < b { !attackers[a] } else { attackers[b] });
+        let order = (0..units).collect();
+        // Only a card that destroys one of ours and then an enemy holds deaths back.
+        let end = phases::play(m, Start { units: all, order, before: Some(before), kills, held: c.twice, rounds: 1 + curses });
+
+        let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
+        for (u, unit) in position.units.iter().enumerate() {
+            let is = end.alive[u];
+            m.any([!is, live[u]]);
+            m.any([is, !live[u]]);
+            let by_summons = &unit.traits.by_summons;
+            let [more_atk, more_hp] = end.grown[u].clone();
+            let (later_atk, later_hp) = (laters[u].clone() * by_summons.atk, laters[u].clone() * by_summons.hp);
+            let last = end.hp[u].clone() + later_hp.clone();
+            hp.push(if last == s.hp[u] && live[u] == s.live[u] && direct[u].is_none() {
+                last
+            } else if live[u] == FALSE {
+                0.into()
+            } else {
+                let now = m.int(0, unit.most_hp);
+                if let Some((arrives, arriving)) = direct[u].take() {
+                    m.equal(now.clone(), last, &[live[u], !arrives]);
+                    m.equal(now.clone(), arriving, &[arrives]);
+                } else {
+                    m.equal(now.clone(), last, &[live[u]]);
+                }
+                m.equal(now.clone(), 0, &[!live[u]]);
+                m.at_least(&now, 1, &[live[u]]);
+                now
+            });
+            let mut grow = |before: &Sum, more: Sum, most: i64| {
+                let all = before.clone() + more;
+                let (least, more) = m.range(&all);
+                if all.terms_are_few() {
+                    return all;
+                }
+                // Whoever dies of losing health can have less than none.
+                let now = m.int(least.min(0), most.min(more).max(least));
+                m.equal(now.clone(), all, &[]);
+                now
+            };
+            max_hp.push(grow(&max_hps[u], more_hp + later_hp, unit.most_hp));
+            atk.push(grow(&atks[u], more_atk + later_atk, unit.most_atk));
+        }
+        // What else comes of deaths.
+        let died = end.died;
         let creep = std::array::from_fn(|p| {
             let leavers = (0..units).filter(|&u| position.units[u].traits.leaves.is_some() && s.on[u][p] != FALSE);
             let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
             let kept = m.and([s.creep[p], !dispelled[p]]);
             m.or(left.into_iter().chain([kept]))
         });
-        // No unit with this changes sides: see Position::check_mixtures().
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.wills > 0) {
             c.draws += Sum::from(m.and([died[u], !silenced[u]])) * unit.traits.wills;
         }
@@ -486,194 +679,12 @@ impl Game<'_> {
                 c.given[kind] += m.and([died[u], seen.deep[u], !silenced[u]]);
             }
         }
-        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.traits.sirens > 0) {
-            let sings = m.and([died[u], !silenced[u]]);
-            if unit.mine {
-                relief[0] += Sum::from(sings) * unit.traits.sirens;
-            } else {
-                grief += Sum::from(sings) * unit.traits.sirens;
-                hits += sings;
-            }
+        for u in [position.general, position.enemy] {
+            damage[u] += end.damage[u].clone();
         }
-        // Healing for a kill: theirs by striking back, even if the blow breaks it.
-        for (worn, left) in position.theirs.iter().zip(&s.theirs).filter(|(worn, _)| worn.gives.heals > 0) {
-            let works = m.is_at_least(left, 1);
-            let kills: Vec<Lit> = (0..units).filter(|&u| u != position.general).map(|u| m.and([step.attacks[u], died[u]])).collect();
-            let kills = m.or(kills);
-            relief[1] += Sum::from(m.and([c.enemy_answers, kills, works])) * worn.gives.heals;
-        }
-        for (worn, left) in position.worn.iter().zip(&s.durability).filter(|(worn, _)| worn.gives.heals > 0) {
-            let works = m.is_at_least(left, 1);
-            let theirs = (0..units).filter(|&v| v != position.enemy);
-            let kills: Vec<Lit> = theirs.map(|v| m.and([step.attacks[position.general], step.target[v], works, died[v]])).collect();
-            relief[0] += sum(kills) * worn.gives.heals;
-        }
-        for (u, unit) in position.units.iter().enumerate() {
-            if unit.traits.mourns > 0 {
-                // Not for those that die together with it, and not once the game is over.
-                let (its, other) = if unit.mine { (position.general, position.enemy) } else { (position.enemy, position.general) };
-                let mourns = m.and([s.live[u], live[u], live[its], !silenced[u]]);
-                let mut deaths = m.when(mourns, &minions_besides(position, &died, u));
-                if unit.mine && waits != FALSE {
-                    // It has acted on those two even if the curse kills it, or our General.
-                    let falls = m.or([!live[u], !live[its]]);
-                    let falls = m.and([s.live[u], falls, !destroyed[u], !silenced[u]]);
-                    deaths += m.when(falls, &minions_besides(position, &destroyed, u));
-                }
-                if unit.mine {
-                    let hurts = !harmless(m, s, c, u);
-                    damage[other] += m.when(hurts, &deaths) * unit.traits.mourns;
-                } else {
-                    grief += deaths.clone() * unit.traits.mourns;
-                }
-                relief[usize::from(!unit.mine)] += deaths.clone() * unit.traits.mourns;
-                if !unit.mine {
-                    hits += deaths;
-                }
-            }
-        }
-        damage[position.general] += grief.clone();
-        if waits != FALSE {
-            for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine) {
-                if unit.traits.by_deaths.hp == 0 && s.grows[u] == FALSE {
-                    continue;
-                }
-                let deaths = minions_besides(position, &destroyed, u);
-                let watches = m.and([s.live[u], !destroyed[u], !silenced[u]]);
-                let hush = m.or(c.silenced[u].iter().copied());
-                let grows = m.and([s.live[u], !destroyed[u], !hush, s.grows[u]]);
-                early[u] = m.when(watches, &deaths) * unit.traits.by_deaths.hp + m.when(grows, &deaths) * position.growth.hp;
-            }
-        }
-        Deaths { died, hits_shield, damage, relief, early, hits, grief, creep, silenced }
-    }
-
-    /// Health and attack.
-    fn numbers(&mut self, s: &State, seen: &Seen, live: &[Lit], deaths: &Deaths, c: &Changes) -> Numbers {
-        let position = self.position;
-        let tolls: Vec<Sum> = (0..position.kinds.len()).map(|kind| self.cheapening(s, seen, &self.still_acts(kind, live))).collect();
-        let m = &mut self.model;
-        // Those that others leave come after everything else, too late to save anyone by it.
-        let is_left = |u: &usize| matches!(position.units[*u].arrives, Arrives::LeftBy { .. });
-        // Nobody is summoned when a unit is transformed.
-        let is_other = |u: &usize| matches!(position.units[*u].arrives, Arrives::Becomes);
-        let counts = |t: &Traits, u: usize| match t.summons_of {
-            None => true,
-            Some(Watched::Card(id)) => position.units[u].id == id,
-            Some(Watched::Race(race)) => position.units[u].race == Some(race),
-        };
-        let summoned = |t: &Traits| sum((0..c.arrives.len()).filter(|u| !is_left(u) && !is_other(u) && counts(t, *u)).map(|u| c.arrives[u]));
-        let left_by = |mine: bool, t: &Traits| {
-            sum((0..c.arrives.len()).filter(|u| is_left(u) && position.units[*u].mine == mine && counts(t, *u)).map(|u| c.arrives[u]))
-        };
-        let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
-        for (u, unit) in position.units.iter().enumerate() {
-            let arrives = c.arrives[u];
-            let traits = &unit.traits;
-            let hush = m.or(c.silenced[u].iter().copied());
-            let equal = m.or(c.equal[u].iter().copied());
-            let grown = if traits.by_deaths == Buff::default() {
-                Sum::default()
-            } else {
-                let watches = m.and([live[u], !deaths.silenced[u]]);
-                m.when(watches, &minions_besides(position, &deaths.died, u))
-            };
-            // What it was given works even if it had been silenced before.
-            let grows = m.and([live[u], !hush, s.grows[u]]);
-            let given = m.when(grows, &minions_besides(position, &deaths.died, u));
-            let cheered = if traits.by_summons == Buff::default() {
-                Sum::default()
-            } else {
-                let watches = m.and([seen.own[u], !s.silenced[u]]);
-                m.when(watches, &summoned(traits))
-            };
-            let mut grown_hp = grown.clone() * traits.by_deaths.hp + given.clone() * position.growth.hp;
-            let mut grown_atk = grown * traits.by_deaths.atk + given * position.growth.atk;
-            let later = left_by(unit.mine, traits);
-            if traits.by_summons != Buff::default() && later != 0.into() {
-                let watches = m.and([s.live[u], live[u], !deaths.silenced[u]]);
-                let later = m.when(watches, &later);
-                grown_hp += later.clone() * traits.by_summons.hp;
-                grown_atk += later * traits.by_summons.atk;
-            }
-            let given_hp = c.hp[u].clone() + cheered.clone() * traits.by_summons.hp;
-            let given_atk = c.atk[u].clone() + cheered * traits.by_summons.atk;
-
-            // Health before what it gains from the deaths around it, which comes too late to save it.
-            let swap = m.or(c.swapped[u].iter().copied());
-            let before_hp = s.hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.hp[u].clone() + c.learnt[u].clone()));
-            let plain = before_hp + given_hp.clone() + c.healing[u].clone() - deaths.damage[u].clone() + deaths.early[u].clone();
-            let still_to_come = grown_hp.clone() - deaths.early[u].clone();
-            let left = left_of(m, s, seen, unit, u, plain, &(deaths.damage[u].clone() - c.healing[u].clone()), hush, equal);
-            let killed = m.or(c.killed[u].iter().copied());
-            m.any([!killed, !live[u]]);
-            m.at_most(&left, 0, &[s.live[u], !live[u], !killed]);
-            m.at_least(&left, 1, &[s.live[u], live[u]]);
-            m.implies(&[live[u]], [s.live[u], arrives]);
-            m.implies(&[arrives], [live[u]]);
-            m.implies(&[arrives], [!s.live[u]]);
-
-            let same_hp = m.range(&(left.clone() - s.hp[u].clone())) == (0, 0) && still_to_come == 0.into() && live[u] == s.live[u];
-            hp.push(if same_hp {
-                s.hp[u].clone()
-            } else if live[u] == FALSE {
-                0.into()
-            } else {
-                let now = m.int(0, unit.most_hp);
-                let relief = match u {
-                    _ if u == position.general => deaths.relief[0].clone(),
-                    _ if u == position.enemy => deaths.relief[1].clone(),
-                    _ => Sum::default(),
-                };
-                let end = if relief != 0.into() {
-                    let healed = left.clone() + relief;
-                    // Its maximum can have grown in the same step.
-                    m.min(&[healed, s.max_hp[u].clone() + given_hp.clone()])
-                } else {
-                    left + still_to_come.clone()
-                };
-                m.equal(now.clone(), end, &[live[u], !arrives]);
-                let arriving = match unit.arrives {
-                    Arrives::CopyOf { unit: like, .. } => s.hp[like].clone(),
-                    Arrives::Played { .. } if s.flash != FALSE => Sum::from(unit.base.hp) - Sum::from(s.flash) * FLASH,
-                    Arrives::Played { kind, .. } => Sum::from(unit.base.hp) - tolls[kind].clone(),
-                    _ => unit.base.hp.into(),
-                };
-                m.equal(now.clone(), arriving, &[arrives]);
-                m.equal(now.clone(), 0, &[!live[u]]);
-                m.at_least(&now, 1, &[live[u]]);
-                now
-            });
-            let weak = m.or(c.weakened[u].iter().copied());
-            let before_max = s.max_hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.max_hp[u].clone() + c.learnt[u].clone()));
-            let before_atk = s.atk[u].clone()
-                + m.when(swap, &(s.hp[u].clone() - s.atk[u].clone() - c.learnt[u].clone()))
-                + m.when(weak, &(Sum::from(1) - s.atk[u].clone()));
-            let mut keep = |before: &Sum, more: Sum, base: i64, equal_to: &Sum, most: i64, all: &[Sum]| {
-                // Whoever dies of losing health can have less than none at most.
-                let least = m.range(&(before.clone() + more.clone())).0.min(0);
-                if let Arrives::CopyOf { unit: like, .. } = unit.arrives {
-                    // As that of the unit that it becomes a copy of.
-                    let now = m.int(least.min(m.range(&all[like]).0), most);
-                    m.equal(now.clone(), before.clone() + more, &[!arrives, !hush, !equal]);
-                    m.equal(now.clone(), all[like].clone(), &[arrives]);
-                    m.equal(now.clone(), base, &[!arrives, hush]);
-                    m.equal(now.clone(), equal_to.clone(), &[!arrives, equal]);
-                    return now;
-                }
-                if more == 0.into() && hush == FALSE && equal == FALSE {
-                    return m.named(before.clone());
-                }
-                let now = m.int(least, most);
-                m.equal(now.clone(), before.clone() + more, &[!hush, !equal]);
-                m.equal(now.clone(), base, &[hush]);
-                m.equal(now.clone(), equal_to.clone(), &[equal]);
-                now
-            };
-            max_hp.push(keep(&before_max, given_hp + grown_hp, unit.base.hp, &seen.atk[u], unit.most_hp, &s.max_hp));
-            atk.push(keep(&before_atk, given_atk + grown_atk, unit.base.atk, &s.atk[u], unit.most_atk, &s.atk));
-        }
-        Numbers { hp, max_hp, atk }
+        let (hits, grief) = (end.hits[position.general].clone(), end.damage[position.general].clone());
+        let deaths = Deaths { died, hits_shield, damage, hits, grief, creep, silenced };
+        (deaths, Numbers { hp, max_hp, atk })
     }
 
     /// Who is ours, after those that change sides.
@@ -988,25 +999,4 @@ impl Game<'_> {
         }
         (tiles, mana)
     }
-}
-
-/// How many minions died, but for this one.
-fn minions_besides(position: &Position, died: &[Lit], u: usize) -> Sum {
-    let minions = (0..died.len()).filter(|&v| !position.units[v].general);
-    sum(minions.filter(|&v| v != u).map(|v| died[v]))
-}
-
-/// Health at the end of the step, `plain` if nothing replaces it. It can be less than 0. `damage` is without what is healed.
-#[allow(clippy::too_many_arguments)]
-fn left_of(m: &mut Model, s: &State, seen: &Seen, unit: &Unit, u: usize, plain: Sum, damage: &Sum, hush: Lit, equal: Lit) -> Sum {
-    if hush == FALSE && equal == FALSE {
-        return plain;
-    }
-    let without = s.hp[u].clone() - s.max_hp[u].clone() + unit.base.hp - damage.clone();
-    let ranges = [&plain, &without, &seen.atk[u]].map(|sum| m.range(sum));
-    let left = m.int(ranges.iter().map(|r| r.0).min().unwrap(), ranges.iter().map(|r| r.1).max().unwrap());
-    m.equal(left.clone(), plain, &[!hush, !equal]);
-    m.equal(left.clone(), without, &[hush]);
-    m.equal(left.clone(), seen.atk[u].clone(), &[equal]);
-    left
 }

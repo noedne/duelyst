@@ -105,6 +105,12 @@ impl Mul<i64> for Sum {
         self
     }
 }
+impl Sum {
+    /// A number, or one variable.
+    pub fn terms_are_few(&self) -> bool {
+        self.terms.len() < 2
+    }
+}
 pub fn sum<T: Into<Sum>>(parts: impl IntoIterator<Item = T>) -> Sum {
     let mut all = Sum::default();
     for part in parts {
