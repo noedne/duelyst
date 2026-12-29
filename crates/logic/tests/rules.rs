@@ -1554,15 +1554,17 @@ fn what_comes_later_is_refused_from_the_start() {
     const WRAITHLING_FURY: u32 = 20457; // Flying
     const WRAITHLING: u32 = 372;
     const KAIDO_ASSASSIN: u32 = 164; // Backstab
+    const BLUETIP_SCORPION: u32 = 11195; // doubles what a curse makes it do
     type Board = [(u32, u8, i32, i32)];
     let read = |hand: &[u32], board: &Board| {
         let (engine, start) = set_up(&small2((8, 4, 20), hand, board), SECOND);
         Position::read(&engine, &start).map(|_| ())
     };
-    let refused: [(&[u32], &Board); 6] = [
+    let refused: [(&[u32], &Board); 7] = [
         (&[WAR_TALON], &[(VINDICATOR, 1, 2, 2)]),
         (&[PUMMY], &[(VINDICATOR, 1, 2, 2)]),
         (&[GRASP_OF_AGONY], &[(ICE_BARRIER, 2, 2, 2)]),
+        (&[GRASP_OF_AGONY], &[(BLUETIP_SCORPION, 1, 2, 2)]),
         (&[ZENRUI, DEATHFIRE_CRESCENDO], &[(WRAITHLING, 2, 2, 2)]),
         (&[SYNAPTIC_ARBITRAGE, WRAITHLING_FURY], &[(WRAITHLING, 1, 2, 2)]),
         (&[SYNAPTIC_ARBITRAGE], &[(KAIDO_ASSASSIN, 1, 2, 2), (WAR_TALON, 2, 3, 2)]),

@@ -1357,6 +1357,9 @@ impl Position {
         if cursed + curses > 0 && all(|t| t.deadly) {
             return refuse("a curse, with a unit whose blows kill");
         }
+        if cursed + curses > 0 && all(|t| t.doubles_all) {
+            return refuse("a curse, with a unit that doubles all its damage");
+        }
         if cursed + curses > 0 && self.has(|does| matches!(does, Does::Rotate(_))) {
             return refuse("a curse, with units that turn before they are hurt");
         }

@@ -27,7 +27,8 @@ class Unknown extends Error {}
 /** Those that do something else than the original's ability of that name. */
 const CHANGED = new Set(['ModifierDealDamageWatchControlEnemyMinionUntilEOT', 'ModifierEphemeral', 'ModifierOpeningGambitLifeGive', 'ModifierSpiritScribe',
   'ModifierSummonWatchNearbyApplyModifiers', 'ModifierDyingWishReduceManaCostOfDyingWish',
-  'ModifierDynamicCountModifySelfByShadowTilesOnBoard', 'ModifierApplyModifiersToSelfByDynamicBoardCount', 'ModifierAbsorbDamage']);
+  'ModifierDynamicCountModifySelfByShadowTilesOnBoard', 'ModifierApplyModifiersToSelfByDynamicBoardCount', 'ModifierAbsorbDamage',
+  'ModifierDoubleDamageToMinions', 'ModifierOpeningGambitRetrieveMostRecentSpell']);
 /** Where these summon. The kernel knows, unless it is somewhere else than usual. */
 const HERE = '0,0';
 const AROUND = '-1,0 1,0 0,-1 0,1 -1,-1 1,1 1,-1 -1,1';

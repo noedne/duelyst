@@ -5,7 +5,7 @@ import { thenClone, thenTeleport } from '../../cards/src/abilities.ts';
 import { HIDDEN } from '../../cards/src/printed.ts';
 import { buff, THIS_TURN } from '../../cards/src/shared.ts';
 import { STRUCTURE, VESPYR } from '../../cards/src/ids.ts';
-import { extracted } from './extracted.ts';
+import { EXTRACTED, extracted } from './extracted.ts';
 
 export type Written = Casting & Pick<SpellDefinition, 'followUp' | 'abilities'>;
 const SPELLS: Record<number, Written> = {};
@@ -17,6 +17,7 @@ const ANY_UNIT: Targets = { side: 'any', generals: true };
 /** Where a minion can come down. */
 const SPAWN: Targets = { empty: true, near: 'allies' };
 
+const GENERALS = EXTRACTED.filter((card) => card.general).map((card) => card.id);
 const RECRUIT = 80;
 const PANDDO = 167;
 const WIND_DERVISH = 274;
@@ -254,7 +255,7 @@ Object.assign(SPELLS, {
   20558: { ...BARGAIN, followUp: { ...BARGAIN, spell: 20558, then: { ...BARGAIN, spell: 20558 } } },
   20559: { targets: 'anywhere', area: 'nowhere', effects: [{ type: 'summonAboveAndBelow', card: WRAITHLING }] },
   20560: { targets: ENEMY, effects: [damage(3)] },
-  20561: { targets: { side: 'ally', generals: true }, effects: [heal(4)] },
+  20561: { targets: { side: 'ally', generals: true, only: GENERALS }, effects: [heal(4)] },
 } satisfies Record<number, Written>);
 
 export { SPELLS };

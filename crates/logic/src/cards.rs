@@ -70,6 +70,8 @@ pub struct Traits {
     pub joined: bool,
     pub backstab: i64,
     pub double_to_minions: bool,
+    /// Not only of its attacks: Duelyst II's.
+    pub doubles_all: bool,
     /// Attack next to its own General.
     pub zeal: i64,
     pub by_attacking: Buff,
@@ -656,7 +658,7 @@ impl Traits {
             T::ModifierMyAttackWatchDamageJoinedEnemiesAndSwapPositions => self.joined = true,
             T::ModifierBackstab => self.backstab += i64::from(spec.backstab_bonus),
             T::ModifierDoubleDamageToMinions if spec.removable == Some(false) => self.doubles = true,
-            T::ModifierDoubleDamageToMinions => self.double_to_minions = true,
+            T::ModifierDoubleDamageToMinions => (self.double_to_minions, self.doubles_all) = (true, spec.duelyst2),
             T::ModifierBandingAttack => {
                 for given in &spec.gives {
                     if given.ty != T::ModifierBanded {

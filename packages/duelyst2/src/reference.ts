@@ -8,6 +8,7 @@ import { canonical, hashOf, type Recording } from '../../parity/src/recording.ts
 import { comparable } from '../../parity/src/view.ts';
 import { randomDecks } from './decks.ts';
 import { DUELYST2 } from './game.ts';
+import { randomPosition } from './positions.ts';
 import type { Scene } from './scenes.ts';
 
 if (!process.env.DUELYST_REFERENCE || process.env.DUELYST_GAME_TYPE !== 'Ranked') throw new Error('Set DUELYST_REFERENCE to a checkout of Duelyst II, and DUELYST_GAME_TYPE to Ranked');
@@ -114,6 +115,12 @@ export function playPuzzle({ name, position, solution }: Puzzle, seed: number): 
   const { status, players } = writing.game.oracle.state();
   if (seed === 0 && solution && !(!writing.crash && status === 'over' && players[0]!.winner)) throw new Error(`The solution of ${name} doesn't win`);
   return writing.finish(IN_ORDER);
+}
+
+/** A few turns of anything, from a random position, with many of the cards in `only`. */
+export function playPosition(seed: number, only: number[]): Played {
+  const bot = new SeededRng(seed ^ 0x50051710);
+  return playPuzzle({ name: `position ${seed}`, position: randomPosition(bot, only) }, seed);
 }
 
 /** A random game, mostly of the cards in `only`. */

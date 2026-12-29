@@ -265,8 +265,11 @@ pub fn fill(table: &mut Table) {
         }
     });
     // Anyone's, Bloodbound Spells included.
-    gambit(T::ModifierOpeningGambitRetrieveMostRecentSpell, |r, card, _| {
-        if let Some(&last) = r.state.spells_cast.last() {
+    gambit(T::ModifierOpeningGambitRetrieveMostRecentSpell, |r, card, m| {
+        // Duelyst II's leaves out what another card cast silently, as Dark Bargain does with what it lets you choose.
+        let is_silent = |spell: Ix| r.state.put_on_board.iter().any(|put| put.card == spell && put.ty == A::PlayCardSilentlyAction);
+        let last = r.state.spells_cast.iter().rev().copied().find(|&spell| !(m.duelyst2 && is_silent(spell)));
+        if let Some(last) = last {
             r.put_in_hand(card, r.card(last).id);
         }
     });
