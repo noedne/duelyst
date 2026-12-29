@@ -1,0 +1,14 @@
+name: Get OR-Tools
+description: The library that the logic solver needs, in target/ortools. ORTOOLS names it, and with that set the tests fail if it doesn't load.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        SHA256: 42b17180f2ad680113a3e66b025cb86d59dd12f94547d38d8dbc90b0309f8476
+      run: |
+        python3 -m pip download --no-deps --only-binary=:all: --python-version 3.12 --platform manylinux_2_28_x86_64 -d "$RUNNER_TEMP/ortools" ortools==10.0.0rc1
+        echo "$SHA256  $(ls "$RUNNER_TEMP"/ortools/*.whl)" | sha256sum --check
+        mkdir -p target
+        unzip -q "$RUNNER_TEMP"/ortools/*.whl -d target/ortools
+        echo "ORTOOLS=$PWD/target/ortools/ortools/.libs/libortools_core.so.10" >> "$GITHUB_ENV"

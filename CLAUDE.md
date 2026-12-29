@@ -24,7 +24,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run recorded` | replay the recorded games on the new engine alone. `-- costs` for one file |
 | `npm run record -- costs` | record a file's games again, on both engines: after adding scripts to it, or when a fix changes them. Also `-- corpus` and `-- themes`, or all of them with no name, in about five minutes |
 | `npm test` | everything, several minutes. Run before every commit that touches rules or cards. CI runs it on every push |
-| `npm run test:rust` | the recorded games on the Rust kernel, and the solver's tests, in seconds. Needs `cargo` |
+| `npm run test:rust` | the recorded games on the Rust kernel, and the tests of both solvers, in a few minutes. Needs `cargo`. Without OR-Tools most of the logic solver's tests are skipped but still pass: see below |
 | `npm run record:rust` | record what only the Rust tests use: other rules, extra turns, and why things are refused |
 | `npm run lint` | Biome, also run by both of the above. `biome.jsonc` says why some rules are off |
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
@@ -62,6 +62,21 @@ help and a faster kernel doesn't.
 Themed games find bugs at a rate of about one in several hundred, so run a few hundred more at the end, with
 seeds that haven't been used, on the exact code being committed.
 
+## Adding a rule to the logic solver
+
+`crates/logic` has the rules a second time, as constraints. The Rust engine is the specification there: a wrong rule makes a false proof
+that there is no win. README.md, under "Solving with logic", says how to get OR-Tools and build `logic`.
+
+1. Read what the engine does with the card in `crates/kernel`. Read the card's data in `cards.rs`, and refuse by name what isn't known.
+2. Write the rule in `rules/`. `position.rs` must bring every unit and card that it can lead to, and `most_steps()` must allow enough steps.
+3. Think of every ability that it can meet. Refuse a pair in `Position::check_mixtures()` unless it has been compared. Rules rely on what is
+   refused there, and say so, so look for those comments before allowing a pair.
+4. `logic card <cards> <id or name>` until the card is "good": taken, the same as the engine, and tested often enough.
+5. Add a test to `tests/rules.rs` with a small position for each case. Random positions seldom show rare ones.
+6. Plant mistakes in the new rule, one at a time, and see that a test fails for each. Take them out again.
+7. `logic random <cards>` for both `out/cards.json` and `out/duelyst2.json`, with `--with=<card>` and without, and with several values of `--seed`.
+   One seed isn't enough: another has found older mistakes several times. A difference is printed as a puzzle for `logic compare`.
+
 ## Where things are
 
 - `packages/kernel/src` is the rules, with no dependencies. `resolver.ts` runs actions in order, with
@@ -90,7 +105,12 @@ seeds that haven't been used, on the exact code being committed.
   If it calls two the same that aren't, the solver claims there is no win where there is one. So it shows every field of the state unless it says why not, and
   a new field doesn't compile until it is there. **A rule that asks for the order of something in the past, such as the last spell cast, needs `latest()` or `first()`**,
   because `unordered()` lists forget it. `tests/key.rs` tries the cards that look back; add yours to `LOOKS_BACK`.
-- `.github/workflows` runs `npm test` on each push, themed games each night and mutations each week.
+- `crates/logic` finds a win this turn, or proves that there is none, with constraints for OR-Tools' CP-SAT. `cards.rs` reads card data as rules,
+  `position.rs` a position with all that can still come, and decides what is refused. `rules.rs` and `rules/` are the rules, `model.rs` what they
+  are written with, and `cpsat.rs` calls the library. `play.rs` turns a solution into commands and back. `compare.rs` and `random.rs` compare the rules
+  with the engine, `coverage.rs` counts which abilities took effect, and `check.rs` asks which parts of a line are needed.
+- `.github/workflows` runs `npm test` and `npm run test:rust` on each push, themed games and the logic solver's random positions each night, and
+  mutations each week.
 
 - `crates/kernel` is the kernel again, in Rust. Its files and functions have the names they have in `packages/kernel/src`, and the reasons for the
   rules are written only there. **A change to the rules goes into both**, TypeScript first, because only that is compared with the original.
