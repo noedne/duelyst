@@ -950,6 +950,26 @@ fn deaths_that_heal_or_hurt_are_the_same() {
         (small2((8, 4, 20), &[SIPHON_ENERGY], &both[..1]), SECOND),
     ]);
 }
+/// The curse of our own unit hurts our General before Shadowdancer heals for either death. That shows only if the General dies of it, or
+/// has almost all of its health.
+#[test]
+fn a_curse_hurts_before_deaths_heal() {
+    const SHADOWDANCER: u32 = 375;
+    const RITUAL_BANISHING: u32 = 20466;
+    const GRASP_OF_AGONY: u32 = 20469;
+    const TUSK_BOAR: u32 = 175;
+    let far = [(SHADOWDANCER, 1, 0, 4), (TUSK_BOAR, 1, 2, 2), (TUSK_BOAR, 2, 7, 0)];
+    // Hurt by the curse too, and there after the cursed one.
+    let near = [(TUSK_BOAR, 1, 2, 2), (TUSK_BOAR, 2, 7, 0), (SHADOWDANCER, 1, 2, 3), (SHADOWDANCER, 1, 0, 4)];
+    let puzzle = |health: i32, theirs: i32, board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small2((8, 4, theirs), &[GRASP_OF_AGONY, RITUAL_BANISHING], board);
+        puzzle.position.players[0].health = Some(health);
+        (puzzle, SECOND)
+    };
+    all_the_same(vec![puzzle(2, 20, &far), puzzle(3, 20, &near), puzzle(24, 20, &far), puzzle(23, 20, &near)]);
+    // Both Generals can die: it hurts theirs for each of the two, but not for one that the curse kills after that.
+    all_the_same(vec![puzzle(3, 2, &far), puzzle(3, 3, &far), puzzle(3, 4, &near), puzzle(3, 5, &near)]);
+}
 /// An egg can't act, and comes only if the unit wasn't silenced.
 #[test]
 fn eggs_are_the_same() {

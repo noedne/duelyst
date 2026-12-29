@@ -11,7 +11,7 @@ struct Deaths {
     damage: Vec<Sum>,
     /// What our General and theirs are healed by, once everything else has happened.
     relief: [Sum; 2],
-    /// Health that comes from deaths before the damage of a curse does.
+    /// Health that minions gain from deaths before the damage of a curse. What heals our General comes after it.
     early: Vec<Sum>,
     /// How often our General is hurt by deaths, each time by itself.
     hits: Sum,
@@ -515,8 +515,9 @@ impl Game<'_> {
                 let mourns = m.and([s.live[u], live[u], live[its], !silenced[u]]);
                 let mut deaths = m.when(mourns, &minions_besides(position, &died, u));
                 if unit.mine && waits != FALSE {
-                    // It has acted on those two even if the curse kills it.
-                    let falls = m.and([s.live[u], !live[u], !destroyed[u], live[its], !silenced[u]]);
+                    // It has acted on those two even if the curse kills it, or our General.
+                    let falls = m.or([!live[u], !live[its]]);
+                    let falls = m.and([s.live[u], falls, !destroyed[u], !silenced[u]]);
                     deaths += m.when(falls, &minions_besides(position, &destroyed, u));
                 }
                 if unit.mine {
@@ -542,17 +543,6 @@ impl Game<'_> {
                 let hush = m.or(c.silenced[u].iter().copied());
                 let grows = m.and([s.live[u], !destroyed[u], !hush, s.grows[u]]);
                 early[u] = m.when(watches, &deaths) * unit.traits.by_deaths.hp + m.when(grows, &deaths) * position.growth.hp;
-            }
-            let mut healing = Sum::default();
-            for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.mourns > 0) {
-                let watches = m.and([s.live[u], !destroyed[u], !silenced[u]]);
-                healing += m.when(watches, &minions_besides(position, &destroyed, u)) * unit.traits.mourns;
-            }
-            if healing != 0.into() {
-                let general = position.general;
-                let lost = s.max_hp[general].clone() - s.hp[general].clone() + grief.clone();
-                early[general] = m.min(&[healing.clone(), lost]);
-                relief[0] += -healing;
             }
         }
         Deaths { died, hits_shield, damage, relief, early, hits, grief, creep, silenced }
@@ -613,8 +603,7 @@ impl Game<'_> {
             let swap = m.or(c.swapped[u].iter().copied());
             let before_hp = s.hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.hp[u].clone() + c.learnt[u].clone()));
             let plain = before_hp + given_hp.clone() + c.healing[u].clone() - deaths.damage[u].clone() + deaths.early[u].clone();
-            // What a General gets early is healing, which its maximum doesn't follow.
-            let still_to_come = if unit.general { grown_hp.clone() } else { grown_hp.clone() - deaths.early[u].clone() };
+            let still_to_come = grown_hp.clone() - deaths.early[u].clone();
             let left = left_of(m, s, seen, unit, u, plain, &(deaths.damage[u].clone() - c.healing[u].clone()), hush, equal);
             let killed = m.or(c.killed[u].iter().copied());
             m.any([!killed, !live[u]]);
