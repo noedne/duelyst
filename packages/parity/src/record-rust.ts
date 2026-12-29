@@ -22,7 +22,7 @@ const TYPES = ['mulligan', 'move', 'attack', 'play', 'spell', 'followup', 'cance
 
 /** The rules of a later version of the game, each rule by itself, and ones that nobody plays with. */
 const RULES: Partial<Ruleset>[] = [
-  { openingHand: 3, mulligans: 3, mulliganCopies: false, drawPerTurn: 2, overdrawBurns: false, trueFatigue: false, latestDeathFirst: true },
+  { openingHand: 3, mulligans: 3, mulliganCopies: false, drawPerTurn: 2, overdrawBurns: false, trueFatigue: false, latestDeathFirst: true, brokenArtifactsCount: false },
   { mulligans: 4, mulliganCopies: false, startingMana: 9 },
   { drawPerTurn: 3, overdrawBurns: false, startingMana: 9 },
   { trueFatigue: false, drawPerTurn: 4, fatigueDamage: 1, startingMana: 9 },

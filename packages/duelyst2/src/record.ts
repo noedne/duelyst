@@ -8,6 +8,7 @@
 //   DUELYST2=<checkout> node packages/duelyst2/src/record.ts --positions <file> <first seed, from 1> <games> [card...]
 //       a few turns from random crowded positions, where rare pairs of cards meet. recorded/positions.jsonl is seeds 1 to 400.
 //       To look for mistakes, record a few thousand others elsewhere and give the file to duelyst-parity
+//       --marked in place of --positions also wounds and buffs minions, gives them keywords, and adds tiles
 //   DUELYST2=<checkout> node packages/duelyst2/src/record.ts --why <file> <line> <command>
 //       what the Rust kernel does differently there, as `cargo run -p duelyst-parity` names it
 
@@ -23,7 +24,8 @@ if (!DUELYST2) throw new Error('Set DUELYST2 to a checkout of Duelyst II');
 const ROOT = join(import.meta.dirname, '../../..');
 const env = { ...process.env, DUELYST_REFERENCE: DUELYST2, DUELYST_GAME_TYPE: 'Ranked' };
 const args = process.argv.slice(2);
-const isPositions = args[0] === '--positions';
+const isMarked = args[0] === '--marked';
+const isPositions = isMarked || args[0] === '--positions';
 if (isPositions) args.shift();
 
 /** Text without quotes around its keys, as both sides write it. */
@@ -56,10 +58,10 @@ if (args[0] === '--scene-worker') {
     // Seeds are different for each puzzle, and in its order.
     for (let n = 0; n <= games; n += 1) process.stdout.write(`${JSON.stringify({ ...playPuzzle(puzzle, n && i * 1000 + n), at: i * 1000 + n })}\n`);
   }
-} else if (args[0] === '--worker' || args[0] === '--position-worker') {
+} else if (args[0] === '--worker' || args[0] === '--position-worker' || args[0] === '--marked-worker') {
   const { playPosition, playRandomly } = await import('./reference.ts');
   const [first, step, end, ...only] = args.slice(1).map(Number) as [number, number, number, ...number[]];
-  for (let seed = first; seed < end; seed += step) process.stdout.write(`${JSON.stringify(args[0] === '--worker' ? playRandomly(seed, only, Number(DUELYST2_COMMANDS)) : playPosition(seed, only))}\n`);
+  for (let seed = first; seed < end; seed += step) process.stdout.write(`${JSON.stringify(args[0] === '--worker' ? playRandomly(seed, only, Number(DUELYST2_COMMANDS)) : playPosition(seed, only, args[0] === '--marked-worker'))}\n`);
 } else if (args[0] === '--why') {
   const [, file = '', line = '1', at = '0'] = args;
   if (env.DUELYST_REFERENCE !== process.env.DUELYST_REFERENCE) {
@@ -100,7 +102,7 @@ if (args[0] === '--scene-worker') {
   const workers = Math.max(1, Math.min(availableParallelism() - 2, isPuzzles ? puzzles().length : Number(games), Math.floor((freemem() * 0.9) / EACH)));
   const found: (Played & { at?: number })[] = [];
   await Promise.all(Array.from({ length: workers }, (_, i) => new Promise<void>((done, fail) => {
-    const range = [isPuzzles ? '--puzzle-worker' : isPositions ? '--position-worker' : '--worker', ...[Number(first) + i, workers, isPuzzles ? Number(games) : end].map(String)];
+    const range = [isPuzzles ? '--puzzle-worker' : isMarked ? '--marked-worker' : isPositions ? '--position-worker' : '--worker', ...[Number(first) + i, workers, isPuzzles ? Number(games) : end].map(String)];
     const run = spawn(process.execPath, ['--stack-size=8000', import.meta.filename, ...range, ...only], { env, stdio: ['ignore', 'pipe', 'inherit'] });
     let text = '';
     run.stdout.on('data', (data) => { text += data; });

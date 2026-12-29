@@ -458,6 +458,10 @@ export function wornArtifacts(state: GameState, general: Card): Modifier[][] {
   return [...bySource].sort(([a], [b]) => playedBy(a) - playedBy(b)).map(([, modifiers]) => modifiers);
 }
 
+/** Those that something can destroy at random. */
+export const destructibleArtifacts = ({ rules }: Context, state: GameState, general: Card): Modifier[][] => wornArtifacts(state, general)
+  .filter((given) => rules.brokenArtifactsCount || given.some((m) => m.durability! > 0));
+
 /** A player's dead minions, latest turn first, with any that have died in a step not yet over. */
 export function fallenMinions({ rules }: Context, state: GameState, player: PlayerIndex, step?: { turn: number; deaths: number[] }): Card[] {
   const turns = state.fallen.map((list) => [...list]);

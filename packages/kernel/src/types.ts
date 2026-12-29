@@ -21,6 +21,8 @@ export interface Ruleset {
   /** Whether nothing can change or prevent the damage for drawing from an empty deck. */
   trueFatigue: boolean;
   maxArtifacts: number;
+  /** Whether a random artifact to destroy can be one that broke in the same step and is about to go. */
+  brokenArtifactsCount: boolean;
   /** Dead minions are listed latest turn first. Whether the latest of a turn comes first, too. */
   latestDeathFirst: boolean;
   /** Times a general can be damaged before an artifact breaks. */

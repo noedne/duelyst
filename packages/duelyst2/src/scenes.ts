@@ -22,6 +22,7 @@ const [MASK_OF_DOMINION, AVATAR_OF_THE_ZENITH, LUX_IGNIS, WINDSTORM_OBELYSK] = [
 const [EQUINOX_HOURGLASS, HORN_OF_THE_FORSAKEN, SKINSOLDER_AMULET, MERCURIAN_PENDANT] = [30120, 30111, 30137, 30119];
 const [BLUETIP_SCORPION, BLUSTER, TIME_MAELSTROM, SHIMMERING_SENSU, CHEW_E, METAMORPHOSIS] = [11195, 20524, 20446, 30128, 11284, 20484];
 const [DARK_BARGAIN, DARK_BARGAINS_HEALING, ALCUIN_LOREMASTER, SARLAC_THE_ETERNAL] = [20558, 20561, 11179, 11210];
+const [ETERNITY_SAGE, TEMPEST, SPECTRAL_BLADE, SUNSTONE_BRACERS, DREAMGAZER, SYNCHRONIC_ABOMINATION] = [11308, 20405, 30112, 30102, 11278, 11304];
 const at = (x: number, y: number) => ({ x, y });
 const unit = (id: number, player: 1 | 2, x: number, y: number): PlacedCard => ({ id, player, at: at(x, y) });
 const facing = (board: PlacedCard[], us: Partial<PlayerSetup>, them: Partial<PlayerSetup> = {}): PositionSetup => (
@@ -29,6 +30,11 @@ const facing = (board: PlacedCard[], us: Partial<PlayerSetup>, them: Partial<Pla
 const wearing = (id: number, durability = 3) => ({ artifacts: [{ id, durability }] });
 const play = (hand: number, x: number, y: number): Command => ({ type: 'play', hand, at: at(x, y) });
 const attack = (x: number, y: number, toX: number, toY: number): Command => ({ type: 'attack', from: at(x, y), to: at(toX, toY) });
+
+const worn = (...artifacts: [number, number][]) => ({ artifacts: artifacts.map(([id, durability]) => ({ id, durability })) });
+const DYING_SAGE: PlacedCard = { ...unit(ETERNITY_SAGE, 1, 3, 2), health: 2 };
+/** Around 4,2, without the last. */
+const RING = [[3, 1], [4, 1], [5, 1], [3, 2], [5, 2], [3, 3], [4, 3]].map(([x, y], i) => unit(TIGER, i % 2 ? 2 : 1, x!, y!));
 
 export const SCENES: Scene[] = [
   { name: 'Manaforger remembers two spells through a cancelled choice', position: forging, commands: [fire(0), fire(1), ...CANCELLED, fire(3), fire(4)] },
@@ -124,5 +130,25 @@ export const SCENES: Scene[] = [
     name: 'an Afterglow that Time Maelstrom brings about, rather than the end of the turn, stays',
     position: facing([{ ...unit(AVATAR_OF_THE_ZENITH, 1, 0, 0), health: 5 }, unit(LUX_IGNIS, 1, 0, 1)], { hand: [TIME_MAELSTROM] }, { hand: [SARLAC_THE_ETERNAL] }),
     commands: [{ type: 'endTurn' }, play(0, 5, 2), { type: 'endTurn' }, play(0, 2, 2)],
+  },
+  // Tempest breaks an artifact and kills the Sage in one step. Only what isn't broken can be destroyed to bring it back.
+  { name: 'Eternity Sage leaves the older artifact, which just broke', position: facing([DYING_SAGE], { hand: [TEMPEST], ...worn([SPECTRAL_BLADE, 1], [SUNSTONE_BRACERS, 3]) }), commands: [play(0, 3, 2)] },
+  { name: 'Eternity Sage leaves the newer artifact, which just broke', position: facing([DYING_SAGE], { hand: [TEMPEST], ...worn([SPECTRAL_BLADE, 3], [SUNSTONE_BRACERS, 1]) }), commands: [play(0, 3, 2)] },
+  { name: 'Eternity Sage stays dead if the only artifact just broke', position: facing([DYING_SAGE], { hand: [TEMPEST], ...worn([SPECTRAL_BLADE, 1]) }), commands: [play(0, 3, 2)] },
+  { name: 'Dreamgazer arrives behind its General when replaced', position: facing([], { hand: [DREAMGAZER], deck: [TIGER] }), commands: [{ type: 'replace', hand: 0 }] },
+  { name: 'Dreamgazer costs its General the last health', position: facing([], { hand: [DREAMGAZER], deck: [TIGER], health: 2 }), commands: [{ type: 'replace', hand: 0 }] },
+  { name: 'Dreamgazer finds no room behind its General', position: facing([unit(TIGER, 2, 0, 2)], { hand: [DREAMGAZER], deck: [TIGER] }), commands: [{ type: 'replace', hand: 0 }] },
+  { name: 'Dreamgazer finds the edge behind its General', position: facing([], { at: at(0, 2), hand: [DREAMGAZER], deck: [TIGER] }), commands: [{ type: 'replace', hand: 0 }] },
+  {
+    name: "the second player's Dreamgazer arrives on the other side",
+    position: facing([], {}, { hand: [DREAMGAZER], deck: [TIGER] }),
+    commands: [{ type: 'endTurn' }, { type: 'replace', hand: 0 }],
+  },
+  { name: 'Synchronic Abomination kills all around it once they are eight', position: facing([unit(SYNCHRONIC_ABOMINATION, 1, 4, 2), ...RING], { hand: [TIGER] }), commands: [play(0, 5, 3)] },
+  { name: 'Synchronic Abomination comes into a full ring', position: facing([...RING, unit(DREAMGAZER, 2, 5, 3)], { hand: [SYNCHRONIC_ABOMINATION] }), commands: [play(0, 4, 2)] },
+  {
+    name: 'Synchronic Abomination kills a General that closes the ring',
+    position: facing([unit(SYNCHRONIC_ABOMINATION, 1, 4, 2), ...RING], {}, { at: at(6, 3) }),
+    commands: [{ type: 'endTurn' }, { type: 'move', from: at(6, 3), to: at(5, 3) }],
   },
 ];

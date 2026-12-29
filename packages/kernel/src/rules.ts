@@ -15,6 +15,7 @@ export const FINAL_RULES: Ruleset = {
   fatigueDamage: 2,
   trueFatigue: true,
   maxArtifacts: 3,
+  brokenArtifactsCount: true,
   latestDeathFirst: false,
   artifactDurability: 3,
   manaTiles: [{ x: 4, y: 0 }, { x: 4, y: 4 }, { x: 5, y: 2 }],

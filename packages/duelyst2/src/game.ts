@@ -10,7 +10,7 @@ import { TRIAL_CARDS } from './trial.ts';
 /** Those of its Standard games. */
 const rules = {
   ...DUELYST.rules, openingHand: 3, mulligans: 3, drawPerTurn: 2,
-  mulliganCopies: false, overdrawBurns: false, trueFatigue: false, latestDeathFirst: true,
+  mulliganCopies: false, overdrawBurns: false, trueFatigue: false, latestDeathFirst: true, brokenArtifactsCount: false,
 };
 /** The spells that second choices play. They have the same IDs in both games. */
 const SHARED = new Set<number>([...Object.values(HIDDEN)]);

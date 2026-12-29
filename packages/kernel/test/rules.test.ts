@@ -15,6 +15,9 @@ const CARDS: CardDefinition[] = [
   { kind: 'spell', id: 8, name: 'Take an extra turn', cost: 0, targets: 'anywhere', effects: [{ type: 'extraTurn' }] },
   { kind: 'spell', id: 9, name: 'Burn around tiles', cost: 0, targets: 'anywhere', area: { nextToTiles: 10 }, effects: [{ type: 'damage', amount: 1, when: { minion: true } }] },
   { kind: 'tile', id: 10, name: 'Tile', abilities: [] },
+  { kind: 'spell', id: 11, name: 'Hurt and disarm', cost: 0, targets: 'anywhere', area: { units: { side: 'enemy', generals: true } }, effects: [{ type: 'damage', amount: 1 }, { type: 'removeRandomArtifact' }] },
+  { kind: 'artifact', id: 12, name: 'Blade', cost: 0, gives: [{ type: 'Modifier', buffs: { atk: 1 } }] },
+  { kind: 'artifact', id: 13, name: 'Sword', cost: 0, gives: [{ type: 'Modifier', buffs: { atk: 2 } }] },
 ];
 const withRules = (rules: Partial<Ruleset>) => createEngine({ cards: CARDS, rules: { ...FINAL_RULES, ...rules } });
 type Engine = ReturnType<typeof withRules>;
@@ -100,6 +103,24 @@ test('the dead of a turn can be listed latest first', () => {
     state = play(engine, state, END).state;
     for (const y of [3, 4]) state = play(engine, state, { type: 'attack', from: { x: 4, y }, to: { x: 3, y } }).state;
     assert.deepEqual(fallenMinions(engine.context, state, 0).map((c) => c.id), latestDeathFirst ? [5, 4, 3, 2] : [4, 5, 2, 3]);
+  }
+});
+
+test('an artifact that just broke can be kept from being the one to destroy', () => {
+  for (const brokenArtifactsCount of [true, false]) {
+    const engine = withRules({ brokenArtifactsCount });
+    const left = Array.from({ length: 20 }, (_, seed) => {
+      const start = engine.createPosition({
+        seed,
+        players: [
+          { general: 1, at: { x: 0, y: 2 }, mana: 9, hand: [11] },
+          { general: 1, at: { x: 8, y: 2 }, mana: 9, artifacts: [{ id: 12, durability: 1 }, { id: 13, durability: 3 }] },
+        ],
+      });
+      const { state } = play(engine, start, { type: 'play', hand: 0, at: { x: 8, y: 2 } });
+      return Object.values(state.cards).find((card) => card.general && card.owner === 1)!.modifiers.filter((m) => m.durability !== undefined).length;
+    });
+    assert.deepEqual([...new Set(left)].sort(), brokenArtifactsCount ? [0, 1] : [0]);
   }
 });
 
