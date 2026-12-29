@@ -286,6 +286,10 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     })
 }
 
+/// A mana tile that hasn't been used.
+fn has_mana(card: &Card) -> bool {
+    card.kind == Kind::Tile && matches!(&card.modifiers[..], [m] if m.ty == T::ModifierCollectableBonusMana)
+}
 /// A mana tile without its mana: it stays on the board.
 fn is_used_up(definition: &Definition, tile: &Card) -> bool {
     matches!(&definition.abilities[..], [one] if one.ty == T::ModifierCollectableBonusMana) && tile.modifiers.is_empty()
@@ -356,7 +360,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     let (mut bodies, mut returners) = (BTreeSet::new(), 0);
     let theirs: Vec<u32> = units.iter().filter(|unit| !unit.mine && !unit.general).map(|unit| unit.id).collect();
     let mut fresh_bodies: Vec<u32> = units.iter().filter(|unit| unit.mine && !unit.general).map(|unit| unit.id).collect();
-    let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| card.kind == Kind::Tile).count() as i64;
+    let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| has_mana(card)).count() as i64;
     // Those that there is no mana for, unless something can make minions cheaper.
     let mut cheap = units.iter().any(|unit| unit.traits.cheapens || unit.traits.flash);
     let mut too_dear = Vec::new();
@@ -420,7 +424,6 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         let rule = kinds[kind].rule.clone();
         if rule.is_unit && kinds[kind].most == 0 && traits_of(ctx.definition(rule.id))?.returns.is_some() {
             // Each time it is played costs mana, so there is an end to it.
-            let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| card.kind == Kind::Tile).count() as i64;
             if rule.cost == 0 || traits_of(ctx.definition(rule.id))?.returns != Some(rule.id) {
                 return Err(format!("{}: a card for a death, without an end", rule.name));
             }
@@ -683,7 +686,7 @@ impl Position {
             match card.kind {
                 Kind::Unit => units.push(on_board(engine, state, card, me)?),
                 Kind::Tile if is_used_up(ctx.definition(card.id), card) => used_tiles.push(tile_at(card.at)),
-                Kind::Tile if matches!(&card.modifiers[..], [m] if m.ty == T::ModifierCollectableBonusMana) => mana_tiles.push(tile_at(card.at)),
+                Kind::Tile if has_mana(card) => mana_tiles.push(tile_at(card.at)),
                 Kind::Tile
                     if is_creep(ctx.definition(card.id))
                         && card.owner == Some(me)
