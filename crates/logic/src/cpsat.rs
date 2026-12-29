@@ -125,6 +125,25 @@ impl Preparation {
     }
 }
 
+/// As many threads as this, or fewer if a model of this many constraints would take more than two thirds of the free memory.
+/// Each thread has its own copy of the model. The numbers fit what `race_with_shorter` took after a few minutes for models of
+/// 60,000 to 930,000 constraints, with 10 to 20 threads.
+pub fn threads_that_fit(threads: u64, constraints: usize, free: Option<u64>) -> u64 {
+    const FOR_ALL: u64 = 3_700;
+    const FOR_EACH: u64 = 540;
+    const FOR_A_THREAD: u64 = 50_000_000;
+    let Some(free) = free else { return threads };
+    let constraints = constraints as u64;
+    let left = (free / 3 * 2).saturating_sub(constraints * FOR_ALL);
+    (left / (constraints * FOR_EACH + FOR_A_THREAD)).max(4).min(threads)
+}
+/// How many bytes are free, where the system says so.
+pub fn free_memory() -> Option<u64> {
+    let all = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = all.lines().find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    Some(line.trim().strip_suffix("kB")?.trim().parse::<u64>().ok()? * 1024)
+}
+
 /// Searches with every preparation side by side, and stops at the first answer. The usual one gets the threads that are left.
 /// With one thread there is only the lightest, and with two there are only the lighter ones.
 pub fn race(model: &[u8], settings: Settings) -> Result<Answer, String> {
@@ -391,6 +410,17 @@ mod tests {
         why.is_some()
     }
 
+    #[test]
+    fn large_models_get_fewer_threads() {
+        const GB: u64 = 1_000_000_000;
+        // Twenty took more than 13 GB, and ten took 8.5.
+        assert!((8..13).contains(&threads_that_fit(20, 932_000, Some(15 * GB))));
+        assert_eq!(threads_that_fit(20, 932_000, Some(64 * GB)), 20);
+        assert_eq!(threads_that_fit(20, 232_000, Some(15 * GB)), 20);
+        assert_eq!(threads_that_fit(20, 932_000, Some(GB)), 4);
+        assert_eq!(threads_that_fit(2, 932_000, Some(GB)), 2);
+        assert_eq!(threads_that_fit(20, 932_000, None), 20);
+    }
     #[test]
     fn a_race_has_the_same_answers() {
         if is_missing() {
