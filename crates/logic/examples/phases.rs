@@ -271,10 +271,11 @@ fn ours(now: &Now, command: &Order) -> Option<(Vec<Stats<Plain>>, End<Plain>)> {
 }
 
 /// The same positions, as constraints on random lines: `phases model <seconds> <seed> <threads>`,
-/// and `exchanges` for only those with a card that changes sides and one that can kill several, or `leaves` for units that leave another.
+/// and `exchanges` for only those with a card that changes sides and one that can kill several, `leaves` for units that leave another, or `arrivals` for
+/// several that come during the turn and react to deaths.
 fn compare_model(seconds: u64, seed: u64, threads: u64, only: &str) {
     let leaves: &[u32] = match only {
-        "leaves" => &LEFT,
+        "leaves" | "arrivals" => &LEFT,
         "leaves-plain" => &LEFT[..1],
         _ => &[],
     };
@@ -307,6 +308,16 @@ fn compare_model(seconds: u64, seed: u64, threads: u64, only: &str) {
                     && !(hand.contains(&SYNAPTIC_ARBITRAGE) && [RITUAL_BANISHING, GRASP_OF_AGONY, TEMPEST].iter().any(|id| hand.contains(id)))
                 {
                     continue;
+                }
+                if only == "arrivals" {
+                    // Two that come during the turn and then die together, while our General has little health.
+                    hand = vec![[370, 370, 375, 368][random.below(4)], TEMPEST, [TEMPEST, GRASP_OF_AGONY][random.below(2)]];
+                    puzzle["position"]["players"][0]["health"] = json!(3 + random.below(4));
+                    puzzle["position"]["players"][1]["health"] = json!(20);
+                    for unit in puzzle["position"]["board"].as_array_mut().unwrap() {
+                        unit["dyingWish"] = json!([370, 370, 375, 368][random.below(4)]);
+                        unit["health"] = json!(1);
+                    }
                 }
                 puzzle["position"]["players"][0]["hand"] = json!(hand);
                 let blades = [0, 1].map(|player| !puzzle["position"]["players"][player]["artifacts"].is_null());
