@@ -191,7 +191,7 @@ struct Changes {
     doubles: Vec<Vec<Lit>>,
     harmless: Vec<Vec<Lit>>,
     warded: Vec<Vec<Lit>>,
-    /// A spell would have hurt the enemy General, which spells do no damage to.
+    /// Something hits the enemy General without doing any damage: a spell that is kept from it, or a minion that does none to Generals.
     blocked: Lit,
     hasty: Vec<Vec<Lit>>,
     /// Who has made a minion ready.
