@@ -58,6 +58,8 @@ pub struct SeenUnit {
     pub max_hp: i64,
     pub can_move: bool,
     pub can_attack: bool,
+    /// How many cards it still makes cheaper.
+    pub fresh: i64,
     /// Blast, Flying, attack that follows health, no fear of Generals, no fear of anyone, a card for each blow, another round to come, and
     /// a card still to be made cheaper, a curse, a stun, double damage to minions, no damage to Generals, something
     /// for each death, no damage by spells, and a minion still to be made ready.
@@ -206,6 +208,7 @@ impl Game<'_> {
                     max_hp: s.max_hp[u].value(values),
                     can_move: ready && !unit.traits.wall && !unit.traits.rooted && moves,
                     can_attack: ready && attacks,
+                    fresh: if mine && !is(s.silenced[u]) { s.fresh[u].value(values) } else { 0 },
                     given: [
                         is(s.blast[u]),
                         is(s.flying[u]),
@@ -214,7 +217,7 @@ impl Game<'_> {
                         is(s.immune[u]),
                         is(s.scholar[u]),
                         mine && !is(s.attacked[u]) && is(s.again[u]) && !(unit.traits.infiltrates_twice && is(s.silenced[u])),
-                        mine && is(s.fresh[u]) && !is(s.silenced[u]),
+                        mine && s.fresh[u].value(values) > 0 && !is(s.silenced[u]),
                         is(s.cursed[u]),
                         is(s.stunned[u]),
                         is(s.doubles[u]),
@@ -270,6 +273,7 @@ impl Position {
                 max_hp: unit.max_hp,
                 can_move: unit.mine && moves && !unit.attacked && !unit.traits.stunned && !unit.traits.wall && !unit.traits.rooted,
                 can_attack: unit.mine && attacks && !unit.attacked && !unit.traits.stunned,
+                fresh: if unit.mine { unit.fresh } else { 0 },
                 given: {
                     let t = &unit.traits;
                     [
@@ -280,7 +284,7 @@ impl Position {
                         t.immune,
                         t.scholar,
                         unit.mine && !unit.attacked && unit.again,
-                        unit.fresh,
+                        unit.fresh > 0,
                         t.curse > 0,
                         t.stunned,
                         t.doubles,

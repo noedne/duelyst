@@ -55,8 +55,8 @@ pub struct State {
     pub harmless: Vec<Lit>,
     /// Another round of moving and attacking to come.
     pub again: Vec<Lit>,
-    /// It hasn't made a card cheaper yet.
-    pub fresh: Vec<Lit>,
+    /// How many cards it still makes cheaper.
+    pub fresh: Vec<Sum>,
     pub warded: Vec<Lit>,
     /// It still makes a minion ready.
     pub spurs: Vec<Lit>,
@@ -176,8 +176,16 @@ struct Changes {
     weakened: Vec<Vec<Lit>>,
     /// Whose attack and health change places.
     swapped: Vec<Vec<Lit>>,
-    /// Who is transformed, and is gone without having died.
+    /// How much more of attack than of health whoever watches for spells has given, which comes before that.
+    learnt: Vec<Sum>,
+    /// Who is transformed.
     becomes: Vec<Vec<Lit>>,
+    /// Who dies and comes back on our side.
+    taken: Vec<Vec<Lit>>,
+    /// Who is gone without having died.
+    leaves: Vec<Vec<Lit>>,
+    /// After this the model doesn't know how it goes on.
+    unknown: Vec<Lit>,
     cursed: Vec<Vec<Lit>>,
     stunned: Vec<Vec<Lit>>,
     doubles: Vec<Vec<Lit>>,
@@ -357,7 +365,11 @@ impl<'a> Game<'a> {
             grows: vec![Vec::new(); units],
             weakened: vec![Vec::new(); units],
             swapped: vec![Vec::new(); units],
+            learnt: nothing(),
             becomes: vec![Vec::new(); units],
+            taken: vec![Vec::new(); units],
+            leaves: vec![Vec::new(); units],
+            unknown: Vec::new(),
             cursed: vec![Vec::new(); units],
             stunned: vec![Vec::new(); units],
             doubles: vec![Vec::new(); units],

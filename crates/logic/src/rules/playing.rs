@@ -161,7 +161,11 @@ impl Game<'_> {
         let position = self.position;
         let watches = |unit: &Unit| {
             let t = &unit.traits;
-            if unit.mine { t.by_spells != Buff::default() || t.leeches > 0 } else { t.by_their_spells != Buff::default() }
+            if unit.mine {
+                t.tutors != Buff::default() || t.by_spells != Buff::default() || t.leeches > 0
+            } else {
+                t.by_their_spells != Buff::default()
+            }
         };
         if !position.any_unit(watches) {
             return;
@@ -174,6 +178,16 @@ impl Game<'_> {
             let buff = if unit.mine { unit.traits.by_spells } else { unit.traits.by_their_spells };
             c.atk[u] += Sum::from(sees) * buff.atk;
             c.hp[u] += Sum::from(sees) * buff.hp;
+            c.learnt[u] += Sum::from(sees) * (buff.atk - buff.hp);
+            if unit.mine && unit.traits.tutors_race.is_some() {
+                let buff = unit.traits.tutors;
+                for (v, _) in position.units.iter().enumerate().filter(|(v, other)| *v != u && other.mine && other.race == unit.traits.tutors_race) {
+                    let learns = m.and([sees, s.live[v]]);
+                    c.atk[v] += Sum::from(learns) * buff.atk;
+                    c.hp[v] += Sum::from(learns) * buff.hp;
+                    c.learnt[v] += Sum::from(learns) * (buff.atk - buff.hp);
+                }
+            }
             if unit.mine && unit.traits.leeches > 0 {
                 let hurts = harmless(m, s, c, u);
                 // What a spell gives is there first, but not the damage that it does.
@@ -461,7 +475,11 @@ impl Game<'_> {
                         };
                         let again: Vec<Lit> = before.iter().filter_map(|picks| picks.get(u)).map(|&lit| !lit).collect();
                         let shoots = if ranged { !s.silenced[u] } else { TRUE };
-                        self.model.and(again.into_iter().chain([play, there, near, shoots]))
+                        let is_weak = match most_atk {
+                            Some(most) if there != FALSE => !self.model.is_at_least(&seen.atk[u], most + 1),
+                            _ => TRUE,
+                        };
+                        self.model.and(again.into_iter().chain([play, there, near, shoots, is_weak]))
                     })
                     .collect();
                 let m = &mut self.model;
@@ -478,9 +496,6 @@ impl Game<'_> {
                     m.any([!picked[u], s.silenced[u]]);
                 }
                 for u in (0..picked.len()).filter(|&u| picked[u] != FALSE) {
-                    if let Some(most) = most_atk {
-                        m.at_most(&seen.atk[u], most, &[picked[u]]);
-                    }
                     for v in (0..picked.len()).filter(|&v| weakest && v != u) {
                         m.at_least(&(seen.atk[v].clone() - seen.atk[u].clone()), 0, &[picked[u], can[v]]);
                     }
@@ -653,7 +668,31 @@ impl Game<'_> {
                 }
             }
             Does::SwapStats => targets.iter().for_each(|&(u, is)| c.swapped[u].push(is)),
-            Does::Transform(_) => targets.iter().for_each(|&(u, is)| c.becomes[u].push(is)),
+            Does::Transform(_) => {
+                for (u, is) in targets {
+                    c.becomes[u].push(is);
+                    c.leaves[u].push(is);
+                    c.killed[u].push(is);
+                }
+            }
+            Does::Take(_) => {
+                for (u, is) in targets {
+                    c.taken[u].push(is);
+                    c.killed[u].push(is);
+                }
+            }
+            Does::ReturnToHand => {
+                for (u, is) in targets {
+                    c.leaves[u].push(is);
+                    c.killed[u].push(is);
+                    // Nobody changes sides then: see Position::check_mixtures().
+                    match position.kind_of(position.units[u].id) {
+                        _ if !position.units[u].mine => {}
+                        Some(kind) => c.given[kind] += is,
+                        None => c.unknown.push(is),
+                    }
+                }
+            }
             Does::HealthBecomesAttack => targets.iter().for_each(|&(u, is)| c.equal[u].push(is)),
             Does::DamageAround(amount) => {
                 let mut joined = seen.joined.clone();
