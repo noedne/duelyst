@@ -1378,6 +1378,12 @@ impl Position {
         if (exchange || copies) && all(|t| t.leaves.is_some() || t.leaves_unit.is_some()) {
             return refuse("a unit that leaves something, with copies or units that change sides");
         }
+        // It hears of the death that brought it, which the rules leave out.
+        let watches =
+            |unit: &Unit| matches!(unit.arrives, Arrives::LeftBy { .. }) && (unit.traits.mourns > 0 || unit.traits.by_deaths != Buff::default());
+        if self.any_unit(watches) {
+            return refuse("a unit that watches for deaths, left by another");
+        }
         if all(|t| t.leaves_unit.is_some()) {
             if cursed + curses > 0 {
                 return refuse("a unit that leaves another, with a curse");

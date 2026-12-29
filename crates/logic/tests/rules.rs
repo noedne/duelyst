@@ -679,6 +679,27 @@ fn what_a_unit_leaves_is_the_same() {
         scope.spawn(move || same_as_the_engine(&puzzle, SECOND));
     });
 }
+/// It would hear of the death that brought it.
+#[test]
+fn a_unit_that_is_left_and_watches_for_deaths_is_refused() {
+    const GHOST_WOLF: u32 = 570;
+    const SHADOWDANCER: u32 = 375;
+    const SHADOW_WATCHER: u32 = 368;
+    const TEMPEST: u32 = 20405;
+    const PLAIN: u32 = 392;
+    for left in [GHOST_WOLF, SHADOWDANCER, SHADOW_WATCHER] {
+        for unit in 0..2 {
+            let mut puzzle = small2((8, 0, 20), &[TEMPEST], &[(PLAIN, 1, 2, 2), (PLAIN, 2, 3, 2)]);
+            puzzle.position.board[unit].dying_wish = Some(left);
+            if left == GHOST_WOLF {
+                same_as_the_engine(&puzzle, SECOND);
+                continue;
+            }
+            let (engine, start) = set_up(&puzzle, SECOND);
+            assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
+        }
+    }
+}
 /// Each that strikes back wears the artifacts down by itself, and only the target of Frenzy strikes back.
 #[test]
 fn an_artifact_with_blast_is_the_same() {
