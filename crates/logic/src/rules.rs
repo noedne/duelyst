@@ -191,6 +191,8 @@ struct Changes {
     doubles: Vec<Vec<Lit>>,
     harmless: Vec<Vec<Lit>>,
     warded: Vec<Vec<Lit>>,
+    /// A spell would have hurt the enemy General, which spells do no damage to.
+    blocked: Lit,
     hasty: Vec<Vec<Lit>>,
     /// Who has made a minion ready.
     spurred: Vec<Vec<Lit>>,
@@ -375,6 +377,7 @@ impl<'a> Game<'a> {
             doubles: vec![Vec::new(); units],
             harmless: vec![Vec::new(); units],
             warded: vec![Vec::new(); units],
+            blocked: FALSE,
             hasty: vec![Vec::new(); units],
             spurred: vec![Vec::new(); units],
             steals: FALSE,

@@ -5,7 +5,7 @@ use super::*;
 /// What comes of the deaths in a step.
 struct Deaths {
     died: Vec<Lit>,
-    /// Whether there was damage to the enemy General, even if all of it is absorbed.
+    /// Whether there was damage to the enemy General, even if all of it is absorbed or something else kept it out.
     hits_shield: Lit,
     /// All damage of the step, with what the deaths add.
     damage: Vec<Sum>,
@@ -436,7 +436,8 @@ impl Game<'_> {
             let works = m.is_at_least(left, 1);
             let works = m.and([works, s.shield]);
             let absorbed = m.min(&[damage[position.enemy].clone(), worn.gives.absorbs.into()]);
-            hits_shield = m.is_at_least(&damage[position.enemy], 1);
+            let hits = m.is_at_least(&damage[position.enemy], 1);
+            hits_shield = m.or([hits, c.blocked]);
             damage[position.enemy] += -m.when(works, &absorbed);
         }
         let mut relief = [Sum::default(), Sum::default()];

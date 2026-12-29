@@ -106,7 +106,7 @@ impl Game<'_> {
             }
             c.room = TRUE;
             if let Pick::Tile { within: Some(within) } = stage.pick {
-                c.room = self.stay_within(within, play, stage.does[0] == Does::GeneralGoes, picks.last(), s, seen, step);
+                c.room = self.stay_within(within, play, stage.does[0] == Does::GeneralGoes, picks.last(), rule.is_unit, s, seen, step);
                 if place == 0 && !rule.is_unit {
                     // The tile is what the card is played on.
                     self.model.any([!play, c.room]);
@@ -152,6 +152,10 @@ impl Game<'_> {
                 (0..TILES).flat_map(|p| c.dispelled[p].iter().map(move |&lit| (p, lit))).map(|(p, lit)| m.and([lit, s.on[u][p]])).collect();
             let hush = m.or(c.silenced[u].iter().copied().chain(by_tile));
             let spared = m.and([casts, s.warded[u], !hush]);
+            if u == self.position.enemy && s.shield != FALSE {
+                let hits = m.is_at_least(&c.damage[u], 1);
+                c.blocked = m.and([spared, hits]);
+            }
             c.damage[u] = m.when(!spared, &c.damage[u]);
         }
     }
@@ -528,9 +532,20 @@ impl Game<'_> {
     }
 
     /// The chosen tile is no farther than this from the unit that goes there.
-    /// If none is free, nobody goes, and the answer is false. The card can be played all the same.
+    /// If none is free, nobody goes, and the answer is false. The card can be played all the same. A new minion has already
+    /// taken its own tile.
     #[allow(clippy::too_many_arguments)]
-    fn stay_within(&mut self, within: i32, play: Lit, is_general: bool, before: Option<&Vec<Lit>>, s: &State, seen: &Seen, step: &Step) -> Lit {
+    fn stay_within(
+        &mut self,
+        within: i32,
+        play: Lit,
+        is_general: bool,
+        before: Option<&Vec<Lit>>,
+        is_unit: bool,
+        s: &State,
+        seen: &Seen,
+        step: &Step,
+    ) -> Lit {
         let one = [play];
         let who: Vec<(usize, Lit)> = match before {
             Some(picks) if !is_general => picks.iter().copied().enumerate().collect(),
@@ -542,7 +557,8 @@ impl Game<'_> {
             for p in (0..TILES).filter(|&p| s.on[u][p] != FALSE) {
                 let near: Vec<Tile> = (0..TILES).filter(|&q| q != p && distance(p, q) <= within).collect();
                 let m = &mut self.model;
-                let free: Vec<Lit> = near.iter().map(|&q| m.and([!seen.own_at[q], !seen.foe_at[q]])).collect();
+                let free: Vec<Lit> =
+                    near.iter().map(|&q| m.and([!seen.own_at[q], !seen.foe_at[q], if is_unit { !step.spot[q] } else { TRUE }])).collect();
                 let free = m.or(free);
                 m.implies(&[goes, s.on[u][p], room], [free]);
                 m.implies(&[goes, s.on[u][p], !room], [!free]);

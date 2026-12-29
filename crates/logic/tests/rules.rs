@@ -1436,6 +1436,48 @@ fn absorbing_damage_is_the_same() {
     };
     all_the_same(vec![(with(1), SECOND), (with(3), SECOND)]);
 }
+/// A spell that does nothing to their General, because of Prophet of the White Palm, still uses up what the artifact absorbs.
+#[test]
+fn blocked_damage_uses_up_what_an_artifact_absorbs() {
+    const ARCLYTE_REGALIA: u32 = 30103;
+    const PROPHET: u32 = 11272;
+    const PHOENIX_FIRE: u32 = 20423;
+    let mut puzzle = small2((3, 2, 9), &[PROPHET, PHOENIX_FIRE], &[(TIGER2, 1, 2, 2)]);
+    puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": ARCLYTE_REGALIA, "durability": 3}])).unwrap();
+    same_as_the_engine(&puzzle, SECOND);
+}
+/// The new minion can take the last tile that our General could go to. Then it stays where it is, and the card can be played.
+#[test]
+fn a_minion_on_the_last_free_tile_leaves_no_room() {
+    const SILHOUETTE_TRACER: u32 = 11209;
+    const TUSK_BOAR: u32 = 175;
+    // All within three tiles of the corner but the last one, and with two free.
+    let near = [(0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2), (2, 0), (2, 1), (3, 0)];
+    let walled = |free: usize| {
+        let mut puzzle = small2((8, 4, 20), &[SILHOUETTE_TRACER], &[]);
+        let board: Vec<_> = near[..near.len() - free].iter().map(|&(x, y)| (TUSK_BOAR, if (x, y) == (2, 0) { 1 } else { 2 }, x, y)).collect();
+        puzzle.position.board = small2((8, 4, 20), &[], &board).position.board;
+        (puzzle.position.players[0].at.x, puzzle.position.players[0].at.y) = (0, 0);
+        puzzle
+    };
+    all_the_same(vec![(walled(1), SECOND), (walled(2), SECOND)]);
+}
+/// Cinderbeast comes back as the turn ends, and hurts both Generals as the next one starts.
+#[test]
+fn whoever_comes_back_as_the_turn_ends_can_do_something_then() {
+    const CINDERBEAST: u32 = 11194;
+    const ONLY_KNOWN_ON_THE_BOARD: u32 = 597;
+    const REBIRTH: u32 = 20473;
+    let end_is_known = |unit: u32| {
+        let (engine, start) = set_up(&small2((8, 4, 20), &[REBIRTH], &[(unit, 1, 2, 2)]), SECOND);
+        let after = orders(&engine, &start, false).unwrap().into_iter().find(|(order, _)| matches!(order, Order::Play(REBIRTH, _)));
+        Position::read(&engine, &after.expect("a play").1[0]).unwrap().knows_end
+    };
+    assert!(end_is_known(TIGER2));
+    assert!(end_is_known(ONLY_KNOWN_ON_THE_BOARD));
+    assert!(!end_is_known(CINDERBEAST));
+    same_as_the_engine(&small2((8, 4, 20), &[REBIRTH], &[(ONLY_KNOWN_ON_THE_BOARD, 1, 2, 2)]), SECOND);
+}
 /// Kujata makes our minions cheaper and hurts each from the hand once it is there. Whoever dies of that still takes a mana tile,
 /// and the Opening Gambit of a new minion can kill Kujata first.
 #[test]
