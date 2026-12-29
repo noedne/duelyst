@@ -65,23 +65,24 @@ jobs:
         shell: bash # stops at a failure anywhere in a pipe, unlike the default
         run: |
           seed=$(( $(date -u +%s) / 86400 )) # each has room for a million positions
-          echo "seed=$seed" >> "$GITHUB_OUTPUT"
-          target/release/logic random out/${{ matrix.cards }}.json --seconds=600 --threads="$(nproc)" --seed="$seed" 2>&1 | tee out/logic.log
+          command="target/release/logic random out/${{ matrix.cards }}.json --seconds=600 --threads=$(nproc) --seed=$seed"
+          echo "command=$command" >> "$GITHUB_OUTPUT"
+          $command 2>&1 | tee out/logic.log
       - name: Describe what happened
         id: issue
         if: failure() && steps.compare.outcome == 'failure'
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SEED: ${{ steps.compare.outputs.seed }}
+          COMMAND: ${{ steps.compare.outputs.command }}
           CARDS: out/${{ matrix.cards }}.json
         run: |
           {
             echo "The logic solver's rules differ from the engine, or the comparison crashed, in [the nightly run]($RUN_URL). Until this is fixed, don't trust its proofs that there is no win."
             echo
-            echo "Save a position below as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. The same positions again:"
+            echo "Save a position below as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. The same positions again, in the same order. A slower machine needs more seconds to get as far:"
             echo
             echo '```'
-            echo "target/release/logic random $CARDS --seed=$SEED"
+            echo "$COMMAND"
             echo '```'
             echo
             echo '```'
