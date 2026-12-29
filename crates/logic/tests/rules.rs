@@ -10,7 +10,7 @@ use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::lines;
 use duelyst_logic::model::Model;
 use duelyst_logic::play::{Order, orders, wins};
-use duelyst_logic::position::Position;
+use duelyst_logic::position::{Position, UNTRIED};
 use duelyst_logic::random::{Accepted, Outcome, Random, compare_one};
 use duelyst_logic::rules::{Game, Luck};
 use duelyst_solver::{Puzzle, challenge_engine, read_puzzles, use_challenge_rules};
@@ -1519,6 +1519,52 @@ fn a_harmless_minion_with_a_curse_spares_our_general() {
     let mut puzzle = small2((8, 4, 20), &[TIGER2, GRASP_OF_AGONY], &[(VINDICATOR, 1, 2, 2), (TUSK_BOAR, 2, 3, 2)]);
     puzzle.position.players[0].health = Some(3);
     same_as_the_engine(&puzzle, SECOND);
+}
+/// Ice Barrier stuns Sunriser, which hurts the enemies next to it whenever anyone is healed.
+#[test]
+fn a_unit_that_hurts_ice_by_an_ability_is_stunned() {
+    const SUNRISER: u32 = 74;
+    const ICE_BARRIER: u32 = 591;
+    const MARTYRDOM: u32 = 20409; // heals
+    let mut puzzle = small2((8, 4, 20), &[MARTYRDOM], &[(SUNRISER, 1, 2, 2), (ICE_BARRIER, 2, 3, 2), (TIGER2, 1, 1, 1)]);
+    puzzle.position.players[0].health = Some(5);
+    same_as_the_engine(&puzzle, SECOND);
+}
+/// What hasn't been tried together is refused from the start, also if a card, another unit or a change of sides brings it later.
+#[test]
+fn what_comes_later_is_refused_from_the_start() {
+    const VINDICATOR: u32 = 475; // the next minion does no damage to Generals
+    const WAR_TALON: u32 = 11282; // Trample
+    const PUMMY: u32 = 11292; // hurts all that are joined
+    const GRASP_OF_AGONY: u32 = 20469;
+    const ICE_BARRIER: u32 = 591; // stuns
+    const ZENRUI: u32 = 11258; // brings an enemy over
+    const DEATHFIRE_CRESCENDO: u32 = 20462; // grows with each death
+    const SYNAPTIC_ARBITRAGE: u32 = 20544; // changes sides
+    const WRAITHLING_FURY: u32 = 20457; // Flying
+    const WRAITHLING: u32 = 372;
+    const KAIDO_ASSASSIN: u32 = 164; // Backstab
+    type Board = [(u32, u8, i32, i32)];
+    let read = |hand: &[u32], board: &Board| {
+        let (engine, start) = set_up(&small2((8, 4, 20), hand, board), SECOND);
+        Position::read(&engine, &start).map(|_| ())
+    };
+    let refused: [(&[u32], &Board); 6] = [
+        (&[WAR_TALON], &[(VINDICATOR, 1, 2, 2)]),
+        (&[PUMMY], &[(VINDICATOR, 1, 2, 2)]),
+        (&[GRASP_OF_AGONY], &[(ICE_BARRIER, 2, 2, 2)]),
+        (&[ZENRUI, DEATHFIRE_CRESCENDO], &[(WRAITHLING, 2, 2, 2)]),
+        (&[SYNAPTIC_ARBITRAGE, WRAITHLING_FURY], &[(WRAITHLING, 1, 2, 2)]),
+        (&[SYNAPTIC_ARBITRAGE], &[(KAIDO_ASSASSIN, 1, 2, 2), (WAR_TALON, 2, 3, 2)]),
+    ];
+    for (hand, board) in refused {
+        assert!(read(hand, board).is_err_and(|why| why.starts_with(UNTRIED)), "{hand:?} {board:?}");
+        // By themselves they are known.
+        for id in hand {
+            assert_eq!(read(&[*id], &[(WRAITHLING, 1, 2, 2)]), Ok(()), "{id}");
+        }
+        assert_eq!(read(&[], board), Ok(()), "{board:?}");
+    }
 }
 /// The new minion can take the last tile that our General could go to. Then it stays where it is, and the card can be played.
 #[test]

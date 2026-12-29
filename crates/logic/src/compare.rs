@@ -5,7 +5,7 @@
 use crate::coverage::{Coverage, Measure, Results};
 use crate::cpsat::{Preparation, Settings, Status, solve};
 use crate::play::*;
-use crate::position::Position;
+use crate::position::{Position, UNTRIED};
 use crate::rules::{Game, Luck};
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{GameState, Status as Over};
@@ -184,6 +184,10 @@ fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BT
             let outcome = if *order == Order::End { Ok(outcome_of_end(state)) } else { outcome_of(engine, state) };
             match outcome {
                 Ok(outcome) => wanted.push(outcome),
+                // The start was taken, so `check_mixtures` has missed there how this can come.
+                Err(why) if why.starts_with(UNTRIED) && ours[order] != [Outcome::Unknown] => {
+                    return Some(format!("REFUSED only after {order:?}: {why}"));
+                }
                 Err(why) => *tally.refused.entry(why).or_default() += 1,
             }
         }
