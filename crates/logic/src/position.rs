@@ -764,7 +764,16 @@ impl Position {
         let already = position.units.iter().map(|unit| unit.traits.growth).find(|growth| *growth != Buff::default());
         position.growth = already.or(growth).unwrap_or_default();
         let watches = |t: &Traits| t.later || t.mourns > 0;
-        position.knows_end = !position.any_unit(|unit| watches(&unit.traits))
+        // Whoever Consuming Rebirth brings back as the turn ends can do something then too. It doesn't matter if it has an
+        // ability that is only known on the board: it was there.
+        let pending = [me, 1 - me].into_iter().flat_map(|player| &state.general(player).modifiers);
+        let mut pending = pending.filter(|m| m.active && m.ty == T::PlayerModifierEndTurnRespawnEntityWithBuff).filter_map(|m| m.summon);
+        let comes_back = pending.any(|id| {
+            let mut traits = Traits::default();
+            ctx.definition(id).abilities.iter().any(|spec| traits.learn(spec).is_ok() && watches(&traits))
+        });
+        position.knows_end = !comes_back
+            && !position.any_unit(|unit| watches(&unit.traits))
             && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
         position.set_limits();
         position.check_mixtures()?;
