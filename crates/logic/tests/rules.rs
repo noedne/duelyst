@@ -989,6 +989,7 @@ fn puzzles_two_rules_away_are_won() {
         ("duelyst2", "BeginnerVetruvianChallenge4", SECOND),
         ("duelyst2", "BeginnerLyonarChallenge3", SECOND),
         ("duelyst2", "AdvancedVanarChallenge2", SECOND),
+        ("duelyst2", "BeginnerMagmarChallenge4", SECOND),
         ("duelyst2", "BeginnerVanarChallenge3", SECOND),
         ("duelyst2", "BeginnerVanarChallenge6", SECOND),
         ("duelyst2", "BeginnerAbyssianChallenge1", SECOND),
@@ -1434,6 +1435,70 @@ fn absorbing_damage_is_the_same() {
         puzzle
     };
     all_the_same(vec![(with(1), SECOND), (with(3), SECOND)]);
+}
+/// Kujata makes our minions cheaper and hurts each from the hand once it is there. Whoever dies of that still takes a mana tile,
+/// and the Opening Gambit of a new minion can kill Kujata first.
+#[test]
+fn cheaper_minions_that_are_hurt_are_the_same() {
+    const KUJATA: u32 = 467;
+    const KUJATA_1: u32 = 409;
+    const ABYSSAL_CRAWLER: u32 = 365; // 1 health, costs 1
+    const FROSTBONE_NAGA: u32 = 19042; // damage all around
+    const MANA_TILE: u32 = 40001;
+    let mut tiles = small2((8, 4, 20), &[KUJATA, ABYSSAL_CRAWLER, TIGER2], &[(KUJATA, 1, 2, 2), (MANA_TILE, 0, 3, 3)]);
+    tiles.position.players[0].mana = 5;
+    let silenced = small2((3, 3, 20), &[SIPHON_ENERGY, TIGER2], &[(KUJATA, 1, 2, 2), (KUJATA, 2, 3, 2)]);
+    let naga = small((8, 4, 20), &[FROSTBONE_NAGA, TIGER], &[(KUJATA_1, 1, 2, 2)]);
+    all_the_same(vec![(tiles, SECOND), (silenced, SECOND), (naga, FIRST)]);
+}
+/// Vindicator makes the next minion next to it ready, once, and that does no damage to Generals. Silence makes it wait again.
+#[test]
+fn a_minion_made_ready_is_the_same() {
+    const VINDICATOR: u32 = 475;
+    const ABYSSAL_CRAWLER: u32 = 365;
+    let hand = [ABYSSAL_CRAWLER, REAPER, SIPHON_ENERGY];
+    let near = small2((4, 2, 20), &hand[..2], &[(VINDICATOR, 1, 2, 2), (TIGER2, 2, 3, 3)]);
+    let silenced = small2((4, 2, 20), &hand[1..], &[(VINDICATOR, 1, 2, 2)]);
+    all_the_same(vec![(near, SECOND), (silenced, SECOND)]);
+}
+/// Prophet of the White Palm: spells don't hurt whoever was there, unless silenced, but attacks do.
+#[test]
+fn no_damage_by_spells_is_the_same() {
+    const PROPHET: u32 = 11272;
+    const PHOENIX_FIRE: u32 = 20423;
+    const CHROMATIC_COLD: u32 = 20494; // silences, then hurts
+    let board = [(REAPER, 2, 2, 2), (TIGER2, 1, 2, 3)];
+    let later = small2((3, 2, 20), &[PROPHET, PHOENIX_FIRE, TIGER2], &board[1..]);
+    all_the_same(vec![(small2((3, 2, 20), &[PROPHET, PHOENIX_FIRE, CHROMATIC_COLD], &board[..1]), SECOND), (later, SECOND)]);
+}
+/// The fifth part of MECHAZ0R that breaks brings one to the enemy's hand, and Mind Steal takes that hand in place of ours. A part
+/// that is silenced doesn't count, and no spell can be aimed at Chassis of MECHAZ0R or at a MECHAZ0R.
+#[test]
+fn taking_a_mechaz0r_is_the_same() {
+    const MIND_STEAL: u32 = 20488;
+    const PHOENIX_FIRE: u32 = 20423;
+    const CHROMATIC_COLD: u32 = 20494; // silences a tile, without aiming at anyone
+    const HELM: u32 = 11185;
+    const CHASSIS: u32 = 11189;
+    let with = |hand: &[u32], board: &[(u32, u8, i32, i32)], parts: i32| {
+        let mut puzzle = small2((8, 4, 20), hand, board);
+        puzzle.position.players[1].hand = vec![PHOENIX_FIRE, TIGER2];
+        puzzle.position.players[1].mechaz0r_parts = parts;
+        puzzle
+    };
+    let board = [(HELM, 2, 2, 2), (HELM, 2, 2, 3), (TIGER2, 1, 1, 3), (CHASSIS, 1, 0, 1)];
+    all_the_same(vec![
+        (with(&[MIND_STEAL, REAPER], &board[..3], 3), SECOND),
+        (with(&[MIND_STEAL, SIPHON_ENERGY], &[board[0], board[3]], 4), SECOND),
+        (with(&[CHROMATIC_COLD, PHOENIX_FIRE], &[(CHASSIS, 2, 2, 2), board[3]], 0), SECOND),
+    ]);
+}
+/// MECHAZ0R has Ranged and Frenzy: from afar it only hits its target.
+#[test]
+fn frenzy_from_afar_is_the_same() {
+    const MECHAZ0R: u32 = 11184;
+    let puzzle = small2((3, 3, 20), &[], &[(MECHAZ0R, 1, 2, 2), (TIGER2, 2, 3, 2), (REAPER, 2, 6, 2)]);
+    all_the_same(vec![(puzzle, SECOND)]);
 }
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]

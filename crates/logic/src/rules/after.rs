@@ -72,6 +72,15 @@ impl Game<'_> {
         let immune = self.gained(&s.immune, &c.immune, &c);
         let scholar = self.gained(&s.scholar, &c.scholar, &c);
         let grows = self.gained(&s.grows, &c.grows, &c);
+        let warded = self.gained(&s.warded, &c.warded, &c);
+        let hasty = self.gained(&s.hasty, &c.hasty, &c);
+        let spurs = self.gained(&s.spurs, &vec![Vec::new(); units], &c);
+        let spurs = spurs.iter().zip(&c.spurred).map(|(&spurs, used)| {
+            let used = self.model.or(used.iter().copied());
+            self.model.and([spurs, !used])
+        });
+        let spurs = spurs.collect();
+        let parts = self.parts(s, &deaths);
         let cursed = self.gained(&s.cursed, &c.cursed, &c);
         let stunned = self.gained(&s.stunned, &c.stunned, &c);
         // Silence doesn't take these away, and they aren't copied.
@@ -128,6 +137,10 @@ impl Game<'_> {
             harmless,
             again,
             fresh,
+            warded,
+            spurs,
+            hasty,
+            parts,
             waiting,
             hand,
             drawn,
@@ -144,6 +157,22 @@ impl Game<'_> {
             thrift,
             last,
         }
+    }
+
+    /// The parts of MECHAZ0R that the enemy has got.
+    fn parts(&mut self, s: &State, deaths: &Deaths) -> Sum {
+        let m = &mut self.model;
+        let mut more = Sum::default();
+        for (u, unit) in self.position.units.iter().enumerate().filter(|(_, unit)| !unit.mine && unit.traits.parts > 0) {
+            more += Sum::from(m.and([deaths.died[u], !deaths.silenced[u]])) * unit.traits.parts;
+        }
+        if more == 0.into() {
+            return s.parts.clone();
+        }
+        // Never enough for two: see Position::check_mixtures().
+        let now = m.int(0, 2 * PARTS - 1);
+        m.equal(now.clone(), s.parts.clone() + more, &[]);
+        now
     }
 
     /// Which spell was the last one, if that matters.
@@ -495,6 +524,7 @@ impl Game<'_> {
     /// Health and attack.
     fn numbers(&mut self, s: &State, seen: &Seen, live: &[Lit], deaths: &Deaths, c: &Changes) -> Numbers {
         let position = self.position;
+        let tolls: Vec<Sum> = (0..position.kinds.len()).map(|kind| self.cheapening(s, seen, &self.still_acts(kind, live))).collect();
         let m = &mut self.model;
         // Those that others leave come after everything else, too late to save anyone by it.
         let is_left = |u: &usize| matches!(position.units[*u].arrives, Arrives::LeftBy { .. });
@@ -580,6 +610,7 @@ impl Game<'_> {
                 let arriving = match unit.arrives {
                     Arrives::CopyOf { unit: like, .. } => s.hp[like].clone(),
                     Arrives::Played { .. } if s.flash != FALSE => Sum::from(unit.base.hp) - Sum::from(s.flash) * FLASH,
+                    Arrives::Played { kind, .. } => Sum::from(unit.base.hp) - tolls[kind].clone(),
                     _ => unit.base.hp.into(),
                 };
                 m.equal(now.clone(), arriving, &[arrives]);
@@ -648,7 +679,8 @@ impl Game<'_> {
                 // Rush is lost only once: whoever is made ready after that stays ready.
                 let hush = m.or(c.silenced[u].iter().copied());
                 let calms = if position.units[u].traits.rush && position.units[u].new { m.and([hush, !s.silenced[u]]) } else { FALSE };
-                let spent = m.or([before[u], now[u], sides[u], tired, calms]);
+                let slows = m.and([hush, s.hasty[u]]);
+                let spent = m.or([before[u], now[u], sides[u], tired, calms, slows]);
                 // Rush also works for whoever has just changed sides. Silence isn't mixed with that.
                 let rushes = if position.units[u].traits.rush { m.and([sides[u], !silenced[u]]) } else { FALSE };
                 let ready = m.or(c.ready[u].iter().copied().chain([rushes]));
@@ -819,14 +851,22 @@ impl Game<'_> {
             given[kind] += now;
             drawn.push(reached);
         }
+        let has_built = if position.built.is_some() && c.steals != FALSE { m.is_at_least(&s.parts, PARTS) } else { FALSE };
         let hand: Vec<Sum> = (0..position.kinds.len())
             .map(|kind| {
                 let change = given[kind].clone() - step.plays[kind];
-                if change == 0.into() {
+                // The Bloodbound Spell isn't in the hand.
+                let steals = if position.bloodbound == Some(kind) { FALSE } else { c.steals };
+                if change == 0.into() && steals == FALSE {
                     return s.hand[kind].clone();
                 }
                 let now = m.int(0, position.kinds[kind].most);
-                m.equal(now.clone(), s.hand[kind].clone() + change, &[]);
+                m.equal(now.clone(), s.hand[kind].clone() + change, &[!steals]);
+                if steals != FALSE {
+                    let theirs = position.their_hand.iter().filter(|&&other| other == kind).count() as i64;
+                    let built = if position.built == Some(kind) { has_built } else { FALSE };
+                    m.equal(now.clone(), Sum::from(theirs) + built, &[steals]);
+                }
                 now
             })
             .collect();
@@ -837,6 +877,7 @@ impl Game<'_> {
     fn cost(&mut self, s: &State, seen: &Seen, step: &Step) -> (Sum, Vec<Lit>) {
         let (position, units) = (self.position, self.count());
         let mut cost = Sum::default();
+        let cheapening = self.cheapening(s, seen, &vec![TRUE; units]);
         for kind in (0..step.plays.len()).filter(|&kind| position.is_thrifty(kind) && position.kinds[kind].rule.cost > 0) {
             cost += -Sum::from(self.model.and([step.plays[kind], s.thrift]));
         }
@@ -856,6 +897,10 @@ impl Game<'_> {
         }
         for (copies, &play) in position.kinds.iter().zip(&step.plays) {
             cost += Sum::from(play) * copies.rule.cost;
+            if copies.rule.is_unit && copies.rule.cost > 0 && cheapening != 0.into() {
+                let cheaper = m.min(&[cheapening.clone(), copies.rule.cost.into()]);
+                cost += -m.when(play, &cheaper);
+            }
             if copies.rule.is_unit {
                 let cheaper = m.and([play, s.flash]);
                 cost += -Sum::from(cheaper) * FLASH.min(copies.rule.cost);
@@ -877,9 +922,8 @@ impl Game<'_> {
         let (position, units) = (self.position, self.count());
         let m = &mut self.model;
         let (mut tiles, mut found) = (Vec::new(), Sum::default());
-        // Who dies as it arrives only does so after its follow-up, and has taken the tile by then. Without one it is too late.
-        let has_follow_up =
-            |u: &usize| matches!(position.units[*u].arrives, Arrives::Played { kind, .. } if !position.kinds[kind].rule.stages.is_empty());
+        // Whoever makes minions cheaper hurts them once they are there. By a card, who dies as it arrives only does so after its follow-up, and has taken the tile by then. Without one it is too late.
+        let has_follow_up = |u: &usize| matches!(position.units[*u].arrives, Arrives::Played { kind, .. } if !position.kinds[kind].rule.stages.is_empty() || position.cheapening() > 0);
         let follow_up: Vec<Lit> = (0..units).filter(has_follow_up).map(|u| c.stillborn[u]).collect();
         // A spell that comes back also does so before that.
         let retrieves = |u: &usize| matches!(position.units[*u].arrives, Arrives::Played { kind, .. } if position.kinds[kind].rule.gambit == Some(Gambit::RetrieveSpell));

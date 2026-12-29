@@ -45,6 +45,8 @@ pub struct Seen {
     pub thrift: bool,
     /// The spell that was cast last.
     pub last: Option<u32>,
+    /// The enemy's parts of MECHAZ0R.
+    pub parts: i64,
 }
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct SeenUnit {
@@ -57,9 +59,9 @@ pub struct SeenUnit {
     pub can_move: bool,
     pub can_attack: bool,
     /// Blast, Flying, attack that follows health, no fear of Generals, no fear of anyone, a card for each blow, another round to come, and
-    /// a card still to be made cheaper, a curse, a stun, double damage to minions, no damage to Generals, and something
-    /// for each death.
-    pub given: [bool; 13],
+    /// a card still to be made cheaper, a curse, a stun, double damage to minions, no damage to Generals, something
+    /// for each death, no damage by spells, and a minion still to be made ready.
+    pub given: [bool; 15],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -218,6 +220,8 @@ impl Game<'_> {
                         is(s.doubles[u]),
                         is(s.harmless[u]),
                         is(s.grows[u]) || unit.traits.by_deaths != Buff::default() && !is(s.silenced[u]),
+                        is(s.warded[u]),
+                        is(s.spurs[u]),
                     ],
                 }
             })
@@ -237,6 +241,7 @@ impl Game<'_> {
             flash: is(s.flash),
             thrift: is(s.thrift),
             last: self.last_spell(values, after),
+            parts: s.parts.value(values) % PARTS,
         })
     }
 }
@@ -281,6 +286,8 @@ impl Position {
                         t.doubles,
                         t.harmless,
                         t.by_deaths != Buff::default() || t.growth != Buff::default(),
+                        t.warded,
+                        t.spurs,
                     ]
                 },
             })
@@ -297,6 +304,7 @@ impl Position {
             flash: self.units[self.general].traits.flash,
             thrift: self.units[self.general].traits.thrift,
             last: self.last_spell,
+            parts: self.parts,
         }
     }
 }

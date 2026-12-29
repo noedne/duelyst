@@ -19,7 +19,7 @@ impl Game<'_> {
             c.given[kind_of(card)] += Sum::from(play) * count;
         }
         if rule.is_unit {
-            self.arrive(kind, s, seen, step, c);
+            self.arrive(kind, s, seen, step, live, c);
         }
         if let Some((_, times)) = rule.summons() {
             self.summon(kind, times, s, seen, step, c);
@@ -30,6 +30,18 @@ impl Game<'_> {
                 let near = self.model.or(each);
                 c.dispelled[p].push(self.model.and([play, near]));
             }
+        }
+        if rule.is_unit {
+            self.spur(kind, s, seen, step, live, c);
+        }
+        if rule.gambit == Some(Gambit::Ward) {
+            for u in 0..self.count() {
+                let there = self.model.or([s.live[u], c.arrives[u]]);
+                c.warded[u].push(self.model.and([play, there]));
+            }
+        }
+        if rule.does().any(|does| *does == Does::StealHand) {
+            c.steals = self.model.or([c.steals, play]);
         }
         if rule.kills_twice() {
             c.twice = self.model.or([c.twice, play]);
@@ -108,6 +120,40 @@ impl Game<'_> {
             picks.push(picked);
         }
         picks
+    }
+
+    /// The first minion that comes next to such a unit is ready, and does no damage to Generals.
+    fn spur(&mut self, kind: usize, s: &State, seen: &Seen, step: &Step, live: &[Lit], c: &mut Changes) {
+        let acts = self.still_acts(kind, live);
+        for v in (0..self.count()).filter(|&v| s.spurs[v] != FALSE && self.position.units[v].mine) {
+            let near = self.near_spot(s, step, step.plays[kind], v);
+            let works = self.model.and([near, seen.own[v], s.spurs[v], acts[v]]);
+            c.spurred[v].push(works);
+            for &u in &self.position.kinds[kind].units {
+                let ready = self.model.and([works, c.arrives[u]]);
+                c.ready[u].push(ready);
+                c.hasty[u].push(ready);
+                c.harmless[u].push(ready);
+            }
+        }
+    }
+
+    /// Spells do no damage to some.
+    pub(super) fn ward(&mut self, s: &State, step: &Step, c: &mut Changes) {
+        if s.warded.iter().all(|&lit| lit == FALSE) {
+            return;
+        }
+        let spells = self.position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.is_spell());
+        let m = &mut self.model;
+        let casts = m.or(spells.map(|(_, &play)| play));
+        for u in 0..s.warded.len() {
+            // Silence comes before the damage of the same card.
+            let by_tile: Vec<Lit> =
+                (0..TILES).flat_map(|p| c.dispelled[p].iter().map(move |&lit| (p, lit))).map(|(p, lit)| m.and([lit, s.on[u][p]])).collect();
+            let hush = m.or(c.silenced[u].iter().copied().chain(by_tile));
+            let spared = m.and([casts, s.warded[u], !hush]);
+            c.damage[u] = m.when(!spared, &c.damage[u]);
+        }
     }
 
     /// Whoever does something at each spell does it before that has any effect.
@@ -209,7 +255,7 @@ impl Game<'_> {
     }
 
     /// A minion comes from the hand onto a free tile next to one of ours.
-    fn arrive(&mut self, kind: usize, s: &State, seen: &Seen, step: &mut Step, c: &mut Changes) {
+    fn arrive(&mut self, kind: usize, s: &State, seen: &Seen, step: &mut Step, live: &[Lit], c: &mut Changes) {
         let m = &mut self.model;
         if c.spot_used.is_empty() {
             step.spot = std::array::from_fn(|_| m.lit());
@@ -224,6 +270,8 @@ impl Game<'_> {
         }
         c.spot_used.push(step.plays[kind]);
         // Copies are used in order. With only one there is nothing to choose.
+        let toll = self.cheapening(s, seen, &self.still_acts(kind, live));
+        let m = &mut self.model;
         let units = &self.position.kinds[kind].units;
         for (copy, &u) in units.iter().enumerate() {
             let comes = if units.len() == 1 {
@@ -234,6 +282,7 @@ impl Game<'_> {
             };
             let is_frail = self.position.units[u].base.hp <= FLASH;
             let hurt = if is_frail { s.flash } else { FALSE };
+            let hurt = if toll != 0.into() { m.is_at_least(&toll, self.position.units[u].base.hp) } else { hurt };
             (c.arrives[u], c.stillborn[u]) = (m.and([comes, !hurt]), m.and([comes, hurt]));
         }
     }
@@ -362,12 +411,17 @@ impl Game<'_> {
             Pick::Anywhere | Pick::Tile { .. } | Pick::Place { .. } => Vec::new(),
             Pick::Square => Vec::new(),
             // Whoever stands there.
-            Pick::Spot { .. } => (0..self.count())
-                .map(|u| {
+            Pick::Spot { .. } => {
+                let there = (0..self.count()).map(|u| {
                     let each: Vec<Lit> = (0..TILES).map(|p| self.model.and([play, step.aim[p], s.on[u][p]])).collect();
                     self.model.or(each)
-                })
-                .collect(),
+                });
+                let there: Vec<Lit> = there.collect();
+                for u in (0..there.len()).filter(|&u| stage.aimed && position.units[u].traits.closed) {
+                    self.model.any([!there[u], s.silenced[u]]);
+                }
+                there
+            }
             Pick::Middle => {
                 let m = &mut self.model;
                 let is_inside = |p: Tile| (1..COLUMNS - 1).contains(&xy(p).0) && (1..ROWS - 1).contains(&xy(p).1);
@@ -419,6 +473,9 @@ impl Game<'_> {
                 // If nobody else can be chosen, the card can't be played.
                 for u in (0..picked.len()).filter(|&u| stage.aimed && position.units[u].traits.aloof) {
                     m.any([!picked[u], s.mine[u], s.silenced[u]]);
+                }
+                for u in (0..picked.len()).filter(|&u| stage.aimed && position.units[u].traits.closed) {
+                    m.any([!picked[u], s.silenced[u]]);
                 }
                 for u in (0..picked.len()).filter(|&u| picked[u] != FALSE) {
                     if let Some(most) = most_atk {
@@ -717,9 +774,9 @@ impl Game<'_> {
                     c.arrives[new] = arrives;
                 }
             }
-            Does::Summon(_) | Does::SummonAgain => {} // see summon()
-            Does::Flash | Does::Thrift { .. } => {}   // see flash() and thrift()
-            Does::PutInHand(_) | Does::Draw(_) => {}  // counted in play()
+            Does::Summon(_) | Does::SummonAgain => {}                  // see summon()
+            Does::Flash | Does::Thrift { .. } => {}                    // see flash() and thrift()
+            Does::PutInHand(_) | Does::Draw(_) | Does::StealHand => {} // counted in play()
         }
     }
 }

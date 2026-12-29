@@ -147,6 +147,17 @@ pub struct Traits {
     pub leaves_unit: Option<u32>,
     /// Spells of the other side can't be aimed at it.
     pub aloof: bool,
+    /// No spell can be aimed at it.
+    pub closed: bool,
+    /// Spells do no damage to it.
+    pub warded: bool,
+    /// Its player's minions cost 1 less, and it hurts those from the hand by 1.
+    pub cheapens: bool,
+    /// The next minion summoned next to it is ready, and does no damage to Generals.
+    pub spurs: bool,
+    /// Parts of MECHAZ0R for its player when it dies, and the card that five of them bring to the hand.
+    pub parts: i64,
+    pub builds: Option<u32>,
     /// It does something as the turn ends, which isn't known. That only matters to a win that comes then.
     pub later: bool,
     /// It can't move, and goes away when silenced, which isn't a death.
@@ -178,6 +189,8 @@ pub enum Gambit {
     DrawArtifact,
     /// The spell that was cast last, whoever did it.
     RetrieveSpell,
+    /// Spells do no damage to anyone who is there.
+    Ward,
     /// For our other minions, or only for those next to it.
     Buff {
         buff: Buff,
@@ -300,6 +313,8 @@ pub enum Does {
     SourceBecomesCopy,
     /// Our next minion from the hand costs `FLASH` less and is hurt by as much, if no other card comes first.
     Flash,
+    /// Our hand is replaced by the cards in the enemy's.
+    StealHand,
     /// Our next spell costs 1 less, also a Bloodbound Spell if that is said here.
     Thrift {
         bloodbound: bool,
@@ -529,6 +544,18 @@ fn is_discount(spec: &ModifierSpec) -> bool {
         && spec.bonus_mana_limit == 0
 }
 
+/// One mana less for our minions.
+fn is_discount_for_minions(spec: &ModifierSpec) -> bool {
+    let Some(aura) = spec.aura.as_ref().filter(|_| spec.ty == T::PlayerModifierManaModifier) else { return false };
+    let is_grant = matches!(&aura.grants[..], [one] if one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost) == Some(-1) && one.absolute.is_empty() && one.rebased.is_empty());
+    let is_plain = aura.race.is_none() && aura.only.is_none() && aura.min_cost.is_none() && aura.having.is_none();
+    is_grant && is_plain && aura.to == Side::Ally && aura.kind == Some(Kind::Unit) && spec.bonus_mana.unwrap_or(0) == 0 && spec.bonus_mana_limit == 0
+}
+/// What Vindicator gives.
+fn is_spur(gives: &[std::sync::Arc<ModifierSpec>]) -> bool {
+    matches!(gives, [rush, harmless] if rush.ty == T::ModifierFirstBlood && harmless.ty == T::ModifierCannotDamageGenerals && harmless.removable == Some(false))
+}
+
 /// One mana less for our next spell, and whether that can be a Bloodbound Spell.
 pub fn thrift_of(spec: &ModifierSpec) -> Option<bool> {
     let aura = spec.aura.as_ref()?;
@@ -743,6 +770,23 @@ impl Traits {
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
             T::ModifierDyingWishDrawCard => self.wills += i64::from(spec.count.unwrap_or(1)),
             T::ModifierImmuneToSpellsByEnemy => self.aloof = true,
+            T::ModifierImmuneToSpells => self.closed = true,
+            T::ModifierImmuneToSpellDamage => self.warded = true,
+            T::ModifierReduceCostOfMinionsAndDamageThem
+                if amount == 1 && !self.cheapens && matches!(&spec.gives[..], [one] if is_discount_for_minions(one)) =>
+            {
+                self.cheapens = true;
+            }
+            // From that one, and counted there.
+            T::PlayerModifierManaModifier if is_discount_for_minions(spec) => {}
+            T::ModifierSummonWatchNearbyApplyModifiersOncePerTurn if !self.spurs && is_spur(&spec.gives) => self.spurs = true,
+            T::ModifierDyingWishApplyD2MechazorPlayerModifiers if self.builds.is_none() && spec.summon.is_some() => match &spec.gives[..] {
+                [one] if one.ty == T::PlayerModifierMechazorBuildProgress => (self.parts, self.builds) = (one.amt().into(), spec.summon),
+                _ => return Err(format!("{:?} that gives something else", spec.ty)),
+            },
+            // How many parts a player has: see Position::read(). The others are only for show.
+            T::PlayerModifierMechazorBuildProgress | T::PlayerModifierMechazorSummoned => {}
+            T::ModifierCounterMechazorBuildProgress | T::ModifierCounterMechazorBuildProgressDescription | T::ModifierScreenshakeOnSummon => {}
             // More cards at the end of a turn, which is too late to matter.
             T::ModifierMyAttackWatchApplyModifiers if draws_later(spec) => {}
             // How much creep there is, for show, and a unit that comes back as the turn ends.
@@ -761,6 +805,7 @@ impl Traits {
             | T::ModifierOpeningGambitRemoveRandomArtifact
             | T::ModifierOpeningGambitDrawArtifactFromDeck
             | T::ModifierOpeningGambitRetrieveMostRecentSpell
+            | T::ModifierOpeningGambitApplyMechazorPlayerModifiers
             | T::ModifierOpeningGambitPutCardInHand => {}
             other => return Err(format!("{other:?}")),
         }
@@ -995,6 +1040,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::ToFrontOfGeneral {} if is_unit => Does::ToFrontOfGeneral,
             Effects::ToBehindGeneral {} if is_unit => Does::ToBehindGeneral,
             Effects::PutInHand { card } => Does::PutInHand(*card),
+            Effects::CopyEnemyHand {} if effects.len() == 1 => Does::StealHand,
             Effects::TeleportOwnGeneral {} => Does::GeneralGoes,
             Effects::TeleportSource {} => Does::SourceGoes,
             Effects::RotateAround { damage } => Does::Rotate((*damage).into()),
@@ -1059,6 +1105,8 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                     };
                     Gambit::Buff { buff: buffs_given(spec)?, near }
                 }
+                T::ModifierOpeningGambitApplyModifiers if is_ward(spec) => Gambit::Ward,
+                T::ModifierOpeningGambitApplyMechazorPlayerModifiers => return Err(format!("playing it with {:?}", spec.ty)),
                 T::ModifierOpeningGambitApplyModifiers => return Err(format!("playing it with {:?}", spec.ty)),
                 T::ModifierOpeningGambitRetrieveRandomSpell => return Err(format!("playing it with {:?}", spec.ty)),
                 _ => continue,
@@ -1090,6 +1138,11 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     }
     let airdrop = card.abilities.iter().any(|spec| spec.ty == T::ModifierAirdrop);
     Ok(Rule { id: card.id, name: card.name.clone(), is_unit, airdrop, artifact: None, cost: card.cost.into(), stages, gambit })
+}
+/// Whether nobody on the board is hurt by spells from now on.
+fn is_ward(spec: &ModifierSpec) -> bool {
+    let is_everyone = |aura: &Aura| aura.to == Side::Any && aura.radius == COLUMNS && aura.generals && aura.itself && aura.race.is_none();
+    spec.reaching.as_deref().is_some_and(is_everyone) && matches!(&spec.gives[..], [one] if one.ty == T::ModifierImmuneToSpellDamage)
 }
 /// Whether it makes attack 1, and nothing else.
 fn weakens(spec: &ModifierSpec) -> bool {

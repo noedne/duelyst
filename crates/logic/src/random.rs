@@ -1,7 +1,7 @@
 //! Random positions made of every card that the model accepts, to compare it with the engine. Puzzles only bring together
 //! the cards that somebody thought of, and rules can be wrong for the rest.
 
-use crate::cards::{Pick, rule_of};
+use crate::cards::{Does, Pick, rule_of};
 use crate::compare::{Tally, random_lines};
 use crate::coverage::Measure;
 use crate::position::{Position, TILES, Tile, xy};
@@ -32,6 +32,8 @@ pub struct Accepted {
     artifacts: Vec<u32>,
     /// Those that the enemy General can wear.
     their_artifacts: Vec<u32>,
+    /// Cards that bring us what is in the enemy's hand.
+    steals: Vec<u32>,
     /// The unit that a card can be played on, if there is only one.
     aims: BTreeMap<u32, u32>,
     /// Those that silence something.
@@ -158,8 +160,10 @@ impl Accepted {
         // Some are only known on their side.
         let all = cards.iter().filter_map(|card| id_of(card).ok()).filter(|&id| engine.context.definition(id).kind == Kind::Artifact);
         let their_artifacts = all.filter(|&id| rule_of(&engine.context, id).is_ok() && worn(id)).collect();
+        let steals = by[2].get("").into_iter().flatten().copied();
+        let steals = steals.filter(|&id| rule_of(&engine.context, id).is_ok_and(|rule| rule.does().any(|does| *does == Does::StealHand))).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { artifacts, their_artifacts, aims, silences, generals, spells, ours, theirs, in_hand, creep, count })
+        Ok(Accepted { artifacts, their_artifacts, steals, aims, silences, generals, spells, ours, theirs, in_hand, creep, count })
     }
 
     /// A card by itself in each place where it can be, or why the model doesn't take it there.
@@ -259,6 +263,13 @@ impl Accepted {
         }
         if random.below(8) == 0 {
             me["spellCost"] = json!(1 + random.below(2));
+        }
+        if hand.iter().chain(&deck).any(|id| self.steals.contains(id)) {
+            let theirs: Vec<u32> = (0..random.below(4)).map(|_| random.card(&self.in_hand)).collect();
+            enemy["hand"] = json!(theirs);
+        }
+        if random.below(3) == 0 {
+            enemy["mechaz0rParts"] = json!(random.below(5));
         }
         (me["hand"], me["deck"]) = (json!(hand), json!(deck));
         me["spellReady"] = json!(self.spells.contains(&us) && random.below(2) == 0);
