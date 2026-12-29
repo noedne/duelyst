@@ -1375,11 +1375,11 @@ impl Position {
 
     /// Enough steps for everything that can be done: each card that there is mana for, and a move and an attack for each unit.
     pub fn most_steps(&self) -> usize {
-        let forges = self.any_unit(|unit| unit.traits.forges && unit.mine);
+        let forges = self.units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i64;
         let cheapening = self.cheapening();
         let cost = |copies: &Copies| match copies.rule.is_unit {
             true => (copies.rule.cost - cheapening).max(0),
-            false => (copies.rule.cost - i64::from(forges)).max(0),
+            false => (copies.rule.cost - forges).max(0),
         };
         let mut costs: Vec<i64> = self.kinds.iter().flat_map(|copies| std::iter::repeat_n(cost(copies), copies.most as usize)).collect();
         costs.sort_unstable();

@@ -1534,6 +1534,19 @@ fn a_few_cheaper_spells_are_the_same() {
     poor.position.players[0].mana = 4;
     all_the_same(vec![(ours, SECOND), (poor, SECOND)]);
 }
+/// Two that make every spell cheaper make these free, so there are steps for all of them however little mana there is.
+#[test]
+fn there_are_steps_for_all_that_is_free() {
+    const EVIL_TWIN: u32 = 260000;
+    const PHOENIX_FIRE: u32 = 20423; // costs 2
+    let steps = |mana: i32| {
+        let mut puzzle = small2((8, 4, 20), &[PHOENIX_FIRE; 4], &[(EVIL_TWIN, 1, 2, 2), (EVIL_TWIN, 1, 2, 3)]);
+        puzzle.position.players[0].mana = mana;
+        let (engine, start) = set_up(&puzzle, SECOND);
+        Position::read(&engine, &start).unwrap().most_steps()
+    };
+    assert_eq!(steps(2), steps(9));
+}
 /// Whoever goes back to the hand hasn't died, and is as new when it is played again.
 #[test]
 fn going_back_to_the_hand_is_the_same() {
