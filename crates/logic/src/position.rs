@@ -659,6 +659,9 @@ fn add_taken(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<
     Ok(())
 }
 
+/// How it starts when known rules are refused together, and not a card by itself.
+pub const UNTRIED: &str = "not tried together: ";
+
 impl Position {
     /// Reads a state of the engine, for the player whose turn it is.
     pub fn read(engine: &Engine, state: &GameState) -> Known<Position> {
@@ -921,12 +924,34 @@ impl Position {
         self.any_unit(|unit| unit.mine == ours && unit.traits.curse > 0) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(is_given))
     }
 
+    // What can come from more than one place, for `check_mixtures`. Whoever adds another place adds it here.
+
+    /// Whether a unit can do no damage to Generals.
+    fn can_be_harmless(&self) -> bool {
+        self.has(|does| *does == Does::Harmless) || self.any_unit(|unit| unit.traits.harmless || unit.traits.spurs)
+    }
+    /// Whether nothing can hurt a unit.
+    fn can_be_immune(&self) -> bool {
+        self.has(|does| *does == Does::Immune) || self.any_unit(|unit| unit.traits.immune)
+    }
+    /// Whether a unit can draw a card for each blow.
+    fn can_draw_by_blows(&self) -> bool {
+        self.has(|does| *does == Does::Scholar) || self.any_unit(|unit| unit.traits.scholar)
+    }
+    /// Whether a unit can get something for the death of others.
+    fn can_grow_by_deaths(&self) -> bool {
+        let grows = |t: &Traits| t.by_deaths != Buff::default() || t.growth != Buff::default();
+        self.has(|does| matches!(does, Does::Grow(_))) || self.any_unit(|unit| grows(&unit.traits))
+    }
+
     /// Rules that are known one by one, but whose meeting hasn't been compared with the engine.
     fn check_mixtures(&self) -> Known<()> {
-        let refuse = |why: &str| Err(why.to_string());
-        let mine = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| unit.mine && wanted(&unit.traits));
-        let all = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| wanted(&unit.traits));
+        let refuse = |why: &str| Err(format!("{UNTRIED}{why}"));
         let exchange = self.has(|does| *does == Does::Exchange);
+        // Minions that change sides bring what they can do.
+        let mine = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| (unit.mine || exchange && !unit.general) && wanted(&unit.traits));
+        let theirs = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| (!unit.mine || exchange && !unit.general) && wanted(&unit.traits));
+        let all = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| wanted(&unit.traits));
         let grows = |does: &Does| matches!(does, Does::Grow(_));
         let copies = self.has(|does| *does == Does::SourceBecomesCopy);
         let worn_blast = self.worn.iter().filter(|worn| worn.gives.blast).count();
@@ -957,7 +982,6 @@ impl Position {
         }
         let cursed = self.units.iter().filter(|unit| unit.traits.curse > 0).count() as i64;
         let curses: i64 = self.does().filter(|(_, does)| matches!(does, Does::Curse(_))).map(|(copies, _)| copies.most).sum();
-        let theirs = |wanted: fn(&Traits) -> bool| self.any_unit(|unit| !unit.mine && wanted(&unit.traits));
         // What hurts one General heals the other, and which comes first can matter.
         if mine(|t| t.mourns > 0) && theirs(|t| t.mourns > 0 || t.sirens > 0) || mine(|t| t.sirens > 0) && theirs(|t| t.mourns > 0 || t.sirens > 0) {
             return refuse("healing and damage for our General at once");
@@ -966,10 +990,7 @@ impl Position {
             return refuse("healing for a death, with something else that comes of it");
         }
         if all(|t| t.burns > 0) {
-            if all(|t| t.mourns > 0 || t.teleports || t.by_deaths != Buff::default() || t.growth != Buff::default())
-                || self.has(grows)
-                || mine(|t| t.sirens > 0)
-            {
+            if all(|t| t.mourns > 0 || t.teleports) || self.can_grow_by_deaths() || mine(|t| t.sirens > 0) {
                 return refuse("damage for healing, with something else that comes of a death");
             }
             if all(|t| t.leaves_unit.is_some()) {
@@ -997,13 +1018,13 @@ impl Position {
                 return refuse("a unit that damage brings, with something else that depends on it");
             }
         }
-        let each_blow = mine(|t| t.deadly || t.scholar) || self.has(|does| *does == Does::Scholar);
+        let each_blow = mine(|t| t.deadly) || self.can_draw_by_blows();
         // Whoever strikes something icy is stunned even if that does nothing.
         let each_blow = each_blow || all(|t| t.chills == Some(Chills::WhoeverHurtsIt));
-        if each_blow && (all(|t| t.immune) || self.has(|does| *does == Does::Immune)) {
+        if each_blow && self.can_be_immune() {
             return refuse("a unit that nothing hurts, with something that comes of each blow");
         }
-        if (all(|t| t.immune) || self.has(|does| *does == Does::Immune))
+        if self.can_be_immune()
             && (cursed + curses > 0 || exchange || copies || all(|t| t.mourns > 0 || t.sirens > 0 || t.burns > 0 || t.trample || t.joined))
         {
             return refuse("a unit that nothing hurts, with something else that comes of damage");
@@ -1027,11 +1048,11 @@ impl Position {
         if self.worn.iter().any(|worn| worn.gives.heals > 0) && theirs(|t| t.mourns > 0 || t.sirens > 0) {
             return refuse("healing for a kill, with damage for a death");
         }
-        if (exchange || copies) && all(|t| t.sirens > 0 || t.burns > 0 || t.emboldens.is_some() || t.rooted || t.harmless) {
+        if (exchange || copies) && all(|t| t.sirens > 0 || t.burns > 0 || t.emboldens.is_some() || t.rooted) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
-        if (all(|t| t.harmless) || self.has(|does| *does == Does::Harmless)) && (exchange || copies || mine(|t| t.trample || t.joined)) {
-            return refuse("no damage to Generals, with an attack that does more");
+        if self.can_be_harmless() && (exchange || copies || mine(|t| t.trample || t.joined)) {
+            return refuse("no damage to Generals, with something that hasn't been tried");
         }
         if copies && (self.has(|does| *does == Does::HealthBecomesAttack) || theirs(|t| t.resized)) {
             return refuse("a copy of a unit with changed health");
@@ -1040,7 +1061,7 @@ impl Position {
             return refuse("Flying for a unit without speed");
         }
         // Whoever strikes back does so as usual.
-        if theirs(|t| t.doubles || t.harmless) || exchange && all(|t| t.doubles) {
+        if theirs(|t| t.doubles || t.harmless) || exchange && self.any_unit(|unit| !unit.general && unit.traits.doubles) {
             return refuse("an enemy whose damage is changed for good");
         }
         let doublings: i64 = self.does().filter(|(_, does)| **does == Does::Double).map(|(copies, _)| copies.most).sum();
@@ -1100,7 +1121,7 @@ impl Position {
         if self.units.iter().any(|unit| unit.traits.restless && unit.mine) || all(|t| t.restless) && (self.has(shifts) || mine(|t| t.joined)) {
             return refuse("a unit that does something when it moves");
         }
-        if exchange && (self.has(|does| *does == Does::Martyr) || all(|t| t.unafraid || t.flying)) {
+        if exchange && (self.has(|does| matches!(does, Does::Martyr | Does::Fly | Does::Unafraid)) || all(|t| t.unafraid || t.flying)) {
             return refuse("an ability that hasn't been tried with units that change sides");
         }
         let on_generals = |stage: &Stage| stage.does.contains(&Does::Blast) && !matches!(stage.pick, Pick::Unit { generals: false, .. });
@@ -1153,7 +1174,7 @@ impl Position {
         }
         if cheapening > 0 {
             let icy = |unit: &Unit| unit.mine && unit.arrives != Arrives::Already && unit.traits.chills == Some(Chills::WhoeverHurtsIt);
-            if self.has(|does| *does == Does::Scholar) || self.any_unit(icy) {
+            if self.can_draw_by_blows() || self.any_unit(icy) {
                 return refuse("cheaper minions that are hurt, with something that comes of it");
             }
         }
@@ -1179,11 +1200,9 @@ impl Position {
                     || t.returns.is_some()
                     || swaps
             };
-            let watches = |t: &Traits| {
-                t.mourns > 0 || t.burns > 0 || t.by_deaths != Buff::default() || t.growth != Buff::default() || t.by_summons != Buff::default()
-            };
+            let watches = |t: &Traits| t.mourns > 0 || t.burns > 0 || t.by_summons != Buff::default();
             let mut frail = self.units.iter().filter(is_frail).peekable();
-            if frail.peek().is_some() && (all(watches) || self.has(grows)) || frail.any(does_more) {
+            if frail.peek().is_some() && (all(watches) || self.can_grow_by_deaths()) || frail.any(does_more) {
                 return refuse("a minion that dies as it arrives, with something that hasn't been tried");
             }
         }
@@ -1215,8 +1234,7 @@ impl Position {
         if mine(|t| t.hushes) && (exchange || copies || blast) {
             return refuse("silence before a blow, with copies, units that change sides or several targets");
         }
-        let immune = all(|t| t.immune) || self.has(|does| *does == Does::Immune);
-        if theirs(|t| t.hushes) && (immune || mine(|t| t.celerity || t.infiltrates_twice || t.trample || t.joined)) {
+        if theirs(|t| t.hushes) && (self.can_be_immune() || mine(|t| t.celerity || t.infiltrates_twice || t.trample || t.joined)) {
             return refuse("silence by striking back, with something that hasn't been tried");
         }
         if all(|t| t.lures) && (exchange || copies) {
@@ -1254,8 +1272,8 @@ impl Position {
             }
         }
         if self.worn.iter().any(|worn| worn.gives.reshuffles) {
-            let draws = self.kinds.iter().any(|copies| copies.rule.draws() > 0) || self.fetches() || self.has(|does| *does == Does::Scholar);
-            if draws || mine(|t| t.wills > 0 || t.scholar) {
+            let draws = self.kinds.iter().any(|copies| copies.rule.draws() > 0) || self.fetches() || self.can_draw_by_blows();
+            if draws || mine(|t| t.wills > 0) {
                 return refuse("an artifact that goes to the deck, with cards that are drawn");
             }
         }
@@ -1285,7 +1303,9 @@ impl Position {
             return refuse("an enemy that comes back on our side, with something that hasn't been tried");
         }
         // It would already act on the minion that brings it over, or on its own death.
-        if takes && theirs(|t| t.cheapens || t.spurs || t.by_summons != Buff::default() || t.by_deaths != Buff::default()) {
+        let watches =
+            |t: &Traits| t.cheapens || t.spurs || t.by_summons != Buff::default() || t.by_deaths != Buff::default() || t.growth != Buff::default();
+        if takes && (theirs(watches) || self.has(grows)) {
             return refuse("an enemy that comes back on our side and watches for deaths or new minions");
         }
         if self.returns_to_hand() && (exchange || copies || self.has(|does| *does == Does::StealHand) || all(|t| t.returns.is_some())) {
@@ -1305,7 +1325,7 @@ impl Position {
         if absorbing > 0 {
             // It isn't known whether these do anything if no damage is left.
             let by_damage = self.worn.iter().any(|worn| worn.gives.spawns.is_some() || worn.gives.weakens);
-            let by_damage = by_damage || self.has(|does| *does == Does::Scholar) || mine(|t| t.scholar || t.trample);
+            let by_damage = by_damage || self.can_draw_by_blows() || mine(|t| t.trample);
             if absorbing > 1 || by_damage || theirs(|t| t.immune) || self.has(|does| *does == Does::Immune) {
                 return refuse("damage that is absorbed, with something that hasn't been tried");
             }
@@ -1314,10 +1334,10 @@ impl Position {
         if self.worn.len() > MOST_WORN {
             return refuse("too many artifacts");
         }
-        if (exchange || copies) && (all(|t| t.celerity || t.forges_times > 0 || t.scholar) || self.has(|does| *does == Does::Scholar)) {
+        if (exchange || copies) && (all(|t| t.celerity || t.forges_times > 0) || self.can_draw_by_blows()) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
-        if all(|t| t.chills.is_some()) && all(|t| t.joined || t.curse > 0) {
+        if all(|t| t.chills.is_some()) && (cursed + curses > 0 || all(|t| t.joined)) {
             return refuse("a unit that stuns, with something that hasn't been tried");
         }
         // The engine lets an enemy that dies second still act on the first death.
@@ -1340,7 +1360,7 @@ impl Position {
         // The model looks for the neighbours before the minion is there.
         let can_be_ours = self.can_curse(true);
         // It would draw a card for each neighbour that its curse hurts.
-        if can_be_ours && (mine(|t| t.scholar) || self.has(|does| *does == Does::Scholar)) {
+        if can_be_ours && self.can_draw_by_blows() {
             return refuse("a curse on our own unit, with a card for each blow");
         }
         let hurts = |does: &Does| matches!(does, Does::Damage(_) | Does::DamageAround(_) | Does::Kill);
@@ -1365,10 +1385,10 @@ impl Position {
         if scholars + more_scholars > 1 {
             return refuse("two units that draw a card for each blow");
         }
-        if scholars + more_scholars > 0 && mine(|t| t.mourns > 0 || t.burns > 0 || t.leeches > 0) {
+        if self.can_draw_by_blows() && mine(|t| t.mourns > 0 || t.burns > 0 || t.leeches > 0) {
             return refuse("cards for damage, with a unit that does it by an ability");
         }
-        if scholars + more_scholars > 0 && mine(|t| t.trample || t.joined) {
+        if self.can_draw_by_blows() && mine(|t| t.trample || t.joined) {
             return refuse("a card for each blow, with an attack that does more");
         }
         let silence = self.silences();

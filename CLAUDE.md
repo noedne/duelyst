@@ -70,7 +70,9 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
 1. Read what the engine does with the card in `crates/kernel`. Read the card's data in `cards.rs`, and refuse by name what isn't known.
 2. Write the rule in `rules/`. `position.rs` must bring every unit and card that it can lead to, and `most_steps()` must allow enough steps.
 3. Think of every ability that it can meet. Refuse a pair in `Position::check_mixtures()` unless it has been compared. Rules rely on what is
-   refused there, and say so, so look for those comments before allowing a pair.
+   refused there, and say so, so look for those comments before allowing a pair. If the card gives something that others already have, add it
+   to `can_be_harmless()` and the others like it, or to each refusal that names it: it must be refused from the start, wherever it comes from.
+   "REFUSED only after" in a comparison means that one was missed.
 4. `logic card <cards> <id or name>` until the card is "good": taken, the same as the engine, and tested often enough.
 5. Add a test to `tests/rules.rs` with a small position for each case. Random positions seldom show rare ones.
 6. Plant mistakes in the new rule, one at a time, and see that a test fails for each. Take them out again.

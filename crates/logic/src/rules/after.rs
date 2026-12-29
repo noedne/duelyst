@@ -290,6 +290,12 @@ impl Game<'_> {
                 let spared = if units[v].general { harmless(&mut self.model, s, c, u) } else { FALSE };
                 let burns = self.model.and([near, live[u], !s.silenced[u], !spared]);
                 c.damage[v] += self.model.when(burns, &healed) * units[u].traits.burns;
+                if units[v].traits.chills == Some(Chills::WhoeverHurtsIt) {
+                    let hurts = self.model.is_at_least(&healed, 1);
+                    // Not if it has died of what healed.
+                    let killed = self.model.or(c.killed[v].iter().copied());
+                    c.stunned[u].push(self.model.and([burns, hurts, !s.silenced[v], !killed]));
+                }
             }
         }
     }
