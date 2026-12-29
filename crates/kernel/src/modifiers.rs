@@ -181,8 +181,10 @@ fn basics(table: &mut Table) {
     });
     table.set(T::ModifierTakeDamageWatchRandomTeleport, skittish);
 
-    let double = Behaviour::new().modify(|r, card, _, a| {
-        if is_attack(r.action(a).ty) && r.source_of(a) == Some(card) && !target_is_general(r, a) {
+    let double = Behaviour::new().modify(|r, card, m, a| {
+        let ty = r.action(a).ty;
+        // Duelyst II's doubles any damage it does.
+        if (is_attack(ty) || m.duelyst2 && is_damage(ty)) && r.source_of(a) == Some(card) && !target_is_general(r, a) {
             r.action_mut(a).multiplier *= 2;
         }
     });

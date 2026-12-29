@@ -107,7 +107,9 @@ pub struct Stats {
 fn apply_buffs<'a>(base: i32, stat: Stat, modifiers: impl Iterator<Item = &'a Modifier>, up_to_fixed: bool) -> i32 {
     let (mut base, mut added, mut replaced) = (base, 0, false);
     for m in modifiers {
-        if let Some(by) = m.buff_of(stat) {
+        // Krazed's, once its owner has enough mana. Like any other, an aura still changes it.
+        let krazed = || if stat == Stat::ManaCost && m.ty == T::ModifierCostBasedOnAvailableMana { m.rare.as_ref()?.cost } else { None };
+        if let Some(by) = m.buff_of(stat).or_else(krazed) {
             if m.rebased.contains(&stat) {
                 base = by;
             } else if m.absolute.contains(&stat) {
@@ -218,11 +220,6 @@ pub fn cost_of(ctx: &Context, card: &Card) -> i32 {
     let fixed = card.modifiers.iter().find(|m| m.active && m.ty == T::ModifierCostEqualGeneralHealth); // nothing else counts
     if let Some(fixed) = fixed {
         return fixed.rare.as_ref().and_then(|r| r.cost).unwrap_or(0);
-    }
-    // Krazed's, once its owner has enough mana. No other card changes what it costs from then on.
-    let krazed = card.modifiers.iter().find(|m| m.active && m.ty == T::ModifierCostBasedOnAvailableMana);
-    if let Some(cost) = krazed.and_then(|m| m.rare.as_ref()?.cost) {
-        return cost;
     }
     stat_of(card, Stat::ManaCost, ctx.definition(card.id).cost, true)
 }

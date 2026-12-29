@@ -613,6 +613,9 @@ impl<'a> Resolver<'a> {
         if self.state.status == Status::Over {
             return;
         }
+        if !self.running && self.state.status == Status::New {
+            return; // what an artifact does as it is put on, in a position where it is already worn
+        }
         assert!(self.running, "Actions can only be submitted while resolving");
         if self.is_pointless(&request) || self.is_refused(&request) {
             return;
@@ -1016,15 +1019,20 @@ impl<'a> Resolver<'a> {
 
     // ---- The step in progress ----
 
-    /// The turn has ended, and not because of the action running now. Units played since don't count.
+    /// The action running now came about because the turn ended. Units played since don't count.
     pub fn is_ending_turn(&self, card: Ix) -> bool {
         if !self.running || !self.state.turn_ended {
             return false;
         }
-        // Usually the step itself, but a card can also end the turn.
-        let Some(&step) = self.submitted.iter().find(|&&a| self.action(a).ty == A::EndTurnAction) else { return false };
-        let since = self.action(step).index;
-        self.executing.is_some_and(|executing| executing != step) && self.card(card).played_by.is_none_or(|played_by| played_by < since)
+        // Usually the step itself ends the turn, but a card can too, and then not all that follows is because of it.
+        let mut parent = self.executing.and_then(|executing| self.action(executing).parent);
+        while let Some(Parent { index, ty }) = parent {
+            if ty == A::EndTurnAction {
+                return self.card(card).played_by.is_none_or(|played_by| played_by < index);
+            }
+            parent = self.submitted.iter().map(|&a| self.action(a)).find(|a| a.index == index).and_then(|a| a.parent);
+        }
+        false
     }
 
     /// The card whose play this step began with, or the one that asked for this second choice.

@@ -69,6 +69,7 @@ fn plans_as(ty: T) -> PlansAs {
         T::ModifierTakeDamageWatchSpawnRandomToken | T::ModifierTakeDamageWatchSpawnRandomBattlePet | T::ModifierTakeDamageWatchSpawnEntity => {
             PlansAs::Damaged
         }
+        T::ModifierGateway => PlansAs::Itself(T::ModifierStartTurnWatchSpawnEntity),
         T::ModifierDyingWishDagona | T::ModifierDyingWishSpawnRandomEntity => PlansAs::Itself(T::ModifierDyingWishSpawnEntity),
         other => PlansAs::Itself(other),
     }

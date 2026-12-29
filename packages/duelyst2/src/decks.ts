@@ -21,7 +21,7 @@ const TRIAL: Choice = {
 const hidden = new Set(EXTRACTED.filter((card) => card.hidden || card.token || card.kind === 'tile').map((card) => card.id));
 const collectible = CARDS.filter(({ id }) => !hidden.has(id));
 const isGeneral = (card: (typeof CARDS)[number]) => 'general' in card && card.general === true;
-const ALL: Choice = {
+export const ALL: Choice = {
   generals: collectible.filter(isGeneral).map((c) => c.id),
   ours: collectible.filter((c) => !isGeneral(c)).map((c) => c.id),
   plain: collectible.filter((c) => !isGeneral(c) && !('abilities' in c) && 'atk' in c && c.atk > 0).map((c) => c.id),

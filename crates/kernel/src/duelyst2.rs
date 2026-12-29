@@ -320,7 +320,7 @@ fn turns(table: &mut Table) {
     // Gone from your hand or deck as your turn ends. Can't be replaced either: see legality.rs.
     let fading = end_of_turn(|r, card, _| {
         let ty = if r.card(card).location == Location::Hand { A::RemoveCardFromHandAction } else { A::RemoveCardFromDeckAction };
-        r.submit(act(ty).by(r.owner(card)).on(card));
+        r.submit(act(ty).on(card));
     });
     table.set(T::ModifierFading, fading.active_in(Works::In(&[Location::Hand, Location::Deck])).limit(1).lasting(true));
     let xerroloth = start_of_turn(|r, card, m| {
@@ -611,6 +611,13 @@ fn healing_and_spells(table: &mut Table) {
     table.set(T::ModifierSummonWatchNearbyApplyModifiersOncePerTurn, vindicator);
 }
 
+/// What a card was made with beyond what is printed on it.
+fn made_with(r: &R, card: Ix) -> Vec<Spec> {
+    let printed = &r.ctx.definition(r.card(card).id).abilities;
+    let is_basic = |ty: T| matches!(ty, T::ModifierStrikeback | T::PlayerModifierBattlePetManager);
+    let is_extra = |m: &&Modifier| m.inherent && !is_basic(m.ty) && !printed.iter().any(|ability| ability.ty == m.ty);
+    r.card(card).modifiers.iter().filter(is_extra).map(|m| m.spec.clone()).collect()
+}
 /// The unit whose ability gave a modifier.
 pub fn giver_of(r: &R, given: &Modifier) -> Option<Ix> {
     let parent = given.parent?;
@@ -690,10 +697,7 @@ fn units(table: &mut Table) {
         r.modifier_mut(card, m.index).used = true;
         let cost = ModifierSpec { rebased: vec![Stat::ManaCost], ..ModifierSpec::buff(Buffs::of(&[(Stat::ManaCost, 1)])) };
         let spell = r.hit(a);
-        // What the spell was made with comes along.
-        let printed = &r.ctx.definition(r.card(spell).id).abilities;
-        let extra = r.card(spell).modifiers.iter().filter(|m| m.inherent && !printed.iter().any(|ability| ability.ty == m.ty));
-        let mut with: Vec<Spec> = extra.map(|m| m.spec.clone()).collect();
+        let mut with = made_with(r, spell); // comes along
         with.push(Arc::new(ModifierSpec::new(T::ModifierFading)));
         with.push(Arc::new(ModifierSpec { ty: T::ModifierManaCostChange, ..cost }));
         let id = r.card(spell).id;
@@ -702,7 +706,7 @@ fn units(table: &mut Table) {
     table.set(T::ModifierBandingSpellWatchInstantReplay, echo);
     table.set(T::ModifierBandingWrapper, while_there(|r, card, _| beside_my_general(r, card)));
     let daybreaker = end_of_turn(|r, card, _| {
-        if r.state.cards_this_turn >= 3 {
+        if r.cards_played() >= 3 {
             for unit in units_on_board(r) {
                 if r.is_friend(unit, card) && !r.is_general(unit) {
                     r.give_buff(unit, &[(Stat::Atk, 1), (Stat::MaxHp, 1)]);
@@ -769,7 +773,9 @@ fn units(table: &mut Table) {
         apply(r, card, ModifierSpec::buff(Buffs::without_zeros(atk, 0)));
         let stats = r.stats(card);
         r.heal_self(card, stats.max_hp - stats.hp);
-        r.give(card, &r.ctx.definition(r.card(dead).id).abilities.clone());
+        let mut meal = r.ctx.definition(r.card(dead).id).abilities.clone();
+        meal.extend(made_with(r, dead));
+        r.give(card, &meal);
     });
     table.set(T::ModifierKillWatchOmNom, chewie);
     let pummy = attacking(|r, card, m, a| {
@@ -974,6 +980,9 @@ fn artifacts(table: &mut Table) {
             _ => return,
         };
         apply_from(r, card, keyword, m);
+        if !r.running {
+            r.modifier_mut(card, m.index).rare_mut().counted_before = Some(now); // there at once, and that makes it count again
+        }
     }
     let pendant = Behaviour::new().active_in(Works::Everywhere).counting(|r, card, m| {
         let left = r.modifier(card, m.index).durability.unwrap_or(0);
@@ -1015,14 +1024,15 @@ fn artifacts(table: &mut Table) {
     });
     table.set(T::ModifierSpellWatchDynastyStandard, standard);
     let sensu = end_of_turn(|r, card, _| {
-        if r.state.spells_this_turn > 0 && r.state.units_this_turn > 0 {
+        // The spell can be the one that ends the turn.
+        if r.spells_played() > 0 && r.state.units_this_turn > 0 {
             r.draw(r.owner(card));
         }
     });
     table.set(T::ModifierEndTurnWatchSensuOfEpochs, sensu);
     let dominion = while_there(|r, card, _| unit_still_at(r, in_front_of_tile(r, card, -1)).is_some());
     table.set(T::ModifierSituationalBuffSelfIfUnitBehind, dominion);
-    // Whoever's unit it is.
+    // Whoever's unit it is. Whoever's turn it is moves the one behind, too.
     let has_moved = |r: &R, card: Ix, _: &M, a: Act| r.action(a).ty == A::MoveAction && r.action(a).source == Some(card);
     let follow = after(Phase::Action, has_moved, |r, card, _, a| {
         let action = r.action(a);
@@ -1033,7 +1043,7 @@ fn artifacts(table: &mut Table) {
         if is_stunned(r.card(unit)) || has(r.card(unit), T::ModifierProvoked) {
             return;
         }
-        r.submit(act(A::MoveAction).by(r.owner(unit)).from(unit).on(unit).to(left).option(Opt::Free));
+        r.submit(act(A::MoveAction).from(unit).on(unit).to(left).option(Opt::Free));
     });
     table.set(T::ModifierMyMoveWatchUnitBehindFollows, follow.limit(1));
     table.set(T::ModifierOnApplyPutCardInHand, Behaviour::new().attached(|r, card, m| r.put_in_hand(card, m.summons())));
@@ -1071,7 +1081,7 @@ fn artifacts(table: &mut Table) {
     );
     table.set(T::ModifierMyMoveWatchAnyReasonSpawnEntity, amulet);
     let bulwark = end_of_turn(|r, card, m| {
-        if r.state.cards_this_turn < m.amt() {
+        if r.cards_played() < m.amt() {
             return;
         }
         for offset in &m.tiles {
