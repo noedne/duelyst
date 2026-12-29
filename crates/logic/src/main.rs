@@ -1,5 +1,5 @@
 //! `logic solve <puzzle.json> <cards.json>`     a win this turn, or a proof that there is none
-//!     --steps=26 --seconds=60 --threads=20    how far and how long to look
+//!     --steps=26 --seconds=60 --threads=20    how far and how long to look; 20 threads or as many as there is memory for
 //!     --health=1                              with that much more health for the enemy General
 //!     --luck                                  the solver may choose what chance decides, for a proof that nothing wins
 //!     --log                                   what CP-SAT says meanwhile
@@ -22,7 +22,7 @@ use duelyst_kernel::types::{GameState, Kind};
 use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
 use duelyst_logic::compare::{Tally, random_lines};
 use duelyst_logic::coverage::{Count, Coverage, Measure, abilities_of};
-use duelyst_logic::cpsat::{Preparation, Settings, Status, race_with_shorter};
+use duelyst_logic::cpsat::{Preparation, Settings, Status, free_memory, race_with_shorter, threads_that_fit};
 use duelyst_logic::play::*;
 use duelyst_logic::position::Position;
 use duelyst_logic::random::{Accepted, Outcome, compare_one, smaller};
@@ -91,6 +91,16 @@ fn main() {
     }
 }
 
+/// With fewer threads for a large model, unless it is said how many.
+fn settings_for(options: &Options, constraints: usize) -> Settings {
+    let all = settings(options);
+    let threads = if options.text("threads").is_some() { all.threads } else { threads_that_fit(all.threads, constraints, free_memory()) };
+    if threads < all.threads {
+        println!("{threads} threads in place of {}, for the memory. --threads sets another number", all.threads);
+    }
+    Settings { threads, ..all }
+}
+
 fn settings(options: &Options) -> Settings {
     Settings {
         seconds: options.number("seconds").unwrap_or(60) as f64,
@@ -117,6 +127,8 @@ fn check_line(engine: &Engine, start: &GameState, options: &Options) {
     let limits = [(true, "without luck"), (position.could_replace, "without replacing a card"), (position.loses_track(), LOSES_TRACK)];
     let limits = limits.iter().filter(|(is, _)| *is).map(|(_, limit)| *limit).collect::<Vec<_>>().join(", ");
     println!("\"Needed\" means that there is no win with less of it, {limits}.");
+    let (_, constraints) = Game::new(&position, position.most_steps(), Luck::None, true).model.size();
+    let settings = settings_for(options, constraints);
     let began = Instant::now();
     let tell = |part: usize, verdict: &Verdict, took: f64| {
         let what = name_of(engine, &parts[part].0, parts[part].1);
@@ -126,7 +138,7 @@ fn check_line(engine: &Engine, start: &GameState, options: &Options) {
             Verdict::Without(line) => println!("NOT NEEDED  {what}  ({took:.1} s)\n              {line:?}"),
         }
     };
-    let verdicts = check(engine, start, &position, &parts, || settings(options), tell).unwrap_or_else(|why| fail(why));
+    let verdicts = check(engine, start, &position, &parts, || settings, tell).unwrap_or_else(|why| fail(why));
     let count = |wanted: fn(&Verdict) -> bool| verdicts.iter().filter(|verdict| wanted(verdict)).count();
     println!(
         "RESULT {} parts: {} needed, {} not needed, {} unknown, in {:.0} s",
@@ -162,8 +174,9 @@ fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) 
     let model = game.model.bytes();
     let (variables, constraints) = game.model.size();
     println!("{steps} steps of at most {enough}, {variables} variables, {constraints} constraints, built in {:.1} s", began.elapsed().as_secs_f64());
+    let settings = settings_for(options, constraints);
     let began = Instant::now();
-    let (which, answer) = race_with_shorter(&model, &short_models, settings(options)).unwrap_or_else(|why| fail(why));
+    let (which, answer) = race_with_shorter(&model, &short_models, settings).unwrap_or_else(|why| fail(why));
     if let Some(which) = which {
         game = shorter.into_iter().nth(which).expect("one of them");
     }
