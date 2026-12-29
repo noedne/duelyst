@@ -1493,6 +1493,25 @@ fn taking_a_mechaz0r_is_the_same() {
         (with(&[CHROMATIC_COLD, PHOENIX_FIRE], &[(CHASSIS, 2, 2, 2), board[3]], 0), SECOND),
     ]);
 }
+/// What our minions bring when they die can come on top of a stolen hand, also from one that was played before that.
+#[test]
+fn a_stolen_hand_can_get_too_full() {
+    const MIND_STEAL: u32 = 20488;
+    const VOID_HUNTER: u32 = 11246; // two cards when it dies
+    let read = |hand: &[u32], board: &[(u32, u8, i32, i32)], theirs: usize| {
+        let mut puzzle = small2((8, 4, 20), hand, board);
+        puzzle.position.players[0].deck = vec![TIGER2, TIGER2];
+        puzzle.position.players[1].hand = vec![TIGER2; theirs];
+        let (engine, start) = set_up(&puzzle, SECOND);
+        Position::read(&engine, &start).map(|_| ())
+    };
+    let full = Err("a hand that can get too full".to_string());
+    let there = [(VOID_HUNTER, 1, 2, 2)];
+    assert_eq!(read(&[MIND_STEAL], &there, 4), Ok(()));
+    assert_eq!(read(&[MIND_STEAL], &there, 5), full);
+    assert_eq!(read(&[MIND_STEAL, VOID_HUNTER], &[], 4), Ok(()));
+    assert_eq!(read(&[MIND_STEAL, VOID_HUNTER], &[], 5), full);
+}
 /// MECHAZ0R has Ranged and Frenzy: from afar it only hits its target.
 #[test]
 fn frenzy_from_afar_is_the_same() {

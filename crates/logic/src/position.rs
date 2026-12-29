@@ -372,10 +372,12 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     }
     let deck = us.deck.iter().rev().map(|&card| place_of(&mut kinds, state.card(card).id)).collect::<Known<Vec<usize>>>()?;
     // Only those that can be drawn, by cards that may themselves have to be drawn.
-    let (mut played, mut drawn, mut largest_hand) = (0, 0, hand);
+    let (mut played, mut drawn, mut gained) = (0, 0, 0);
+    // The enemy's hand in place of ours, and what played minions bring only then: the place they left was in the hand before.
+    let (mut stolen, mut later) = (None, 0);
     // Ours that draw when they die. An empty deck gives nothing, and does no harm.
     let mut draws: i64 = units.iter().filter(|unit| unit.mine).map(|unit| unit.traits.wills).sum();
-    largest_hand += draws;
+    gained += draws;
     // Blows can draw the whole deck. After that they draw nothing.
     let mut all_drawn = units.iter().any(|unit| unit.traits.scholar && unit.mine);
     if all_drawn {
@@ -388,7 +390,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     }
     // Ours that come back to the hand when they die, and those that they come back as.
     let returning: Vec<u32> = units.iter().filter(|unit| unit.mine).filter_map(|unit| unit.traits.returns).collect();
-    largest_hand += returning.len() as i64;
+    gained += returning.len() as i64;
     for id in returning {
         coming.push(place_of(&mut kinds, id)?);
     }
@@ -447,7 +449,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
                 return Err("our Bloodbound Spell in the enemy's hand".into());
             }
             coming.extend(cards.clone());
-            largest_hand = largest_hand.max(cards.count() as i64);
+            stolen = Some(cards.count() as i64);
         }
         let mut added = rule.draws() + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
         for (id, count) in rule.gives() {
@@ -457,15 +459,18 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         }
         // Every card but the Bloodbound Spell leaves a free place.
         let freed = i64::from(bloodbound != Some(kind));
-        largest_hand += (added - freed).max(0);
+        gained += (added - freed).max(0);
+        let returns = i64::from(rule.is_unit && traits_of(ctx.definition(rule.id))?.returns.is_some());
+        later += (added - wills - freed).max(0) + wills + returns - (added - freed).max(0);
         while drawn < if all_drawn { deck.len() } else { deck.len().min(draws as usize) } {
             coming.push(deck[drawn]);
             drawn += 1;
         }
     }
     if all_drawn {
-        largest_hand += deck.len() as i64;
+        gained += deck.len() as i64;
     }
+    let largest_hand = gained + hand.max(stolen.map_or(0, |stolen| stolen + later));
     if largest_hand > ctx.rules.hand_size as i64 {
         return Err("a hand that can get too full".into());
     }
