@@ -285,7 +285,7 @@ impl Position {
                         t.scholar,
                         unit.mine && !unit.attacked && unit.again,
                         unit.fresh > 0,
-                        t.curse > 0,
+                        t.curse.damage > 0,
                         t.stunned,
                         t.doubles,
                         t.harmless,
