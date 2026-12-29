@@ -80,6 +80,9 @@ pub struct Traits {
     /// For each spell of its own player, before that does anything, and for each of the other's.
     pub by_spells: Buff,
     pub by_their_spells: Buff,
+    /// What all others of a tribe on its side get for each spell of its player, before that does anything.
+    pub tutors: Buff,
+    pub tutors_race: Option<u32>,
     /// Damage to the enemy General and healing for its own for each spell of its player, before that does anything.
     pub leeches: i64,
     /// Whoever it attacks or strikes back at is silenced first.
@@ -102,8 +105,8 @@ pub struct Traits {
     pub mourns: i64,
     /// Its player's spells cost 1 less.
     pub forges: bool,
-    /// The first card from the hand that its player makes cheaper by it costs 1 less, each turn.
-    pub forges_once: bool,
+    /// The first few cards from the hand that its player makes cheaper by it cost 1 less, each turn.
+    pub forges_times: i64,
     pub rush: bool,
     /// It can move and attack twice.
     pub celerity: bool,
@@ -123,8 +126,6 @@ pub struct Traits {
     pub rallies: i64,
     pub rallies_race: Option<u32>,
     pub rallies_generals: bool,
-    /// Its attack and health have changed places, which silence doesn't undo.
-    pub swapped: bool,
     /// When it dies, the General of the other side goes to its tile.
     pub teleports: bool,
     /// A unit comes next to it, by chance where, whenever another dies. The model doesn't follow what comes after that.
@@ -278,6 +279,10 @@ pub enum Does {
     SwapStats,
     /// This card takes its place, on the same side and as tired. That isn't a death.
     Transform(u32),
+    /// It goes back to its owner's hand. That isn't a death.
+    ReturnToHand,
+    /// It dies, and another of the same card comes there on our side, with this attack and health for good.
+    Take(Buff),
     /// It changes sides, with the weaker enemy minions next to it.
     Exchange,
     SwapWithSource,
@@ -538,7 +543,7 @@ fn waits_for_a_turn(ty: T) -> bool {
 fn is_discount(spec: &ModifierSpec) -> bool {
     let is_grant = |aura: &Aura| matches!(&aura.grants[..], [one] if one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost) == Some(-1));
     let reaches = |aura: &Aura| aura.to == Side::Ally && aura.kind == Some(Kind::Spell) && is_grant(aura);
-    matches!(spec.ty, T::PlayerModifierManaModifier | T::PlayerModifierManaModifierOncePerTurn)
+    matches!(spec.ty, T::PlayerModifierManaModifier | T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn)
         && spec.aura.as_ref().is_some_and(|aura| reaches(aura))
         && spec.bonus_mana.unwrap_or(0) == 0
         && spec.bonus_mana_limit == 0
@@ -702,13 +707,14 @@ impl Traits {
             T::ModifierDyingWishBonusManaCrystal => {}
             T::ModifierDeathWatchDamageEnemyGeneral => self.mourns += amount,
             T::ModifierCardControlledPlayerModifiers => {
-                if spec.affects != [Who::Me] || !matches!(&spec.gives[..], [one] if is_discount(one)) || self.forges || self.forges_once {
+                if spec.affects != [Who::Me] || !matches!(&spec.gives[..], [one] if is_discount(one)) || self.forges || self.forges_times > 0 {
                     return Err(format!("{:?} that isn't one mana less for spells", spec.ty));
                 }
                 if spec.gives[0].ty == T::PlayerModifierManaModifier {
                     self.forges = true;
                 } else {
-                    self.forges_once = true;
+                    self.forges_times =
+                        if spec.gives[0].ty == T::PlayerModifierManaModifierXPerTurn { spec.gives[0].count.unwrap_or(1).into() } else { 1 };
                 }
             }
             T::ModifierFirstBlood => self.rush = true,
@@ -728,6 +734,9 @@ impl Traits {
                 [] | [Who::Me] => self.by_spells.add(buffs_given(spec)?),
                 _ => return Err(format!("{:?} for {:?}", spec.ty, spec.affects)),
             },
+            T::ModifierSpellWatchBuffOtherAlliesByRace if self.tutors_race.is_none() && spec.race.is_some() => {
+                (self.tutors, self.tutors_race) = (buffs_given(spec)?, spec.race);
+            }
             T::ModifierSpellWatchBloodLeech => self.leeches += amount,
             T::ModifierDispelOnAttack => self.hushes = true,
             T::ModifierRangedProvoke => self.lures = true,
@@ -757,9 +766,8 @@ impl Traits {
             T::PlayerModifierManaModifier if is_discount(spec) || spec.aura.is_none() && spec.bonus_mana_limit == 0 => {}
             // The cost of each spell says so: see cards_to_come().
             T::PlayerModifierManaModifier if dearer_by(spec).is_some() => {}
-            T::ModifierOpeningGambitApplyPlayerModifiers if is_too_late(spec) => {}
             T::ModifierSpellDamageWatchPutCardInHand => self.collects = true,
-            T::PlayerModifierManaModifierOncePerTurn if is_discount(spec) => {}
+            T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn if is_discount(spec) => {}
             // On every General. It does nothing without a Battle Pet, and those are refused.
             T::PlayerModifierBattlePetManager | T::PlayerModifierCardDrawModifier => {}
             // On every unit. One without it is refused with the position.
@@ -801,6 +809,7 @@ impl Traits {
             | T::ModifierOpeningGambitDamageInFront
             | T::ModifierOpeningGambitDispel
             | T::ModifierOpeningGambitApplyModifiers
+            | T::ModifierOpeningGambitApplyPlayerModifiers
             | T::ModifierOpeningGambitRefreshArtifacts
             | T::ModifierOpeningGambitRemoveRandomArtifact
             | T::ModifierOpeningGambitDrawArtifactFromDeck
@@ -1026,6 +1035,16 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             {
                 Does::Transform(*card)
             }
+            Effects::ReturnToHand { with } if is_unit && with.is_empty() && group.is_none() && effects.len() == 1 => Does::ReturnToHand,
+            Effects::ComeBackAsMine { with } if matches!(pick, Pick::Unit { side: Side::Enemy, generals: false, .. }) && effects.len() == 1 => {
+                match &with[..] {
+                    [one] if one.ty == T::Modifier && one.absolute == [Stat::Atk, Stat::MaxHp] && one.heals && one.removable == Some(false) => {
+                        let stat = |stat: Stat| one.buff_of(stat).map(i64::from).ok_or("a stat that is replaced by nothing");
+                        Does::Take(Buff { atk: stat(Stat::Atk)?, hp: stat(Stat::MaxHp)? })
+                    }
+                    other => return Err(format!("coming back with {other:?}")),
+                }
+            }
             Effects::Kill {} if is_unit => Does::Kill,
             Effects::Dispel {} if matches!(pick, Pick::Spot { .. }) => Does::Dispel(Tiles::Chosen),
             Effects::Dispel {} if pick == Pick::Square => Does::Dispel(Tiles::Square),
@@ -1108,6 +1127,7 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                 T::ModifierOpeningGambitApplyModifiers if is_ward(spec) => Gambit::Ward,
                 T::ModifierOpeningGambitApplyMechazorPlayerModifiers => return Err(format!("playing it with {:?}", spec.ty)),
                 T::ModifierOpeningGambitApplyModifiers => return Err(format!("playing it with {:?}", spec.ty)),
+                T::ModifierOpeningGambitApplyPlayerModifiers if !is_too_late(spec) => return Err(format!("playing it with {:?}", spec.ty)),
                 T::ModifierOpeningGambitRetrieveRandomSpell => return Err(format!("playing it with {:?}", spec.ty)),
                 _ => continue,
             };
@@ -1235,7 +1255,8 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
                 if !changes.flat_map(|stage| &stage.does).all(is_buff) {
                     return Err("a choice of unit after something else happened".into());
                 }
-                if (*weakest || most_atk.is_some()) && (is_unit || place > 0) {
+                // A new minion doesn't change the attack of an enemy, but Opening Gambits could.
+                if *weakest && is_unit || (*weakest || most_atk.is_some()) && place > 0 {
                     return Err("a later choice by attack".into());
                 }
                 if *near == Some(Beside::Source) && !(is_unit && place == 0) || *side_of_source && place != 1 {

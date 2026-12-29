@@ -6,6 +6,7 @@ use duelyst_kernel::names::ModifierType as T;
 use duelyst_kernel::queries::{available_mana, cost_of, is_behind, mana_limit, mechaz0r_progress, replaces_allowed, stats_of, worn_artifacts};
 use duelyst_kernel::rules::MECHAZ0R_PARTS;
 use duelyst_kernel::types::{Card, Definition, GameState, Kind, Player, Side, Stat};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 /// A place on the board, numbered from the bottom left corner, column by column.
@@ -48,8 +49,10 @@ pub enum Arrives {
     CopyOf { kind: usize, unit: usize },
     /// Where this unit dies.
     LeftBy { unit: usize },
-    /// In the place of this unit, by a card.
-    Becomes { unit: usize },
+    /// In the place of a unit on the same side, by a card. They are used in order.
+    Becomes,
+    /// In the place of an enemy like it, which dies.
+    Taken,
     /// Next to our General when that does damage, by chance where. There is only one.
     Beside,
 }
@@ -74,8 +77,8 @@ pub struct Unit {
     pub attacked: bool,
     /// With Celerity: it can move and attack once more after this.
     pub again: bool,
-    /// It still makes a card cheaper this turn.
-    pub fresh: bool,
+    /// How many cards it still makes cheaper this turn.
+    pub fresh: i64,
     /// It came this turn. If it has Rush, it is tired once it is silenced.
     pub new: bool,
     /// The most that these can become.
@@ -173,7 +176,7 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         moved: !traits.rush,
         attacked: !traits.rush,
         again: traits.celerity || traits.infiltrates_twice,
-        fresh: traits.forges_once,
+        fresh: traits.forges_times,
         new: true,
         most_atk: 0,
         most_hp: 0,
@@ -203,7 +206,6 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
         (traits.by_deaths, traits.growth) = (Buff::default(), traits.by_deaths);
     }
     traits.rooted = definition.speed == 0;
-    traits.swapped = card.modifiers.iter().any(|m| m.active && m.absolute == [Stat::Atk, Stat::MaxHp]);
     traits.resized = card.modifiers.iter().any(|m| m.active && m.absolute == [Stat::MaxHp]);
     let mine = card.owner == Some(me);
     let stats = stats_of(ctx, card);
@@ -237,7 +239,12 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     // Whatever replaces a General's stats for good is as if printed on it.
     let for_good =
         |m: &&duelyst_kernel::types::Modifier| m.active && m.ty == T::Modifier && m.removable == Some(false) && m.rebased == [Stat::Atk, Stat::MaxHp];
+    // So are attack and health that changed places, and those of a unit that came back on our side.
+    let absolute = |m: &&duelyst_kernel::types::Modifier| m.active && m.removable == Some(false) && m.absolute == [Stat::Atk, Stat::MaxHp];
     let printed = |stat: Stat, or: i32| {
+        if let Some(value) = card.modifiers.iter().filter(absolute).filter_map(|m| m.buff_of(stat)).next_back() {
+            return value.into();
+        }
         let replaced = card.modifiers.iter().filter(|_| card.general).filter(for_good).filter_map(|m| m.buff_of(stat)).next_back();
         replaced.unwrap_or(or).into()
     };
@@ -246,8 +253,14 @@ fn on_board(engine: &Engine, state: &GameState, card: &Card, me: Player) -> Know
     // For a unit that can only do so on their half this says how often it has moved and attacked, wherever it stands.
     let again = rounds == 2 && card.attacks_made == 0 && card.moves_made <= 1;
     let rounds_over = if again { 0 } else { rounds - 1 };
-    let once = |m: &&duelyst_kernel::types::Modifier| m.active && m.ty == T::PlayerModifierManaModifierOncePerTurn && !m.triggered;
-    let fresh = traits.forges_once && mine && state.general(me).modifiers.iter().any(|m| once(&m));
+    let gives = |index: u32| card.modifiers.iter().any(|m| m.active && m.index == index && m.ty == T::ModifierCardControlledPlayerModifiers);
+    let left = |m: &duelyst_kernel::types::Modifier| match m.ty {
+        _ if !m.active || m.triggered || !m.parent.is_some_and(gives) => 0,
+        T::PlayerModifierManaModifierOncePerTurn => 1,
+        T::PlayerModifierManaModifierXPerTurn => i64::from(m.count.unwrap_or(1) - m.counted().unwrap_or(0)),
+        _ => 0,
+    };
+    let fresh = if traits.forges_times > 0 && mine { state.general(me).modifiers.iter().map(left).sum() } else { 0 };
     Ok(Unit {
         id: card.id,
         name: definition.name.clone(),
@@ -330,7 +343,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         kinds.push(Copies { rule: Rc::new(rule), in_hand: 0, most: 0, units: Vec::new() });
         Ok(kinds.len() - 1)
     };
-    let fresh = units.iter().filter(|unit| unit.fresh).count() as i32;
+    let fresh = units.iter().filter(|unit| unit.fresh > 0).count() as i32;
     let cheapens = units.iter().filter(|unit| unit.traits.cheapens && unit.mine).count() as i64;
     let forges = units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i32;
     // On our General: our next spell is cheaper, and whether that can be the Bloodbound Spell.
@@ -339,6 +352,14 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     let mut coming = Vec::new();
     let (mut built, mut their_hand) = (None, Vec::new());
     let mut retrievals = 0;
+    // Whoever of ours can go back to the hand, and how many cards can do that. A card that the model can't play isn't among them.
+    let (mut bodies, mut returners) = (BTreeSet::new(), 0);
+    let theirs: Vec<u32> = units.iter().filter(|unit| !unit.mine && !unit.general).map(|unit| unit.id).collect();
+    let mut fresh_bodies: Vec<u32> = units.iter().filter(|unit| unit.mine && !unit.general).map(|unit| unit.id).collect();
+    let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| card.kind == Kind::Tile).count() as i64;
+    // Those that there is no mana for, unless something can make minions cheaper.
+    let mut cheap = units.iter().any(|unit| unit.traits.cheapens || unit.traits.flash);
+    let mut too_dear = Vec::new();
     for card in state.hand_of(me) {
         let card = state.card(card);
         let kind = place_of(&mut kinds, card.id)?;
@@ -405,6 +426,47 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
             }
             coming.extend(std::iter::repeat_n(kind, (mana / rule.cost - 1).max(0) as usize));
         }
+        for does in rule.does() {
+            match does {
+                Does::Transform(id) | Does::Summon(id) | Does::SummonInFrontOfEnemies(id) => fresh_bodies.push(*id),
+                Does::Take(_) => fresh_bodies.extend(&theirs),
+                _ => {}
+            }
+        }
+        if rule.is_unit {
+            fresh_bodies.push(rule.id);
+        }
+        let returns =
+            rule.stages.iter().any(|stage| stage.does.contains(&Does::ReturnToHand) && !matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. }));
+        let mut back = Vec::new();
+        if returns {
+            returners += 1;
+            back.extend(&bodies);
+        }
+        if returners > 0 || rule.is_unit || !fresh_bodies.is_empty() {
+            while let Some(id) = fresh_bodies.pop() {
+                let is_known = rule_of(ctx, id).is_ok() && traits_of(ctx.definition(id)).is_ok();
+                if !is_known || !bodies.insert(id) {
+                    continue;
+                }
+                fresh_bodies.extend(traits_of(ctx.definition(id))?.leaves.filter(|&left| ctx.definition(left).kind == Kind::Unit));
+                back.extend(std::iter::repeat_n(id, returners));
+            }
+        }
+        cheap |= rule.is_unit && traits_of(ctx.definition(rule.id))?.cheapens || rule.does().any(|does| *does == Does::Flash);
+        for id in back {
+            let kind = place_of(&mut kinds, id)?;
+            let cost = kinds[kind].rule.cost;
+            let already = coming.iter().filter(|&&other| other == kind).count() as i64;
+            if cost == 0 || already < mana / cost {
+                coming.push(kind);
+            } else {
+                too_dear.push(kind);
+            }
+        }
+        if cheap {
+            coming.append(&mut too_dear);
+        }
         // Each spell that can have been the last one comes once more for each of those that bring it back.
         if rule.is_spell() && kinds[kind].most == 0 {
             coming.extend(std::iter::repeat_n(kind, retrievals));
@@ -451,7 +513,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
             coming.extend(cards.clone());
             stolen = Some(cards.count() as i64);
         }
-        let mut added = rule.draws() + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
+        let mut added = i64::from(returns) + rule.draws() + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
         for (id, count) in rule.gives() {
             let kind = place_of(&mut kinds, id)?;
             coming.extend(std::iter::repeat_n(kind, count as usize));
@@ -532,7 +594,7 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
 
 /// The units that others leave where they die, and those that they leave in turn.
 fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
-    const MOST: usize = 40;
+    const MOST: usize = 80;
     let mut next = 0;
     while next < units.len() {
         let (unit, mine) = (next, units[next].mine);
@@ -557,9 +619,8 @@ fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
     Ok(())
 }
 
-/// What each unit can become, and what that can become in turn.
+/// The units that cards bring in the place of others: for each copy of a card one on each side, where any can be chosen.
 fn add_transformed(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
-    const MOST: usize = 60;
     let does = kinds.iter().filter(|copies| copies.most > 0).flat_map(|copies| copies.rule.stages.iter().map(move |stage| (copies.most, stage)));
     let mut found = does.filter_map(|(most, stage)| match stage.does[..] {
         [Does::Transform(card)] => Some((most, stage, card)),
@@ -571,23 +632,28 @@ fn add_transformed(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> 
     }
     let Pick::Unit { side, .. } = stage.pick else { return Err("a unit transformed without being chosen".into()) };
     let card = engine.context.definition(card);
-    let new = newcomer(card, Arrives::Already)?;
+    let new = newcomer(card, Arrives::Becomes)?;
     if new.traits != (Traits { provoke: new.traits.provoke, ..Traits::default() }) {
         return Err(format!("{}: a unit transformed into one with abilities", card.name));
     }
-    let mut from: Vec<usize> = (0..units.len()).filter(|&u| !units[u].general).collect();
-    for _ in 0..most {
-        let mut next = Vec::new();
-        for unit in from {
-            let mine = units[unit].mine;
-            if side == Side::Any || mine == (side == Side::Ally) {
-                next.push(units.len());
-                units.push(Unit { arrives: Arrives::Becomes { unit }, mine, moved: false, attacked: false, ..new.clone() });
-            }
+    for (mine, other) in [(true, Side::Enemy), (false, Side::Ally)] {
+        if side != other {
+            units.extend((0..most).map(|_| Unit { mine, moved: false, attacked: false, ..new.clone() }));
         }
-        from = next;
-        if units.len() > MOST {
-            return Err("too many units that can be transformed".into());
+    }
+    Ok(())
+}
+
+/// The units that come back on our side when a card kills an enemy: for each copy of the card one of each kind.
+fn add_taken(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
+    let theirs: BTreeSet<u32> = units.iter().filter(|unit| !unit.mine && !unit.general).map(|unit| unit.id).collect();
+    for copies in kinds {
+        for does in copies.rule.does() {
+            let Does::Take(buff) = *does else { continue };
+            for &id in &theirs {
+                let new = Unit { base: buff, atk: buff.atk, max_hp: buff.hp, ..newcomer(engine.context.definition(id), Arrives::Taken)? };
+                units.extend((0..copies.most).map(|_| new.clone()));
+            }
         }
     }
     Ok(())
@@ -655,8 +721,9 @@ impl Position {
             }
             units.push(newcomer(ctx.definition(id), Arrives::Beside)?);
         }
-        add_those_left(engine, &mut units)?;
         add_transformed(engine, &mut units, &kinds)?;
+        add_taken(engine, &mut units, &kinds)?;
+        add_those_left(engine, &mut units)?;
         let could_replace =
             (!us.deck.is_empty() || artifacts.iter().any(|worn| worn.gives.reshuffles)) && us.replaces_made < replaces_allowed(ctx, state, me);
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
@@ -713,10 +780,22 @@ impl Position {
     pub fn has(&self, wanted: impl Fn(&Does) -> bool) -> bool {
         self.does().any(|(_, does)| wanted(does))
     }
+    /// The kind of card that this is, if it can come to our hand.
+    pub fn kind_of(&self, id: u32) -> Option<usize> {
+        self.kinds.iter().position(|copies| copies.rule.id == id)
+    }
+    /// How many cards can bring a unit back to the hand.
+    pub fn returners(&self) -> i64 {
+        self.does().filter(|(_, does)| **does == Does::ReturnToHand).map(|(copies, _)| copies.most).sum()
+    }
+    fn returns_to_hand(&self) -> bool {
+        self.has(|does| *does == Does::ReturnToHand)
+    }
     /// Whether something can happen after which the model doesn't know how it goes on. It leaves those lines out, so then it
     /// can't say that there is no win.
     pub fn loses_track(&self) -> bool {
         self.any_unit(|unit| unit.traits.moons)
+            || self.returns_to_hand() && self.any_unit(|unit| unit.mine && !unit.general && self.kind_of(unit.id).is_none())
     }
     /// The unit that comes when our General does damage.
     pub fn spawned(&self) -> Option<usize> {
@@ -796,6 +875,10 @@ impl Position {
         // Attack can become 1.
         let least = i64::from(self.worn.iter().any(|worn| worn.gives.weakens));
         let summons = self.units.iter().filter(|unit| unit.arrives != Arrives::Already).count() as i64;
+        for unit in &self.units {
+            given.atk += spells * unit.traits.tutors.atk;
+            given.hp += spells * unit.traits.tutors.hp;
+        }
         for unit in &mut self.units {
             let t = &unit.traits;
             let grows = |part: fn(&Buff) -> i64| {
@@ -1036,7 +1119,7 @@ impl Position {
         if self.our_parts + parts(true) >= PARTS || self.parts + parts(false) >= 2 * PARTS || all(|t| t.parts > 0) && (exchange || copies) {
             return refuse("parts of MECHAZ0R that change sides, or enough for one of ours or for two of theirs");
         }
-        let from_hand = |unit: &Unit| matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Becomes { .. });
+        let from_hand = |unit: &Unit| matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Becomes);
         if all(|t| t.spurs) && (exchange || copies || self.units.iter().any(|unit| !from_hand(unit))) {
             return refuse("a unit that makes the next minion ready, with minions that don't come from the hand");
         }
@@ -1095,11 +1178,11 @@ impl Position {
                 return refuse("a minion that dies as it arrives, with something that hasn't been tried");
             }
         }
-        let watches = |t: &Traits| t.by_spells != Buff::default() || t.by_their_spells != Buff::default() || t.leeches > 0;
+        let watches =
+            |t: &Traits| t.tutors != Buff::default() || t.by_spells != Buff::default() || t.by_their_spells != Buff::default() || t.leeches > 0;
         if all(watches) {
             // The spell already sees what they have gained.
-            let looks =
-                |does: &Does| matches!(does, Does::SwapStats | Does::AddHealthToAttack | Does::HealthBecomesAttack | Does::Martyr | Does::Rebase(_));
+            let looks = |does: &Does| matches!(does, Does::AddHealthToAttack | Does::HealthBecomesAttack | Does::Martyr | Does::Rebase(_));
             let by_attack = |stage: &Stage| stage.group.is_some_and(|group| group.most_atk.is_some());
             if self.has(looks) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(by_attack)) {
                 return refuse("a unit that grows with each spell, with a spell that looks at that");
@@ -1130,7 +1213,7 @@ impl Position {
         if all(|t| t.lures) && (exchange || copies) {
             return refuse("a unit that lures others, with copies or units that change sides");
         }
-        if self.can_thrift() && all(|t| t.forges || t.forges_once) {
+        if self.can_thrift() && all(|t| t.forges || t.forges_times > 0) {
             return refuse("spells made cheaper in two ways");
         }
         let growths: i64 = self.does().filter(|(_, does)| grows(does)).map(|(copies, _)| copies.most).sum();
@@ -1180,8 +1263,24 @@ impl Position {
                 return refuse("attack and health that change places, with something else that changes them");
             }
         }
-        if (swaps || all(|t| t.swapped)) && self.silences() {
+        if swaps && self.silences() {
             return refuse("attack and health that change places, with silence");
+        }
+        let takes = self.has(|does| matches!(does, Does::Take(_)));
+        if takes
+            && (exchange
+                || copies
+                || self.spawned().is_some()
+                || theirs(|t| t.leaves_unit.is_some() || t.teleports || t.moons || t.returns.is_some()))
+        {
+            return refuse("an enemy that comes back on our side, with something that hasn't been tried");
+        }
+        // It would already act on the minion that brings it over, or on its own death.
+        if takes && theirs(|t| t.cheapens || t.spurs || t.by_summons != Buff::default() || t.by_deaths != Buff::default()) {
+            return refuse("an enemy that comes back on our side and watches for deaths or new minions");
+        }
+        if self.returns_to_hand() && (exchange || copies || self.has(|does| *does == Does::StealHand) || all(|t| t.returns.is_some())) {
+            return refuse("a unit that goes back to the hand, with something that hasn't been tried");
         }
         let transforms = self.has(|does| matches!(does, Does::Transform(_)));
         if transforms && (exchange || copies || all(|t| t.celerity || t.infiltrates_twice || t.restless)) {
@@ -1207,7 +1306,7 @@ impl Position {
         if self.worn.len() > MOST_WORN {
             return refuse("too many artifacts");
         }
-        if (exchange || copies) && (all(|t| t.celerity || t.forges_once || t.scholar) || self.has(|does| *does == Does::Scholar)) {
+        if (exchange || copies) && (all(|t| t.celerity || t.forges_times > 0 || t.scholar) || self.has(|does| *does == Does::Scholar)) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
         if all(|t| t.chills.is_some()) && all(|t| t.joined || t.curse > 0) {
@@ -1268,18 +1367,8 @@ impl Position {
         if silence && (exchange || self.has(|does| *does == Does::HealthBecomesAttack)) {
             return refuse("silence with changed health or sides");
         }
-        let spells = self.kinds.iter().filter(|copies| !copies.rule.is_unit);
         if self.bloodbound.is_some() && self.any_unit(|unit| unit.traits.forges) {
             return refuse("a Bloodbound Spell that may be cheaper");
-        }
-        let forging = self.units.iter().filter(|unit| unit.traits.forges || unit.traits.forges_once).count();
-        if forging > 1 && self.any_unit(|unit| unit.traits.forges_once) {
-            return refuse("cards made cheaper more than once");
-        }
-        if self.units.iter().filter(|unit| unit.traits.forges || unit.traits.forges_once).count() > 1
-            && spells.clone().any(|copies| copies.rule.cost > 0)
-        {
-            return refuse("spells made cheaper more than once");
         }
         Ok(())
     }
@@ -1294,7 +1383,7 @@ impl Position {
         };
         let mut costs: Vec<i64> = self.kinds.iter().flat_map(|copies| std::iter::repeat_n(cost(copies), copies.most as usize)).collect();
         costs.sort_unstable();
-        let once = self.units.iter().filter(|unit| unit.traits.forges_once && unit.mine).count() as i64;
+        let once: i64 = self.units.iter().filter(|unit| unit.mine).map(|unit| unit.fresh).sum();
         let flashes: i64 = self.does().filter(|(_, does)| **does == Does::Flash).map(|(copies, _)| copies.most).sum();
         let flashes = flashes + i64::from(self.units[self.general].traits.flash);
         let thrifts: i64 = self.does().filter(|(_, does)| matches!(does, Does::Thrift { .. })).map(|(copies, _)| copies.most).sum();
@@ -1327,7 +1416,7 @@ impl Position {
             + self
                 .units
                 .iter()
-                .filter(|unit| !matches!(unit.arrives, Arrives::Becomes { .. }))
+                .filter(|unit| !matches!(unit.arrives, Arrives::Becomes))
                 .map(|unit| {
                     usize::from(!unit.moved && !unit.traits.wall && !unit.traits.rooted)
                         + usize::from(!unit.attacked)

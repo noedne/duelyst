@@ -1519,6 +1519,109 @@ fn frenzy_from_afar_is_the_same() {
     let puzzle = small2((3, 3, 20), &[], &[(MECHAZ0R, 1, 2, 2), (TIGER2, 2, 3, 2), (REAPER, 2, 6, 2)]);
     all_the_same(vec![(puzzle, SECOND)]);
 }
+const HAILSTONE: u32 = 20505;
+const MANAFORGER: u32 = 11177;
+const SAGE: u32 = 11180;
+/// The first three spells from the hand each turn cost 1 less by each of ours, also those that cost nothing, until it is silenced
+/// or leaves. One that comes later starts anew.
+#[test]
+fn a_few_cheaper_spells_are_the_same() {
+    const PHOENIX_FIRE: u32 = 20423;
+    const INNER_FOCUS: u32 = 20553;
+    let hand = [PHOENIX_FIRE, SIPHON_ENERGY, HAILSTONE, PHOENIX_FIRE, INNER_FOCUS, MANAFORGER];
+    let ours = small2((6, 2, 20), &hand, &[(MANAFORGER, 1, 2, 2), (MANAFORGER, 1, 2, 3), (MANAFORGER, 2, 4, 2)]);
+    let mut poor = small2((6, 2, 20), &hand[..5], &[(MANAFORGER, 1, 2, 2), (TIGER2, 1, 2, 3)]);
+    poor.position.players[0].mana = 4;
+    all_the_same(vec![(ours, SECOND), (poor, SECOND)]);
+}
+/// Whoever goes back to the hand hasn't died, and is as new when it is played again.
+#[test]
+fn going_back_to_the_hand_is_the_same() {
+    const ICE_CAGE: u32 = 20160;
+    const FENRIR: u32 = 569;
+    const FOX: u32 = 20501;
+    let board = [(FENRIR, 1, 2, 2), (FENRIR, 2, 4, 2), (TIGER2, 1, 2, 3)];
+    let foxes = small2((6, 2, 20), &[HAILSTONE, FOX, HAILSTONE], &board[..2]);
+    let first = small((6, 2, 20), &[ICE_CAGE, ICE_CAGE, TIGER], &[(TIGER, 1, 2, 2), (TIGER, 2, 4, 2)]);
+    all_the_same(vec![(foxes, SECOND), (small2((6, 2, 20), &[HAILSTONE, HAILSTONE], &board[1..]), SECOND), (first, FIRST)]);
+}
+/// A card can come back more often than there is mana for at its full price, where something makes it cheaper.
+#[test]
+fn a_cheaper_minion_comes_back_more_often() {
+    const ICE_CAGE: u32 = 20160;
+    const FLASH: u32 = 20112;
+    let mut puzzle = small((8, 4, 20), &[ICE_CAGE, ICE_CAGE, FLASH], &[(TIGER, 1, 2, 2)]);
+    puzzle.position.players[0].mana = 6;
+    let (engine, start) = set_up(&puzzle, FIRST);
+    let position = Position::read(&engine, &start).unwrap();
+    assert_eq!(position.kind_of(TIGER).map(|kind| position.kinds[kind].most), Some(2));
+    same_as_the_engine(&puzzle, FIRST);
+}
+/// Zen'Rui: an enemy with little attack dies, with all that follows from that, and one like it is there for us with 2 attack and 2
+/// health, which silence doesn't take away.
+#[test]
+fn an_enemy_that_comes_back_as_ours_is_the_same() {
+    const ZENRUI: u32 = 11258;
+    const CHROMATIC_COLD: u32 = 20494;
+    const TUSK_BOAR: u32 = 175; // Rush
+    const POLARITY: u32 = 20504;
+    const SHADOW_WATCHER: u32 = 368; // grows when a minion dies
+    let hand = [ZENRUI, CHROMATIC_COLD, SIPHON_ENERGY];
+    let watched = small2((4, 1, 20), &hand, &[(MANAFORGER, 2, 2, 2), (MANAFORGER, 2, 2, 3), (SHADOW_WATCHER, 1, 1, 1)]);
+    let returned = small2((4, 1, 20), &[ZENRUI, HAILSTONE, POLARITY], &[(MANAFORGER, 2, 2, 2), (MANAFORGER, 1, 1, 3)]);
+    let growing = small2((4, 1, 20), &[HAILSTONE, POLARITY, ZENRUI], &[(MANAFORGER, 2, 2, 2), (TUSK_BOAR, 2, 2, 1), (SAGE, 1, 1, 3)]);
+    all_the_same(vec![(watched, SECOND), (returned, SECOND), (growing, SECOND)]);
+}
+/// Owlbeast Sage gives others of its tribe health for each spell of its player, before that does anything, so also before Polarity.
+#[test]
+fn health_for_a_tribe_with_each_spell_is_the_same() {
+    const POLARITY: u32 = 20504;
+    const PHOENIX_FIRE: u32 = 20423;
+    let hand = [POLARITY, PHOENIX_FIRE, POLARITY];
+    let two = small2((5, 2, 20), &hand, &[(SAGE, 1, 2, 2), (SAGE, 1, 2, 3), (MANAFORGER, 1, 3, 3), (TIGER2, 1, 1, 3)]);
+    all_the_same(vec![(two, SECOND), (small2((5, 2, 20), &hand[..2], &[(SAGE, 1, 2, 2), (MANAFORGER, 2, 3, 2), (SAGE, 2, 4, 3)]), SECOND)]);
+}
+/// The solver doesn't find a win here in reasonable time, but the rules allow the one that is known.
+#[test]
+fn a_known_win_in_sixteen_commands_is_a_win() {
+    if is_missing() {
+        return;
+    }
+    const HEARTH_SISTER: u32 = 583;
+    const POLARITY: u32 = 20504;
+    const ZENRUI: u32 = 11258;
+    const FOX: u32 = 20501;
+    let puzzle = known("duelyst2/puzzles.json", "AdvancedVanarChallenge1");
+    let at = |x: usize, y: usize| x * 5 + y;
+    let play = |card: u32, tiles: &[(usize, usize)]| Order::Play(card, tiles.iter().map(|&(x, y)| at(x, y)).collect());
+    let line = [
+        play(HAILSTONE, &[(8, 3)]),
+        play(HEARTH_SISTER, &[(4, 0), (8, 2)]),
+        play(HAILSTONE, &[(8, 2)]),
+        Order::Move(at(4, 0), at(2, 0)),
+        Order::Move(at(5, 1), at(3, 1)),
+        Order::Attack(at(3, 1), at(2, 2)),
+        play(POLARITY, &[(2, 2)]),
+        play(ZENRUI, &[(1, 1), (2, 2)]),
+        play(FOX, &[(1, 2)]),
+        play(POLARITY, &[(8, 1)]),
+        play(HEARTH_SISTER, &[(0, 2), (8, 1)]),
+        Order::Move(at(0, 2), at(0, 3)),
+        Order::Attack(at(0, 3), at(1, 4)),
+    ];
+    let (engine, start) = set_up(&puzzle, SECOND);
+    let position = Position::read(&engine, &start).unwrap();
+    let is_won = |steps: usize| {
+        let mut game = Game::new(&position, steps, Luck::None, true);
+        line[..steps].iter().enumerate().for_each(|(step, order)| game.must_do(step, order));
+        game.must_win();
+        let settings = Settings { seconds: 60.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
+        solve(&game.model.bytes(), settings).unwrap().status
+    };
+    assert_eq!(is_won(line.len()), Status::Solved);
+    assert_eq!(is_won(line.len() - 1), Status::Impossible);
+    same_as_the_engine(&puzzle, SECOND);
+}
 /// What the rules for healing, eggs and double damage don't cover.
 #[test]
 fn healing_eggs_and_double_damage_have_limits() {
