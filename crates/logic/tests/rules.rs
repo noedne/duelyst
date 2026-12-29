@@ -1193,6 +1193,35 @@ fn a_curse_that_changes_sides_is_ours() {
     assert_eq!(read(&[CURSE_OF_AGONY, DANCING_BLADES]), Ok(()));
     assert_eq!(read(&[CURSE_OF_AGONY, THOUGHT_EXCHANGE]), Ok(()));
 }
+/// It can be ours at first and change sides, before or after it is cursed.
+#[test]
+fn a_curse_on_a_unit_given_away_kills_as_the_turn_ends() {
+    const CURSE_OF_AGONY: u32 = 20070;
+    const THOUGHT_EXCHANGE: u32 = 20381;
+    const TIGER: u32 = 10012;
+    let board = [(TIGER, 1, 4, 2), (TIGER, 2, 5, 2), (SHADOW_CREEP, 1, 4, 2)];
+    let mut puzzle = small((5, 3, 3), &[CURSE_OF_AGONY, THOUGHT_EXCHANGE], &board);
+    puzzle.position.board[0].health = Some(1);
+    same_as_the_engine(&puzzle, FIRST);
+}
+/// Which of two Blood Sirens came first isn't known if both come during the turn.
+#[test]
+fn new_sirens_on_both_sides_are_refused() {
+    const BLOOD_SIREN: u32 = 370;
+    const TEMPEST: u32 = 20405;
+    const PLAIN: u32 = 392;
+    let position = |hand: &[u32], left: Option<u32>| {
+        let mut puzzle = small2((8, 0, 20), hand, &[(PLAIN, 2, 3, 2), (61, 1, 2, 2)]);
+        puzzle.position.players[0].health = Some(4);
+        puzzle.position.board[0].health = Some(1);
+        puzzle.position.board[0].dying_wish = left;
+        puzzle
+    };
+    let both = position(&[BLOOD_SIREN, TEMPEST], Some(BLOOD_SIREN));
+    let (engine, start) = set_up(&both, SECOND);
+    assert!(Position::read(&engine, &start).is_err_and(|why| why.contains("something else that comes of it")));
+    all_the_same(vec![(position(&[BLOOD_SIREN, TEMPEST], None), SECOND), (position(&[TEMPEST], Some(BLOOD_SIREN)), SECOND)]);
+}
 /// Two Blood Sirens die at once, and only one of them has changed sides: one heals our General and the other hurts it.
 #[test]
 fn sirens_on_both_sides_after_an_exchange_are_the_same() {

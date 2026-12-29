@@ -284,11 +284,11 @@ impl<'a> Game<'a> {
             let stands = m.and([stands, is_foe]);
             hurt.push(Sum::from(stands));
         }
-        for u in (0..self.count()).filter(|&u| u != enemy && s.cursed[u] != FALSE && !position.units[u].mine) {
+        for u in (0..self.count()).filter(|&u| u != enemy && s.cursed[u] != FALSE) {
             let near = self.next_to(&s, &mut HashMap::new(), u, enemy);
             let m = &mut self.model;
             let dies = m.is_at_least(&(hurt[u].clone() - s.hp[u].clone()), 0);
-            burst += Sum::from(m.and([dies, near, s.cursed[u], s.live[u]])) * position.curse.damage;
+            burst += Sum::from(m.and([dies, near, s.cursed[u], s.live[u], !s.mine[u]])) * position.curse.damage;
         }
         let m = &mut self.model;
         let dies = m.is_at_least(&(hurt[enemy].clone() + burst - s.hp[enemy].clone()), 0);

@@ -1000,9 +1000,9 @@ impl Position {
         }
         let cursed = self.units.iter().filter(|unit| unit.traits.curse.damage > 0).count() as i64;
         let curses: i64 = self.does().filter(|(_, does)| matches!(does, Does::Curse(_))).map(|(copies, _)| copies.most).sum();
-        // In which order those from the hand came isn't known.
-        let new_siren = self.any_unit(|unit| unit.mine && unit.traits.sirens > 0 && unit.arrives != Arrives::Already);
-        if new_siren && (self.can_curse_ours() || exchange) {
+        // In which order those came that weren't there from the start isn't known.
+        let new_siren = |mine: bool| self.any_unit(|unit| unit.mine == mine && unit.traits.sirens > 0 && unit.arrives != Arrives::Already);
+        if new_siren(true) && (self.can_curse_ours() || exchange || new_siren(false)) {
             return refuse("healing for a death, with something else that comes of it");
         }
         if all(|t| t.burns > 0) {
