@@ -3,7 +3,8 @@
 use crate::cards::*;
 use duelyst_kernel::Engine;
 use duelyst_kernel::names::ModifierType as T;
-use duelyst_kernel::queries::{available_mana, cost_of, is_behind, mana_limit, replaces_allowed, stats_of, worn_artifacts};
+use duelyst_kernel::queries::{available_mana, cost_of, is_behind, mana_limit, mechaz0r_progress, replaces_allowed, stats_of, worn_artifacts};
+use duelyst_kernel::rules::MECHAZ0R_PARTS;
 use duelyst_kernel::types::{Card, Definition, GameState, Kind, Player, Side, Stat};
 use std::rc::Rc;
 
@@ -22,6 +23,8 @@ pub fn at(tile: Tile) -> duelyst_kernel::types::Position {
     let (x, y) = xy(tile);
     duelyst_kernel::types::Position { x, y }
 }
+/// As many parts as a MECHAZ0R takes.
+pub const PARTS: i64 = MECHAZ0R_PARTS as i64;
 /// Our half of the board or theirs, without the middle column.
 pub fn is_on_half_of(mine: bool, tile: Tile) -> bool {
     let middle = COLUMNS / 2;
@@ -135,6 +138,13 @@ pub struct Position {
     pub full_durability: i64,
     /// Whether what makes our next spell cheaper, on our General already, also works for the Bloodbound Spell.
     pub thrift_reaches: bool,
+    /// The parts of MECHAZ0R that the enemy has and that we have.
+    pub parts: i64,
+    pub our_parts: i64,
+    /// The kind of card that five of them bring to the enemy's hand, if that can come to ours from there.
+    pub built: Option<usize>,
+    /// The enemy's hand, by kind, if it can come to ours.
+    pub their_hand: Vec<usize>,
     /// What a unit is given for each death by a card that does that.
     pub growth: Buff,
     /// The spell that was cast last, whoever did it.
@@ -290,8 +300,21 @@ fn worn_by(state: &GameState, player: Player) -> Known<Vec<Worn>> {
     each.collect()
 }
 
+struct ToCome {
+    kinds: Vec<Copies>,
+    deck: Vec<usize>,
+    bloodbound: Option<usize>,
+    built: Option<usize>,
+    their_hand: Vec<usize>,
+}
+
+/// How many parts of MECHAZ0R a player has. Each that was built has used up five.
+fn parts_of(state: &GameState, player: Player) -> i64 {
+    mechaz0r_progress(state.general(player), false).into()
+}
+
 /// Every kind of card that can come to hand, those that are drawn, and which kind is the Bloodbound Spell.
-fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(Vec<Copies>, Vec<usize>, Option<usize>)> {
+fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<ToCome> {
     let (ctx, me) = (&engine.context, state.current);
     let us = state.player(me);
     let mut kinds: Vec<Copies> = Vec::new();
@@ -308,11 +331,13 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         Ok(kinds.len() - 1)
     };
     let fresh = units.iter().filter(|unit| unit.fresh).count() as i32;
+    let cheapens = units.iter().filter(|unit| unit.traits.cheapens && unit.mine).count() as i64;
     let forges = units.iter().filter(|unit| unit.traits.forges && unit.mine).count() as i32;
     // On our General: our next spell is cheaper, and whether that can be the Bloodbound Spell.
     let thrift = state.general(me).modifiers.iter().filter(|m| m.active).find_map(|m| thrift_of(m));
     let (thrift, thrift_reaches) = (i32::from(thrift.is_some()), i32::from(thrift == Some(true)));
     let mut coming = Vec::new();
+    let (mut built, mut their_hand) = (None, Vec::new());
     let mut retrievals = 0;
     for card in state.hand_of(me) {
         let card = state.card(card);
@@ -321,7 +346,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         let flash = if units.iter().any(|unit| unit.mine && unit.traits.flash) { FLASH } else { 0 };
         let discount = match () {
             () if rule.is_spell() => (forges + fresh + thrift).min(rule.cost as i32),
-            () if rule.is_unit => flash.min(rule.cost) as i32,
+            () if rule.is_unit => (flash + cheapens).min(rule.cost) as i32,
             () => 0,
         };
         if i64::from(cost_of(ctx, card) + discount) != rule.cost {
@@ -402,6 +427,28 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
         draws += rule.draws() + wills;
         // An artifact can come from anywhere in the deck.
         all_drawn |= rule.does().any(|does| *does == Does::Scholar) || rule.gambit == Some(Gambit::DrawArtifact);
+        if rule.does().any(|does| *does == Does::StealHand) {
+            // A second one brings back the same, or what has been added by then.
+            their_hand.clear();
+            for card in state.hand_of(1 - me) {
+                let card = state.card(card);
+                if cost_of(ctx, card) != ctx.definition(card.id).cost {
+                    return Err(format!("{}: a changed cost in the enemy's hand", ctx.definition(card.id).name));
+                }
+                their_hand.push(place_of(&mut kinds, card.id)?);
+            }
+            let theirs = || units.iter().filter(|unit| !unit.mine);
+            if parts_of(state, 1 - me) + theirs().map(|unit| unit.traits.parts).sum::<i64>() >= PARTS {
+                let id = theirs().find_map(|unit| unit.traits.builds).ok_or("more parts of MECHAZ0R than it takes")?;
+                built = Some(place_of(&mut kinds, id)?);
+            }
+            let cards = their_hand.iter().copied().chain(built);
+            if bloodbound.is_some_and(|spell| cards.clone().any(|kind| kind == spell)) {
+                return Err("our Bloodbound Spell in the enemy's hand".into());
+            }
+            coming.extend(cards.clone());
+            largest_hand = largest_hand.max(cards.count() as i64);
+        }
         let mut added = rule.draws() + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
         for (id, count) in rule.gives() {
             let kind = place_of(&mut kinds, id)?;
@@ -422,7 +469,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<(V
     if largest_hand > ctx.rules.hand_size as i64 {
         return Err("a hand that can get too full".into());
     }
-    Ok((kinds, deck[..drawn].to_vec(), bloodbound))
+    Ok(ToCome { kinds, deck: deck[..drawn].to_vec(), bloodbound, built, their_hand })
 }
 
 /// The units that the cards can bring, and their artifacts.
@@ -594,7 +641,7 @@ impl Position {
             }
         }
 
-        let (mut kinds, deck, bloodbound) = cards_to_come(engine, state, &units)?;
+        let ToCome { mut kinds, deck, bloodbound, built, their_hand } = cards_to_come(engine, state, &units)?;
         add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
         let spawns: Vec<u32> = artifacts.iter().filter_map(|worn| worn.gives.spawns).collect();
         if let [id, ref more @ ..] = spawns[..] {
@@ -627,6 +674,10 @@ impl Position {
             worn: artifacts,
             theirs,
             bloodbound,
+            parts: parts_of(state, 1 - me),
+            our_parts: parts_of(state, me),
+            built,
+            their_hand,
             full_durability: rules.artifact_durability.into(),
             could_replace,
             growth: Buff::default(),
@@ -645,6 +696,9 @@ impl Position {
             && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
         position.set_limits();
         position.check_mixtures()?;
+        if position.units.iter().any(|unit| unit.traits.parts > 0) && state.hand_of(1 - me).len() >= ctx.rules.hand_size {
+            return Err("parts of MECHAZ0R, with a full hand".into());
+        }
         Ok(position)
     }
 
@@ -666,6 +720,10 @@ impl Position {
     /// Whether a minion can come cheaper and hurt.
     pub fn can_flash(&self) -> bool {
         self.units[self.general].traits.flash || self.has(|does| *does == Does::Flash)
+    }
+    /// How many of ours can make our minions cheaper and hurt them.
+    pub fn cheapening(&self) -> i64 {
+        self.units.iter().filter(|unit| unit.mine && unit.traits.cheapens).count() as i64
     }
     /// Whether a spell can come cheaper.
     pub fn can_thrift(&self) -> bool {
@@ -965,7 +1023,44 @@ impl Position {
         if all(|t| t.infiltrates_twice && t.celerity) {
             return refuse("Infiltrate with Celerity");
         }
-        if self.can_flash() {
+        let theirs_gets = |t: &Traits| t.wills > 0 || t.returns.is_some() || t.scholar;
+        if self.has(|does| *does == Does::StealHand) && self.any_unit(|unit| !unit.mine && theirs_gets(&unit.traits)) {
+            return refuse("cards for the enemy, with a card that takes them");
+        }
+        let parts = |mine: bool| self.units.iter().filter(|unit| unit.mine == mine).map(|unit| unit.traits.parts).sum::<i64>();
+        if self.our_parts + parts(true) >= PARTS || self.parts + parts(false) >= 2 * PARTS || all(|t| t.parts > 0) && (exchange || copies) {
+            return refuse("parts of MECHAZ0R that change sides, or enough for one of ours or for two of theirs");
+        }
+        let from_hand = |unit: &Unit| matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Becomes { .. });
+        if all(|t| t.spurs) && (exchange || copies || self.units.iter().any(|unit| !from_hand(unit))) {
+            return refuse("a unit that makes the next minion ready, with minions that don't come from the hand");
+        }
+        let cheapening = self.cheapening();
+        if all(|t| t.cheapens) && (exchange || copies) || cheapening > 0 && self.can_flash() {
+            return refuse("cheaper minions, with something that hasn't been tried");
+        }
+        let hushes = |copies: &Copies| {
+            let does = |does: &Does| matches!(does, Does::Silence | Does::Dispel(_));
+            copies.rule.is_unit && (copies.rule.gambit == Some(Gambit::DispelNearby) || copies.rule.does().any(does))
+        };
+        if (cheapening > 0 || mine(|t| t.spurs)) && self.kinds.iter().any(hushes) {
+            return refuse("a unit that does something to new minions, with one that can silence it as it arrives");
+        }
+        let moves = |does: &Does| matches!(does, Does::SwapWithSource | Does::SourceGoes | Does::ToFrontOfGeneral | Does::ToBehindGeneral);
+        let aims = |stage: &Stage| !matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. });
+        let moves = |rule: &Rule| {
+            rule.is_unit && rule.does().any(moves) && rule.stages.iter().any(|stage| !matches!(stage.pick, Pick::Tile { .. }) && aims(stage))
+        };
+        if mine(|t| t.spurs) && self.kinds.iter().any(|copies| moves(&copies.rule)) {
+            return refuse("a unit that makes the next minion ready, with one that moves it as it arrives");
+        }
+        if cheapening > 0 {
+            let icy = |unit: &Unit| unit.mine && unit.arrives != Arrives::Already && unit.traits.chills == Some(Chills::WhoeverHurtsIt);
+            if self.has(|does| *does == Does::Scholar) || self.any_unit(icy) {
+                return refuse("cheaper minions that are hurt, with something that comes of it");
+            }
+        }
+        if self.can_flash() || cheapening > 0 {
             if all(|t| t.returns.is_some()) {
                 return refuse("a cheaper minion, with one that comes back");
             }
@@ -973,7 +1068,8 @@ impl Position {
                 return refuse("a cheaper minion that is hurt, with copies");
             }
             // It dies as it arrives.
-            let is_frail = |unit: &&Unit| matches!(unit.arrives, Arrives::Played { .. }) && unit.base.hp <= FLASH;
+            let is_frail =
+                |unit: &&Unit| matches!(unit.arrives, Arrives::Played { .. }) && unit.base.hp <= if cheapening > 0 { cheapening } else { FLASH };
             let does_more = |unit: &Unit| {
                 let t = &unit.traits;
                 let swaps = self.kinds.iter().any(|copies| copies.rule.id == unit.id && copies.rule.does().any(|does| *does == Does::SwapWithSource));
@@ -1186,7 +1282,11 @@ impl Position {
     /// Enough steps for everything that can be done: each card that there is mana for, and a move and an attack for each unit.
     pub fn most_steps(&self) -> usize {
         let forges = self.any_unit(|unit| unit.traits.forges && unit.mine);
-        let cost = |copies: &Copies| if forges && !copies.rule.is_unit { (copies.rule.cost - 1).max(0) } else { copies.rule.cost };
+        let cheapening = self.cheapening();
+        let cost = |copies: &Copies| match copies.rule.is_unit {
+            true => (copies.rule.cost - cheapening).max(0),
+            false => (copies.rule.cost - i64::from(forges)).max(0),
+        };
         let mut costs: Vec<i64> = self.kinds.iter().flat_map(|copies| std::iter::repeat_n(cost(copies), copies.most as usize)).collect();
         costs.sort_unstable();
         let once = self.units.iter().filter(|unit| unit.traits.forges_once && unit.mine).count() as i64;
@@ -1218,6 +1318,7 @@ impl Position {
         cards
             + readies
             + 2 * transforms
+            + 2 * rounds * self.units.iter().filter(|unit| unit.mine && unit.traits.spurs).count()
             + self
                 .units
                 .iter()

@@ -57,6 +57,13 @@ pub struct State {
     pub again: Vec<Lit>,
     /// It hasn't made a card cheaper yet.
     pub fresh: Vec<Lit>,
+    pub warded: Vec<Lit>,
+    /// It still makes a minion ready.
+    pub spurs: Vec<Lit>,
+    /// It was made ready in that way, which silence takes back.
+    pub hasty: Vec<Lit>,
+    /// The enemy's parts of MECHAZ0R, also those that have been used.
+    pub parts: Sum,
     /// Not there yet.
     pub waiting: Vec<Lit>,
     /// By kind of card.
@@ -175,6 +182,12 @@ struct Changes {
     stunned: Vec<Vec<Lit>>,
     doubles: Vec<Vec<Lit>>,
     harmless: Vec<Vec<Lit>>,
+    warded: Vec<Vec<Lit>>,
+    hasty: Vec<Vec<Lit>>,
+    /// Who has made a minion ready.
+    spurred: Vec<Vec<Lit>>,
+    /// The enemy's hand comes to ours.
+    steals: Lit,
     /// How many units were healed.
     healed: Sum,
     /// Two are destroyed, one after the other.
@@ -349,6 +362,10 @@ impl<'a> Game<'a> {
             stunned: vec![Vec::new(); units],
             doubles: vec![Vec::new(); units],
             harmless: vec![Vec::new(); units],
+            warded: vec![Vec::new(); units],
+            hasty: vec![Vec::new(); units],
+            spurred: vec![Vec::new(); units],
+            steals: FALSE,
             healed: Sum::default(),
             twice: FALSE,
             fetches: FALSE,
@@ -384,6 +401,7 @@ impl<'a> Game<'a> {
             let picks = self.play(kind, &s, &seen, &mut step, &live, &mut c);
             step.picks.push(picks);
         }
+        self.ward(&s, &step, &mut c);
         self.watch_spells(&s, &step, &mut c);
         self.avoid(&s, &step, &c);
         let next = self.after(&s, &seen, &step, live, c);
@@ -469,6 +487,20 @@ impl<'a> Game<'a> {
             }
         }
         seen
+    }
+
+    /// Who still acts on a minion of this kind once it is there. Whoever its Opening Gambit kills doesn't, but whoever its follow-up
+    /// kills does.
+    fn still_acts(&self, kind: usize, live: &[Lit]) -> Vec<Lit> {
+        let kills = matches!(self.position.kinds[kind].rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_)));
+        if kills { live.to_vec() } else { vec![TRUE; live.len()] }
+    }
+
+    /// How many of ours make our minions cheaper, and hurt each from the hand by 1.
+    fn cheapening(&mut self, s: &State, seen: &Seen, live: &[Lit]) -> Sum {
+        let each = self.position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.cheapens);
+        let each: Vec<Lit> = each.map(|(u, _)| self.model.and([seen.own[u], !s.silenced[u], live[u]])).collect();
+        sum(each)
     }
 
     /// Whether two living units stand next to each other.
@@ -625,6 +657,10 @@ fn start(position: &Position) -> State {
         harmless: units.iter().map(|unit| unit.traits.harmless.into()).collect(),
         again: units.iter().map(|unit| unit.again.into()).collect(),
         fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
+        warded: units.iter().map(|unit| unit.traits.warded.into()).collect(),
+        spurs: units.iter().map(|unit| unit.traits.spurs.into()).collect(),
+        hasty: units.iter().map(|_| FALSE).collect(),
+        parts: position.parts.into(),
         waiting: units.iter().map(|unit| unit.at.is_none().into()).collect(),
         hand: position.kinds.iter().map(|copies| copies.in_hand.into()).collect(),
         drawn: position.deck.iter().map(|_| FALSE).collect(),

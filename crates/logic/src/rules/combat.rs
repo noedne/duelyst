@@ -212,6 +212,16 @@ impl Game<'_> {
                 }
                 close[v] = near;
             }
+        }
+        // From afar it only hits its target.
+        let frenzy = if ranged == FALSE || frenzy == FALSE {
+            frenzy
+        } else {
+            let each: Vec<Lit> = (0..units).map(|v| m.and([step.target[v], close[v]])).collect();
+            let near = m.or(each);
+            m.and([frenzy, near])
+        };
+        for v in (0..units).filter(|&v| step.target[v] != FALSE) {
             if frenzy != FALSE {
                 let swept = m.and([frenzy, close[v], seen.foe[v]]);
                 struck[v] = m.or([struck[v], swept]);
