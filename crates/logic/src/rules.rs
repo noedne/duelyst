@@ -40,6 +40,10 @@ pub struct State {
     pub attacked: Vec<Lit>,
     pub blast: Vec<Lit>,
     pub flying: Vec<Lit>,
+    pub provokes: Vec<Lit>,
+    pub frenzy: Vec<Lit>,
+    /// Whatever it damages dies, but for Generals.
+    pub deadly: Vec<Lit>,
     pub bonded: Vec<Lit>,
     pub unafraid: Vec<Lit>,
     pub immune: Vec<Lit>,
@@ -152,6 +156,8 @@ fn turned(centre: Tile, of: Tile) -> Tile {
 struct Changes {
     damage: Vec<Sum>,
     healing: Vec<Sum>,
+    /// For our General, after the damage of the step.
+    mending: Sum,
     atk: Vec<Sum>,
     hp: Vec<Sum>,
     /// Lits that send a unit to the tile chosen in `Step::to`.
@@ -167,6 +173,9 @@ struct Changes {
     room: Lit,
     blast: Vec<Vec<Lit>>,
     flying: Vec<Vec<Lit>>,
+    provokes: Vec<Vec<Lit>>,
+    frenzy: Vec<Vec<Lit>>,
+    deadly: Vec<Vec<Lit>>,
     bonded: Vec<Vec<Lit>>,
     unafraid: Vec<Vec<Lit>>,
     immune: Vec<Vec<Lit>>,
@@ -356,6 +365,7 @@ impl<'a> Game<'a> {
         let mut c = Changes {
             damage: nothing(),
             healing: nothing(),
+            mending: Sum::default(),
             atk: nothing(),
             hp: nothing(),
             goes: vec![Vec::new(); units],
@@ -366,6 +376,9 @@ impl<'a> Game<'a> {
             room: TRUE,
             blast: vec![Vec::new(); units],
             flying: vec![Vec::new(); units],
+            provokes: vec![Vec::new(); units],
+            frenzy: vec![Vec::new(); units],
+            deadly: vec![Vec::new(); units],
             bonded: vec![Vec::new(); units],
             unafraid: vec![Vec::new(); units],
             immune: vec![Vec::new(); units],
@@ -580,10 +593,8 @@ impl<'a> Game<'a> {
             m.or(by)
         });
         let emboldened: Vec<Lit> = emboldened.collect();
-        let provokes: Vec<(usize, Lit)> = (0..units.len())
-            .map(|u| (u, m.or([if units[u].traits.provoke { !s.silenced[u] } else { FALSE }, emboldened[u]])))
-            .filter(|(_, lit)| *lit != FALSE)
-            .collect();
+        let provokes: Vec<(usize, Lit)> =
+            (0..units.len()).map(|u| (u, m.or([s.provokes[u], emboldened[u]]))).filter(|(_, lit)| *lit != FALSE).collect();
         (0..TILES)
             .map(|p| {
                 let each: Vec<Lit> = provokes.iter().map(|&(u, provokes)| m.and([s.on[u][p], !s.mine[u], provokes])).collect();
@@ -655,6 +666,10 @@ impl<'a> Game<'a> {
 
 fn start(position: &Position) -> State {
     let units = &position.units;
+    // A copy has it if the other one does at that time.
+    let printed = |has: fn(&Traits) -> bool| -> Vec<Lit> {
+        units.iter().map(|unit| (has(&unit.traits) && !matches!(unit.arrives, Arrives::CopyOf { .. })).into()).collect()
+    };
     State {
         on: units.iter().map(|unit| std::array::from_fn(|p| (unit.at == Some(p)).into())).collect(),
         live: units.iter().map(|unit| unit.at.is_some().into()).collect(),
@@ -666,6 +681,9 @@ fn start(position: &Position) -> State {
         attacked: units.iter().map(|unit| unit.attacked.into()).collect(),
         blast: units.iter().map(|unit| unit.traits.blast.into()).collect(),
         flying: units.iter().map(|unit| unit.traits.flying.into()).collect(),
+        provokes: printed(|t| t.provoke),
+        frenzy: printed(|t| t.frenzy),
+        deadly: printed(|t| t.deadly),
         bonded: units.iter().map(|unit| unit.traits.bonded.into()).collect(),
         unafraid: units.iter().map(|unit| unit.traits.unafraid.into()).collect(),
         immune: units.iter().map(|unit| unit.traits.immune.into()).collect(),

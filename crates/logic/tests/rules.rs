@@ -209,7 +209,7 @@ fn whole_lines_fit() {
     const EVIL_TWIN: u32 = 260000; // makes our spells cheaper, and so does another one
     const HAILSTONE_PRISON: u32 = 20505; // brings a unit back to the hand
     std::thread::scope(|scope| {
-        for (list, wanted, seeds) in [(FIRST, None, 40), (SECOND, None, 40), (SECOND, Some(EVIL_TWIN), 20), (SECOND, Some(HAILSTONE_PRISON), 20)] {
+        for (list, wanted, seeds) in [(FIRST, None, 40), (SECOND, None, 40), (SECOND, Some(EVIL_TWIN), 20), (SECOND, Some(HAILSTONE_PRISON), 40)] {
             scope.spawn(move || {
                 let cards = read(list);
                 let mut engine = Engine::from_json(&cards).unwrap();
@@ -2213,4 +2213,185 @@ fn two_ways_to_attack_with_cards_are_the_same() {
         all.push((puzzle, SECOND));
     }
     all_the_same(all);
+}
+
+fn with_health(mut puzzle: Puzzle, health: i32) -> Puzzle {
+    puzzle.position.players[0].health = Some(health);
+    puzzle
+}
+/// Void Pulse on our own General hurts it before it heals, so that matters near its most health, and it can die of it.
+#[test]
+fn healing_after_damage_is_the_same() {
+    const VOID_PULSE: u32 = 20461;
+    const CIRCLE_OF_LIFE: u32 = 20413;
+    const EMERALD_REJUVENATOR: u32 = 11259;
+    const SUNRISER: u32 = 74;
+    const BLOOD_SIREN: u32 = 370;
+    const TUSK_BOAR: u32 = 175;
+    // The damage for healing comes after it, and so does that of a death.
+    let board = [(SUNRISER, 1, 7, 3), (BLOOD_SIREN, 2, 6, 2), (TUSK_BOAR, 2, 6, 3)];
+    let hand = [VOID_PULSE, CIRCLE_OF_LIFE, EMERALD_REJUVENATOR];
+    let mut puzzles: Vec<_> = [1, 22, 24, 25].map(|health| (with_health(small2((8, 3, 20), &hand, &board), health), SECOND)).into();
+    puzzles.push((with_health(small2((8, 3, 1), &hand, &board[1..]), 23), SECOND));
+    // It stuns the Sunriser that hurts it, but not once the card's own damage has destroyed it.
+    const ICE_BARRIER: u32 = 591;
+    let icy = [(SUNRISER, 1, 4, 2), (ICE_BARRIER, 2, 5, 2), (ICE_BARRIER, 2, 5, 3)];
+    puzzles.push((with_health(small2((8, 3, 20), &[VOID_PULSE, VOID_PULSE, CIRCLE_OF_LIFE], &icy), 10), SECOND));
+    all_the_same(puzzles);
+}
+/// Both Generals can die of it.
+#[test]
+fn damage_to_generals_by_a_new_minion_is_the_same() {
+    const FLAMEBLOOD_WARLOCK: u32 = 11216;
+    const ELUCIDATOR: u32 = 465;
+    const SUNSTONE_BRACERS: u32 = 30102;
+    const TUSK_BOAR: u32 = 175;
+    let hand = [FLAMEBLOOD_WARLOCK, ELUCIDATOR, SUNSTONE_BRACERS];
+    let puzzles = [(20, 20), (3, 20), (4, 3), (3, 3)];
+    all_the_same(puzzles.map(|(ours, theirs)| (with_health(small2((3, 2, theirs), &hand, &[(TUSK_BOAR, 2, 2, 3)]), ours), SECOND)).into());
+}
+/// Silence takes them away, but whoever is silenced already can still be given them.
+#[test]
+fn given_keywords_are_the_same() {
+    const COSMIC_FLESH: u32 = 20443;
+    const DIRETIDE_FRENZY: u32 = 20477;
+    const DEATHSTRIKE_SEAL: u32 = 20432;
+    const HOLLOW_GROVEKEEPER: u32 = 11280;
+    const EPHEMERAL_SHROUD: u32 = 11169;
+    const SIPHON_ENERGY: u32 = 20440;
+    const GOLEM: u32 = 11175; // enough health to survive a blow
+    const AZURITE_LION: u32 = 73;
+    const PIERCING_MANTIS: u32 = 11206; // Frenzy
+    const TUSK_BOAR: u32 = 175;
+    let enemies = [(TUSK_BOAR, 1, 3, 2), (AZURITE_LION, 2, 4, 2), (AZURITE_LION, 2, 4, 3)];
+    let sweeps = [(PIERCING_MANTIS, 1, 3, 2), (TUSK_BOAR, 2, 4, 2), (AZURITE_LION, 2, 4, 3)];
+    all_the_same(vec![
+        (small2((8, 4, 20), &[COSMIC_FLESH, EPHEMERAL_SHROUD], &enemies), SECOND),
+        (small2((8, 4, 20), &[DIRETIDE_FRENZY, EPHEMERAL_SHROUD], &sweeps), SECOND),
+        (small2((8, 4, 20), &[DEATHSTRIKE_SEAL, EPHEMERAL_SHROUD], &enemies), SECOND),
+        (small2((4, 1, 20), &[DEATHSTRIKE_SEAL, DIRETIDE_FRENZY], &enemies), SECOND),
+        (small2((8, 4, 20), &[HOLLOW_GROVEKEEPER, EPHEMERAL_SHROUD], &sweeps), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY, COSMIC_FLESH], &[(TUSK_BOAR, 1, 3, 2), (TUSK_BOAR, 2, 4, 2)]), SECOND),
+        (small2((4, 1, 20), &[SIPHON_ENERGY, DIRETIDE_FRENZY], &[(TUSK_BOAR, 1, 3, 2), (TUSK_BOAR, 2, 4, 2)]), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY, DEATHSTRIKE_SEAL], &[(TUSK_BOAR, 1, 3, 2), (GOLEM, 2, 4, 2)]), SECOND),
+    ]);
+}
+/// Celestial Phantom kills whoever attacks it, unless that silences it first.
+#[test]
+fn a_silenced_unit_doesnt_kill_by_striking_back() {
+    const SUNSTONE_TEMPLAR: u32 = 10;
+    const CELESTIAL_PHANTOM: u32 = 117;
+    let board = [(SUNSTONE_TEMPLAR, 1, 3, 2), (TIGER, 1, 3, 3), (CELESTIAL_PHANTOM, 2, 4, 2)];
+    all_the_same(vec![(small((8, 4, 20), &[], &board), FIRST)]);
+}
+/// Each of these is known by itself, and so is the same position without the card.
+#[test]
+fn what_given_keywords_havent_been_tried_with_is_refused() {
+    const DIRETIDE_FRENZY: u32 = 20477;
+    const COSMIC_FLESH: u32 = 20443;
+    const WAR_TALON: u32 = 11282; // Trample
+    const TUSK_BOAR: u32 = 175;
+    const SUNSTONE_BRACERS: u32 = 30102;
+    const MASK_OF_DOMINION: u32 = 30136;
+    let refused = |mut puzzle: Puzzle, player: usize, artifact: u32| {
+        puzzle.position.players[player].artifacts = serde_json::from_value(json!([{"id": artifact, "durability": 3}])).unwrap();
+        let (engine, start) = set_up(&puzzle, SECOND);
+        Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED))
+    };
+    for (card, is_refused) in [(DIRETIDE_FRENZY, true), (TUSK_BOAR, false)] {
+        assert_eq!(refused(small2((8, 4, 20), &[card], &[(WAR_TALON, 1, 3, 2)]), 1, SUNSTONE_BRACERS), is_refused);
+    }
+    for (card, is_refused) in [(COSMIC_FLESH, true), (TUSK_BOAR, false)] {
+        assert_eq!(refused(small2((8, 4, 20), &[card], &[(TUSK_BOAR, 1, 3, 2)]), 0, MASK_OF_DOMINION), is_refused);
+    }
+}
+/// It would also die of what these do to it by an ability.
+#[test]
+fn damage_by_an_ability_that_could_kill_is_refused() {
+    const DEATHSTRIKE_SEAL: u32 = 20432;
+    const SUNRISER: u32 = 74;
+    const KUJATA: u32 = 467;
+    for unit in [SUNRISER, KUJATA] {
+        let puzzle = |hand: &[u32]| {
+            let (engine, start) = set_up(&small2((8, 4, 20), hand, &[(unit, 1, 3, 2)]), SECOND);
+            Position::read(&engine, &start).err()
+        };
+        assert_eq!(puzzle(&[]), None);
+        assert!(puzzle(&[DEATHSTRIKE_SEAL]).is_some_and(|why| why.starts_with(UNTRIED)));
+    }
+}
+/// Aymara Healer hurts the other General and heals its own.
+#[test]
+fn deaths_that_heal_and_hurt_are_the_same() {
+    const AYMARA_HEALER: u32 = 277;
+    const DECIMATE: u32 = 20420;
+    const RITUAL_BANISHING: u32 = 20466;
+    const EPHEMERAL_SHROUD: u32 = 11169;
+    const SUNSTONE_BRACERS: u32 = 30102;
+    let both = [(AYMARA_HEALER, 1, 3, 2), (AYMARA_HEALER, 2, 4, 2)];
+    let puzzle = |ours: i32, theirs: i32, hand: &[u32]| (with_health(small2((8, 4, theirs), hand, &both), ours), SECOND);
+    all_the_same(vec![
+        puzzle(20, 20, &[DECIMATE, EPHEMERAL_SHROUD]),
+        puzzle(23, 23, &[RITUAL_BANISHING, SUNSTONE_BRACERS]),
+        puzzle(4, 20, &[DECIMATE, RITUAL_BANISHING]),
+        puzzle(20, 5, &[DECIMATE, RITUAL_BANISHING]),
+    ]);
+    // One of theirs could die as the turn ends, which hasn't been compared.
+    let (engine, start) = set_up(&puzzle(20, 20, &[]).0, SECOND);
+    assert!(!Position::read(&engine, &start).unwrap().knows_end);
+}
+/// Whoever stands next to either General is spared.
+#[test]
+fn killing_all_away_from_generals_is_the_same() {
+    const DECIMATE: u32 = 20420;
+    const INNER_OASIS: u32 = 20456;
+    const TUSK_BOAR: u32 = 175;
+    let board = [(TUSK_BOAR, 1, 2, 3), (TUSK_BOAR, 1, 4, 2), (TUSK_BOAR, 2, 5, 3), (TUSK_BOAR, 2, 7, 3)];
+    let deck = [TUSK_BOAR, DECIMATE];
+    all_the_same(vec![
+        (with_deck(small2((8, 4, 20), &[DECIMATE, INNER_OASIS], &board), &deck), SECOND),
+        // Nobody of ours gets the health, but the card is drawn.
+        (with_deck(small2((8, 4, 20), &[INNER_OASIS], &board[2..]), &deck), SECOND),
+    ]);
+}
+/// Provoke that is given stays when that of a Golem Vanguard goes.
+#[test]
+fn provoke_from_two_sources_is_the_same() {
+    const COSMIC_FLESH: u32 = 20443;
+    const SIPHON_ENERGY: u32 = 20440;
+    const GOLEM_VANGUARD: u32 = 11205;
+    const GOLEM: u32 = 11175;
+    let theirs = [(GOLEM_VANGUARD, 2, 5, 2), (GOLEM, 2, 2, 2)];
+    let both = [(GOLEM_VANGUARD, 1, 5, 2), (GOLEM, 1, 2, 2), (GOLEM_VANGUARD, 2, 4, 3), (GOLEM, 2, 2, 3)];
+    let hand = [COSMIC_FLESH, SIPHON_ENERGY];
+    all_the_same(vec![(small2((8, 4, 20), &hand, &theirs), SECOND), (small2((8, 4, 20), &hand, &both), SECOND)]);
+    // Silenced first, then given it, then the Vanguard is silenced.
+    let hand = [SIPHON_ENERGY, SIPHON_ENERGY, COSMIC_FLESH];
+    all_the_same(vec![(small2((8, 4, 20), &hand, &[(GOLEM_VANGUARD, 2, 2, 3), (GOLEM, 2, 2, 2)]), SECOND)]);
+}
+/// It dies before what it hits, but after it without the card.
+#[test]
+fn deaths_on_both_sides_with_damage_that_kills_are_refused() {
+    const DEATHSTRIKE_SEAL: u32 = 20432;
+    const BLOOD_SIREN: u32 = 370;
+    const AYMARA_HEALER: u32 = 277;
+    let refused = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let (engine, start) = set_up(&small2((8, 4, 20), hand, board), SECOND);
+        Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED))
+    };
+    let board = [(BLOOD_SIREN, 1, 3, 2), (AYMARA_HEALER, 2, 4, 2)];
+    assert!(!refused(&[], &board));
+    assert!(!refused(&[DEATHSTRIKE_SEAL], &board[..1]));
+    assert!(refused(&[DEATHSTRIKE_SEAL], &board));
+}
+/// Star's Fury brings a unit in front of each enemy, but there is no place for one in front of an enemy that comes later.
+#[test]
+fn units_in_front_of_enemies_that_come_later_are_refused() {
+    const STARS_FURY: u32 = 20453;
+    const ASPECT_OF_THE_FOX: u32 = 20501;
+    const TUSK_BOAR: u32 = 175;
+    let puzzle = |hand: &[u32]| small2((8, 4, 20), hand, &[(TUSK_BOAR, 2, 5, 2)]);
+    all_the_same(vec![(puzzle(&[STARS_FURY]), SECOND), (puzzle(&[ASPECT_OF_THE_FOX]), SECOND)]);
+    let (engine, start) = set_up(&puzzle(&[STARS_FURY, ASPECT_OF_THE_FOX]), SECOND);
+    assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
 }

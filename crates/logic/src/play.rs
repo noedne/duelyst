@@ -62,8 +62,8 @@ pub struct SeenUnit {
     pub fresh: i64,
     /// Blast, Flying, attack that follows health, no fear of Generals, no fear of anyone, a card for each blow, another round to come, and
     /// a card still to be made cheaper, a curse, a stun, double damage to minions, no damage to Generals, something
-    /// for each death, no damage by spells, and a minion still to be made ready.
-    pub given: [bool; 15],
+    /// for each death, no damage by spells, a minion still to be made ready, Provoke, Frenzy, and damage that kills.
+    pub given: [bool; 18],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -225,6 +225,9 @@ impl Game<'_> {
                         is(s.grows[u]) || unit.traits.by_deaths != Buff::default() && !is(s.silenced[u]),
                         is(s.warded[u]),
                         is(s.spurs[u]),
+                        is(s.provokes[u]) || self.position.emboldens(unit, |v| is(s.live[v]) && !is(s.silenced[v])),
+                        is(s.frenzy[u]),
+                        is(s.deadly[u]),
                     ],
                 }
             })
@@ -260,6 +263,12 @@ fn sorted<T: Ord>(all: impl Iterator<Item = T>) -> Vec<T> {
 }
 
 impl Position {
+    /// Whether it provokes because of one on its side, as in Game::provokers(). A unit can be that one itself.
+    fn emboldens(&self, unit: &Unit, works: impl Fn(usize) -> bool) -> bool {
+        let by = |(v, by): (usize, &Unit)| by.mine == unit.mine && by.traits.emboldens == unit.race && works(v);
+        !unit.general && unit.race.is_some() && self.units.iter().enumerate().any(by)
+    }
+
     pub fn seen(&self) -> Seen {
         let units = self.units.iter().filter_map(|unit| {
             let is_deep = is_on_half_of(!unit.mine, unit.at?);
@@ -292,6 +301,9 @@ impl Position {
                         t.by_deaths != Buff::default() || t.growth != Buff::default(),
                         t.warded,
                         t.spurs,
+                        t.provoke || self.emboldens(unit, |v| self.units[v].at.is_some()),
+                        t.frenzy,
+                        t.deadly,
                     ]
                 },
             })

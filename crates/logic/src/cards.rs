@@ -135,6 +135,8 @@ pub struct Traits {
     pub wills: i64,
     /// When it dies in our turn: damage to our General if it is theirs, and healing for ours if it is ours.
     pub sirens: i64,
+    /// When it dies: damage to the other General, and as much healing for its own.
+    pub laments: i64,
     /// A card for each spell of its player that does damage. Only known for theirs, whose spells are for another turn.
     pub collects: bool,
     /// Attack for all others on its side, wherever they are, or only for those of a tribe, and whether that includes the General.
@@ -191,6 +193,14 @@ pub enum Gambit {
     DamageNearby(i64),
     /// To the minion in front of it, whoever's it is.
     DamageInFront(i64),
+    /// To our General, and to theirs.
+    DamageGenerals {
+        ours: i64,
+        theirs: i64,
+    },
+    HealOurGeneral(i64),
+    /// Our other minions next to it provoke from now on.
+    Provoke,
     PutInHand {
         card: u32,
         count: i64,
@@ -267,6 +277,8 @@ pub enum Tiles {
 pub enum Does {
     Damage(i64),
     Heal(i64),
+    /// After any damage that the card does.
+    HealOurGeneral(i64),
     Buff(Buff),
     /// Only for those of this tribe, or only for all others.
     BuffTribe {
@@ -287,6 +299,10 @@ pub enum Does {
     /// Whatever is on some tiles is silenced, Generals too. Creep and mana tiles go away.
     Dispel(Tiles),
     Blast,
+    Provoke,
+    Frenzy,
+    /// Whatever it damages dies, but for Generals.
+    Deadly,
     /// Damage to the enemies next to it.
     DamageAround(i64),
     HealthBecomesAttack,
@@ -365,6 +381,8 @@ pub struct Group {
     pub most_atk: Option<i64>,
     /// Only in the column of the enemy General.
     pub column: bool,
+    /// Only those that aren't next to a General, whichever it is.
+    pub away: bool,
 }
 
 /// One choice, and what it does.
@@ -428,6 +446,7 @@ impl Rule {
         let gambit = match self.gambit {
             Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_) | Gambit::DispelNearby) => true,
             Some(Gambit::Buff { near, .. }) => near,
+            Some(Gambit::Provoke) => true,
             _ => false,
         };
         let around = |does: &Does| {
@@ -441,7 +460,7 @@ impl Rule {
                     | Does::ToBehindGeneral
             )
         };
-        let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some());
+        let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some() || group.away);
         gambit || self.does().any(around) || self.stages.iter().any(half)
     }
     /// What it summons, and how many times at most.
@@ -763,6 +782,7 @@ impl Traits {
             }
             T::ModifierHealWatchDamageNearbyEnemies => self.burns += amount,
             T::ModifierDyingWishHealOrDealDamage => self.sirens += amount,
+            T::ModifierDyingWishDamageEnemyGeneralHealGeneral => self.laments += amount,
             T::ModifierD2Rebirth | T::ModifierRebirth if self.leaves.is_none() && spec.summon.is_some() => self.leaves = spec.summon,
             T::ModifierEgg | T::ModifierD2Egg => self.later = true,
             T::ModifierCannotDamageGenerals if spec.removable == Some(false) => self.harmless = true,
@@ -847,6 +867,9 @@ impl Traits {
             | T::ModifierOpeningGambitRetrieveRandomSpell
             | T::ModifierOpeningGambitDamageNearby
             | T::ModifierOpeningGambitDamageInFront
+            | T::ModifierOpeningGambitDamageMyGeneral
+            | T::ModifierOpeningGambitDamageBothGenerals
+            | T::ModifierOpeningGambitHealMyGeneral
             | T::ModifierOpeningGambitDispel
             | T::ModifierOpeningGambitApplyModifiers
             | T::ModifierOpeningGambitApplyPlayerModifiers
@@ -956,7 +979,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
     let mut in_front = false;
-    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false };
+    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false, away: false };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
@@ -964,17 +987,18 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(of_one(Side::Ally)),
         Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(of_one(Side::Enemy)),
         Some(Area::Named(NamedArea::EnemiesInGeneralsColumn)) => {
-            group = Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, most_atk: None, column: true });
+            group = Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, most_atk: None, column: true, away: false });
         }
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(of_one(Side::Any)),
         Some(Area::Units(area)) => {
             let UnitsArea { units, square, column, block, half, away_from_generals, by_tile, around_general, alone } = area;
             // Who dies first makes no difference if they all die at once.
             let by_tile = *by_tile && !matches!(effects, [Effect { when: None, does: Effects::Kill {} }]);
-            let is_part = *square || *column || *block || *away_from_generals || by_tile || *around_general || *alone;
+            let is_part = *square || *column || *block || by_tile || *around_general || *alone;
             match unit_pick(units, &UnitTarget::default())? {
                 Pick::Unit { side, generals, race: None, only: None, most_atk, ranged: false, near: None, weakest: false, .. } if !is_part => {
-                    group = Some(Group { side, generals, minions: true, half: half.map(|half| half == Half::Mine), most_atk, column: false })
+                    let half = half.map(|half| half == Half::Mine);
+                    group = Some(Group { side, generals, minions: true, half, most_atk, column: false, away: *away_from_generals })
                 }
                 _ => return Err(format!("an area of {area:?}")),
             }
@@ -1021,6 +1045,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             other if in_front => return Err(format!("{other:?} in front of enemies")),
             Effects::Damage { amount } if is_unit => Does::Damage((*amount).into()),
             Effects::Heal { amount } if is_unit => Does::Heal((*amount).into()),
+            Effects::HealOwnGeneral { amount } if group.is_none() => Does::HealOurGeneral((*amount).into()),
             Effects::Apply { modifiers } if is_unit => {
                 for spec in
                     modifiers.iter().filter(|spec| !matches!(spec.ty, T::PlayerModifierStartTurnGainBonusMana | T::PlayerModifierCardDrawModifier))
@@ -1047,6 +1072,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                             Does::Thrift { bloodbound: thrift_of(spec) == Some(true) }
                         }
                         T::ModifierBlastAttack => Does::Blast,
+                        T::ModifierProvoke => Does::Provoke,
+                        T::ModifierFrenzy => Does::Frenzy,
+                        T::ModifierDealDamageWatchKillTarget => Does::Deadly,
                         T::ModifierFlying if spec.buff_of(Stat::Speed) == Some(14) => Does::Fly,
                         T::ModifierImmuneToDamageByGeneral => Does::Unafraid,
                         T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => Does::Scholar,
@@ -1119,7 +1147,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         let is_simple = |does: &Does| match does {
             Does::Damage(_) | Does::Heal(_) | Does::Buff(_) | Does::Ready | Does::Stun => true,
             Does::Flash | Does::Thrift { .. } | Does::Rebase(_) | Does::BuffPerArtifact(_) | Does::Double | Does::Immune => of_our_general,
-            Does::Draw(_) => of_a_general,
+            // Once, however many there are.
+            Does::Draw(_) => true,
             Does::Kill => is_only && group.is_some_and(|group| !group.generals),
             Does::DamageAround(_) => of_their_general,
             _ => false,
@@ -1155,6 +1184,9 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                 T::ModifierOpeningGambitDrawArtifactFromDeck if spec.count.unwrap_or(1) == 1 => Gambit::DrawArtifact,
                 T::ModifierOpeningGambitDrawArtifactFromDeck => return Err("more than one artifact from the deck".into()),
                 T::ModifierOpeningGambitDamageInFront => Gambit::DamageInFront(spec.amt().into()),
+                T::ModifierOpeningGambitDamageMyGeneral => Gambit::DamageGenerals { ours: spec.amt().into(), theirs: 0 },
+                T::ModifierOpeningGambitDamageBothGenerals => Gambit::DamageGenerals { ours: spec.amt().into(), theirs: spec.amt().into() },
+                T::ModifierOpeningGambitHealMyGeneral => Gambit::HealOurGeneral(spec.amt().into()),
                 T::ModifierOpeningGambitPutCardInHand => Gambit::PutInHand { card: spec.summons(), count: spec.count.unwrap_or(1).into() },
                 T::ModifierOpeningGambitApplyModifiers if spec.reaching.is_none() && !spec.with_self => {
                     let near = match spec.radius.unwrap_or(1) {
@@ -1162,7 +1194,10 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                         COLUMNS => false,
                         other => return Err(format!("playing it with {:?} as far as {other}", spec.ty)),
                     };
-                    Gambit::Buff { buff: buffs_given(spec)?, near }
+                    match &spec.gives[..] {
+                        [one] if one.ty == T::ModifierProvoke && near => Gambit::Provoke,
+                        _ => Gambit::Buff { buff: buffs_given(spec)?, near },
+                    }
                 }
                 T::ModifierOpeningGambitApplyModifiers if is_ward(spec) => Gambit::Ward,
                 T::ModifierOpeningGambitApplyMechazorPlayerModifiers => return Err(format!("playing it with {:?}", spec.ty)),
@@ -1348,8 +1383,12 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
                     | Does::Draw(_)
                     | Does::PutInHand(_)
                     | Does::Heal(_)
+                    | Does::HealOurGeneral(_)
                     | Does::DamageAround(_)
                     | Does::Harmless
+                    | Does::Provoke
+                    | Does::Frenzy
+                    | Does::Deadly
                     | Does::Stun
             )
         };

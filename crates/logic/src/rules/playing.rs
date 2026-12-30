@@ -74,6 +74,19 @@ impl Game<'_> {
                 c.hp[u] += Sum::from(is) * buff.hp;
             }
         }
+        if rule.gambit == Some(Gambit::Provoke) {
+            for u in (0..self.count()).filter(|&u| !position.units[u].general) {
+                let near = self.near_spot(s, step, play, u);
+                c.provokes[u].push(self.model.and([near, seen.own[u]]));
+            }
+        }
+        if let Some(Gambit::DamageGenerals { ours, theirs }) = rule.gambit {
+            c.damage[position.general] += Sum::from(play) * ours;
+            c.damage[position.enemy] += Sum::from(play) * theirs;
+        }
+        if let Some(Gambit::HealOurGeneral(amount)) = rule.gambit {
+            c.mending += Sum::from(play) * amount;
+        }
         let nobody = Vec::new();
         if let Some(Gambit::DamageNearby(amount) | Gambit::DamageInFront(amount)) = rule.gambit {
             for v in 0..self.count() {
@@ -107,6 +120,7 @@ impl Game<'_> {
                 match does {
                     Does::Draw(count) => c.draws += Sum::from(happens) * *count,
                     Does::PutInHand(card) => c.given[kind_of(*card)] += happens,
+                    Does::HealOurGeneral(amount) => c.mending += Sum::from(happens) * *amount,
                     _ => {}
                 }
             }
@@ -276,7 +290,17 @@ impl Game<'_> {
                 };
                 m.and([play, on(group.side), on(only), there])
             })
+            .collect::<Vec<Lit>>()
+            .into_iter()
+            .enumerate()
+            .map(|(u, there)| if group.away { self.away_from_generals(u, there, s, seen) } else { there })
             .collect()
+    }
+
+    fn away_from_generals(&mut self, u: usize, there: Lit, s: &State, seen: &Seen) -> Lit {
+        let mut joined = seen.joined.clone();
+        let near = [self.position.general, self.position.enemy].map(|general| self.next_to(s, &mut joined, u, general));
+        self.model.and([there, !near[0], !near[1]])
     }
 
     /// A minion comes from the hand onto a free tile next to one of ours.
@@ -653,6 +677,9 @@ impl Game<'_> {
                 }
             }
             Does::Blast => targets.iter().for_each(|&(u, is)| c.blast[u].push(is)),
+            Does::Provoke => targets.iter().for_each(|&(u, is)| c.provokes[u].push(is)),
+            Does::Frenzy => targets.iter().for_each(|&(u, is)| c.frenzy[u].push(is)),
+            Does::Deadly => targets.iter().for_each(|&(u, is)| c.deadly[u].push(is)),
             Does::Fly => targets.iter().for_each(|&(u, is)| c.flying[u].push(is)),
             Does::AttackFollowsHealth => targets.iter().for_each(|&(u, is)| c.bonded[u].push(is)),
             Does::Immune => targets.iter().for_each(|&(u, is)| c.immune[u].push(is)),
@@ -836,9 +863,9 @@ impl Game<'_> {
                     c.arrives[new] = arrives;
                 }
             }
-            Does::Summon(_) | Does::SummonAgain => {}                  // see summon()
-            Does::Flash | Does::Thrift { .. } => {}                    // see flash() and thrift()
-            Does::PutInHand(_) | Does::Draw(_) | Does::StealHand => {} // counted in play()
+            Does::Summon(_) | Does::SummonAgain => {} // see summon()
+            Does::Flash | Does::Thrift { .. } => {}   // see flash() and thrift()
+            Does::PutInHand(_) | Does::Draw(_) | Does::StealHand | Does::HealOurGeneral(_) => {} // counted in play()
         }
     }
 }
