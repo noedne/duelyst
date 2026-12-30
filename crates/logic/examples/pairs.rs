@@ -25,6 +25,8 @@ use std::time::Instant;
 const PLAIN: u32 = 5_000_000;
 /// How many positions the engine looks at for one that goes to the model.
 const TRIES: usize = 12;
+/// Any of many units, or several of them on any tile.
+const SLOW: [&str; 2] = ["ModifierTakeDamageWatchSpawnRandomToken", "ModifierDyingWishSpawnEntityAnywhere"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Place {
@@ -38,6 +40,8 @@ struct Card {
     is_unit: bool,
     hp: i64,
     places: Vec<Place>,
+    /// Chance has so many ways to go that the engine takes long for all of them. Only looked at in pairs of its own.
+    is_slow: bool,
 }
 struct Cards {
     all: Vec<Card>,
@@ -102,6 +106,7 @@ fn read_cards(engine: &Engine, cards: &str) -> Cards {
         if !places.is_empty() {
             let mut does = BTreeSet::new();
             abilities(card, &mut does);
+            let is_slow = SLOW.iter().any(|&ability| does.contains(ability));
             does.into_iter().for_each(|ability| by.entry(ability).or_default().push(all.len()));
             all.push(Card {
                 id,
@@ -109,6 +114,7 @@ fn read_cards(engine: &Engine, cards: &str) -> Cards {
                 is_unit: kind == Kind::Unit,
                 hp: card["hp"].as_i64().unwrap_or(0),
                 places,
+                is_slow,
             });
         }
     }
@@ -134,12 +140,12 @@ fn another(random: &mut Random, cards: &Cards, pair: [usize; 2], place: Place) -
         let kinds = &cards.kinds[*of];
         let alike = if random.below(3) == 0 && !kinds.is_empty() { &cards.alike[*one(random, kinds)] } else { one(random, &cards.alike) };
         let card = *one(random, alike);
-        if cards.all[card].places.contains(&place) {
+        if cards.all[card].places.contains(&place) && !cards.all[card].is_slow {
             return card;
         }
         // Not everything can be everywhere.
         if random.below(20) == 0 {
-            let any: Vec<usize> = (0..cards.all.len()).filter(|&n| cards.all[n].places.contains(&place)).collect();
+            let any: Vec<usize> = (0..cards.all.len()).filter(|&n| cards.all[n].places.contains(&place) && !cards.all[n].is_slow).collect();
             return *one(random, &any);
         }
     }
