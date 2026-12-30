@@ -202,6 +202,10 @@ struct Changes {
     healed: Sum,
     /// Two are destroyed, one after the other.
     twice: Lit,
+    /// Nobody is told of the deaths until the card has done everything.
+    held: Lit,
+    /// The same, also where several can die on one side.
+    ends: Lit,
     /// An artifact comes from the deck.
     fetches: Lit,
     /// Our artifacts are as good as new.
@@ -383,6 +387,8 @@ impl<'a> Game<'a> {
             steals: FALSE,
             healed: Sum::default(),
             twice: FALSE,
+            held: FALSE,
+            ends: FALSE,
             fetches: FALSE,
             refreshes: FALSE,
             strips: FALSE,

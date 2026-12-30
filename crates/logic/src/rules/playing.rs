@@ -46,6 +46,12 @@ impl Game<'_> {
         if rule.kills_twice() {
             c.twice = self.model.or([c.twice, play]);
         }
+        if rule.holds_back() {
+            c.ends = self.model.or([c.ends, play]);
+        }
+        if rule.holds_back() && !rule.holds_several_back() {
+            c.held = self.model.or([c.held, play]);
+        }
         if rule.gambit == Some(Gambit::DrawArtifact) {
             c.fetches = self.model.or([c.fetches, play]);
         }

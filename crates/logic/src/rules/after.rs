@@ -620,14 +620,20 @@ impl Game<'_> {
         let attackers = step.attacks.clone();
         let before: phases::Before<Model> = Box::new(move |_, a, b| if a < b { !attackers[a] } else { attackers[b] });
         let order = (0..units).collect();
-        // Only a card that destroys one of ours and then an enemy holds deaths back.
-        let end = phases::play(m, Start { units: all, order, before: Some(before), kills, held: c.twice, rounds: 1 + curses });
+        // Of those that are held back there is one at most on each side: see Position::check_mixtures().
+        // Holding them back makes no difference if nothing can happen between two deaths or between a death and those who watch.
+        let two = position.kinds.iter().any(|copies| copies.rule.kills_twice());
+        let matters = two || all.iter().flat_map(|unit| &unit.abilities).any(|ability| ability.when == When::Dies);
+        let [held, ends] = [c.held, c.ends].map(|is| if matters { is } else { FALSE });
+        let end = phases::play(m, Start { units: all, order, before: Some(before), kills, held, two, ends, rounds: 1 + curses });
 
         let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
         for (u, unit) in position.units.iter().enumerate() {
             let is = end.alive[u];
             m.any([!is, live[u]]);
-            m.any([is, !live[u]]);
+            // Whoever is left by another comes too late if the game is over by then, which makes no difference any more.
+            let late = if is_left(u) { end.over } else { FALSE };
+            m.any([is, !live[u], late]);
             let by_summons = &unit.traits.by_summons;
             let [more_atk, more_hp] = end.grown[u].clone();
             let (later_atk, later_hp) = (laters[u].clone() * by_summons.atk, laters[u].clone() * by_summons.hp);
