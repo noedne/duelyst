@@ -1094,7 +1094,8 @@ impl Position {
         }
         let moves =
             |does: &Does| matches!(does, Does::SwapWithSource | Does::ToFrontOfGeneral | Does::ToBehindGeneral | Does::SourceGoes | Does::Rotate(_));
-        let moved = exchange || self.has(moves) || self.any_unit(|unit| unit.traits.joined);
+        let follows = self.worn.iter().any(|worn| worn.gives.leads); // an enemy too
+        let moved = exchange || follows || self.has(moves) || self.any_unit(|unit| unit.traits.joined);
         if moved && self.any_unit(|unit| (!unit.mine || exchange) && unit.traits.waits.moves) {
             return refuse("an enemy that nobody can attack once it has moved, with something that moves it");
         }

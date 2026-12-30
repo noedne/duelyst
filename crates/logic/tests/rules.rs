@@ -3107,6 +3107,7 @@ fn what_waits_for_something_else_is_the_same() {
     const IRON_DERVISH: u32 = 225;
     const UMBRAL_STALKER: u32 = 188;
     const JUXTAPOSITION: u32 = 20434;
+    const MASK_OF_DOMINION: u32 = 30136;
     const DEATHBLIGHTER: u32 = 11244;
     const SUNDROP_ELIXIR: u32 = 20404;
     const HEALING_MYSTIC: u32 = 11245;
@@ -3137,6 +3138,8 @@ fn what_waits_for_something_else_is_the_same() {
         (vec![IRON_DERVISH], vec![(KHANUUM_KA, 1, 2, 2)]),
         (vec![], vec![(KHANUUM_KA, 2, 3, 2), (KHANUUM_KA, 2, 5, 2)]),
         (vec![JUXTAPOSITION], vec![(UMBRAL_STALKER, 2, 3, 2), (PLAIN, 1, 2, 2)]),
+        // It follows our General from behind.
+        (vec![MASK_OF_DOMINION], vec![(UMBRAL_STALKER, 2, 0, 2), (PLAIN, 1, 1, 1)]),
         (vec![SUNDROP_ELIXIR], vec![(DEATHBLIGHTER, 2, 3, 2)]),
         (vec![HEALING_MYSTIC], vec![(DEATHBLIGHTER, 1, 3, 2)]),
         (vec![FLASH_FREEZE], vec![(YGGDRAS_VORACITY, 1, 2, 2)]),
