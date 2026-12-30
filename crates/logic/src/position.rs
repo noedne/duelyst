@@ -977,19 +977,8 @@ impl Position {
         let copies = self.has(|does| *does == Does::SourceBecomesCopy);
         let worn_blast = self.worn.iter().filter(|worn| worn.gives.blast).count();
         let blast = self.has(|does| *does == Does::Blast) || mine(|t| t.blast) || worn_blast > 0;
-        let stab = mine(|t| t.backstab > 0) || self.worn.iter().any(|worn| worn.gives.backstab > 0);
-        if stab && (blast || mine(|t| t.frenzy || t.joined || t.trample || t.ranged)) {
-            return refuse("Backstab with another way to attack");
-        }
-        // An artifact only gives Blast to our General, which has no Frenzy.
-        let blast_and_frenzy = (self.has(|does| *does == Does::Blast) || mine(|t| t.blast)) && mine(|t| t.frenzy);
-        if blast_and_frenzy || mine(|t| t.joined) && (blast || mine(|t| t.frenzy)) {
-            return refuse("two ways to hit several units");
-        }
-        if mine(|t| t.trample) && mine(|t| t.frenzy || t.joined) {
-            return refuse("Trample with Frenzy or joined enemies");
-        }
-        if mine(|t| (t.double_to_minions || t.doubles) && (t.trample || t.joined)) {
+        // Given for good, which has only been compared with plain attacks.
+        if mine(|t| t.doubles && (t.trample || t.joined)) {
             return refuse("double damage to minions, with an attack that does more");
         }
         let rebases: i64 = self.does().filter(|(_, does)| matches!(does, Does::Rebase(_))).map(|(copies, _)| copies.most).sum();
@@ -1042,14 +1031,14 @@ impl Position {
                 return refuse("a unit that damage brings, with something else that depends on it");
             }
         }
-        let each_blow = mine(|t| t.deadly) || self.can_draw_by_blows();
+        let each_blow = self.can_draw_by_blows();
         // Whoever strikes something icy is stunned even if that does nothing.
         let each_blow = each_blow || all(|t| t.chills == Some(Chills::WhoeverHurtsIt));
         if each_blow && self.can_be_immune() {
             return refuse("a unit that nothing hurts, with something that comes of each blow");
         }
         if self.can_be_immune()
-            && (cursed + curses > 0 || exchange || copies || all(|t| t.mourns > 0 || t.sirens > 0 || t.burns > 0 || t.trample || t.joined))
+            && (cursed + curses > 0 || exchange || copies || all(|t| t.mourns > 0 || t.sirens > 0 || t.burns > 0) || theirs(|t| t.trample))
         {
             return refuse("a unit that nothing hurts, with something else that comes of damage");
         }
@@ -1065,13 +1054,13 @@ impl Position {
         if !self.theirs.is_empty() && (several || cursed + curses > 0 || mine(|t| t.mourns > 0 || t.burns > 0 || t.joined)) {
             return refuse("an artifact on the enemy General that can take several hits at once");
         }
-        if self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.heals > 0) && (blast || mine(|t| t.joined) || all(|t| t.burns > 0)) {
-            return refuse("healing for a kill, with something else that comes of it or with several kills");
+        if self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.heals > 0) && all(|t| t.burns > 0) {
+            return refuse("healing for a kill, with something else that comes of it");
         }
         if copies && all(|t| t.sirens > 0) || (exchange || copies) && all(|t| t.burns > 0 || t.emboldens.is_some() || t.rooted) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
-        if self.can_be_harmless() && (exchange || copies || mine(|t| t.trample || t.joined)) {
+        if self.can_be_harmless() && (exchange || copies) {
             return refuse("no damage to Generals, with something that hasn't been tried");
         }
         if copies && (self.has(|does| *does == Does::HealthBecomesAttack) || theirs(|t| t.resized)) {
@@ -1104,11 +1093,10 @@ impl Position {
         if (follows || self.has(|does| *does == Does::AddHealthToAttack)) && (self.silences() || self.has(changes_health)) {
             return refuse("attack from health, with changed health or sides");
         }
-        if all(|t| t.backstab > 0 && (t.double_to_minions || t.doubles)) {
+        if all(|t| t.backstab > 0 && t.doubles) {
             return refuse("Backstab with double damage to minions");
         }
-        let does_more = |t: &Traits| t.blast || t.joined || t.trample || t.double_to_minions;
-        if follows && (all(does_more) || blast || all(|t| t.doubles) || self.has(|does| *does == Does::Double)) {
+        if follows && (all(|t| t.doubles) || self.has(|does| *does == Does::Double)) {
             return refuse("attack that follows health, with an attack that does more");
         }
         if copies
@@ -1251,8 +1239,8 @@ impl Position {
         if mine(|t| t.leeches > 0) && spells.flat_map(|copies| &copies.rule.stages).any(heals_theirs) {
             return refuse("damage for each spell, with a spell that can heal the enemy General");
         }
-        if mine(|t| t.hushes) && (exchange || copies || blast) {
-            return refuse("silence before a blow, with copies, units that change sides or several targets");
+        if mine(|t| t.hushes) && (exchange || copies) {
+            return refuse("silence before a blow, with copies or units that change sides");
         }
         if theirs(|t| t.hushes) && (self.can_be_immune() || mine(|t| t.celerity || t.infiltrates_twice || t.trample || t.joined)) {
             return refuse("silence by striking back, with something that hasn't been tried");

@@ -24,23 +24,38 @@ struct Hit {
     far: bool,
     close: Vec<Lit>,
     struck: Vec<Lit>,
+    /// Hit by a Blast without being its target. Those strike back, unlike those hit by Frenzy. Nobody is hit by both: Frenzy only does
+    /// something if the target is next to the attacker, and all others in that line are farther away.
+    in_blast: Vec<Lit>,
+}
+impl Hit {
+    /// Whether one attack can hit several.
+    fn several(&self, reach: &Reach) -> bool {
+        self.frenzy != FALSE || reach.blast != FALSE
+    }
 }
 /// Attacks from behind, and answers from behind.
 struct Behind {
     /// By artifact, whether it still works.
     works: Vec<Lit>,
-    is: Lit,
-    /// Nobody strikes back.
-    stab: Lit,
+    /// By unit, whether our attacker is behind it.
+    is: Vec<Lit>,
+    /// By unit, whether it can't strike back for that.
+    stab: Vec<Lit>,
     /// Generals don't strike back.
     fearless: Lit,
     /// What each adds if it strikes back from behind our attacker, one tile to the left of it.
     answer: Vec<Sum>,
 }
 struct Blow {
+    /// Without what depends on who is hit.
     force: Sum,
     /// Who is hurt by it.
     hurts: Vec<Lit>,
+    /// What it does to each.
+    dealt: Vec<Sum>,
+    /// The attacker does no damage to Generals.
+    spares: Lit,
 }
 /// Who strikes back.
 struct Answers {
@@ -54,18 +69,6 @@ fn attacker_with(m: &mut Model, s: &State, step: &Step, has: impl Fn(usize) -> b
     let each: Vec<Lit> = (0..step.attacks.len()).filter(|&u| has(u)).map(|u| m.and([step.attacks[u], !s.silenced[u]])).collect();
     m.or(each)
 }
-/// With a Blast all that are struck strike back, else only the chosen target, also with Frenzy.
-fn struck_back(m: &mut Model, struck: Lit, chosen: Lit, blast: Lit, frenzy: Lit) -> Lit {
-    match () {
-        () if blast == FALSE => chosen,
-        () if frenzy == FALSE => struck,
-        () => {
-            let swept = m.and([struck, blast]);
-            m.or([chosen, swept])
-        }
-    }
-}
-
 impl Game<'_> {
     pub(super) fn combat(&mut self, s: &State, seen: &Seen, step: &Step, live: &[Lit], c: &mut Changes) {
         let hits = self.model.or(step.attacks.iter().copied());
@@ -74,25 +77,26 @@ impl Game<'_> {
             return;
         }
         let reach = self.reach(s, seen, step, hits);
-        // Silence comes before the blow, and before the answer.
-        let silencing = self.hush(s, seen, step, c);
-        let (s, seen) = silencing.as_ref().map_or((s, seen), |(s, seen)| (s, seen));
         let hit = self.hit(s, seen, step, &reach);
-        let behind = self.behind(s, step, &reach);
+        // Silence comes before the blow, and before the answer.
+        let silencing = self.hush(s, seen, step, &hit, c);
+        let (s, seen) = silencing.as_ref().map_or((s, seen), |(s, seen)| (s, seen));
+        let behind = self.behind(s, step, &reach, &hit);
+        c.struck = hit.struck.clone();
         let blow = self.blow(s, seen, step, &reach, &hit, &behind, c);
-        self.special_blows(s, seen, step, &reach, &hit, c);
+        self.special_blows(s, seen, step, &reach, &hit, &blow, c);
         let weaker = self.weaken(s, seen, step, &blow, c);
         let seen = weaker.as_ref().unwrap_or(seen);
-        let answers = self.answers(s, step, &reach, &hit, &behind);
+        let answers = self.answers(s, step, &hit, &behind);
         let strikes = self.strike_back(s, seen, step, &reach, &hit, &blow, &answers, &behind, c);
         self.spawn(s, step, &blow, live, c);
         self.chill(s, step, &hit, c);
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
-        self.joined_attack(s, seen, step, live, &reach.from, c);
+        self.joined_attack(s, seen, step, live, &reach.from, &blow, c);
     }
 
     /// How things are for the target once an attacker has silenced it, if one of ours does that.
-    fn hush(&mut self, s: &State, seen: &Seen, step: &Step, c: &mut Changes) -> Option<(State, Seen)> {
+    fn hush(&mut self, s: &State, seen: &Seen, step: &Step, hit: &Hit, c: &mut Changes) -> Option<(State, Seen)> {
         let position = self.position;
         let m = &mut self.model;
         let hushes = attacker_with(m, s, step, |u| position.units[u].traits.hushes);
@@ -100,8 +104,8 @@ impl Game<'_> {
             return None;
         }
         let (mut s, mut seen) = (s.clone(), seen.clone());
-        for v in (0..position.units.len()).filter(|&v| step.target[v] != FALSE) {
-            let hush = m.and([hushes, step.target[v]]);
+        for v in (0..position.units.len()).filter(|&v| hit.struck[v] != FALSE) {
+            let hush = m.and([hushes, hit.struck[v]]);
             c.silenced[v].push(hush);
             let mut plain = Sum::from(position.units[v].base.atk) + seen.rally[v].clone();
             if v == position.enemy {
@@ -214,13 +218,14 @@ impl Game<'_> {
             }
         }
         // From afar it only hits its target.
-        let frenzy = if ranged == FALSE || frenzy == FALSE {
+        let frenzy = if !far || frenzy == FALSE {
             frenzy
         } else {
             let each: Vec<Lit> = (0..units).map(|v| m.and([step.target[v], close[v]])).collect();
             let near = m.or(each);
             m.and([frenzy, near])
         };
+        let mut in_blast = vec![FALSE; units];
         for v in (0..units).filter(|&v| step.target[v] != FALSE) {
             if frenzy != FALSE {
                 let swept = m.and([frenzy, close[v], seen.foe[v]]);
@@ -237,20 +242,20 @@ impl Game<'_> {
                         }
                     }
                 }
-                let swept = m.and([sweeps, there, seen.foe[v]]);
-                struck[v] = m.or([struck[v], swept]);
+                in_blast[v] = m.and([sweeps, there, seen.foe[v]]);
+                struck[v] = m.or([struck[v], in_blast[v]]);
             }
         }
-        Hit { frenzy, far, close, struck }
+        Hit { frenzy, far, close, struck, in_blast }
     }
 
-    fn behind(&mut self, s: &State, step: &Step, reach: &Reach) -> Behind {
+    fn behind(&mut self, s: &State, step: &Step, reach: &Reach, hit: &Hit) -> Behind {
         let (position, units, general) = (self.position, self.count(), self.position.general);
         let traits = |u: usize| &position.units[u].traits;
         let &Reach { from, to, .. } = reach;
         let m = &mut self.model;
         let works: Vec<Lit> = s.durability.iter().map(|left| m.is_at_least(left, 1)).collect();
-        let mut stab = FALSE;
+        let mut stab = vec![FALSE; units];
         let has_stab = |u: usize| {
             step.attacks[u] != FALSE && (traits(u).backstab > 0 || u == general && position.worn.iter().any(|worn| worn.gives.backstab > 0))
         };
@@ -264,19 +269,27 @@ impl Game<'_> {
             from_behind[v] = Sum::from(works) * traits(v).backstab;
         }
         // Behind an enemy is one tile to the right of it.
-        let mut behind = FALSE;
+        let mut behind = vec![FALSE; units];
         if (0..units).any(has_stab) {
-            let each: Vec<Lit> = (0..TILES).filter_map(|p| beside(p, 1).map(|q| m.and([to[p], from[q]]))).collect();
-            behind = m.or(each);
+            if hit.several(reach) {
+                for v in (0..units).filter(|&v| hit.struck[v] != FALSE) {
+                    let each: Vec<Lit> = (0..TILES).filter_map(|p| beside(p, 1).map(|q| m.and([s.on[v][p], from[q]]))).collect();
+                    behind[v] = m.or(each);
+                }
+            } else {
+                let each: Vec<Lit> = (0..TILES).filter_map(|p| beside(p, 1).map(|q| m.and([to[p], from[q]]))).collect();
+                behind = vec![m.or(each); units];
+            }
             let each: Vec<Lit> = (0..units)
                 .filter(|&u| has_stab(u))
                 .map(|u| {
                     let stabs = position.worn.iter().zip(&works).filter(|(worn, _)| worn.gives.backstab > 0);
                     let has = if traits(u).backstab > 0 { TRUE } else { m.or(stabs.map(|(_, &works)| works)) };
-                    m.and([step.attacks[u], behind, has, if traits(u).backstab > 0 { !s.silenced[u] } else { TRUE }])
+                    m.and([step.attacks[u], has, if traits(u).backstab > 0 { !s.silenced[u] } else { TRUE }])
                 })
                 .collect();
-            stab = m.or(each);
+            let has = m.or(each);
+            stab = behind.iter().map(|&behind| m.and([has, behind])).collect();
         }
         Behind { works, is: behind, stab, fearless, answer: from_behind }
     }
@@ -290,14 +303,29 @@ impl Game<'_> {
         let most = (0..units).filter(|&u| step.attacks[u] != FALSE).map(|u| m.range(&seen.atk[u]).1 + traits(u).backstab).max().unwrap_or(0);
         let blow = m.int(0, most + position.worn.iter().map(|worn| worn.gives.backstab).sum::<i64>());
         m.equal(blow.clone(), 0, &[!reach.hits]);
+        let several = hit.several(reach);
+        // What only some of those get who are hit.
+        let mut more = vec![Sum::default(); units];
         for u in (0..units).filter(|&u| step.attacks[u] != FALSE) {
             m.at_least(&seen.atk[u], 1, &[step.attacks[u]]);
-            let stabs = if traits(u).backstab > 0 { m.and([behind.is, !s.silenced[u]]) } else { FALSE };
-            let mut force = seen.atk[u].clone() + Sum::from(stabs) * traits(u).backstab;
+            let mut stabs: Vec<(Lit, i64)> = Vec::new();
+            if traits(u).backstab > 0 {
+                stabs.push((!s.silenced[u], traits(u).backstab));
+            }
             if u == general {
-                for (worn, &works) in position.worn.iter().zip(&behind.works) {
-                    let adds = m.and([behind.is, works]);
-                    force += Sum::from(adds) * worn.gives.backstab;
+                stabs.extend(position.worn.iter().zip(&behind.works).map(|(worn, &works)| (works, worn.gives.backstab)).filter(|stab| stab.1 > 0));
+            }
+            let mut force = seen.atk[u].clone();
+            for (works, by) in stabs {
+                if several {
+                    for v in (0..units).filter(|&v| hit.struck[v] != FALSE) {
+                        let adds = m.and([step.attacks[u], works, behind.is[v]]);
+                        more[v] += Sum::from(adds) * by;
+                    }
+                } else {
+                    // Whoever is hit is the target.
+                    let adds = m.and([works, behind.is[u]]);
+                    force += Sum::from(adds) * by;
                 }
             }
             m.equal(blow.clone(), force, &[step.attacks[u]]);
@@ -305,6 +333,11 @@ impl Game<'_> {
                 let grows = m.and([step.attacks[u], !s.silenced[u]]);
                 c.atk[u] += Sum::from(grows) * traits(u).by_attacking.atk;
                 c.hp[u] += Sum::from(grows) * traits(u).by_attacking.hp;
+                // The target is hit first.
+                for v in (0..units).filter(|&v| several && hit.struck[v] != FALSE && traits(u).by_attacking.atk != 0) {
+                    let later = m.and([grows, !step.target[v]]);
+                    more[v] += Sum::from(later) * traits(u).by_attacking.atk;
+                }
             }
         }
         let doubles = attacker_with(m, s, step, |u| traits(u).double_to_minions);
@@ -312,7 +345,7 @@ impl Game<'_> {
         let doubles = m.or(given.into_iter().chain([doubles]));
         let spares: Vec<Lit> = (0..units).map(|u| m.and([step.attacks[u], s.harmless[u]])).collect();
         let spares = m.or(spares);
-        let mut hurts = vec![FALSE; units];
+        let (mut hurts, mut dealt) = (vec![FALSE; units], vec![Sum::default(); units]);
         for v in 0..units {
             let harmless = m.and([step.attacks[general], s.unafraid[v]]);
             let spared = if position.units[v].general { spares } else { FALSE };
@@ -321,13 +354,15 @@ impl Game<'_> {
                 let is = m.and([hit.struck[v], spared]);
                 c.blocked = m.or([c.blocked, is]);
             }
-            c.damage[v] += m.when(hurts[v], &blow);
+            let force = blow.clone() + more[v].clone();
+            dealt[v] = m.when(hurts[v], &force);
             if !position.units[v].general {
                 let twice = m.and([hurts[v], doubles]);
-                c.damage[v] += m.when(twice, &blow);
+                dealt[v] += m.when(twice, &force);
             }
+            c.damage[v] += dealt[v].clone();
         }
-        Blow { force: blow, hurts }
+        Blow { force: blow, hurts, dealt, spares }
     }
 
     /// What an artifact does to whoever our General hurts: before the answer, unlike a stun.
@@ -365,14 +400,15 @@ impl Game<'_> {
     }
 
     /// A blow that kills whatever it does, and one that draws a card.
-    fn special_blows(&mut self, s: &State, seen: &Seen, step: &Step, reach: &Reach, hit: &Hit, c: &mut Changes) {
+    #[allow(clippy::too_many_arguments)]
+    fn special_blows(&mut self, s: &State, seen: &Seen, step: &Step, reach: &Reach, hit: &Hit, blow: &Blow, c: &mut Changes) {
         let (position, units, general) = (self.position, self.count(), self.position.general);
         let traits = |u: usize| &position.units[u].traits;
         let struck = &hit.struck;
         let m = &mut self.model;
         for u in (0..units).filter(|&u| step.attacks[u] != FALSE && traits(u).deadly) {
             for v in (0..units).filter(|&v| struck[v] != FALSE && !position.units[v].general) {
-                c.killed[v].push(m.and([step.attacks[u], struck[v], !s.silenced[u]]));
+                c.killed[v].push(m.and([step.attacks[u], blow.hurts[v], !s.silenced[u]]));
             }
         }
         for u in (0..units).filter(|&u| step.attacks[u] != FALSE && s.scholar[u] != FALSE) {
@@ -393,10 +429,10 @@ impl Game<'_> {
     }
 
     /// Who strikes back. A silenced unit has no abilities to strike back with.
-    fn answers(&mut self, s: &State, step: &Step, reach: &Reach, hit: &Hit, behind: &Behind) -> Answers {
+    fn answers(&mut self, s: &State, step: &Step, hit: &Hit, behind: &Behind) -> Answers {
         let (position, units) = (self.position, self.count());
         let traits = |u: usize| &position.units[u].traits;
-        let Hit { far, close, struck, .. } = hit;
+        let Hit { far, close, .. } = hit;
         let m = &mut self.model;
         let minion = m.or((0..units).filter(|&u| !position.units[u].general).map(|u| step.attacks[u]));
         // Striking back does nothing to whoever can't be hurt.
@@ -407,8 +443,9 @@ impl Game<'_> {
                 let shoots = if traits(v).ranged { !s.silenced[v] } else { FALSE };
                 let reaches = if *far { m.or([close[v], shoots]) } else { TRUE };
                 let dares = if position.units[v].general { !behind.fearless } else { TRUE };
-                let struck = struck_back(m, struck[v], step.target[v], reach.blast, hit.frenzy);
-                m.and([struck, reaches, dares, !behind.stab, !immune])
+                // Those hit by a Blast strike back as well as the target.
+                let struck = m.or([step.target[v], hit.in_blast[v]]);
+                m.and([struck, reaches, dares, !behind.stab[v], !immune])
             })
             .collect();
         Answers { by: answers, minion }
@@ -435,8 +472,7 @@ impl Game<'_> {
         // Attack that follows health has already dropped with it.
         let mut back_atk = seen.atk.clone();
         for v in (0..units).filter(|&v| s.bonded[v] != FALSE && answers[v] != FALSE) {
-            let lost = m.min(&[blow.force.clone(), s.hp[v].clone()]);
-            let lost = m.when(blow.hurts[v], &lost);
+            let lost = m.min(&[blow.dealt[v].clone(), s.hp[v].clone()]);
             back_atk[v] = seen.atk[v].clone() - m.when(s.bonded[v], &lost);
         }
         c.enemy_answers = answers[position.enemy];
@@ -454,7 +490,7 @@ impl Game<'_> {
                 let mut force = back_atk[v].clone() + behind.answer[v].clone();
                 if traits(v).double_to_minions {
                     let doubles = m.and([*minion, !s.silenced[v]]);
-                    force += m.when(doubles, &seen.atk[v]);
+                    force += m.when(doubles, &back_atk[v]);
                 }
                 m.equal(back.clone(), force, &[answers[v]]);
                 if traits(v).trample {
@@ -464,10 +500,10 @@ impl Game<'_> {
             answer = back;
         } else {
             for v in 0..units {
-                strikes[v] = m.when(answers[v], &(seen.atk[v].clone() + behind.answer[v].clone()));
+                strikes[v] = m.when(answers[v], &(back_atk[v].clone() + behind.answer[v].clone()));
                 if traits(v).double_to_minions {
                     let doubled = m.and([answers[v], *minion, !s.silenced[v]]);
-                    strikes[v] += m.when(doubled, &seen.atk[v]);
+                    strikes[v] += m.when(doubled, &back_atk[v]);
                 }
                 answer += strikes[v].clone();
             }
@@ -550,8 +586,8 @@ impl Game<'_> {
         let tramples = attacker_with(m, s, step, |u| traits(u).trample);
         for v in (0..units).filter(|&v| !position.units[v].general) {
             if tramples != FALSE && struck[v] != FALSE {
-                let over = m.max(&[blow.force.clone() - s.hp[v].clone(), 0.into()]);
-                let is = m.and([tramples, struck[v]]);
+                let over = m.max(&[blow.dealt[v].clone() - s.hp[v].clone(), 0.into()]);
+                let is = m.and([tramples, struck[v], !blow.spares]);
                 c.damage[position.enemy] += m.when(is, &over);
             }
             if traits(v).trample && answers[v] != FALSE {
@@ -572,7 +608,8 @@ impl Game<'_> {
     }
 
     /// Pummy the Stormchaser: 2 damage to all that are joined to its target, and it swaps places with the farthest minion.
-    fn joined_attack(&mut self, s: &State, seen: &Seen, step: &Step, live: &[Lit], from: &[Lit; TILES], c: &mut Changes) {
+    #[allow(clippy::too_many_arguments)]
+    fn joined_attack(&mut self, s: &State, seen: &Seen, step: &Step, live: &[Lit], from: &[Lit; TILES], blow: &Blow, c: &mut Changes) {
         const DAMAGE: i64 = 2;
         let units = self.count();
         let has = |u: usize| self.position.units[u].traits.joined && step.attacks[u] != FALSE;
@@ -589,6 +626,10 @@ impl Game<'_> {
                 near.insert((v, w), self.next_to(s, &mut joined, v, w));
             }
         }
+        // It does this damage itself, so what holds for all of its damage holds here too.
+        let units_of = &self.position.units;
+        let doubles = attacker_with(&mut self.model, s, step, |u| units_of[u].traits.doubles_all);
+        let deadly = attacker_with(&mut self.model, s, step, |u| units_of[u].traits.deadly);
         let m = &mut self.model;
         let mut ring: HashMap<usize, Lit> = others.iter().map(|&v| (v, m.and([pummy, step.target[v]]))).collect();
         for _ in 1..others.len() {
@@ -617,8 +658,14 @@ impl Game<'_> {
             m.equal(away.clone(), far.clone(), &[is]);
             m.at_least(&(far.clone() - away), 1, &[ring[&v], !is]);
             farthest.insert(v, is);
-            let hurt = m.and([ring[&v], !step.target[v]]);
+            let is_general = units_of[v].general;
+            let hurt = m.and([ring[&v], !step.target[v], if is_general { !blow.spares } else { TRUE }]);
             c.damage[v] += Sum::from(hurt) * DAMAGE;
+            if !is_general {
+                let twice = m.and([hurt, doubles]);
+                c.damage[v] += Sum::from(twice) * DAMAGE;
+                c.killed[v].push(m.and([hurt, deadly, !s.immune[v]]));
+            }
         }
         m.implies(&[pummy], others.iter().map(|v| farthest[v]));
         let minions: Vec<usize> = others.iter().copied().filter(|&v| !self.position.units[v].general).collect();

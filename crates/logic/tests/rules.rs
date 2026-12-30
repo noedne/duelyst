@@ -1776,15 +1776,19 @@ fn what_comes_later_is_refused_from_the_start() {
         let (engine, start) = set_up(&small2((8, 4, 20), hand, board), SECOND);
         Position::read(&engine, &start).map(|_| ())
     };
-    let refused: [(&[u32], &Board); 7] = [
-        (&[WAR_TALON], &[(VINDICATOR, 1, 2, 2)]),
-        (&[PUMMY], &[(VINDICATOR, 1, 2, 2)]),
+    let refused: [(&[u32], &Board); 4] = [
         (&[GRASP_OF_AGONY], &[(ICE_BARRIER, 2, 2, 2)]),
         (&[GRASP_OF_AGONY], &[(BLUETIP_SCORPION, 1, 2, 2)]),
         (&[ZENRUI, DEATHFIRE_CRESCENDO], &[(WRAITHLING, 2, 2, 2)]),
         (&[SYNAPTIC_ARBITRAGE, WRAITHLING_FURY], &[(WRAITHLING, 1, 2, 2)]),
+    ];
+    // These were refused as well.
+    let known: [(&[u32], &Board); 3] = [
+        (&[WAR_TALON], &[(VINDICATOR, 1, 2, 2), (WRAITHLING, 2, 3, 3)]),
+        (&[PUMMY], &[(VINDICATOR, 1, 2, 2), (WRAITHLING, 2, 7, 2), (WRAITHLING, 2, 7, 3)]),
         (&[SYNAPTIC_ARBITRAGE], &[(KAIDO_ASSASSIN, 1, 2, 2), (WAR_TALON, 2, 3, 2)]),
     ];
+    all_the_same(known.map(|(hand, board)| (small2((8, 4, 20), hand, board), SECOND)).to_vec());
     for (hand, board) in refused {
         assert!(read(hand, board).is_err_and(|why| why.starts_with(UNTRIED)), "{hand:?} {board:?}");
         // By themselves they are known.
@@ -2096,4 +2100,81 @@ fn a_unit_that_comes_back_to_the_hand_is_the_same() {
     (puzzle.position.players[0].at.x, puzzle.position.players[0].at.y) = (5, 1);
     assert_eq!(answer(&puzzle, SECOND, 0, Luck::None), (Status::Solved, true));
     assert_eq!(answer(&puzzle, SECOND, 1, Luck::None).0, Status::Impossible);
+}
+
+/// Each hit has its own force, silence and answer, and what a unit does besides follows what holds for its damage.
+#[test]
+fn a_unit_with_two_ways_to_attack_is_the_same() {
+    const UNIT: u32 = 584; // plain, 2/2
+    let ability = |name: &str| match name {
+        "backstab" => json!({"type": "ModifierBackstab", "backstabBonus": 2}),
+        "frenzy" => json!({"type": "ModifierFrenzy"}),
+        "blast" => json!({"type": "ModifierBlastAttack"}),
+        "double" => json!({"type": "ModifierDoubleDamageToMinions", "duelyst2": true}),
+        "deadly" => json!({"type": "ModifierDealDamageWatchKillTarget"}),
+        "trample" => json!({"type": "ModifierDealDamageWhileAttackingWatchTrampleGeneral"}),
+        "joined" => json!({"type": "ModifierMyAttackWatchDamageJoinedEnemiesAndSwapPositions"}),
+        "hushes" => json!({"type": "ModifierDispelOnAttack"}),
+        "grows" => json!({"type": "ModifierMyAttackWatchBuffSelf", "gives": [{"type": "Modifier", "buffs": {"atk": 1, "maxHP": 1}}]}),
+        _ => unreachable!("{name}"),
+    };
+    let pairs = [
+        ("backstab", "frenzy"),
+        ("backstab", "blast"),
+        ("frenzy", "blast"),
+        ("frenzy", "grows"),
+        ("blast", "grows"),
+        ("frenzy", "hushes"),
+        ("blast", "hushes"),
+        ("double", "trample"),
+        ("double", "joined"),
+        ("deadly", "joined"),
+        ("frenzy", "trample"),
+    ];
+    const SQUIRE: u32 = 61;
+    const HUSK: u32 = 392;
+    let puzzle = |(one, other): (&str, &str)| {
+        // Behind the first, with others around it and in a line.
+        let mut puzzle = small2((3, 1, 9), &[], &[(UNIT, 1, 3, 2), (HUSK, 2, 2, 2), (SQUIRE, 2, 4, 2), (SQUIRE, 2, 5, 2), (HUSK, 2, 3, 3)]);
+        puzzle.position.players[0].at = serde_json::from_value(json!({"x": 0, "y": 0})).unwrap();
+        puzzle.cards.insert(UNIT.to_string(), json!({"hp": 9, "abilities": [ability(one), ability(other)]}));
+        (puzzle, SECOND)
+    };
+    all_the_same(pairs.map(puzzle).to_vec());
+}
+/// The same with cards that there are.
+#[test]
+fn two_ways_to_attack_with_cards_are_the_same() {
+    const SYZYGY: u32 = 20441; // gives Blast
+    const DIVINE_BOND: u32 = 20416; // attack follows health
+    const ASSASSINATION_PROTOCOL: u32 = 20429; // no damage to Generals
+    const GORE_HORN: u32 = 166; // Backstab, grows
+    const PIERCING_MANTIS: u32 = 11206; // Frenzy
+    const PYROMANCER: u32 = 270; // Blast
+    const BLUETIP_SCORPION: u32 = 11195; // double damage to minions
+    const WAR_TALON: u32 = 11282; // Trample
+    const PUMMY: u32 = 11292; // hurts all that are joined
+    const MASK_OF_SHADOWS: u32 = 30104; // Backstab
+    const WILDFIRE_ANKH: u32 = 30108; // Blast
+    const SPECTRAL_BLADE: u32 = 30112; // heals for a kill
+    const SQUIRE: u32 = 61;
+    const WRAITHLING: u32 = 372;
+    let near = |unit: u32, hand: &[u32]| {
+        (small2((5, 2, 9), hand, &[(unit, 1, 3, 2), (SQUIRE, 2, 2, 2), (SQUIRE, 2, 4, 2), (BLUETIP_SCORPION, 2, 3, 3)]), SECOND)
+    };
+    let mut all = vec![
+        near(GORE_HORN, &[SYZYGY]),
+        near(PIERCING_MANTIS, &[SYZYGY]),
+        near(PYROMANCER, &[DIVINE_BOND]),
+        near(BLUETIP_SCORPION, &[DIVINE_BOND]),
+        near(WAR_TALON, &[ASSASSINATION_PROTOCOL]),
+        near(PUMMY, &[ASSASSINATION_PROTOCOL]),
+    ];
+    for artifacts in [[MASK_OF_SHADOWS, WILDFIRE_ANKH], [WILDFIRE_ANKH, SPECTRAL_BLADE]] {
+        let mut puzzle = small2((5, 2, 9), &[], &[(WRAITHLING, 2, 0, 2), (SQUIRE, 2, 2, 2), (WRAITHLING, 2, 3, 2)]);
+        puzzle.position.players[0].health = Some(6);
+        puzzle.position.players[0].artifacts = serde_json::from_value(json!(artifacts.map(|id| json!({"id": id, "durability": 3})))).unwrap();
+        all.push((puzzle, SECOND));
+    }
+    all_the_same(all);
 }
