@@ -63,6 +63,10 @@ pub enum Chills {
 pub enum Watched {
     Card(u32),
     Race(u32),
+    /// Whose printed attack is at most this.
+    Weak(i64),
+    /// From the hand, with an Opening Gambit or a choice as it is played.
+    Opens,
 }
 
 /// The cards that something is about.
@@ -142,6 +146,15 @@ pub struct Traits {
     pub lures: bool,
     /// Who counts for that, if not anyone.
     pub summons_of: Option<Watched>,
+    /// `by_summons` is for what the other player summons.
+    pub jealous: bool,
+    /// Damage to the other General for each unit that its player summons.
+    pub stings: i64,
+    /// Attack whenever its General is hurt, and whenever it is hurt itself.
+    pub by_wounds: i64,
+    pub by_hits: i64,
+    /// As much attack as its General takes damage.
+    pub rages: bool,
     /// Attack while it stands on the other side's half of the board, without the middle.
     pub infiltrates: i64,
     /// There it can also move and attack twice.
@@ -526,6 +539,8 @@ pub struct Rule {
     pub gambit: Option<Gambit>,
     /// Whether it has an Opening Gambit, also one that is too late to matter.
     pub opens: bool,
+    /// Whether others see one in it. A choice counts as well.
+    pub seems_to_open: bool,
 }
 impl Rule {
     /// Whether it makes a difference which units are near something, or on which half of the board.
@@ -844,7 +859,19 @@ fn draws_by_zeal(spec: &ModifierSpec) -> bool {
     matches!(&spec.gives[..], [one] if one.ty == T::ModifierDealDamageWatchDrawCard && one.count.unwrap_or(1) == 1)
 }
 
+/// Attack, and nothing else.
+fn attack_given(spec: &ModifierSpec) -> Known<i64> {
+    match buffs_given(spec)? {
+        Buff { atk, hp: 0 } if atk >= 0 => Ok(atk),
+        _ => Err(format!("{:?} that gives something else than attack", spec.ty)),
+    }
+}
+
 impl Traits {
+    /// It gains attack when its General is hurt.
+    pub fn avenges(&self) -> bool {
+        self.by_wounds > 0 || self.rages
+    }
     /// It can never move.
     pub fn stays(&self) -> bool {
         self.wall || self.rooted || self.still
@@ -890,12 +917,24 @@ impl Traits {
             }
             T::ModifierMyAttackWatchBuffSelf => self.by_attacking.add(buffs_given(spec)?),
             T::ModifierDeathWatchBuffSelf => self.by_deaths.add(buffs_given(spec)?),
-            T::ModifierSummonWatchBuffSelf | T::ModifierSummonWatchByEntityBuffSelf | T::ModifierSummonWatchByRaceBuffSelf => {
+            T::ModifierOpponentSummonWatchDamageEnemyGeneral => self.stings += amount,
+            T::ModifierMyGeneralDamagedWatchBuffSelf => self.by_wounds += attack_given(spec)?,
+            T::ModifierTakeDamageWatchApplyModifiers => self.by_hits += attack_given(spec)?,
+            T::ModifierMyGeneralDamagedWatchBuffSelfAttackForSame if !self.rages => self.rages = true,
+            T::ModifierSummonWatchBuffSelf
+            | T::ModifierOpponentSummonWatchBuffSelf
+            | T::ModifierSummonWatchByEntityBuffSelf
+            | T::ModifierSummonWatchByRaceBuffSelf
+            | T::ModifierSummonWatchIfLowAttackSummonedBuffSelf
+            | T::ModifierSummonWatchFromActionBarByOpeningGambitBuffSelf => {
                 if self.by_summons != Buff::default() {
                     return Err("two abilities that watch who is summoned".into());
                 }
                 self.by_summons = buffs_given(spec)?;
+                self.jealous = spec.ty == T::ModifierOpponentSummonWatchBuffSelf;
                 self.summons_of = match spec.ty {
+                    T::ModifierSummonWatchIfLowAttackSummonedBuffSelf => Some(Watched::Weak(amount)),
+                    T::ModifierSummonWatchFromActionBarByOpeningGambitBuffSelf => Some(Watched::Opens),
                     T::ModifierSummonWatchByEntityBuffSelf => Some(Watched::Card(spec.card.ok_or("a card to watch for")?)),
                     T::ModifierSummonWatchByRaceBuffSelf => Some(Watched::Race(spec.race.ok_or("a tribe to watch for")?)),
                     _ => None,
@@ -1463,8 +1502,9 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     }
     let airdrop = card.abilities.iter().any(|spec| spec.ty == T::ModifierAirdrop);
     let opens = card.abilities.iter().any(|spec| spec.ty.as_str().starts_with("ModifierOpeningGambit"));
+    let seems_to_open = opens || card.follow_up.is_some() && !card.not_opening_gambit;
     let (id, name, cost, race) = (card.id, card.name.clone(), card.cost.into(), card.race);
-    Ok(Rule { id, name, is_unit, airdrop, artifact: None, cost, race, stages, gambit, opens })
+    Ok(Rule { id, name, is_unit, airdrop, artifact: None, cost, race, stages, gambit, opens, seems_to_open })
 }
 /// Whether nobody on the board is hurt by spells from now on.
 fn is_ward(spec: &ModifierSpec) -> bool {
@@ -1546,7 +1586,19 @@ fn read_artifact(card: &Definition) -> Known<Rule> {
         return Err("an artifact that does something else".into());
     }
     let (id, name, cost) = (card.id, card.name.clone(), card.cost.into());
-    Ok(Rule { id, name, is_unit: false, airdrop: false, artifact: Some(artifact), cost, race: None, stages: Vec::new(), gambit: None, opens: false })
+    Ok(Rule {
+        id,
+        name,
+        is_unit: false,
+        airdrop: false,
+        artifact: Some(artifact),
+        cost,
+        race: None,
+        stages: Vec::new(),
+        gambit: None,
+        opens: false,
+        seems_to_open: false,
+    })
 }
 
 /// All that a card does is worked out at once, from how things were before it. That is only right

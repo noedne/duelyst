@@ -948,6 +948,7 @@ impl Position {
 
     /// How large a unit can get, whatever happens. The model relies on this, so it must never be too little.
     fn set_limits(&mut self) {
+        const MOST_WOUNDS: i64 = 100;
         let mut given = Buff::default();
         for (copies, does) in self.does() {
             if let Does::Buff(buff) | Does::BuffTribe { buff, .. } | Does::Rebase(buff) = does {
@@ -1005,6 +1006,10 @@ impl Position {
             let grown = given.hp + grows(|buff| buff.hp);
             unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
             unit.most_atk += added * unit.most_hp;
+            if t.avenges() || t.by_hits > 0 {
+                // Each blow takes at least 1 of someone's health. More attack than this makes no difference.
+                unit.most_atk += (t.by_wounds + t.by_hits + i64::from(t.rages)) * MOST_WOUNDS;
+            }
             if swaps {
                 // Either can be where the other was.
                 let (atk, hp) = (unit.atk.max(unit.base.atk), unit.max_hp.max(unit.hp).max(unit.base.hp));
@@ -1184,7 +1189,52 @@ impl Position {
             (unit.mine || exchange && !unit.general) && t.spills() && (t.frenzy || t.blast || can_blast)
         };
         let several = several || self.any_unit(tramples);
-        if !self.theirs.is_empty() && (several || cursed + curses > 0 || mine(|t| t.mourns > 0 || t.laments > 0 || t.burns > 0 || t.joined)) {
+        let counted = !self.theirs.is_empty() || theirs(|t| t.by_wounds > 0);
+        if all(|t| t.by_hits > 0) && (several || blast && mine(|t| t.joined) || all(|t| t.burns > 0 || t.joined)) {
+            return refuse("attack for each hit, with several at once");
+        }
+        if theirs(|t| t.by_hits > 0) && self.worn.iter().any(|worn| worn.gives.weakens) {
+            return refuse("attack that becomes 1, for a unit that gains some at the same time");
+        }
+        // Whoever is hurt as it arrives.
+        if mine(|t| t.by_hits > 0) && (self.can_flash() || self.cheapening() > 0) {
+            return refuse("attack for each hit, with minions that are hurt as they arrive");
+        }
+        let watches = |t: &Traits| t.avenges() || t.by_hits > 0 || t.stings > 0 || t.jealous;
+        if all(watches) && (exchange || copies) {
+            return refuse("a unit that watches for damage or the other player's minions, with copies or units that change sides");
+        }
+        if all(|t| t.avenges() || t.by_hits > 0 || t.stings > 0) && self.can_be_immune() {
+            return refuse("a unit that nothing hurts, with others that watch for damage");
+        }
+        if theirs(|t| t.stings > 0) {
+            let heals = |t: &Traits| t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.leeches > 0 || t.drains || t.leaves_unit.is_some();
+            let heals = all(heals) || self.worn.iter().any(|worn| worn.gives.heals > 0);
+            if heals || cursed + curses > 0 || self.spawned().is_some() {
+                return refuse("damage for each new minion, with something else that hasn't been tried");
+            }
+        }
+        // It isn't known whether whoever such a spell kills still hears of the new unit.
+        let brings_and_kills = |copies: &Copies| {
+            let brings = |does: &Does| matches!(does, Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone);
+            copies.rule.is_spell() && copies.rule.does().any(brings) && copies.rule.does().any(Does::can_kill)
+        };
+        if theirs(|t| t.stings > 0) && self.kinds.iter().any(brings_and_kills) {
+            return refuse("damage for each new minion, with a spell that also kills");
+        }
+        // What a unit does that comes after a death isn't followed, and this could end the game.
+        if all(|t| t.stings > 0) && all(|t| t.moons) {
+            return refuse("damage for each new minion, with a unit that brings some after a death");
+        }
+        // The artifacts are repaired before the damage comes.
+        if theirs(|t| t.stings > 0) && self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::RefreshArtifacts)) {
+            return refuse("damage for each new minion, with one that repairs artifacts");
+        }
+        // Only what an enemy leaves where it dies comes to their side.
+        if mine(|t| t.stings > 0) && theirs(|t| t.leaves_unit.is_some()) {
+            return refuse("damage for each new enemy, with one that another leaves");
+        }
+        if counted && (several || cursed + curses > 0 || mine(|t| t.mourns > 0 || t.laments > 0 || t.burns > 0 || t.joined)) {
             return refuse("an artifact on the enemy General that can take several hits at once");
         }
         if self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.heals > 0) && all(|t| t.burns > 0) {
@@ -1396,7 +1446,7 @@ impl Position {
             if self.can_flash() && !self.mana_tiles.is_empty() && self.any_unit(is_unsure) {
                 return refuse("a minion that dies as it arrives, with mana tiles that it may take first");
             }
-            let watches = |t: &Traits| t.mourns > 0 || t.burns > 0 || t.by_summons != Buff::default();
+            let watches = |t: &Traits| t.mourns > 0 || t.burns > 0 || t.stings > 0 || t.by_summons != Buff::default();
             let mut frail = self.units.iter().filter(is_frail).peekable();
             if frail.peek().is_some() && (all(watches) || self.can_grow_by_deaths()) || frail.any(does_more) {
                 return refuse("a minion that dies as it arrives, with something that hasn't been tried");
@@ -1415,7 +1465,7 @@ impl Position {
                 return refuse("a unit that watches for spells, with copies or units that change sides");
             }
         }
-        if mine(|t| t.leeches > 0) && (!self.theirs.is_empty() || all(|t| t.burns > 0) || theirs(|t| t.mourns > 0 || t.sirens > 0 || t.laments > 0)) {
+        if mine(|t| t.leeches > 0) && (counted || all(|t| t.burns > 0) || theirs(|t| t.mourns > 0 || t.sirens > 0 || t.laments > 0)) {
             return refuse("damage and healing for each spell, with something else that comes of it");
         }
         // It heals what they have just done.
@@ -1504,8 +1554,16 @@ impl Position {
             return refuse("an enemy that comes back on our side, with something that hasn't been tried");
         }
         // It would already act on the minion that brings it over, or on its own death.
-        let watches =
-            |t: &Traits| t.cheapens || t.spurs || t.by_summons != Buff::default() || t.by_deaths != Buff::default() || t.growth != Buff::default();
+        let watches = |t: &Traits| {
+            t.cheapens
+                || t.spurs
+                || t.by_summons != Buff::default()
+                || t.by_deaths != Buff::default()
+                || t.growth != Buff::default()
+                || t.avenges()
+                || t.by_hits > 0
+                || t.stings > 0
+        };
         if takes && (theirs(watches) || self.has(grows)) {
             return refuse("an enemy that comes back on our side and watches for deaths or new minions");
         }

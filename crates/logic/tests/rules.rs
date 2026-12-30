@@ -2980,3 +2980,74 @@ fn artifacts_of_the_enemy_that_count_as_it_strikes_back_are_the_same() {
     let poison = with_theirs(small((4, 2, 20), &[POISON_HEXBLADE], &[(14, 2, 4, 3)]), INDOMITABLE_WILL);
     assert!(is_untried(&poison, FIRST));
 }
+/// Who watches the other player's summons, or those of weak minions and of Opening Gambits.
+#[test]
+fn more_who_watch_for_new_minions_are_the_same() {
+    const AUROARA: u32 = 82;
+    const CRIMSON_OCULUS: u32 = 11196;
+    const VENOM_TOTH: u32 = 11225;
+    const ARAKI_HEADHUNTER: u32 = 11273;
+    const BLOODTEAR_ALCHEMIST: u32 = 11217;
+    const SILVERGUARD_SQUIRE: u32 = 61; // attack 1
+    const FOX_RAVAGER: u32 = 586; // attack 3
+    const FYLGJA: u32 = 597; // an Opening Gambit
+    let hand = [SILVERGUARD_SQUIRE, FOX_RAVAGER, BLOODTEAR_ALCHEMIST, FYLGJA];
+    let ours = [(AUROARA, 1, 2, 2), (ARAKI_HEADHUNTER, 1, 2, 3)];
+    same_as_the_engine(&small2((8, 2, 20), &hand, &ours), SECOND);
+    // With one health left they die of what a new minion does.
+    let mut theirs = small2((8, 2, 20), &hand, &[(CRIMSON_OCULUS, 2, 3, 2), (VENOM_TOTH, 2, 2, 3), (PLAIN, 1, 2, 2)]);
+    same_as_the_engine(&theirs, SECOND);
+    theirs.position.players[0].hand = vec![VENOM_TOTH, CRIMSON_OCULUS, AUROARA, ARAKI_HEADHUNTER];
+    theirs.position.players[0].health = Some(2);
+    same_as_the_engine(&theirs, SECOND);
+    // Silenced or hurt by the new minion itself.
+    const LIGHTBENDER: u32 = 11181;
+    const FROSTBONE_NAGA: u32 = 11207;
+    let board = [(CRIMSON_OCULUS, 2, 3, 2), (VENOM_TOTH, 2, 2, 3), (CRIMSON_OCULUS, 1, 1, 3), (PLAIN, 1, 2, 2)];
+    same_as_the_engine(&small2((8, 2, 20), &[LIGHTBENDER, FROSTBONE_NAGA, BLOODTEAR_ALCHEMIST], &board), SECOND);
+    // Each of them costs an artifact of ours one hit.
+    let mut worn = small2((8, 2, 20), &[SILVERGUARD_SQUIRE, FOX_RAVAGER], &[(VENOM_TOTH, 2, 3, 2), (VENOM_TOTH, 2, 2, 3)]);
+    worn.position.players[0].artifacts = serde_json::from_value(json!([{"id": 30101, "durability": 3}])).unwrap();
+    same_as_the_engine(&worn, SECOND);
+    const BLOODMOON_PRIESTESS: u32 = 367;
+    assert!(is_untried(&small2((8, 2, 20), &[], &[(VENOM_TOTH, 1, 3, 2), (BLOODMOON_PRIESTESS, 2, 2, 3)]), SECOND));
+    // A unit that damage brings, and a minion that dies as it arrives.
+    const VENOM_TOTH_FIRST: u32 = 10960;
+    const NIGHTFALL_MECHANYST: u32 = 218;
+    assert!(is_untried(&small((8, 2, 20), &[NIGHTFALL_MECHANYST], &[(VENOM_TOTH_FIRST, 2, 3, 2)]), FIRST));
+    assert!(is_untried(&small((8, 2, 20), &[HORN_OF_THE_FORSAKEN], &[(VENOM_TOTH_FIRST, 2, 3, 2)]), FIRST));
+    const FLASH_REINCARNATION: u32 = 20112;
+    assert!(is_untried(&small((8, 2, 20), &[FLASH_REINCARNATION, 11022], &[(VENOM_TOTH_FIRST, 2, 3, 2)]), FIRST));
+}
+/// Attack for each time that their General is hurt, by a blow or by what a new minion brings, or that they are hurt themselves.
+#[test]
+fn who_watches_for_damage_is_the_same() {
+    const RANCOUR: u32 = 487;
+    const THORN_NEEDLER: u32 = 11197;
+    const SWORN_AVENGER: u32 = 11219;
+    const VENOM_TOTH: u32 = 11225;
+    const PHOENIX_FIRE: u32 = 20423;
+    const WILDFIRE_ANKH: u32 = 30108;
+    const HEXBLADE: u32 = 30109;
+    let ours = [(RANCOUR, 1, 2, 2), (SWORN_AVENGER, 1, 1, 3), (THORN_NEEDLER, 1, 2, 3), (VENOM_TOTH, 2, 3, 2)];
+    same_as_the_engine(&small2((8, 2, 20), &[SWORN_AVENGER, PHOENIX_FIRE], &ours), SECOND);
+    let theirs = [(RANCOUR, 2, 3, 2), (SWORN_AVENGER, 2, 4, 3), (THORN_NEEDLER, 2, 3, 3), (PLAIN, 1, 2, 2), (PLAIN, 1, 2, 3)];
+    same_as_the_engine(&small2((4, 2, 20), &[PHOENIX_FIRE], &theirs), SECOND);
+    // Blast hits the General and them at once, and each of them strikes our General by itself.
+    let mut line = small2(
+        (4, 2, 20),
+        &[],
+        &[(RANCOUR, 2, 3, 2), (SWORN_AVENGER, 2, 5, 2), (THORN_NEEDLER, 2, 2, 2), (RANCOUR, 1, 1, 1), (SWORN_AVENGER, 1, 1, 3)],
+    );
+    line.position.players[0].artifacts = serde_json::from_value(json!([{"id": WILDFIRE_ANKH, "durability": 3}])).unwrap();
+    same_as_the_engine(&line, SECOND);
+    assert!(is_untried(&small2((8, 2, 20), &[HEXBLADE], &[(THORN_NEEDLER, 2, 3, 2)]), SECOND));
+    // Silenced first.
+    const LIGHTBENDER: u32 = 11181;
+    let board = [(RANCOUR, 2, 3, 2), (THORN_NEEDLER, 2, 2, 3), (RANCOUR, 1, 1, 1), (PLAIN, 1, 2, 2)];
+    same_as_the_engine(&small2((4, 2, 20), &[LIGHTBENDER], &board), SECOND);
+    // A blow that is far more than their General can take is still a win.
+    let mut huge = small2((8, 2, 20), &[], &[(RANCOUR, 2, 3, 2), (PLAIN, 1, 7, 2)]);
+    huge.position.board[1].buffs = serde_json::from_value(json!({"atk": 400})).unwrap();
+    same_as_the_engine(&huge, SECOND);
+}

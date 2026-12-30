@@ -480,6 +480,7 @@ impl Game<'_> {
     ) -> (Deaths, Numbers) {
         let (position, units) = (self.position, self.count());
         let tolls: Vec<Sum> = (0..position.kinds.len()).map(|kind| self.cheapening(s, seen, &self.still_acts(kind, live))).collect();
+        let acts: Vec<Vec<Lit>> = (0..position.kinds.len()).map(|kind| self.still_acts(kind, live)).collect();
         let m = &mut self.model;
         let mut damage = std::mem::take(&mut c.damage);
         let hushes: Vec<Lit> = (0..units).map(|u| m.or(c.silenced[u].iter().copied())).collect();
@@ -497,6 +498,39 @@ impl Game<'_> {
             hits_shield = m.or([hits, c.blocked]);
             damage[position.enemy] += -m.when(works, &absorbed);
         }
+
+        // Each of ours that comes to the board, one by one, once it is there.
+        let mut stings = Sum::default();
+        let mut stung = Sum::default();
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| !unit.mine && unit.traits.stings > 0) {
+            let is_summoned = |v: &usize| !matches!(position.units[*v].arrives, Arrives::LeftBy { .. } | Arrives::Becomes);
+            let heard: Vec<Lit> = (0..units)
+                .filter(is_summoned)
+                .map(|v| {
+                    let acts = if let Arrives::Played { kind, .. } = position.units[v].arrives { acts[kind][u] } else { live[u] };
+                    m.and([seen.foe[u], acts, !silenced[u], c.arrives[v]])
+                })
+                .collect();
+            let times = m.named(sum(heard));
+            stung += times.clone() * unit.traits.stings;
+            stings += times;
+        }
+        // How often each is hurt by the command itself.
+        let mut blows: Vec<Sum> = vec![Sum::default(); units];
+        for (u, unit) in position.units.iter().enumerate() {
+            let matters = unit.traits.by_hits > 0 || unit.general && position.any_unit(|other| other.mine == unit.mine && other.traits.by_wounds > 0);
+            if matters {
+                blows[u] = m.is_at_least(&damage[u], 1).into();
+            }
+        }
+        if let Some((attacks, strikes)) = c.strikes.as_ref().filter(|_| blows[position.general] != 0.into()) {
+            let times = m.int(0, units as i64);
+            m.equal(times.clone(), sum(strikes.iter().copied()), &[*attacks]);
+            m.equal(times.clone(), blows[position.general].clone(), &[!*attacks]);
+            blows[position.general] = times;
+        }
+        blows[position.general] += stings.clone();
+        damage[position.general] += stung.clone();
 
         // Abilities as data, one by one.
         let mut abilities: Vec<Vec<Ability<Lit>>> = vec![Vec::new(); units];
@@ -567,6 +601,8 @@ impl Game<'_> {
             None => true,
             Some(Watched::Card(id)) => position.units[u].id == id,
             Some(Watched::Race(race)) => position.units[u].race == Some(race),
+            Some(Watched::Weak(most)) => position.units[u].base.atk <= most,
+            Some(Watched::Opens) => matches!(position.units[u].arrives, Arrives::Played { kind, .. } if position.kinds[kind].rule.seems_to_open),
         };
         let (mut all, mut atks, mut laters): (Vec<phases::Unit<Model>>, _, _) = (Vec::new(), Vec::new(), Vec::new());
         // Each healing by a card is noticed once all else is done. Others are refused: see Position::check_mixtures().
@@ -580,9 +616,13 @@ impl Game<'_> {
             let (mut cheered, mut later) = (Sum::default(), Sum::default());
             if traits.by_summons != Buff::default() {
                 let watches = m.and([seen.own[u], !s.silenced[u]]);
-                let summoned = sum((0..units).filter(|&v| !is_left(v) && !is_other(v) && counts(traits, v)).map(|v| c.arrives[v]));
+                // They gain nothing before a new minion has done all that it does. For ours that makes no difference: they only
+                // gain attack.
+                let is_late = |v: usize| is_left(v) || traits.jealous;
+                let summoned = sum((0..units).filter(|&v| !is_late(v) && !is_other(v) && counts(traits, v)).map(|v| c.arrives[v]));
                 cheered = m.when(watches, &summoned);
-                let left = (0..units).filter(|&v| is_left(v) && position.units[v].mine == unit.mine && counts(traits, v));
+                let left = (0..units)
+                    .filter(|&v| is_late(v) && !is_other(v) && (position.units[v].mine == unit.mine) != traits.jealous && counts(traits, v));
                 let watches = m.and([s.live[u], live[u], !silenced[u]]);
                 later = m.when(watches, &sum(left.map(|v| c.arrives[v])));
             }
@@ -701,6 +741,25 @@ impl Game<'_> {
         let [held, ends] = [c.held, c.ends].map(|is| if matters { is } else { FALSE });
         let end = phases::play(m, Start { units: all, order, before: Some(before), kills, held, two, ends, rounds: 1 + curses });
 
+        for (u, unit) in position.units.iter().enumerate() {
+            let (t, general) = (&unit.traits, if unit.mine { position.general } else { position.enemy });
+            if !(t.avenges() || t.by_hits > 0) {
+                continue;
+            }
+            let mut gains = Sum::default();
+            if t.by_wounds > 0 {
+                gains += (blows[general].clone() + end.hits[general].clone()) * t.by_wounds;
+            }
+            if t.rages {
+                gains += damage[general].clone() + end.damage[general].clone();
+            }
+            if t.by_hits > 0 {
+                gains += (blows[u].clone() + end.hits[u].clone()) * t.by_hits;
+            }
+            // Once their General is dead it makes no difference, and it could be more than the most they can have.
+            let watches = m.and([live[u], !silenced[u], end.alive[general]]);
+            laters[u][0] += m.when(watches, &gains);
+        }
         let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
         for (u, unit) in position.units.iter().enumerate() {
             let is = end.alive[u];
@@ -761,7 +820,7 @@ impl Game<'_> {
         for u in [position.general, position.enemy] {
             damage[u] += end.damage[u].clone();
         }
-        let (hits, grief) = (end.hits[position.general].clone(), end.damage[position.general].clone());
+        let (hits, grief) = (end.hits[position.general].clone() + stings, end.damage[position.general].clone() + stung);
         let deaths = Deaths { died, hits_shield, damage, hits, grief, creep, silenced };
         (deaths, Numbers { hp, max_hp, atk })
     }
