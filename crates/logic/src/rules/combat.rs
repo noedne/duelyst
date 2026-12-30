@@ -663,7 +663,10 @@ impl Game<'_> {
         let m = &mut self.model;
         if drains != FALSE {
             let all = m.named(sum(blow.dealt.iter().cloned()));
-            c.mending += m.when(drains, &all);
+            // Before anyone strikes back.
+            let lost = s.max_hp[position.general].clone() - s.hp[position.general].clone();
+            let healed = m.min(&[lost, all]);
+            c.healing[position.general] += m.when(drains, &healed);
         }
         for v in (0..position.units.len()).filter(|&v| position.units[v].traits.drains && strikes[v] != 0.into()) {
             let lost = s.max_hp[position.enemy].clone() - s.hp[position.enemy].clone();

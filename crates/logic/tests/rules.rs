@@ -2,14 +2,14 @@
 //! finds what is known of them. Needs the cards (`npm run export-cards`). Does nothing without OR-Tools: see main.rs.
 
 use duelyst_kernel::Engine;
-use duelyst_kernel::types::GameState;
+use duelyst_kernel::types::{Command, GameState};
 use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
 use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::lines;
 use duelyst_logic::model::Model;
-use duelyst_logic::play::{Order, orders, wins};
+use duelyst_logic::play::{Order, orders, results, wins};
 use duelyst_logic::position::{Position, UNTRIED};
 use duelyst_logic::random::{Accepted, Outcome, Random, compare_one};
 use duelyst_logic::rules::{Game, Luck};
@@ -2842,6 +2842,8 @@ fn what_comes_of_damage_done_is_the_same() {
     const TUSK_BOAR: u32 = 175;
     let revenants = [(SPECTRAL_REVENANT, 1, 2, 2), (SPECTRAL_REVENANT, 2, 3, 2), (TUSK_BOAR, 1, 2, 3), (TUSK_BOAR, 2, 3, 3)];
     let seers = [(SUN_SEER, 1, 2, 2), (SUN_SEER, 2, 3, 2), (TUSK_BOAR, 1, 2, 3), (TUSK_BOAR, 2, 3, 3)];
+    let mut healthy = small2((8, 4, 20), &[], &[(SUN_SEER, 1, 2, 2), (SPECTRAL_REVENANT, 2, 3, 2)]);
+    healthy.position.players[0].health = healthy.position.players[0].max_health;
     let mut unhurt = small2((8, 4, 20), &[SIPHON_ENERGY], &seers);
     for player in &mut unhurt.position.players {
         player.health = player.max_health;
@@ -2852,5 +2854,31 @@ fn what_comes_of_damage_done_is_the_same() {
         (small2((8, 4, 10), &[SIPHON_ENERGY], &[(SUN_SEER, 2, 3, 2), (TUSK_BOAR, 1, 2, 3)]), SECOND),
         // Never more than they had.
         (unhurt, SECOND),
+        // Healed before the answer hurts our General, which that is too late for.
+        (healthy, SECOND),
     ]);
+}
+/// Arclyte Regalia on the enemy General absorbs damage, and Sun Seer heals only by what is left of it.
+#[test]
+fn healing_by_damage_that_is_absorbed_is_refused() {
+    const SUN_SEER: u32 = 11176;
+    const ARCLYTE_REGALIA: u32 = 30103;
+    let with = |player: u8| {
+        let mut puzzle = small2((5, 2, 20), &[], &[(SUN_SEER, player, 4, 2)]);
+        puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": ARCLYTE_REGALIA, "durability": 3}])).unwrap();
+        puzzle
+    };
+    assert!(is_untried(&with(1), SECOND));
+    assert!(!is_untried(&with(2), SECOND));
+}
+/// Silence doesn't take away what Assassination Protocol gives, unlike the same limit of Fusion Banshee.
+#[test]
+fn a_limit_on_attacks_that_stays_is_refused() {
+    const ASSASSINATION_PROTOCOL: u32 = 20323;
+    let (engine, start) = set_up(&small((8, 4, 20), &[ASSASSINATION_PROTOCOL], &[(14, 1, 2, 2)]), FIRST);
+    assert!(Position::read(&engine, &start).is_err());
+    let at = duelyst_kernel::types::Position { x: 2, y: 2 };
+    let after = results(&engine, &start, &Command::Play { hand: 0, at });
+    let why = Position::read(&engine, &after[0]).err().unwrap_or_default();
+    assert!(why.contains("ModifierCannotAttackGeneral"), "{why}");
 }
