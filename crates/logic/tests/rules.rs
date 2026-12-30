@@ -3159,8 +3159,6 @@ fn what_waits_for_something_else_is_the_same() {
         (vec![CARRION_COLLECTOR], vec![(CARRION_COLLECTOR, 1, 2, 2)]),
         (vec![CARRION_COLLECTOR, CARRION_COLLECTOR], vec![]),
         (vec![KHANUUM_KA], vec![(ELDERCHAIN_CULTIST, 1, 2, 2)]),
-        (vec![], vec![(LANTERN_FOX, 1, 2, 2)]),
-        (vec![THIEF_OF_MOMENTS], vec![]),
     ] {
         assert!(is_untried(&small2(theirs, &hand, &board), SECOND), "{hand:?} {board:?}");
     }
@@ -3189,6 +3187,7 @@ fn what_waits_for_more_is_the_same() {
     const SKYCARRIER: u32 = 485;
     const SUNSTONE_TEMPLAR: u32 = 63;
     const RHYTHMWEAVER: u32 = 184;
+    const ZEN_RUI: u32 = 11258;
     const BOREAN_BEAR: u32 = 578; // of the tribe that Glacial Elemental waits for
     const HEALING_MYSTIC: u32 = 11245;
     const PHOENIX_FIRE: u32 = 20423;
@@ -3227,8 +3226,15 @@ fn what_waits_for_more_is_the_same() {
         assert!(untried(&[PHOENIX_FIRE], &[(waits, 1, 2, 2)]) && untried(&[PHOENIX_FIRE, waits], &[]), "{waits}");
     }
     assert!(untried(&[SUNSTONE_BRACERS], &[(KOMODO_SCAVENGER, 1, 2, 2)]));
-    for waits in [STORM_ARATHA, SLEET_DASHER, FLUTTERCRANE, ONYX_JAGUAR, RIBBON_DANCER, SUNSTONE_TEMPLAR, RHYTHMWEAVER] {
-        assert!(untried(&[], &[(waits, 1, 2, 2)]), "{waits}");
+    // This one comes back into the deck when it breaks.
+    const STAFF_OF_YKIR: u32 = 30107;
+    let mut worn = small2(theirs, &[], &[(KOMODO_SCAVENGER, 1, 2, 2)]);
+    worn.position.players[0].artifacts = serde_json::from_value(json!([{"id": STAFF_OF_YKIR, "durability": 1}])).unwrap();
+    assert!(is_untried(&worn, SECOND));
+    assert!(untried(&[], &[(SUNSTONE_TEMPLAR, 1, 2, 2)]));
+    // What theirs do is nothing to us, unless they become ours.
+    for waits in [STORM_ARATHA, SLEET_DASHER, FLUTTERCRANE, ONYX_JAGUAR, RIBBON_DANCER, RHYTHMWEAVER] {
+        assert!(untried(&[ZEN_RUI], &[(waits, 2, 2, 2)]), "{waits}");
     }
     for waits in [FLUTTERCRANE, ONYX_JAGUAR] {
         assert!(untried(&[JUXTAPOSITION], &[(waits, 2, 3, 2)]) && untried(&[MASK_OF_DOMINION], &[(waits, 2, 3, 2)]), "{waits}");
@@ -3360,6 +3366,157 @@ fn what_is_not_followed_ends_the_line() {
     assert!(untried(&[], &[(VENOM_TOTH, 2, 3, 2), (DIOLTAS, 1, 2, 2)]));
     assert!(untried(&[GRASP_OF_AGONY], &[(DIOLTAS, 1, 2, 2)]));
     assert!(untried(&[BOUNDLESS_COURAGE], &[(CHAOS_ELEMENTAL, 1, 2, 2)]) && !untried(&[BOUNDLESS_COURAGE], &[(DIOLTAS, 1, 2, 2)]));
+}
+/// What ours do as they move, attack, kill or see a card, and shields, blows in return and the like on either side: the model stops
+/// there too. Where that can hurt or heal a General, it doesn't even say who wins by the same step.
+#[test]
+fn what_can_change_who_wins_is_not_followed_either() {
+    const PROJECT_OMEGA: u32 = 350000;
+    const DREADFLAYER: u32 = 11199;
+    const TAYGETE: u32 = 270205;
+    const ECLIPSE: u32 = 11250;
+    const KELAINO: u32 = 270204;
+    const WOLFRAVEN: u32 = 577;
+    const EMISSARY: u32 = 11312;
+    const CHEW_E: u32 = 11284;
+    const FLUTTERCRANE: u32 = 186;
+    const FLAMEWREATH: u32 = 180;
+    const WIND_RUNNER: u32 = 11263;
+    const ONYX_JAGUAR: u32 = 187;
+    const RIBBON_DANCER: u32 = 200;
+    const SONGWEAVER: u32 = 11256;
+    const THIEF_OF_MOMENTS: u32 = 179;
+    const LANTERN_FOX: u32 = 176;
+    const RHYTHMWEAVER: u32 = 184;
+    const SLEET_DASHER: u32 = 601;
+    const STORM_ARATHA: u32 = 11201;
+    const HEARTH_SISTER: u32 = 583; // changes places with a minion
+    const PHOENIX_FIRE: u32 = 20423;
+    const MASK_OF_DOMINION: u32 = 30136;
+    const JUXTAPOSITION: u32 = 20434;
+    const DAEMONIC_LURE: u32 = 20458;
+    const FIREWHIRL: u32 = 20557;
+    let theirs = (8, 2, 20);
+    let boards = [
+        (vec![PHOENIX_FIRE, PLAIN], vec![(PROJECT_OMEGA, 2, 3, 2), (TAYGETE, 1, 2, 2), (PLAIN, 2, 3, 3)]),
+        (vec![PHOENIX_FIRE, DREADFLAYER], vec![(ECLIPSE, 2, 3, 2), (DREADFLAYER, 2, 2, 3), (PLAIN, 1, 2, 2)]),
+        (vec![PHOENIX_FIRE, PLAIN], vec![(KELAINO, 2, 5, 2), (WOLFRAVEN, 2, 3, 2), (EMISSARY, 1, 2, 2)]),
+        (vec![PHOENIX_FIRE, KELAINO], vec![(CHEW_E, 1, 2, 2), (PLAIN, 2, 3, 2), (KELAINO, 1, 1, 1)]),
+        (vec![HEARTH_SISTER, MASK_OF_DOMINION], vec![(ONYX_JAGUAR, 1, 2, 2), (PLAIN, 1, 1, 1), (PLAIN, 2, 3, 3)]),
+        (vec![JUXTAPOSITION, PLAIN], vec![(FLUTTERCRANE, 1, 2, 2), (FLAMEWREATH, 1, 1, 1), (PLAIN, 2, 3, 3)]),
+        (vec![MASK_OF_DOMINION, HEARTH_SISTER], vec![(WIND_RUNNER, 1, 2, 2), (FLUTTERCRANE, 1, 1, 1), (PLAIN, 2, 3, 3)]),
+        (vec![PHOENIX_FIRE, RIBBON_DANCER, SONGWEAVER], vec![(PLAIN, 1, 2, 2), (PLAIN, 2, 3, 3)]),
+        (vec![PHOENIX_FIRE, THIEF_OF_MOMENTS], vec![(LANTERN_FOX, 1, 2, 2), (RHYTHMWEAVER, 1, 2, 3), (PLAIN, 2, 3, 2)]),
+        (vec![PHOENIX_FIRE], vec![(SLEET_DASHER, 1, 2, 2), (STORM_ARATHA, 1, 2, 3), (PLAIN, 2, 3, 2), (PLAIN, 2, 3, 3)]),
+    ];
+    std::thread::scope(|scope| {
+        for (hand, board) in &boards {
+            scope.spawn(move || same_until_unknown(&small2(theirs, hand, board), SECOND));
+        }
+    });
+    // Healed at once, our General survives a blow that would have killed it.
+    let mut healed = small2(theirs, &[], &[(KELAINO, 1, 0, 0), (KELAINO, 1, 0, 1), (PLAIN, 2, 2, 2)]);
+    healed.position.players[0].health = Some(2);
+    same_until_unknown(&healed, SECOND);
+    if is_missing() {
+        return;
+    }
+    let solved = (Status::Solved, true);
+    let finds = |puzzle: &Puzzle| answer(puzzle, SECOND, 0, Luck::None);
+    let is_lost = |puzzle: &Puzzle| answer(puzzle, SECOND, 0, Luck::Chosen).0 == Status::Impossible;
+    // Only a unit's death makes room for our own.
+    let blocked = |last: u32, killer: u32| {
+        let walls = [(PLAIN, 2, 0, 1), (PLAIN, 2, 1, 0), (last, 2, 1, 1), (killer, 1, 2, 1), (PLAIN, 1, 2, 2)];
+        let mut puzzle = small2((0, 0, 1), &[], &walls);
+        puzzle.position.board[2].health = Some(1);
+        (puzzle.position.players[0].at.x, puzzle.position.players[0].at.y) = (8, 4); // too far to help
+        puzzle
+    };
+    assert_eq!(finds(&blocked(PLAIN, PLAIN)), solved);
+    for baffling in [PROJECT_OMEGA, DREADFLAYER, TAYGETE, ECLIPSE, KELAINO, WOLFRAVEN, EMISSARY] {
+        assert!(is_lost(&blocked(baffling, PLAIN)), "{baffling}");
+    }
+    // Ours, where all of ours that can be there do the same.
+    let all_ours = |baffling: u32| {
+        let mut puzzle = blocked(PLAIN, baffling);
+        puzzle.position.board[4].id = baffling;
+        puzzle
+    };
+    for baffling in [CHEW_E, SLEET_DASHER, THIEF_OF_MOMENTS, STORM_ARATHA] {
+        assert!(is_lost(&all_ours(baffling)), "{baffling}");
+    }
+    // By itself or after a step. That someone else moves is nothing to most.
+    let walks = |walker: u32, x: i32, other: u32| small2((8, 2, 1), &[], &[(walker, 1, x, 2), (other, 1, 1, 4)]);
+    assert_eq!(finds(&walks(PLAIN, 5, PLAIN)), solved);
+    for baffling in [FLUTTERCRANE, WIND_RUNNER, FLAMEWREATH, ONYX_JAGUAR] {
+        assert!(is_lost(&walks(baffling, 5, PLAIN)), "{baffling}");
+        assert_eq!(finds(&walks(baffling, 7, PLAIN)), solved, "{baffling}");
+        assert_eq!(finds(&walks(PLAIN, 5, baffling)).0 == Status::Solved, baffling != ONYX_JAGUAR, "{baffling}");
+    }
+    // Theirs do nothing in our turn.
+    for theirs in [THIEF_OF_MOMENTS, STORM_ARATHA, ONYX_JAGUAR, SONGWEAVER, RIBBON_DANCER] {
+        let mut puzzle = small2((8, 2, 3), &[], &[(PLAIN, 1, 5, 2), (PLAIN, 1, 7, 3), (theirs, 2, 0, 0)]);
+        puzzle.position.players[0].at.x = 1;
+        assert_eq!(finds(&puzzle), solved, "{theirs}");
+    }
+    // The last blow counts, but not if the enemy General could be healed for it or ours hurt.
+    let last = |ours: u32, theirs: u32| {
+        let mut puzzle = small2((3, 2, 1), &[], &[(ours, 1, 2, 2), (theirs, 2, 3, 3)]);
+        (puzzle.position.players[0].at.x, puzzle.position.players[0].at.y) = (8, 4);
+        puzzle
+    };
+    for ours in [THIEF_OF_MOMENTS, CHEW_E, SLEET_DASHER, KELAINO] {
+        assert_eq!(finds(&last(ours, PLAIN)), solved, "{ours}");
+    }
+    // It is struck back and hurt. A shield only counts if the blow would have killed.
+    assert!(is_lost(&last(STORM_ARATHA, PLAIN)) && is_lost(&last(TAYGETE, PLAIN)) && is_lost(&last(PROJECT_OMEGA, PLAIN)));
+    const SUNSTEEL_DEFENDER: u32 = 11028;
+    let mut sturdy = small((3, 2, 1), &[], &[(SUNSTEEL_DEFENDER, 1, 2, 2), (TIGER, 2, 3, 3)]);
+    (sturdy.position.players[0].at.x, sturdy.position.players[0].at.y) = (8, 4);
+    assert_eq!(answer(&sturdy, FIRST, 0, Luck::None), solved);
+    // The second card wins, after they have seen the first.
+    let plays = |watcher: u32| {
+        let mut puzzle = small2((8, 2, 6), &[PHOENIX_FIRE, PHOENIX_FIRE], &[(watcher, 1, 1, 4)]);
+        puzzle.position.players[0].at.x = 0;
+        puzzle
+    };
+    assert_eq!(finds(&plays(PLAIN)), solved);
+    for baffling in [RIBBON_DANCER, SONGWEAVER] {
+        assert!(is_lost(&plays(baffling)), "{baffling}");
+    }
+    // Refused: a second choice after the damage, and damage to an empty tile.
+    let untried = |hand: &[u32], board: &[(u32, u8, i32, i32)]| is_untried(&small2(theirs, hand, board), SECOND);
+    for baffling in [PROJECT_OMEGA, DREADFLAYER, KELAINO] {
+        assert!(untried(&[DAEMONIC_LURE], &[(baffling, 2, 3, 2)]), "{baffling}");
+    }
+    assert!(untried(&[FIREWHIRL], &[(ONYX_JAGUAR, 1, 2, 2)]));
+    assert!(untried(&[FIREWHIRL], &[(KELAINO, 2, 3, 2)]) && !untried(&[FIREWHIRL], &[(TAYGETE, 2, 3, 2)]));
+}
+/// Shields and the like in the original game.
+#[test]
+fn what_the_original_does_after_damage_is_not_followed() {
+    const SUNSTEEL_DEFENDER: u32 = 11028;
+    const NIMBUS: u32 = 232;
+    const SHADOW_SISTER: u32 = 324;
+    const SUN_SEER: u32 = 10301;
+    const FROST_BOMB: u32 = 544;
+    const TOUGH_DINO: u32 = 453;
+    const DAY_WATCHER: u32 = 11079;
+    const QUAHOG: u32 = 11111;
+    const SWORN_DEFENDER: u32 = 10955;
+    const FIREBREATHER: u32 = 452;
+    let boards = [
+        [(SUNSTEEL_DEFENDER, 2, 3, 2), (SUN_SEER, 1, 2, 2), (TIGER, 2, 3, 3)],
+        [(NIMBUS, 2, 3, 2), (FIREBREATHER, 1, 2, 2), (TIGER, 2, 3, 3)],
+        [(SHADOW_SISTER, 2, 3, 2), (TIGER, 1, 2, 2), (FROST_BOMB, 2, 2, 3)],
+        [(TOUGH_DINO, 2, 3, 2), (DAY_WATCHER, 1, 2, 2), (TIGER, 2, 2, 3)],
+        [(QUAHOG, 1, 2, 2), (SWORN_DEFENDER, 1, 1, 1), (TIGER, 2, 3, 2)],
+    ];
+    std::thread::scope(|scope| {
+        for board in &boards {
+            scope.spawn(move || same_until_unknown(&small((8, 2, 20), &[TIGER], board), FIRST));
+        }
+    });
 }
 /// Syvrel pulls whom he hits besides a General, and Flash Reincarnation hurts the minion that it makes cheaper.
 #[test]

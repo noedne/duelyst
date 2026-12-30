@@ -86,6 +86,8 @@ pub struct State {
     pub maybe: [Lit; TILES],
     /// Something has happened after which it isn't known how things stand. Nothing is done then.
     pub lost: Lit,
+    /// The same of who wins: a General can have been hurt, healed or saved by it.
+    pub risk: Lit,
     /// The same of the enemy General's artifacts.
     pub theirs: Vec<Sum>,
     /// The enemy General's artifact hasn't absorbed any damage yet.
@@ -202,6 +204,10 @@ struct Changes {
     unknown: Vec<Lit>,
     /// Who strikes and then does something that isn't followed.
     baffled: Vec<Lit>,
+    /// The same if that can change who wins.
+    risks: Vec<Lit>,
+    /// The same if somebody dies of it.
+    kills: Vec<Lit>,
     cursed: Vec<Vec<Lit>>,
     stunned: Vec<Vec<Lit>>,
     doubles: Vec<Vec<Lit>>,
@@ -282,7 +288,10 @@ impl<'a> Game<'a> {
     }
     /// The enemy General is dead at the end, and nothing is done after that.
     pub fn must_win(&mut self) {
-        self.model.fix(!self.states.last().expect("a state").live[self.position.enemy]);
+        let last = self.states.last().expect("a state");
+        let (live, risk) = (last.live[self.position.enemy], last.risk);
+        self.model.fix(!live);
+        self.model.fix(!risk);
         self.stop_after_the_win();
     }
     /// As `must_win`, but the enemy General can also die as the turn ends.
@@ -291,6 +300,7 @@ impl<'a> Game<'a> {
         let dies = self.end_kills(last);
         self.model.any([!self.states[last].live[self.position.enemy], dies]);
         self.model.any([!self.states[last].live[self.position.enemy], !self.states[last].lost]);
+        self.model.fix(!self.states[last].risk);
         self.stop_after_the_win();
     }
     /// Whether the enemy General would die if the turn ended in this state. Then each of our tiles of Shadow Creep hurts an
@@ -401,6 +411,8 @@ impl<'a> Game<'a> {
             leaves: vec![Vec::new(); units],
             unknown: Vec::new(),
             baffled: Vec::new(),
+            risks: Vec::new(),
+            kills: Vec::new(),
             cursed: vec![Vec::new(); units],
             stunned: vec![Vec::new(); units],
             doubles: vec![Vec::new(); units],
@@ -739,6 +751,7 @@ fn start(position: &Position) -> State {
         unafraid: known(|t| t.unafraid),
         immune: known(|t| t.immune),
         lost: FALSE,
+        risk: FALSE,
         maybe: [FALSE; TILES],
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),

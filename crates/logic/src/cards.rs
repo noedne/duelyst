@@ -58,9 +58,29 @@ pub enum Company {
     Walls,
 }
 
-/// After what a unit does something that the model doesn't follow, often by chance. None of it can hurt a General at once.
+/// After what a unit does something that the model doesn't follow, often by chance. Unless it is `risky`, none of it can hurt or
+/// heal a General at once.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Baffles {
+    /// It can change who wins in the same step, so the model doesn't say that either.
+    pub risky: bool,
+    /// What it does is to stop whatever would hurt or kill it.
+    pub shield: bool,
+    /// Theirs is nothing to us: it does this only in its player's turn, or for its player's next one.
+    pub ours: bool,
+    /// It is moved, or a minion of its side is.
+    pub moves: bool,
+    pub team_moves: bool,
+    /// Anyone on its side attacks.
+    pub team_attacks: bool,
+    /// Its player plays a card, itself too.
+    pub plays: bool,
+    /// It strikes and somebody dies.
+    pub kills: bool,
+    /// Someone on the other side is hurt.
+    pub foes_hurt: bool,
+    /// It is attacked, whether that does damage or not.
+    pub attacked: bool,
     pub dies: bool,
     pub hurt: bool,
     pub general_hurt: bool,
@@ -157,8 +177,6 @@ pub struct Traits {
     pub unafraid: bool,
     /// Nothing hurts it.
     pub immune: bool,
-    /// Something happens when it moves, for whatever reason. Only known as long as it never does.
-    pub restless: bool,
     /// It makes things worse for the other player, but only after this turn if that isn't us.
     pub hampers: bool,
     /// Attack for some of those on its side.
@@ -961,9 +979,34 @@ fn attack_given(spec: &ModifierSpec) -> Known<i64> {
 }
 
 impl Traits {
-    /// Something can happen after which the model doesn't know how it goes on.
+    /// Keeps after what it does something that isn't followed. Only one kind of `ours` for all of it.
+    fn baffle(&mut self, more: Baffles) -> Known<()> {
+        let b = &mut self.baffles;
+        if *b != Baffles::default() && b.ours != more.ours {
+            return Err("two abilities that the model does not follow, one of them only in its own turn".into());
+        }
+        b.ours = more.ours;
+        let each = [
+            (&mut b.risky, more.risky),
+            (&mut b.shield, more.shield),
+            (&mut b.moves, more.moves),
+            (&mut b.team_moves, more.team_moves),
+            (&mut b.team_attacks, more.team_attacks),
+            (&mut b.plays, more.plays),
+            (&mut b.kills, more.kills),
+            (&mut b.foes_hurt, more.foes_hurt),
+            (&mut b.attacked, more.attacked),
+            (&mut b.dies, more.dies),
+            (&mut b.hurt, more.hurt),
+            (&mut b.general_hurt, more.general_hurt),
+            (&mut b.strikes, more.strikes),
+        ];
+        each.into_iter().for_each(|(has, gets)| *has |= gets);
+        Ok(())
+    }
+    /// Something can happen after which the model doesn't know how it goes on, whoever's it is. See `Unit::baffled_later`.
     pub fn baffled_later(&self) -> bool {
-        self.moons || self.baffles != Baffles::default()
+        self.moons || self.baffles != Baffles::default() && !self.baffles.ours
     }
     /// It gains attack when its General is hurt.
     pub fn avenges(&self) -> bool {
@@ -994,7 +1037,10 @@ impl Traits {
             T::ModifierAttackEqualsHealth if !self.bonded => self.bonded = true,
             T::ModifierImmuneToDamageByGeneral => self.unafraid = true,
             T::ModifierImmuneToDamage => self.immune = true,
-            T::ModifierMyMoveWatchAnyReasonApplyModifiers => self.restless = true,
+            T::ModifierMyMoveWatchAnyReasonApplyModifiers => {
+                (self.waits.moves, self.waits.ours) = (true, true);
+                self.baffle(Baffles { moves: true, ours: true, ..Baffles::default() })?;
+            }
             T::ModifierDealDamageWhileAttackingWatchTrampleGeneral => self.trample = true,
             T::ModifierMyAttackWatchDamageJoinedEnemiesAndSwapPositions => self.joined = true,
             T::ModifierBackstab => self.backstab += i64::from(spec.backstab_bonus),
@@ -1096,17 +1142,39 @@ impl Traits {
             }
             T::ModifierGiveStatsOnPlayArtifactSingleUse => self.waits.artifacts = true,
             // By moving on its own, or by being moved.
+            // What it does in our turn isn't followed. In theirs it is nothing to us, and an enemy that can be moved is refused.
             T::ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions
             | T::ModifierMyMoveWatchAnyReasonCrane
-            | T::ModifierMyTeamMoveWatchAnyReasonBuffTarget => (self.waits.moves, self.waits.ours) = (true, true),
-            // By attacking or moving on its own, by what its player plays, or with a card that nobody sees.
-            T::ModifierMyAttachWatchDamageUnits
-            | T::ModifierMyAttackWatchKillPattern
-            | T::ModifierConsumeDrawAndHealGeneral
-            | T::ModifierKillWatchRefreshExhaustion
-            | T::ModifierPlayWatchSwapPositions
-            | T::ModifierSongweaver
-            | T::ModifierTakeDamageWatchDrawSpell => self.waits.ours = true,
+            | T::ModifierMyMoveWatchApplyModifiers
+            | T::ModifierMyMoveWatchDrawCard
+            | T::ModifierMyMoveWatchAnyReasonDrawCard
+            | T::ModifierMyMoveWatchSpawnEntity
+            | T::ModifierMyTeamMoveWatchAnyReasonBuffTarget => {
+                (self.waits.moves, self.waits.ours) = (true, true);
+                let team_moves = spec.ty == T::ModifierMyTeamMoveWatchAnyReasonBuffTarget;
+                self.baffle(Baffles { moves: true, team_moves, ours: true, risky: true, ..Baffles::default() })?;
+            }
+            T::ModifierMyAttachWatchDamageUnits | T::ModifierMyAttackWatchKillPattern => {
+                self.waits.ours = true;
+                self.baffle(Baffles { strikes: true, ours: true, risky: true, ..Baffles::default() })?;
+            }
+            T::ModifierKillWatchRefreshExhaustion => {
+                self.waits.ours = true;
+                self.baffle(Baffles { kills: true, ours: true, ..Baffles::default() })?;
+            }
+            T::ModifierPlayWatchSwapPositions | T::ModifierSongweaver => {
+                self.waits.ours = true;
+                self.baffle(Baffles { plays: true, ours: true, ..Baffles::default() })?;
+            }
+            T::ModifierTakeDamageWatchDrawSpell => {
+                self.waits.ours = true;
+                self.baffle(Baffles { hurt: true, ours: true, ..Baffles::default() })?;
+            }
+            T::ModifierMyMinionAttackWatchHealGeneral | T::ModifierMyGeneralAttackWatchSpawnEntity => {
+                self.waits.ours = true;
+                self.baffle(Baffles { team_attacks: true, ours: true, risky: true, ..Baffles::default() })?;
+            }
+            T::ModifierConsumeDrawAndHealGeneral => self.waits.ours = true,
             T::ModifierCardControlledPlayerModifiers
                 if spec.affects == [Who::Me] && !spec.gives.is_empty() && spec.gives.iter().all(|given| is_for_own_turn(given)) =>
             {
@@ -1134,6 +1202,11 @@ impl Traits {
                     return Err(format!("{:?} that gives something else", spec.ty));
                 }
                 self.waits.ours = true;
+                match spec.ty {
+                    T::ModifierAttackWatchThiefOfMoments => self.baffle(Baffles { team_attacks: true, ours: true, ..Baffles::default() })?,
+                    T::ModifierTakeDamageWatchPutCardInHand => self.baffle(Baffles { hurt: true, ours: true, ..Baffles::default() })?,
+                    _ => {}
+                }
             }
             // What it costs in hand: see read_rule().
             T::ModifierAdjustManaCostByMinionsOnBoard => {}
@@ -1212,6 +1285,72 @@ impl Traits {
                 self.baffles.strikes = true;
             }
             T::ModifierDealDamageWatchTeleportToMe => self.baffles.strikes_minions = true,
+            // A shield stops whatever would hurt or kill it, once.
+            T::ModifierForcefield | T::ModifierForcefieldAbsorb | T::ModifierShield => {
+                self.baffle(Baffles { hurt: true, attacked: true, dies: true, shield: true, ..Baffles::default() })?;
+            }
+            T::ModifierTakeDamageWatchDamageNearbyEnemies
+            | T::ModifierTakeDamageWatchDamageEnemyGeneralForSame
+            | T::ModifierTakeDamageWatchDamageNearbyEnemiesForSame
+            | T::ModifierTakeDamageWatchDamageAllEnemies
+            | T::ModifierTakeDamageWatchDamageEnemy
+            | T::ModifierTakeDamageWatchSpawnEntity
+            | T::ModifierTakeDamageWatchOpponentDrawCard
+            | T::ModifierTakeDamageWatchJuggernaut
+            | T::ModifierSurviveDamageWatchReturnToHand
+            | T::ModifierImmuneToDamageFromHigherAttack
+            | T::ModifierImmuneToDamageByWeakerEnemies
+            | T::ModifierImmuneToDamageFromMinionsAndGenerals
+            | T::ModifierDisappearIfAttacked => {
+                self.baffle(Baffles { hurt: true, attacked: true, risky: true, ..Baffles::default() })?;
+            }
+            T::ModifierMyGeneralDamagedWatchHealSelf | T::ModifierMyGeneralDamagedWatchBuffSelfAndDrawACard => {
+                self.baffle(Baffles { general_hurt: true, risky: true, ..Baffles::default() })?;
+            }
+            T::ModifierEnemyTakeDamageWatchHealMyGeneral => {
+                self.baffle(Baffles { foes_hurt: true, risky: true, ..Baffles::default() })?;
+            }
+            T::ModifierDealDamageWatchDrawCard
+            | T::ModifierDealDamageWatchHealMyGeneral
+            | T::ModifierDealDamageWatchIfMinionHealMyGeneral
+            | T::ModifierDealDamageWatchHealorDamageGeneral
+            | T::ModifierDealDamageWatchKillNeutralTarget
+            | T::ModifierDealDamageWatchDamageJoinedEnemies
+            | T::ModifierMyAttackWatchAreaAttack
+            | T::ModifierMyAttackWatchGamble
+            | T::ModifierMyAttackWatchGetSonghaiSpells
+            | T::ModifierMyAttackWatchScarabBlast
+            | T::ModifierMyAttackWatchSpawnMinionNearby
+            | T::ModifierMyAttackWatchApplyModifiersToAllies => {
+                self.baffle(Baffles { strikes: true, risky: true, ..Baffles::default() })?;
+            }
+            T::ModifierKillWatchOmNom
+            | T::ModifierKillWatchBounceEnemyToActionBar
+            | T::ModifierKillWatchDeceptibot
+            | T::ModifierKillWatchAndSurviveScarzig => {
+                self.baffle(Baffles { kills: true, ..Baffles::default() })?;
+            }
+            T::ModifierDyingWishDamageNearbyEnemies
+            | T::ModifierDyingWishDamageGeneral
+            | T::ModifierDyingWishDispelAllEnemies
+            | T::ModifierDyingWishDestroyRandomEnemyNearby
+            | T::ModifierDyingWishTransformRandomMinion
+            | T::ModifierDyingWishSpawnUnitFromOpponentsDeck
+            | T::ModifierDyingWishSpawnTribal
+            | T::ModifierDyingWishSpawnTileAnywhere
+            | T::ModifierDyingWishSpawnRandomEntity
+            | T::ModifierDyingWishSpawnEntityInCorner
+            | T::ModifierDyingWishReSpawnEntityAnywhere
+            | T::ModifierDyingWishPutCardInHand
+            | T::ModifierDyingWishAddCardToDeck
+            | T::ModifierDyingWishEquipArtifactFromDeck
+            | T::ModifierDyingWishDrawWishCard
+            | T::ModifierDyingWishDrawRandomBattlePet
+            | T::ModifierDyingWishDrawMinionsWithDyingWish
+            | T::ModifierDyingWishDrawEnemyLegendaryArtifact
+            | T::ModifierDyingWishApplyModifiersToGenerals => {
+                self.baffle(Baffles { dies: true, risky: true, ..Baffles::default() })?;
+            }
             T::ModifierDyingWishTeleportGeneral => self.teleports = true,
             T::ModifierStunWhenAttacked => self.chills = Some(Chills::Attackers),
             T::ModifierStunWhenDamaged => self.chills = Some(Chills::WhoeverHurtsIt),
@@ -1822,7 +1961,7 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
             Pick::Square if place == 0 && !is_unit && matches!(stage.does[..], [Does::Dispel(_)]) => {}
             Pick::Place { first: true } if place == 0 && !is_unit && matches!(stage.does[..], [Does::Summon(_)]) => {}
             Pick::Place { first: false }
-                if place > 0
+                if (1..4).contains(&place)
                     && !is_unit
                     && stage.does == [Does::SummonAgain]
                     && before.iter().all(|stage| matches!(stage.does[..], [Does::Summon(_) | Does::SummonAgain])) => {}
