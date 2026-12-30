@@ -69,6 +69,11 @@ fn attacker_with(m: &mut Model, s: &State, step: &Step, has: impl Fn(usize) -> b
     let each: Vec<Lit> = (0..step.attacks.len()).filter(|&u| has(u)).map(|u| m.and([step.attacks[u], !s.silenced[u]])).collect();
     m.or(each)
 }
+/// Whether this is true of the attacker.
+fn attacker_that(m: &mut Model, step: &Step, is: &[Lit]) -> Lit {
+    let each: Vec<Lit> = step.attacks.iter().zip(is).map(|(&attacks, &is)| m.and([attacks, is])).collect();
+    m.or(each)
+}
 impl Game<'_> {
     pub(super) fn combat(&mut self, s: &State, seen: &Seen, step: &Step, live: &[Lit], c: &mut Changes) {
         let hits = self.model.or(step.attacks.iter().copied());
@@ -121,7 +126,7 @@ impl Game<'_> {
                 seen.atk[v] = now;
             }
             s.silenced[v] = m.or([s.silenced[v], hush]);
-            for has in [&mut s.immune[v], &mut s.bonded[v]] {
+            for has in [&mut s.immune[v], &mut s.bonded[v], &mut s.deadly[v]] {
                 *has = m.and([*has, !hush]);
             }
         }
@@ -195,11 +200,10 @@ impl Game<'_> {
 
     /// Who is hit. Only a Ranged or a Blast attack can hit someone who isn't next to the attacker.
     fn hit(&mut self, s: &State, seen: &Seen, step: &Step, reach: &Reach) -> Hit {
-        let (position, units) = (self.position, self.count());
-        let traits = |u: usize| &position.units[u].traits;
+        let units = self.count();
         let &Reach { from, hits, ranged, blast, in_line, line_of, sweeps, .. } = reach;
         let m = &mut self.model;
-        let frenzy = attacker_with(m, s, step, |u| traits(u).frenzy);
+        let frenzy = attacker_that(m, step, &s.frenzy);
         let far = ranged != FALSE || blast != FALSE;
         let mut close = vec![FALSE; units];
         let mut struck = step.target.to_vec();
@@ -403,12 +407,11 @@ impl Game<'_> {
     #[allow(clippy::too_many_arguments)]
     fn special_blows(&mut self, s: &State, seen: &Seen, step: &Step, reach: &Reach, hit: &Hit, blow: &Blow, c: &mut Changes) {
         let (position, units, general) = (self.position, self.count(), self.position.general);
-        let traits = |u: usize| &position.units[u].traits;
         let struck = &hit.struck;
         let m = &mut self.model;
-        for u in (0..units).filter(|&u| step.attacks[u] != FALSE && traits(u).deadly) {
+        for u in (0..units).filter(|&u| step.attacks[u] != FALSE && s.deadly[u] != FALSE) {
             for v in (0..units).filter(|&v| struck[v] != FALSE && !position.units[v].general) {
-                c.killed[v].push(m.and([step.attacks[u], blow.hurts[v], !s.silenced[u]]));
+                c.killed[v].push(m.and([step.attacks[u], blow.hurts[v], s.deadly[u]]));
             }
         }
         for u in (0..units).filter(|&u| step.attacks[u] != FALSE && s.scholar[u] != FALSE) {
@@ -514,11 +517,11 @@ impl Game<'_> {
                 c.strikes = Some((attacks, hurts));
             }
         }
-        for v in (0..units).filter(|&v| answers[v] != FALSE && traits(v).deadly) {
+        for v in (0..units).filter(|&v| answers[v] != FALSE && s.deadly[v] != FALSE) {
             // Only what is hurt dies of it, and attack that follows health can be down to nothing.
             let hurts = m.is_at_least(if reach.blast == FALSE { &answer } else { &strikes[v] }, 1);
             for u in (0..units).filter(|&u| step.attacks[u] != FALSE && !position.units[u].general) {
-                c.killed[u].push(m.and([answers[v], hurts, !s.silenced[v], step.attacks[u]]));
+                c.killed[u].push(m.and([answers[v], hurts, s.deadly[v], step.attacks[u]]));
             }
         }
         for v in (0..units).filter(|&v| answers[v] != FALSE && traits(v).hushes) {
@@ -629,7 +632,7 @@ impl Game<'_> {
         // It does this damage itself, so what holds for all of its damage holds here too.
         let units_of = &self.position.units;
         let doubles = attacker_with(&mut self.model, s, step, |u| units_of[u].traits.doubles_all);
-        let deadly = attacker_with(&mut self.model, s, step, |u| units_of[u].traits.deadly);
+        let deadly = attacker_that(&mut self.model, step, &s.deadly);
         let m = &mut self.model;
         let mut ring: HashMap<usize, Lit> = others.iter().map(|&v| (v, m.and([pummy, step.target[v]]))).collect();
         for _ in 1..others.len() {

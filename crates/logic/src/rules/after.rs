@@ -53,6 +53,7 @@ impl Game<'_> {
         self.transformed(s, &mut c);
         self.those_left(s, &live, &mut c);
         self.summoned_generals(s, &live, &mut c);
+        self.mend(s, &mut c);
         self.burns(s, seen, &live, &mut c);
         let bursts = self.bursts(s, seen);
         let on = self.places(s, seen, step, &live, &c);
@@ -64,6 +65,9 @@ impl Game<'_> {
         let again = self.again(s, step, &c);
         let blast = self.gained(&s.blast, &c.blast, &c);
         let flying = self.gained(&s.flying, &c.flying, &c);
+        let provokes = self.gained(&s.provokes, &c.provokes, &c);
+        let frenzy = self.gained(&s.frenzy, &c.frenzy, &c);
+        let deadly = self.gained(&s.deadly, &c.deadly, &c);
         let bonded = self.gained(&s.bonded, &c.bonded, &c);
         let unafraid = self.gained(&s.unafraid, &c.unafraid, &c);
         let immune = self.gained(&s.immune, &c.immune, &c);
@@ -123,6 +127,9 @@ impl Game<'_> {
             attacked,
             blast,
             flying,
+            provokes,
+            frenzy,
+            deadly,
             bonded,
             unafraid,
             immune,
@@ -275,6 +282,24 @@ impl Game<'_> {
         }
     }
 
+    /// Healing for our General that comes after the damage of the same card. Nothing heals it once that has killed it.
+    fn mend(&mut self, s: &State, c: &mut Changes) {
+        if c.mending == 0.into() {
+            return;
+        }
+        let general = self.position.general;
+        let m = &mut self.model;
+        let hush = m.or(c.silenced[general].iter().copied());
+        let immune = m.and([s.immune[general], !hush]);
+        let hurt = m.when(!immune, &c.damage[general]);
+        let now = s.hp[general].clone() + c.healing[general].clone() - hurt;
+        let lives = m.is_at_least(&now, 1);
+        let healed = m.min(&[s.max_hp[general].clone() - now, c.mending.clone()]);
+        let healed = m.when(lives, &healed);
+        c.healed += m.is_at_least(&healed, 1);
+        c.healing[general] += healed;
+    }
+
     /// Whoever hurts the enemies next to it when someone is healed. It has to survive the step for that.
     fn burns(&mut self, s: &State, seen: &Seen, live: &[Lit], c: &mut Changes) {
         let units = &self.position.units;
@@ -282,17 +307,31 @@ impl Game<'_> {
         if healed == 0.into() {
             return;
         }
+        // Who has died of the card's own damage before that healed.
+        let icy = |v: usize| units[v].traits.chills == Some(Chills::WhoeverHurtsIt);
+        let dead: Vec<Lit> = (0..units.len())
+            .map(|v| {
+                if c.mending == 0.into() || !icy(v) {
+                    return FALSE;
+                }
+                let m = &mut self.model;
+                let hush = m.or(c.silenced[v].iter().copied());
+                let immune = m.and([s.immune[v], !hush]);
+                let hurt = m.when(!immune, &c.damage[v]);
+                !m.is_at_least(&(s.hp[v].clone() - hurt), 1)
+            })
+            .collect();
         for u in (0..units.len()).filter(|&u| units[u].traits.burns > 0) {
             for v in (0..units.len()).filter(|&v| units[v].mine != units[u].mine) {
                 let near = self.next_to(s, &mut seen.joined.clone(), u, v);
                 let spared = if units[v].general { harmless(&mut self.model, s, c, u) } else { FALSE };
                 let burns = self.model.and([near, live[u], !s.silenced[u], !spared]);
                 c.damage[v] += self.model.when(burns, &healed) * units[u].traits.burns;
-                if units[v].traits.chills == Some(Chills::WhoeverHurtsIt) {
+                if icy(v) {
                     let hurts = self.model.is_at_least(&healed, 1);
                     // Not if it has died of what healed.
                     let killed = self.model.or(c.killed[v].iter().copied());
-                    c.stunned[u].push(self.model.and([burns, hurts, !s.silenced[v], !killed]));
+                    c.stunned[u].push(self.model.and([burns, hurts, !s.silenced[v], !killed, !dead[v]]));
                 }
             }
         }
@@ -459,6 +498,9 @@ impl Game<'_> {
             }
             if t.sirens > 0 {
                 has(When::Dies, vec![What::HealOrHurt(t.sirens)], speaks);
+            }
+            if t.laments > 0 {
+                has(When::Dies, vec![What::HurtTheirGeneral(t.laments), What::HealItsGeneral(t.laments)], speaks);
             }
             has(When::Dies, vec![What::HurtFriendsAround(position.curse.damage)], s.cursed[u]);
             if t.leaves_unit.is_some() {
