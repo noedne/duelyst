@@ -365,6 +365,9 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     let (mut bodies, mut returners) = (BTreeSet::new(), 0);
     let theirs: Vec<u32> = units.iter().filter(|unit| !unit.mine && !unit.general).map(|unit| unit.id).collect();
     let mut fresh_bodies: Vec<u32> = units.iter().filter(|unit| unit.mine && !unit.general).map(|unit| unit.id).collect();
+    // A unit on the board can leave another that isn't printed on its card.
+    let left = units.iter().filter(|unit| unit.mine).filter_map(|unit| unit.traits.leaves);
+    fresh_bodies.extend(left.filter(|&left| ctx.definition(left).kind == Kind::Unit));
     let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| has_mana(card)).count() as i64;
     // Those that there is no mana for, unless something can make minions cheaper.
     let mut cheap = units.iter().any(|unit| unit.traits.cheapens || unit.traits.flash);
@@ -1005,6 +1008,11 @@ impl Position {
         if new_siren(true) && (self.can_curse_ours() || exchange || new_siren(false)) {
             return refuse("healing for a death, with something else that comes of it");
         }
+        // Those die tile by tile.
+        let both_sirens = mine(|t| t.sirens > 0) && theirs(|t| t.sirens > 0);
+        if both_sirens && self.has(|does| matches!(does, Does::Rotate(_))) {
+            return refuse("healing and damage for our General at once, with units that turn before they are hurt");
+        }
         if all(|t| t.burns > 0) {
             if all(|t| t.mourns > 0 || t.teleports) || self.can_grow_by_deaths() || mine(|t| t.sirens > 0) {
                 return refuse("damage for healing, with something else that comes of a death");
@@ -1374,11 +1382,19 @@ impl Position {
         if can_be_ours && self.can_draw_by_blows() {
             return refuse("a curse on our own unit, with a card for each blow");
         }
-        let hurts = |does: &Does| matches!(does, Does::Damage(_) | Does::DamageAround(_) | Does::Kill);
-        let hurts =
-            |rule: &Rule| rule.is_unit && (matches!(rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_))) || rule.does().any(hurts));
+        // Whoever is taken is an enemy as it dies.
+        let hurts_ours = |does: &Does| does.can_kill() && !matches!(does, Does::Take(_));
+        let hurts = |rule: &Rule| {
+            rule.is_unit && (matches!(rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_))) || rule.does().any(hurts_ours))
+        };
         if can_be_ours && self.kinds.iter().any(|copies| hurts(&copies.rule)) {
             return refuse("a curse on our own unit, with a minion that hurts as it arrives");
+        }
+        // They kill tile by tile and hold those deaths back, which is only known for one on each side.
+        let several = self.kinds.iter().any(|copies| copies.rule.holds_several_back());
+        let grows_by_deaths = self.can_grow_by_deaths();
+        if several && (all(|t| t.mourns > 0) || both_sirens || cursed + curses > 0 || grows_by_deaths && all(|t| t.leaves_unit.is_some())) {
+            return refuse("a minion that can kill several as it arrives, with something else that comes of a death");
         }
         if (exchange || copies) && all(|t| t.leaves.is_some() || t.leaves_unit.is_some()) {
             return refuse("a unit that leaves something, with copies or units that change sides");

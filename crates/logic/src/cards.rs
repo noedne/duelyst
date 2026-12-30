@@ -340,6 +340,17 @@ pub enum Does {
         bloodbound: bool,
     },
 }
+impl Does {
+    /// Whether a unit can die of it at once.
+    pub fn can_kill(&self) -> bool {
+        match self {
+            Does::Buff(buff) | Does::BuffTribe { buff, .. } => buff.hp < 0,
+            Does::Damage(_) | Does::DamageAround(_) | Does::Rotate(_) => true,
+            Does::Kill | Does::Martyr | Does::Consume | Does::Take(_) | Does::SwapStats => true,
+            _ => false,
+        }
+    }
+}
 pub const FLASH: i64 = 2;
 
 /// All of the units that something happens to, without a choice.
@@ -437,6 +448,20 @@ impl Rule {
     pub fn summons(&self) -> Option<(u32, usize)> {
         let times = 1 + self.does().filter(|does| **does == Does::SummonAgain).count();
         self.does().find_map(|does| if let Does::Summon(id) = does { Some((*id, times)) } else { None })
+    }
+    /// Whether nobody is told of the deaths until all of it is done: with a second choice, or with something as it arrives.
+    pub fn holds_back(&self) -> bool {
+        self.is_unit && (self.gambit.is_some() || !self.stages.is_empty()) || self.stages.len() > 1
+    }
+    /// Whether it does that and can kill several on one side.
+    pub fn holds_several_back(&self) -> bool {
+        let several = |stage: &Stage| {
+            stage
+                .does
+                .iter()
+                .any(|does| *does == Does::Exchange || does.can_kill() && (stage.group.is_some() || matches!(does, Does::DamageAround(_))))
+        };
+        self.holds_back() && (matches!(self.gambit, Some(Gambit::DamageNearby(_))) || self.stages.iter().any(several))
     }
     /// Whether it destroys two units, one after the other.
     pub fn kills_twice(&self) -> bool {

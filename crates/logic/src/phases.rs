@@ -205,12 +205,17 @@ pub struct Start<L: Logic> {
     pub before: Option<Before<L>>,
     /// Who has killed whom with the command: the killer first.
     pub kills: Vec<(usize, usize, L::Bool)>,
-    /// Those deaths were held back until a second target was chosen.
+    /// Those deaths were held back until the card had done everything: at most one, or one on each side if `two`.
     pub held: L::Bool,
+    pub two: bool,
+    /// If a General dies of the command itself, nothing comes of any death.
+    pub ends: L::Bool,
     /// How many rounds there can be of effects of the dead before those who watch act.
     pub rounds: usize,
 }
 pub struct End<L: Logic> {
+    /// The game was over before anybody was told of a death.
+    pub over: L::Bool,
     pub alive: Vec<L::Bool>,
     /// At any time, also before.
     pub died: Vec<L::Bool>,
@@ -260,6 +265,7 @@ pub fn play<L: Logic>(l: &mut L, start: Start<L>) -> End<L> {
     let count = start.units.len();
     let zero = l.number(0);
     let end = End {
+        over: l.no(),
         alive: start.units.iter().map(|unit| unit.alive).collect(),
         died: start.units.iter().map(|unit| unit.died).collect(),
         hp: start.units.iter().map(|unit| unit.hp.clone()).collect(),
@@ -267,15 +273,28 @@ pub fn play<L: Logic>(l: &mut L, start: Start<L>) -> End<L> {
         hits: vec![zero.clone(); count],
         damage: vec![zero; count],
     };
-    let (held, rounds) = (start.held, start.rounds);
+    let (held, ends, rounds) = (start.held, start.ends, start.rounds);
     let mut r = Rounds { l, start, end, queue: Vec::new(), coming: Vec::new(), growth: Vec::new() };
     let mut latest = r.end.died.clone();
+    // Then the game is over before anybody is told, if a General has died.
+    let generals = (0..count).filter(|&u| r.start.units[u].general).map(|u| latest[u]).collect();
+    let general = r.l.any(generals);
+    let over = r.l.all(vec![general, ends]);
+    r.end.over = over;
+    let not_yet = r.l.any(vec![held, over]);
+    let goes_on = r.l.not(over);
+    let held = r.l.all(vec![held, goes_on]);
     // What was held back is told in one go: first the death of one of ours, then that of one of theirs. Who that is may not be known.
-    for ours in [true, false] {
+    let passes: &[Option<bool>] = if r.start.two { &[Some(true), Some(false)] } else { &[None] };
+    for &ours in passes {
         let each: Vec<L::Bool> = (0..count)
             .map(|dead| {
                 let mine = r.start.units[dead].mine;
-                let side = if ours { mine } else { r.l.not(mine) };
+                let side = match ours {
+                    Some(true) => mine,
+                    Some(false) => r.l.not(mine),
+                    None => r.l.yes(),
+                };
                 r.l.all(vec![latest[dead], held, side])
             })
             .collect();
@@ -287,7 +306,7 @@ pub fn play<L: Logic>(l: &mut L, start: Start<L>) -> End<L> {
         let there: Vec<L::Bool> = (0..count)
             .map(|u| {
                 let mine = r.start.units[u].mine;
-                let waits = if ours { vec![latest[u], held, r.l.not(mine)] } else { vec![r.l.no()] };
+                let waits = if ours == Some(true) { vec![latest[u], held, r.l.not(mine)] } else { vec![r.l.no()] };
                 let waits = r.l.all(waits);
                 r.l.any(vec![r.end.alive[u], waits])
             })
@@ -295,7 +314,7 @@ pub fn play<L: Logic>(l: &mut L, start: Start<L>) -> End<L> {
         r.was_death(None, one, &there);
     }
     let known = r.queue.len();
-    let later = r.l.not(held);
+    let later = r.l.not(not_yet);
     let mut untold: Vec<L::Bool> = latest.iter().map(|&died| r.l.all(vec![died, later])).collect();
     for dead in r.start.order.clone() {
         r.dies(dead, untold[dead], true);

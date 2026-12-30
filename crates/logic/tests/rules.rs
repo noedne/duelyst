@@ -1222,6 +1222,80 @@ fn new_sirens_on_both_sides_are_refused() {
     assert!(Position::read(&engine, &start).is_err_and(|why| why.contains("something else that comes of it")));
     all_the_same(vec![(position(&[BLOOD_SIREN, TEMPEST], None), SECOND), (position(&[TEMPEST], Some(BLOOD_SIREN)), SECOND)]);
 }
+/// A minion with a target or with something as it arrives, and a spell with a second choice: everybody is told of the death once that is done,
+/// before the unit comes that the dead one leaves, and before its curse.
+#[test]
+fn deaths_that_are_held_back_are_the_same() {
+    const BLOODTEAR_ALCHEMIST: u32 = 11217;
+    const DANCING_BLADES: u32 = 11224;
+    const SOUL_SCYTHE: u32 = 383;
+    const DAEMONIC_LURE: u32 = 20458;
+    const ZEN_RUI: u32 = 11258;
+    const FIRST_ALCHEMIST: u32 = 19052;
+    const FIRST_SHADOWDANCER: u32 = 318;
+    const FIRST_CURSE: u32 = 20070;
+    const GRASP_OF_AGONY: u32 = 20469;
+    const SHADOWDANCER: u32 = 375;
+    const SHADOW_WATCHER: u32 = 368;
+    const PLAIN: u32 = 392;
+    let mut all = Vec::new();
+    for card in [BLOODTEAR_ALCHEMIST, DANCING_BLADES, SOUL_SCYTHE, DAEMONIC_LURE] {
+        for left in [SHADOWDANCER, SHADOW_WATCHER] {
+            let mut puzzle = small2((8, 0, 20), &[card], &[(PLAIN, 2, 3, 2), (PLAIN, 1, 2, 3), (SHADOWDANCER, 1, 0, 0), (SHADOWDANCER, 2, 8, 4)]);
+            for unit in &mut puzzle.position.board[..2] {
+                unit.health = Some(1);
+                unit.dying_wish = Some(left);
+            }
+            all.push((puzzle, SECOND));
+        }
+    }
+    let mut taken = small2((8, 0, 20), &[GRASP_OF_AGONY, ZEN_RUI], &[(BLOODTEAR_ALCHEMIST, 2, 3, 2), (SHADOWDANCER, 2, 3, 3)]);
+    taken.position.board[1].health = Some(1);
+    all.push((taken, SECOND));
+    // The curse of the original game is only for enemies.
+    let mut first = small((8, 0, 20), &[FIRST_CURSE, FIRST_ALCHEMIST], &[(FIRST_ALCHEMIST, 2, 3, 2), (FIRST_SHADOWDANCER, 2, 3, 3)]);
+    first.position.board.iter_mut().for_each(|unit| unit.health = Some(1));
+    all.push((first, FIRST));
+    all_the_same(all);
+}
+/// If the card itself kills a General, the game is over before the Blood Siren that dies with it hurts ours.
+#[test]
+fn the_game_ends_before_deaths_that_are_held_back() {
+    const FROSTBONE_NAGA: u32 = 11207;
+    const BLOOD_SIREN: u32 = 370;
+    const PLAIN: u32 = 392;
+    let mut puzzle = small2((3, 1, 2), &[FROSTBONE_NAGA], &[(BLOOD_SIREN, 2, 3, 3)]);
+    puzzle.position.players[0].health = Some(1);
+    puzzle.position.players[0].at = serde_json::from_value(json!({"x": 1, "y": 1})).unwrap();
+    let mut left = small2((3, 1, 2), &[FROSTBONE_NAGA], &[(PLAIN, 2, 3, 3)]);
+    left.position.board[0].health = Some(1);
+    left.position.board[0].dying_wish = Some(BLOOD_SIREN);
+    all_the_same(vec![(puzzle, SECOND), (left, SECOND)]);
+}
+/// Whoever is left by another can go to the hand, also if that isn't printed on the card of the dead one.
+#[test]
+fn a_unit_that_is_left_goes_to_the_hand() {
+    const ICE_CAGE: u32 = 20160;
+    const PLAIN: u32 = 14;
+    const TIGER: u32 = 10012;
+    let mut puzzle = small((8, 0, 20), &[ICE_CAGE], &[(PLAIN, 1, 2, 2), (PLAIN, 2, 3, 2)]);
+    puzzle.position.board[0].health = Some(1);
+    puzzle.position.board[0].dying_wish = Some(TIGER);
+    all_the_same(vec![(puzzle, FIRST)]);
+}
+/// Frostbone Naga and Firewhirl kill tile by tile, not in the order in which units came to the board.
+#[test]
+fn several_that_die_tile_by_tile_are_refused() {
+    const FROSTBONE_NAGA: u32 = 11207;
+    const FIREWHIRL: u32 = 20557;
+    const BLOOD_SIREN: u32 = 370;
+    for card in [FROSTBONE_NAGA, FIREWHIRL] {
+        let both = small2((8, 2, 2), &[card], &[(BLOOD_SIREN, 2, 3, 3), (BLOOD_SIREN, 1, 3, 2)]);
+        let (engine, start) = set_up(&both, SECOND);
+        assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)), "{card}");
+        all_the_same(vec![(small2((8, 2, 2), &[card], &[(BLOOD_SIREN, 2, 3, 3), (BLOOD_SIREN, 2, 3, 2)]), SECOND)]);
+    }
+}
 /// Two Blood Sirens die at once, and only one of them has changed sides: one heals our General and the other hurts it.
 #[test]
 fn sirens_on_both_sides_after_an_exchange_are_the_same() {

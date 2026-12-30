@@ -259,7 +259,7 @@ fn ours(now: &Now, command: &Order) -> Option<(Vec<Stats<Plain>>, End<Plain>)> {
         around.sort_by_key(|&v| xy(now.at[place[v]]));
         units[u].around = around.into_iter().map(|v| (v, true)).collect();
     }
-    let mut end = play(&mut Plain, Start { units, order, before: None, kills, held, rounds: count + 1 });
+    let mut end = play(&mut Plain, Start { units, order, before: None, kills, held, two: true, ends: held, rounds: count + 1 });
     // Each hit wears an artifact down by one, and Spectral Blade gave 2 attack.
     for u in 0..count {
         end.hits[u] += own_hits[u];
@@ -268,6 +268,103 @@ fn ours(now: &Now, command: &Order) -> Option<(Vec<Stats<Plain>>, End<Plain>)> {
         }
     }
     Some((after, end))
+}
+
+/// Every card that does something, one at a time, among units that react to deaths and have little health:
+/// `phases cards <1|2> <seconds> <seed> <threads> [<card>]`, with the cards of the original game or those of Duelyst II.
+fn compare_cards(game: &str, seconds: u64, seed: u64, threads: u64, wanted: Option<u32>) {
+    use duelyst_logic::compare::random_lines;
+    use duelyst_logic::coverage::Measure;
+    use duelyst_logic::position::Position;
+    use std::time::{Duration, Instant};
+    let second = game == "2";
+    let file = std::fs::read_to_string(if second { "out/duelyst2.json" } else { "out/cards.json" }).unwrap();
+    let mut engine = Engine::from_json(&file).unwrap();
+    use_challenge_rules(&mut engine);
+    let all: serde_json::Value = serde_json::from_str(&file).unwrap();
+    let does_something = |card: &&serde_json::Value| {
+        let is = |key: &str| card[key].as_array().is_some_and(|all| !all.is_empty());
+        is("abilities") || is("effects") || is("gives") || !card["followUp"].is_null()
+    };
+    let cards: Vec<(u32, bool, String)> = all["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(does_something)
+        .map(|card| (card["id"].as_u64().unwrap() as u32, !card["atk"].is_null(), card["name"].to_string()))
+        .filter(|card| wanted.is_none_or(|wanted| wanted == card.0))
+        .collect();
+    let curse = if second { GRASP_OF_AGONY } else { 20070 };
+    let (reacts, plain): (&[u32], u32) = if second { (&[370, 370, 375, 368], 392) } else { (&[318, 318, 311], 10012) };
+    let began = Instant::now();
+    let lane = |lane: u64| {
+        let mut found = BTreeMap::<String, [usize; 3]>::new();
+        let mut wrong = Vec::new();
+        let mut n = seed * 10_000_000 + lane * 100_000;
+        while began.elapsed().as_secs() < seconds {
+            n += 1;
+            let mut random = Random::new(n);
+            let (id, is_unit, name) = &cards[random.below(cards.len())];
+            let mut puzzle = position(&mut random, &[]);
+            let players = &mut puzzle["position"]["players"];
+            if !second {
+                (players[0]["general"], players[1]["general"]) = (json!(1), json!(101));
+            }
+            for player in 0..2 {
+                players[player].as_object_mut().unwrap().remove("artifacts");
+                players[player]["health"] = json!([1, 2, 3, 4, 5, 20][random.below(6)]);
+            }
+            let mut hand = vec![*id];
+            if random.below(3) == 0 {
+                hand.push(curse);
+            }
+            players[0]["hand"] = json!(hand);
+            let board = puzzle["position"]["board"].as_array_mut().unwrap();
+            for unit in board.iter_mut() {
+                unit.as_object_mut().unwrap().remove("buffs");
+                unit["id"] = json!(if random.below(4) == 0 { plain } else { reacts[random.below(reacts.len())] });
+                unit["health"] = json!(1 + random.below(2));
+                if random.below(4) == 0 {
+                    unit["dyingWish"] = json!(reacts[random.below(reacts.len())]);
+                }
+            }
+            if *is_unit && random.below(3) == 0 {
+                board[0]["id"] = json!(id);
+                board[0]["health"] = json!(1);
+            }
+            let Ok(parsed) = serde_json::from_value::<Puzzle>(puzzle.clone()) else { continue };
+            let Ok(start) = engine.create_position(&parsed.position, None) else { continue };
+            let entry = found.entry(format!("{id} {name}")).or_default();
+            if Position::read(&engine, &start).is_err() {
+                entry[2] += 1;
+                continue;
+            }
+            let compare = || random_lines(&engine, &start, n, Duration::from_secs(60), 5, Measure::Nothing);
+            let compared = std::panic::catch_unwind(std::panic::AssertUnwindSafe(compare));
+            match compared.unwrap_or_else(|_| Err("it panicked".to_string())) {
+                Ok(tally) if tally.wrong.is_empty() => entry[0] += 1,
+                Ok(tally) => {
+                    entry[1] += 1;
+                    wrong.push(format!("DIFFERENT {id} {name}\n{puzzle}\n{}", tally.wrong.join("\n")));
+                }
+                Err(why) => wrong.push(format!("ERROR {id} {name}\n{puzzle}\n{why}")),
+            }
+        }
+        (found, wrong)
+    };
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let lanes: Vec<_> = (0..threads).map(|n| scope.spawn(move || lane(n))).collect();
+        lanes.into_iter().map(|lane| lane.join().unwrap()).collect()
+    });
+    let (mut found, mut wrong) = (BTreeMap::<String, [usize; 3]>::new(), Vec::new());
+    for (part, more) in results {
+        part.into_iter().for_each(|(name, counts)| (0..3).for_each(|n| found.entry(name.clone()).or_default()[n] += counts[n]));
+        wrong.extend(more);
+    }
+    wrong.iter().for_each(|wrong| println!("{wrong}\n"));
+    found.iter().for_each(|(name, [same, different, refused])| println!("CARD {name}: {same} the same, {different} different, {refused} refused"));
+    let tried = found.values().filter(|counts| counts[0] + counts[1] > 0).count();
+    println!("RESULT {} positions the same, {} different, {tried} cards tried", found.values().map(|counts| counts[0]).sum::<usize>(), wrong.len());
 }
 
 /// The same positions, as constraints on random lines: `phases model <seconds> <seed> <threads>`,
@@ -398,6 +495,10 @@ fn main() {
     if words[0] == "model" {
         let n = |place: usize| words[place].parse().unwrap();
         return compare_model(n(1), n(2), n(3), words.get(4).map_or("", |word| word));
+    }
+    if words[0] == "cards" {
+        let n = |place: usize| words[place].parse().unwrap();
+        return compare_cards(&words[1], n(2), n(3), n(4), words.get(5).map(|id| id.parse().unwrap()));
     }
     let leaves: &[u32] = if words.get(2).is_some_and(|word| word == "leaves") { &LEFT } else { &[] };
     let args: Vec<u64> = words.iter().take(2).map(|arg| arg.parse().unwrap()).collect();
