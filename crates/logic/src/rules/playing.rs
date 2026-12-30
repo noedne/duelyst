@@ -52,8 +52,8 @@ impl Game<'_> {
         if rule.holds_back() && !rule.holds_several_back() {
             c.held = self.model.or([c.held, play]);
         }
-        if rule.gambit == Some(Gambit::DrawArtifact) {
-            c.fetches = self.model.or([c.fetches, play]);
+        if let Some((goods, count)) = rule.fetches() {
+            c.fetches.push((goods, count, play));
         }
         if rule.gambit == Some(Gambit::RetrieveSpell) {
             for (kind, &last) in s.last.iter().enumerate() {
@@ -181,49 +181,61 @@ impl Game<'_> {
         }
     }
 
-    /// Whoever does something at each spell does it before that has any effect.
+    /// Whether a spell is cast.
+    fn casts(&mut self, step: &Step) -> Lit {
+        let spells = self.position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.is_spell());
+        self.model.or(spells.map(|(_, &play)| play))
+    }
+
+    /// Whoever gets or gives something at each spell does it before that has any effect. Whose spells those are depends on the
+    /// side that it is on by now.
     pub(super) fn watch_spells(&mut self, s: &State, step: &Step, c: &mut Changes) {
         let position = self.position;
         let watches = |unit: &Unit| {
             let t = &unit.traits;
-            if unit.mine {
-                t.tutors != Buff::default() || t.by_spells != Buff::default() || t.leeches > 0
-            } else {
-                t.by_their_spells != Buff::default()
-            }
+            t.tutors != Buff::default() || t.by_spells != Buff::default() || t.by_their_spells != Buff::default()
         };
         if !position.any_unit(watches) {
             return;
         }
-        let spells = position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.is_spell());
-        let casts = self.model.or(spells.map(|(_, &play)| play));
+        let casts = self.casts(step);
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| watches(unit)) {
             let m = &mut self.model;
+            let mut learns = |v: usize, is: Lit, buff: Buff| {
+                c.atk[v] += Sum::from(is) * buff.atk;
+                c.hp[v] += Sum::from(is) * buff.hp;
+                c.learnt[v] += Sum::from(is) * (buff.atk - buff.hp);
+                c.learnt_hp[v] += Sum::from(is) * buff.hp;
+            };
             let sees = m.and([casts, s.live[u], !s.silenced[u]]);
-            let buff = if unit.mine { unit.traits.by_spells } else { unit.traits.by_their_spells };
-            c.atk[u] += Sum::from(sees) * buff.atk;
-            c.hp[u] += Sum::from(sees) * buff.hp;
-            c.learnt[u] += Sum::from(sees) * (buff.atk - buff.hp);
-            if unit.mine && unit.traits.tutors_race.is_some() {
-                let buff = unit.traits.tutors;
-                for (v, _) in position.units.iter().enumerate().filter(|(v, other)| *v != u && other.mine && other.race == unit.traits.tutors_race) {
-                    let learns = m.and([sees, s.live[v]]);
-                    c.atk[v] += Sum::from(learns) * buff.atk;
-                    c.hp[v] += Sum::from(learns) * buff.hp;
-                    c.learnt[v] += Sum::from(learns) * (buff.atk - buff.hp);
+            let (ours, theirs) = (m.and([sees, s.mine[u]]), m.and([sees, !s.mine[u]]));
+            learns(u, ours, unit.traits.by_spells);
+            learns(u, theirs, unit.traits.by_their_spells);
+            if unit.traits.tutors_race.is_some() {
+                for v in (0..position.units.len()).filter(|&v| v != u && position.units[v].race == unit.traits.tutors_race) {
+                    let is = m.and([ours, s.live[v], s.mine[v]]);
+                    learns(v, is, unit.traits.tutors);
                 }
             }
-            if unit.mine && unit.traits.leeches > 0 {
-                let hurts = harmless(m, s, c, u);
-                // What a spell gives is there first, but not the damage that it does.
-                let spared = m.or(c.immune[position.enemy].iter().copied());
-                let hurts = m.and([sees, !hurts, !spared]);
-                c.damage[position.enemy] += Sum::from(hurts) * unit.traits.leeches;
-                let general = position.general;
-                let lost = s.max_hp[general].clone() - s.hp[general].clone() - c.healing[general].clone();
-                let healed = m.min(&[lost, unit.traits.leeches.into()]);
-                c.healing[general] += m.when(sees, &healed);
-            }
+        }
+    }
+
+    /// Damage and healing for each spell, also before that has any effect. No such unit changes sides: see Position::check_mixtures().
+    pub(super) fn leech(&mut self, s: &State, step: &Step, c: &mut Changes) {
+        let position = self.position;
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.leeches > 0) {
+            let casts = self.casts(step);
+            let m = &mut self.model;
+            let sees = m.and([casts, s.live[u], !s.silenced[u]]);
+            let hurts = harmless(m, s, c, u);
+            // What a spell gives is there first, but not the damage that it does.
+            let spared = m.or(c.immune[position.enemy].iter().copied());
+            let hurts = m.and([sees, !hurts, !spared]);
+            c.damage[position.enemy] += Sum::from(hurts) * unit.traits.leeches;
+            let general = position.general;
+            let lost = s.max_hp[general].clone() - s.hp[general].clone() - c.healing[general].clone();
+            let healed = m.min(&[lost, unit.traits.leeches.into()]);
+            c.healing[general] += m.when(sees, &healed);
         }
     }
 
@@ -482,7 +494,7 @@ impl Game<'_> {
                     unreachable!("two cards that turn the board are refused with the position")
                 }
             }
-            &Pick::Unit { side, generals, race, only, near, weakest, most_atk, ranged, side_of_source, into_front } => {
+            &Pick::Unit { side, generals, race, only, near, weakest, most_atk, ranged, side_of_source, other, damaged, into_front } => {
                 let mut joined = seen.joined.clone();
                 // Without luck the unit that comes by chance is never chosen, but it may be one that could be. So if nobody else
                 // can be chosen, or it may be the weakest, the card isn't played.
@@ -514,7 +526,14 @@ impl Game<'_> {
                             Some(most) if there != FALSE => !self.model.is_at_least(&seen.atk[u], most + 1),
                             _ => TRUE,
                         };
-                        self.model.and(again.into_iter().chain([play, there, near, shoots, is_weak]))
+                        let is_hurt = match damaged {
+                            Some(wanted) if there != FALSE => {
+                                let hurt = self.model.is_at_least(&(s.max_hp[u].clone() - s.hp[u].clone()), 1);
+                                if wanted { hurt } else { !hurt }
+                            }
+                            _ => TRUE,
+                        };
+                        self.model.and(again.into_iter().chain([play, there, near, shoots, is_weak, is_hurt]))
                     })
                     .collect();
                 let m = &mut self.model;
@@ -536,17 +555,17 @@ impl Game<'_> {
                     }
                 }
                 // The first choice of a spell and the second of a pair have to be made, others only if they can be.
-                let is_needed = place == 0 && !is_unit || side_of_source;
+                let is_needed = place == 0 && !is_unit || side_of_source || other;
                 let any = if is_needed { play } else { m.or(can.iter().copied()) };
                 m.exactly_one(picked.iter().copied().chain([!any]));
-                if side_of_source {
+                if side_of_source || other {
                     for a in 0..picked.len() {
                         for b in 0..picked.len() {
-                            if a < b {
+                            if a >= b {
+                                m.any([!before[0][a], !picked[b]]); // the other way around is the same
+                            } else if side_of_source {
                                 m.implies(&[before[0][a], picked[b], s.mine[a]], [s.mine[b]]);
                                 m.implies(&[before[0][a], picked[b], s.mine[b]], [s.mine[a]]);
-                            } else {
-                                m.any([!before[0][a], !picked[b]]); // the other way around is the same
                             }
                         }
                     }
@@ -689,7 +708,12 @@ impl Game<'_> {
             Does::Ready => targets.iter().for_each(|&(u, is)| c.ready[u].push(is)),
             Does::Curse(_) => targets.iter().for_each(|&(u, is)| c.cursed[u].push(is)),
             Does::Kill | Does::Consume => targets.iter().for_each(|&(u, is)| c.killed[u].push(is)),
-            Does::AddHealthToAttack => targets.iter().for_each(|&(u, is)| c.atk[u] += self.model.when(is, &s.hp[u])),
+            Does::AddHealthToAttack => {
+                for (u, is) in targets {
+                    let now = s.hp[u].clone() + c.learnt_hp[u].clone();
+                    c.atk[u] += self.model.when(is, &now);
+                }
+            }
             Does::Martyr => {
                 for general in [position.general, position.enemy] {
                     let m = &mut self.model;
@@ -757,6 +781,7 @@ impl Game<'_> {
                     c.damage[v] += Sum::from(hurt) * amount;
                 }
             }
+            Does::Convert => targets.iter().for_each(|&(u, is)| c.sides[u].push(is)),
             Does::Exchange => {
                 let mut joined = seen.joined.clone();
                 for &(u, is) in &targets {
@@ -865,7 +890,7 @@ impl Game<'_> {
             }
             Does::Summon(_) | Does::SummonAgain => {} // see summon()
             Does::Flash | Does::Thrift { .. } => {}   // see flash() and thrift()
-            Does::PutInHand(_) | Does::Draw(_) | Does::StealHand | Does::HealOurGeneral(_) => {} // counted in play()
+            Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::StealHand | Does::HealOurGeneral(_) => {} // counted in play()
         }
     }
 }

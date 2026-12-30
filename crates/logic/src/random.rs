@@ -56,6 +56,8 @@ fn is_busy(engine: &Engine, id: u32) -> bool {
                 | Does::Flash
                 | Does::Thrift { .. }
                 | Does::Exchange
+                | Does::Convert
+                | Does::Fetch(..)
                 | Does::Transform(_)
                 | Does::Take(_)
                 | Does::StealHand
@@ -265,7 +267,8 @@ impl Accepted {
             if random.below(2) == 0 {
                 tiles.insert(home);
             }
-            board.extend(tiles.into_iter().map(|tile| unit(id, 1, tile)));
+            // The enemy's is only there to be aimed at.
+            board.extend(tiles.into_iter().map(|tile| unit(id, if random.below(6) == 0 { 2 } else { 1 }, tile)));
         }
         let mut hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
         for &id in hand.iter().filter_map(|id| self.aims.get(id)) {

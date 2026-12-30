@@ -2417,3 +2417,200 @@ fn what_happens_before_a_death_is_refused() {
         assert!(!refused(card, &board[1..]));
     }
 }
+/// Healing by a card makes Lightchasers grow on both sides, each time and only once all else is done. So the damage of the same card
+/// can kill them first.
+#[test]
+fn growing_by_healing_is_the_same() {
+    const LIGHTCHASER: u32 = 15;
+    const HEALING_MYSTIC: u32 = 10981;
+    const SUNDROP_ELIXIR: u32 = 20043;
+    const HOLY_IMMOLATION: u32 = 20067;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const CIRCLE_OF_LIFE: u32 = 20413;
+    const LIGHTCHASER2: u32 = 68;
+    let board = [(LIGHTCHASER, 1, 2, 2), (LIGHTCHASER, 2, 3, 2), (LIGHTCHASER, 2, 3, 3), (10204, 2, 2, 3)];
+    let first = small((3, 1, 8), &[SUNDROP_ELIXIR, HOLY_IMMOLATION, HEALING_MYSTIC, EPHEMERAL_SHROUD], &board);
+    let silenced = small((8, 4, 8), &[EPHEMERAL_SHROUD, SUNDROP_ELIXIR, HEALING_MYSTIC], &[(LIGHTCHASER, 1, 2, 2), (LIGHTCHASER, 2, 3, 2)]);
+    let board = [(LIGHTCHASER2, 1, 2, 2), (LIGHTCHASER2, 2, 3, 2), (TIGER2, 2, 3, 3)];
+    let second = small2((3, 1, 8), &[CIRCLE_OF_LIFE, 20404], &board);
+    all_the_same(vec![(first, FIRST), (silenced, FIRST), (second, SECOND)]);
+}
+/// A golem or an artifact from the hand is cheaper, once a turn or always, whatever else is played.
+#[test]
+fn cheaper_golems_and_artifacts_are_the_same() {
+    const METALLURGIST: u32 = 19038;
+    const ARTIFICER: u32 = 11124;
+    const BLOODSHARD_GOLEM: u32 = 10205;
+    const INDOMITABLE_WILL: u32 = 30001;
+    const SUNDROP_ELIXIR: u32 = 20043;
+    const METALLURGIST2: u32 = 11204;
+    let hand = [BLOODSHARD_GOLEM, 19048, INDOMITABLE_WILL, SUNDROP_ELIXIR, METALLURGIST];
+    let first = small((8, 4, 20), &hand, &[(METALLURGIST, 1, 2, 2), (ARTIFICER, 1, 2, 3), (METALLURGIST, 2, 4, 2)]);
+    let mut poor =
+        small2((8, 4, 20), &[11173, 11213, 11172, TIGER2], &[(METALLURGIST2, 1, 2, 2), (METALLURGIST2, 1, 2, 3), (METALLURGIST2, 2, 4, 2)]);
+    poor.position.players[0].mana = 5;
+    all_the_same(vec![(first, FIRST), (poor, SECOND)]);
+}
+/// Two always make small golems free, so there are steps for all of them however little mana there is.
+#[test]
+fn there_are_steps_for_free_golems() {
+    let steps = |mana: i32| {
+        let mut puzzle = small2((8, 4, 20), &[11213; 4], &[(11204, 1, 2, 2), (11204, 1, 2, 3)]);
+        puzzle.position.players[0].mana = mana;
+        let (engine, start) = set_up(&puzzle, SECOND);
+        Position::read(&engine, &start).unwrap().most_steps()
+    };
+    assert_eq!(steps(2), steps(9));
+}
+/// The original's Juxtaposition takes any two, also one from each side.
+#[test]
+fn two_of_any_side_that_swap_are_the_same() {
+    const JUXTAPOSITION: u32 = 20129;
+    const MANA_TILE: u32 = 40001;
+    let board = [(10204, 1, 2, 2), (10205, 2, 4, 2), (19048, 2, 4, 3), (MANA_TILE, 0, 3, 2)];
+    all_the_same(vec![
+        (small((5, 2, 8), &[JUXTAPOSITION, JUXTAPOSITION], &board), FIRST),
+        (small((5, 2, 8), &[JUXTAPOSITION, 19048], &board[..1]), FIRST), // nobody to swap with at first
+    ]);
+}
+/// If the second can't be chosen the card can't be played, and otherwise only with others.
+#[test]
+fn two_to_choose_with_one_that_cant_be_is_the_same() {
+    const SAND_HOWLER: u32 = 210; // not by spells of the other side
+    const WHISTLING_BLADE: u32 = 11202; // not by any
+    const SECOND_JUXTAPOSITION: u32 = 20434;
+    let first = |board: &[(u32, u8, i32, i32)]| (small((8, 4, 20), &[20129, 10205], board), FIRST);
+    let second = |board: &[(u32, u8, i32, i32)]| (small2((8, 4, 20), &[SECOND_JUXTAPOSITION, TIGER2], board), SECOND);
+    all_the_same(vec![
+        first(&[(SAND_HOWLER, 2, 4, 2), (10204, 2, 5, 3)]),
+        first(&[(SAND_HOWLER, 1, 4, 2), (10204, 2, 5, 3)]),
+        second(&[(WHISTLING_BLADE, 2, 4, 2), (TIGER2, 2, 5, 3)]),
+        second(&[(WHISTLING_BLADE, 1, 4, 2), (TIGER2, 1, 5, 3), (TIGER2, 1, 3, 3)]),
+    ]);
+}
+/// Some of a kind come from anywhere in the deck, by chance which, and what is drawn after that is what is left.
+#[test]
+fn cards_of_a_kind_from_the_deck_are_the_same() {
+    const CRYOGENESIS: u32 = 20165;
+    const HEAVENS_ECLIPSE: u32 = 20155;
+    let vespyrs: Vec<u32> = {
+        let game: serde_json::Value = serde_json::from_str(&read(FIRST)).unwrap();
+        let fits = |card: &&serde_json::Value| card["race"] == 5 && card["cost"].as_i64().is_some_and(|cost| cost < 4);
+        let ids: Vec<u32> = game["cards"].as_array().unwrap().iter().filter(fits).map(|card| card["id"].as_u64().unwrap() as u32).collect();
+        let is_known = |id: &u32| {
+            let (engine, start) = set_up(&small((8, 4, 20), &[*id], &[]), FIRST);
+            Position::read(&engine, &start).is_ok()
+        };
+        ids.into_iter().filter(is_known).take(2).collect()
+    };
+    assert_eq!(vespyrs.len(), 2);
+    let with_deck = |hand: &[u32], deck: &[u32]| {
+        let puzzle = json!({"name": "small", "position": {"players": [
+            {"general": 1, "at": {"x": 1, "y": 2}, "health": 20, "maxHealth": 25, "mana": 9, "hand": hand, "deck": deck},
+            {"general": 101, "at": {"x": 8, "y": 4}, "health": 20, "maxHealth": 25, "mana": 3},
+        ], "board": [{"id": 10204, "player": 2, "at": {"x": 4, "y": 2}}]}});
+        serde_json::from_value::<Puzzle>(puzzle).unwrap()
+    };
+    let (a, b) = (vespyrs[0], vespyrs[1]);
+    all_the_same(vec![
+        (with_deck(&[CRYOGENESIS, CRYOGENESIS], &[a, 10205, b]), FIRST),
+        (with_deck(&[HEAVENS_ECLIPSE], &[20043, 20044, 10205, 20081, 20043]), FIRST),
+        (with_deck(&[HEAVENS_ECLIPSE], &[20043, 10205]), FIRST), // fewer than it wants
+    ]);
+}
+/// Only those that have lost health, or only those that haven't.
+#[test]
+fn choosing_by_lost_health_is_the_same() {
+    const AMPLIFICATION: u32 = 20119;
+    const PUNISH: u32 = 20243;
+    const INVINCIBLE: u32 = 20325;
+    const TEMPEST: u32 = 20044;
+    let board = [(10204, 1, 2, 2), (10205, 1, 2, 3), (10204, 2, 3, 2), (19048, 2, 3, 3)];
+    all_the_same(vec![(small((8, 4, 20), &[AMPLIFICATION, PUNISH, INVINCIBLE, TEMPEST], &board), FIRST)]);
+}
+/// An enemy that is taken works for us from then on: it makes our spells cheaper, and hears of ours instead of theirs.
+#[test]
+fn taking_control_is_the_same() {
+    const ENSLAVE: u32 = 20028;
+    const ZENRUI: u32 = 10994;
+    const MANAFORGER: u32 = 10302;
+    const CHAKRI_AVATAR: u32 = 115;
+    const OWLBEAST_SAGE: u32 = 10305;
+    const PHOENIX_FIRE: u32 = 20081;
+    const RITUAL_OF_THE_WIND: u32 = 20150;
+    const TEMPEST: u32 = 20044;
+    let board = [(MANAFORGER, 2, 2, 2), (CHAKRI_AVATAR, 2, 2, 3), (OWLBEAST_SAGE, 2, 3, 2), (10205, 1, 1, 3)];
+    let with_mana = |hand: &[u32]| {
+        let mut puzzle = small((8, 4, 20), hand, &board);
+        puzzle.position.players[0].mana = 9;
+        puzzle
+    };
+    all_the_same(vec![
+        (with_mana(&[ENSLAVE, PHOENIX_FIRE, TEMPEST]), FIRST),
+        (with_mana(&[ZENRUI, PHOENIX_FIRE, RITUAL_OF_THE_WIND, TEMPEST]), FIRST),
+    ]);
+}
+/// Each new minion of ours is stronger and provokes after Lady Locke, but not she herself, and more so after two of them.
+#[test]
+fn something_for_each_new_minion_is_the_same() {
+    const LADY_LOCKE: u32 = 10987;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const HEALING_MYSTIC: u32 = 10981;
+    let board = [(10205, 1, 2, 2), (10204, 2, 4, 2)];
+    let mut two = small((8, 4, 20), &[LADY_LOCKE, LADY_LOCKE, 19048], &board);
+    two.position.players[0].mana = 9;
+    all_the_same(vec![(two, FIRST), (small((8, 4, 20), &[LADY_LOCKE, EPHEMERAL_SHROUD, HEALING_MYSTIC], &board), FIRST)]);
+}
+/// Owlbeast Sage and Kindling give something to their tribe and to themselves, and Divine Bond already counts that health.
+#[test]
+fn something_for_a_tribe_and_itself_is_the_same() {
+    const OWLBEAST_SAGE: u32 = 10305;
+    const KINDLING: u32 = 136;
+    const DIVINE_BOND: u32 = 20068;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const SUNDROP_ELIXIR: u32 = 20043;
+    let board = [(OWLBEAST_SAGE, 1, 2, 2), (KINDLING, 1, 2, 3), (10205, 1, 1, 3), (KINDLING, 2, 4, 2)];
+    all_the_same(vec![(small((8, 4, 20), &[DIVINE_BOND, SUNDROP_ELIXIR, EPHEMERAL_SHROUD], &board), FIRST)]);
+}
+/// The enemy's creep does nothing in our turn, but something can be aimed at it.
+#[test]
+fn creep_of_the_enemy_is_the_same() {
+    const SHADOW_CREEP: u32 = 40004;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const CHROMATIC_COLD: u32 = 20134; // only where something is
+    let board = [(SHADOW_CREEP, 2, 3, 2), (SHADOW_CREEP, 2, 2, 3), (SHADOW_CREEP, 1, 4, 2), (10205, 1, 2, 2), (10204, 2, 4, 2)];
+    all_the_same(vec![(small((8, 4, 20), &[EPHEMERAL_SHROUD, CHROMATIC_COLD], &board), FIRST)]);
+}
+/// With three spells for Heaven's Eclipse the one that wins always comes, with four only by chance.
+#[test]
+fn a_win_doesnt_depend_on_which_card_comes() {
+    if is_missing() {
+        return;
+    }
+    const HEAVENS_ECLIPSE: u32 = 20155;
+    const PHOENIX_FIRE: u32 = 20081;
+    const SUNDROP_ELIXIR: u32 = 20043;
+    let wins = |spells: usize, luck: Luck| {
+        let mut deck = vec![SUNDROP_ELIXIR; spells - 1];
+        deck.push(PHOENIX_FIRE);
+        let puzzle = json!({"name": "small", "position": {"players": [
+            {"general": 1, "at": {"x": 1, "y": 2}, "health": 20, "maxHealth": 25, "mana": 9, "hand": [HEAVENS_ECLIPSE], "deck": deck},
+            {"general": 101, "at": {"x": 8, "y": 4}, "health": 3, "maxHealth": 25, "mana": 3},
+        ], "board": []}});
+        answer(&serde_json::from_value(puzzle).unwrap(), FIRST, 0, luck).0 == Status::Solved
+    };
+    assert!(wins(3, Luck::None));
+    assert!(!wins(4, Luck::None));
+    assert!(wins(4, Luck::Chosen));
+}
+/// Puzzles that need the rules of several of these cards at once.
+#[test]
+fn puzzles_with_healing_swaps_and_creep_are_won() {
+    if is_missing() {
+        return;
+    }
+    for name in ["MediumSonghaiChallenge1", "BeginnerVetruvianChallenge3", "AdvancedLyonarChallenge1"] {
+        let puzzle = known("parity/unsolved-puzzles.json", name);
+        assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true), "{name}");
+    }
+}
