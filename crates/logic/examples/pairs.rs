@@ -399,7 +399,10 @@ fn idles(
             if Position::read(engine, &states[n]).is_err() {
                 break;
             }
-            let (Ok(ours), Ok(mut theirs)) = (orders(engine, &states[n], false), orders(engine, &plain, false)) else { break };
+            let (Ok(ours), Ok(mut theirs)) = (orders(engine, &states[n], false), orders(engine, &plain, false)) else {
+                count.unread += 1;
+                break;
+            };
             let names = |all: Vec<&Order>| -> BTreeSet<String> { all.into_iter().map(plainly).collect() };
             let (with, without) = (names(ours.keys().collect()), names(theirs.keys().collect()));
             if with != without {
@@ -412,8 +415,9 @@ fn idles(
             }
             let same = theirs.keys().find(|other| plainly(other) == plainly(order)).cloned();
             let next = theirs.remove(&same.expect("the same orders")).expect("it is there");
-            let without = changes(engine, &plain, &next)?;
-            if without != does[n] {
+            // Nothing if that can't be read, which is a difference too.
+            let without = changes(engine, &plain, &next);
+            if without.as_ref() != Some(&does[n]) {
                 let Some(why) = mistake(engine, &line[..=n], &states[..=n + 1]) else {
                     count.unread += 1;
                     break;
@@ -485,7 +489,9 @@ fn main() {
                 let (a, b) = pair;
                 // Both of them can be such cards.
                 for (one, other) in [(a, b), (b, a)].into_iter().filter(|(one, _)| idle.contains(one)) {
-                    if let Some((puzzle, why)) = idles(engine, &mut random, cards, (one, other), generals, count) {
+                    let found = catch_unwind(AssertUnwindSafe(|| idles(engine, &mut random, cards, (one, other), generals, count)));
+                    let crash = || Some((json!({"seed": seed * 1_000_000_000 + n as u64}), "it crashed before the comparison".into()));
+                    if let Some((puzzle, why)) = found.unwrap_or_else(|_| crash()) {
                         count.wrong += 1;
                         wrong.push((pair, puzzle, format!("{} isn't idle: {why}", cards.all[one].name)));
                     }
