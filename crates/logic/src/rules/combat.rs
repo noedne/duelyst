@@ -513,6 +513,12 @@ impl Game<'_> {
             let lost = m.min(&[blow.dealt[v].clone(), s.hp[v].clone()]);
             back_atk[v] = seen.atk[v].clone() - m.when(s.bonded[v], &lost);
         }
+        // What it gains by the blow is there already. Whoever has no attack doesn't strike back at all.
+        for v in (0..units).filter(|&v| traits(v).by_hits > 0 && answers[v] != FALSE) {
+            let strikes = m.is_at_least(&seen.atk[v], 1);
+            let gains = m.and([blow.hurts[v], strikes, !s.silenced[v]]);
+            back_atk[v] += Sum::from(gains) * traits(v).by_hits;
+        }
         c.enemy_answers = answers[position.enemy];
         let mut answer = Sum::default();
         let mut strikes = vec![Sum::default(); units];
@@ -520,7 +526,7 @@ impl Game<'_> {
             // Only the chosen target does, so one number is enough.
             let masks: i64 = position.theirs.iter().map(|worn| worn.gives.backstab).sum();
             let most = (0..units).filter(|&v| answers[v] != FALSE).map(|v| {
-                m.range(&seen.atk[v]).1 * (1 + i64::from(traits(v).double_to_minions))
+                (m.range(&seen.atk[v]).1 + traits(v).by_hits) * (1 + i64::from(traits(v).double_to_minions))
                     + traits(v).backstab
                     + if v == position.enemy { masks } else { 0 }
             });
@@ -550,7 +556,7 @@ impl Game<'_> {
             }
             answer = m.named(answer);
             let attacks = step.attacks[position.general];
-            if attacks != FALSE && !position.worn.is_empty() {
+            if attacks != FALSE && (!position.worn.is_empty() || position.any_unit(|unit| unit.mine && unit.traits.avenges())) {
                 let hurts = (0..units).map(|v| m.is_at_least(&strikes[v], 1)).collect();
                 c.strikes = Some((attacks, hurts));
             }
