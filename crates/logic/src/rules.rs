@@ -340,8 +340,7 @@ impl<'a> Game<'a> {
                 .map(|u| {
                     maybe(
                         m,
-                        !self.position.units[u].traits.wall
-                            && !self.position.units[u].traits.rooted
+                        !self.position.units[u].traits.stays()
                             && s.mine[u] != FALSE
                             && (s.moved[u] != TRUE || s.again[u] != FALSE)
                             && s.attacked[u] != TRUE,
@@ -530,6 +529,9 @@ impl<'a> Game<'a> {
                 seen.atk[self.position.general] += Sum::from(m.or(each)) * worn.gives.backed;
             }
         }
+        for u in (0..units).filter(|&u| self.position.units[u].traits.still) {
+            seen.atk[u] = 0.into();
+        }
         seen
     }
 
@@ -629,6 +631,9 @@ impl<'a> Game<'a> {
         let m = &mut self.model;
         let flies: Vec<Lit> = step.moves.iter().zip(&s.flying).map(|(&moves, &flying)| m.and([moves, flying])).collect();
         let flies = m.or(flies);
+        let slow: Vec<Lit> =
+            (0..step.moves.len()).filter(|&u| self.position.units[u].traits.slow).map(|u| m.and([step.moves[u], !s.silenced[u], !flies])).collect();
+        let slow = m.or(slow);
         for p in (0..TILES).filter(|&p| from[p] != FALSE) {
             m.implies(&[from[p]], (0..TILES).filter(|&q| (1..=2).contains(&distance(p, q))).map(|q| step.to[q]).chain([flies]));
             for q in 0..TILES {
@@ -636,6 +641,7 @@ impl<'a> Game<'a> {
                     m.implies(&[from[p]], [!provokers[q]]);
                 }
                 if distance(p, q) == 2 {
+                    m.any([!from[p], !step.to[q], !slow]);
                     let between = (0..TILES).filter(|&r| distance(p, r) == 1 && distance(r, q) == 1);
                     m.implies(&[from[p], step.to[q]], between.map(|r| !seen.foe_at[r]).chain([flies]));
                 }
@@ -654,7 +660,7 @@ impl<'a> Game<'a> {
         if leads == FALSE {
             return;
         }
-        for u in (0..s.on.len()).filter(|&u| u != general && !self.position.units[u].traits.wall && !self.position.units[u].traits.rooted) {
+        for u in (0..s.on.len()).filter(|&u| u != general && !self.position.units[u].traits.stays()) {
             let mut each = Vec::new();
             for (p, q) in (0..TILES).filter_map(|p| beside(p, -1).map(|q| (p, q))) {
                 // None of our units provokes: see Position::check_mixtures().

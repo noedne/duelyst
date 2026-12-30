@@ -13,6 +13,11 @@ const COLUMNS: i32 = 9;
 pub type Known<X> = Result<X, String>;
 
 /// The engine keeps count of attack below 0, where the model can't. Without health a unit dies.
+/// One tile less to go, for the unit itself.
+fn is_slower(spec: &ModifierSpec) -> bool {
+    let is_plain = spec.aura.is_none() && spec.gives.is_empty() && spec.fixed.is_empty() && spec.absolute.is_empty() && spec.rebased.is_empty();
+    is_plain && Stat::ALL.into_iter().all(|stat| spec.buff_of(stat).unwrap_or(0) == if stat == Stat::Speed { -1 } else { 0 })
+}
 fn is_not_negative(spec: &ModifierSpec) -> Known<()> {
     let is_less = spec.buff_of(Stat::Atk).is_some_and(|by| by < 0);
     if is_less { Err(format!("{:?} that takes attack away", spec.ty)) } else { Ok(()) }
@@ -184,6 +189,18 @@ pub struct Traits {
     pub burns: i64,
     /// Units of this tribe on its side provoke as well.
     pub emboldens: Option<u32>,
+    /// A structure: it can't move, and its attack is 0 whatever it is given. Silence doesn't change that.
+    pub still: bool,
+    /// It goes only one tile.
+    pub slow: bool,
+    /// Whom it can choose to attack.
+    pub aims: Aims,
+    /// Nobody can choose to attack it, or only while it is hurt.
+    pub hides: Option<Hides>,
+    /// Damage to the other General for each minion that it damages.
+    pub pierces: i64,
+    /// Its General is healed by as much damage as it does.
+    pub drains: bool,
     /// Double damage to minions that silence doesn't take away.
     pub doubles: bool,
     /// It does no damage to Generals. Silence doesn't take that away either.
@@ -218,6 +235,19 @@ pub struct Traits {
     /// It can't move or attack, but strikes back.
     pub stunned: bool,
     pub silenced: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Aims {
+    #[default]
+    Anyone,
+    Minions,
+    Generals,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hides {
+    Always,
+    WhileUnhurt,
 }
 
 /// What happens when a minion is played from the hand, besides its follow-up.
@@ -767,6 +797,14 @@ fn draws_by_zeal(spec: &ModifierSpec) -> bool {
 }
 
 impl Traits {
+    /// It can never move.
+    pub fn stays(&self) -> bool {
+        self.wall || self.rooted || self.still
+    }
+    /// Its attack also hurts the other General when it hits a minion.
+    pub fn spills(&self) -> bool {
+        self.trample || self.pierces > 0
+    }
     pub fn forges_for_minions(&self) -> bool {
         (self.forges || self.forges_times > 0) && matches!(self.forges_for, Goods::Minions(_))
     }
@@ -883,13 +921,25 @@ impl Traits {
             T::ModifierRangedProvoke => self.lures = true,
             T::ModifierSilence => self.silenced = true,
             T::ModifierWall => self.wall = true,
+            T::ModifierPortal => self.still = true,
+            T::ModifierCannotAttackGeneral if self.aims == Aims::Anyone => self.aims = Aims::Minions,
+            T::ModifierCanOnlyAttackGeneral if self.aims == Aims::Anyone => self.aims = Aims::Generals,
+            T::ModifierImmuneToAttacks if self.hides.is_none() => self.hides = Some(Hides::Always),
+            T::ModifierImmuneToAttackIfNotDamaged if self.hides.is_none() => self.hides = Some(Hides::WhileUnhurt),
+            T::ModifierDamageGeneralOnAttack => self.pierces += amount,
+            T::ModifierDealDamageWatchHealMyGeneralDynamic if !self.drains => self.drains = true,
+            T::Modifier if !self.slow && is_slower(spec) => {
+                self.slow = true;
+                return Ok(());
+            }
             T::ModifierDeathWatchSpawnEntity => self.moons = true,
             T::ModifierDyingWishTeleportGeneral => self.teleports = true,
             T::ModifierStunWhenAttacked => self.chills = Some(Chills::Attackers),
             T::ModifierStunWhenDamaged => self.chills = Some(Chills::WhoeverHurtsIt),
             T::ModifierStunned | T::ModifierStunnedVanar => self.stunned = true,
-            // Why a wall can't move. `Position::read` checks that nothing else has it.
+            // Why a wall or a structure can't move, and why that has no attack. `Position::read` checks that nothing else has it.
             T::Modifier if spec.fixed == [Stat::Speed] && buff.get(Stat::Speed) == Some(0) => return Ok(()),
+            T::Modifier if spec.fixed == [Stat::Atk] && buff.get(Stat::Atk) == Some(0) => return Ok(()),
             T::Modifier if self.rallies == 0 && rallied(spec).is_some() => {
                 (self.rallies, self.rallies_race, self.rallies_generals) = rallied(spec).expect("just seen");
             }

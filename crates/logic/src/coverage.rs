@@ -70,7 +70,7 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
             }
         )*};
     }
-    traits!(provoke ranged frenzy blast flying bonded unafraid immune trample joined backstab double_to_minions zeal by_attacking
+    traits!(still slow aims hides pierces drains provoke ranged frenzy blast flying bonded unafraid immune trample joined backstab double_to_minions zeal by_attacking
         by_deaths growth by_summons by_spells by_their_spells leeches hushes lures thrift infiltrates infiltrates_twice returns mourns forges forges_times tutors rush celerity deadly scholar curse wills sirens laments burns teleports rallies moons emboldens doubles harmless leaves leaves_unit by_heals blessed aloof closed warded cheapens spurs parts wall chills stunned);
     macro_rules! artifacts {
         ($($name:ident)*) => {$(
