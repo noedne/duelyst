@@ -2914,6 +2914,15 @@ fn what_waits_for_a_replace_is_the_same() {
     assert!(could_replace(&[AUGURY], &[DEZARK], &[]));
     assert!(could_replace(&[AETHERMASTER, MINDWARPER], &[], &[DEZARK]));
     assert!(!could_replace(&[AETHERMASTER], &[], &[]));
+    // Both decks are empty, but a card can come to the enemy's.
+    const STAFF_OF_YKIR: u32 = 30107;
+    const DOUBLE_AGENT: u32 = 11298;
+    let mindwarper = small2((7, 2, 20), &[], &[(MINDWARPER, 1, 2, 2)]);
+    let agent = small2((7, 2, 20), &[], &[(MINDWARPER, 1, 2, 2), (DOUBLE_AGENT, 1, 3, 2)]);
+    for (puzzle, can) in [(mindwarper.clone(), false), (with_theirs(mindwarper, STAFF_OF_YKIR), true), (agent, true)] {
+        let (engine, start) = set_up(&puzzle, SECOND);
+        assert_eq!(Position::read(&engine, &start).unwrap().could_replace, can);
+    }
 }
 /// Crystals only bring mana from the next turn on, and what makes the enemy's cards dearer is nothing to us. If ours are, it is refused.
 #[test]
