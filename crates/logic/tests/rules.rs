@@ -2142,6 +2142,38 @@ fn a_unit_with_two_ways_to_attack_is_the_same() {
     };
     all_the_same(pairs.map(puzzle).to_vec());
 }
+/// Trample and Blast can both reach the enemy General, and each wears its artifact down. Without Blast it is one or the other.
+#[test]
+fn trample_with_blast_against_an_artifact_is_refused() {
+    const WAR_TALON: u32 = 11282;
+    const SYZYGY: u32 = 20441; // gives Blast
+    const SPECTRAL_BLADE: u32 = 30112;
+    const WRAITHLING: u32 = 372;
+    let puzzle = |hand: &[u32]| {
+        let mut puzzle = small2((5, 2, 20), hand, &[(WAR_TALON, 1, 3, 2), (WRAITHLING, 2, 4, 2)]);
+        puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": SPECTRAL_BLADE, "durability": 3}])).unwrap();
+        puzzle
+    };
+    let (engine, start) = set_up(&puzzle(&[SYZYGY]), SECOND);
+    assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
+    same_as_the_engine(&puzzle(&[]), SECOND);
+}
+/// Several strike back at a Blast, and the enemy General only heals if its blow is the one that kills.
+#[test]
+fn healing_for_a_kill_by_one_of_several_is_refused() {
+    const PYROMANCER: u32 = 270; // Blast
+    const PIERCING_MANTIS: u32 = 11206; // Frenzy: only its target strikes back
+    const SPECTRAL_BLADE: u32 = 30112;
+    const SQUIRE: u32 = 61;
+    let puzzle = |unit: u32| {
+        let mut puzzle = small2((4, 2, 9), &[], &[(unit, 1, 3, 2), (SQUIRE, 2, 5, 2), (SQUIRE, 2, 3, 3)]);
+        puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": SPECTRAL_BLADE, "durability": 2}])).unwrap();
+        puzzle
+    };
+    let (engine, start) = set_up(&puzzle(PYROMANCER), SECOND);
+    assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
+    same_as_the_engine(&puzzle(PIERCING_MANTIS), SECOND);
+}
 /// The same with cards that there are.
 #[test]
 fn two_ways_to_attack_with_cards_are_the_same() {
@@ -2160,7 +2192,11 @@ fn two_ways_to_attack_with_cards_are_the_same() {
     const SQUIRE: u32 = 61;
     const WRAITHLING: u32 = 372;
     let near = |unit: u32, hand: &[u32]| {
-        (small2((5, 2, 9), hand, &[(unit, 1, 3, 2), (SQUIRE, 2, 2, 2), (SQUIRE, 2, 4, 2), (BLUETIP_SCORPION, 2, 3, 3)]), SECOND)
+        // Each choice of Syzygy is another ally, and only the third gets Blast.
+        let allies = [(SQUIRE, 1, 0, 0), (SQUIRE, 1, 0, 4)];
+        let board = [(unit, 1, 3, 2), (SQUIRE, 2, 2, 2), (SQUIRE, 2, 4, 2), (BLUETIP_SCORPION, 2, 3, 3)];
+        let board = if hand == [SYZYGY] { [&board[..], &allies].concat() } else { board.to_vec() };
+        (small2((5, 2, 9), hand, &board), SECOND)
     };
     let mut all = vec![
         near(GORE_HORN, &[SYZYGY]),
