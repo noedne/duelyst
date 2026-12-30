@@ -966,16 +966,22 @@ impl Game<'_> {
             if baffles.hurt {
                 after.push(m.is_at_least(&deaths.damage[u], 1));
             }
-            // Kujata hurts each new minion on its side, whatever else happens to that.
-            let welcomed = position.any_unit(|other| other.traits.cheapens);
-            if baffles.hurt && welcomed {
-                after.extend([c.arrives[u], c.stillborn[u]]);
+            // Kujata hurts each new minion on its side, and Flash Reincarnation the one that it makes cheaper.
+            let welcomed = if position.any_unit(|other| other.traits.cheapens) { TRUE } else { s.flash };
+            let new_and_hurt: Vec<Lit> = (0..live.len())
+                .map(|v| {
+                    let new = m.or([c.arrives[v], c.stillborn[v]]);
+                    m.and([new, welcomed])
+                })
+                .collect();
+            if baffles.hurt {
+                after.push(new_and_hurt[u]);
             }
             let there = m.or([s.live[u], live[u]]);
             for (v, other) in position.units.iter().enumerate().filter(|&(v, other)| v != u && other.mine == unit.mine) {
                 if if other.general { baffles.general_hurt } else { baffles.others_hurt } {
                     let hurt = m.is_at_least(&deaths.damage[v], 1);
-                    let hurt = if welcomed { m.or([hurt, c.arrives[v], c.stillborn[v]]) } else { hurt };
+                    let hurt = m.or([hurt, new_and_hurt[v]]);
                     after.push(m.and([hurt, there]));
                 }
             }

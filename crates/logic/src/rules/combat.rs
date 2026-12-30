@@ -99,7 +99,7 @@ impl Game<'_> {
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
         self.pierce(s, step, &blow, &answers, &strikes, c);
         self.drain(s, step, &blow, &strikes, c);
-        self.tend(s, seen, step, &answers, c);
+        self.tend(s, seen, step, &blow, &answers, c);
         self.joined_attack(s, seen, step, live, &reach.from, &blow, c);
     }
 
@@ -674,7 +674,7 @@ impl Game<'_> {
     }
 
     /// Healing for our General when one of ours attacks, and damage to it when one of theirs strikes back, whoever attacks.
-    fn tend(&mut self, s: &State, seen: &Seen, step: &Step, answers: &Answers, c: &mut Changes) {
+    fn tend(&mut self, s: &State, seen: &Seen, step: &Step, blow: &Blow, answers: &Answers, c: &mut Changes) {
         let (position, general) = (self.position, self.position.general);
         let m = &mut self.model;
         for (u, unit) in position.units.iter().enumerate() {
@@ -687,7 +687,9 @@ impl Game<'_> {
             }
             let Baffles { strikes, strikes_minions, .. } = unit.traits.baffles;
             if strikes || strikes_minions {
-                let attacks = if strikes { TRUE } else { !step.target[position.enemy] };
+                // Frenzy hits minions along with a General.
+                let minions = (0..position.units.len()).filter(|&v| !position.units[v].general).map(|v| blow.hurts[v]);
+                let attacks = if strikes { TRUE } else { m.or(minions) };
                 let answers_it = if strikes { TRUE } else { answers.minion };
                 c.baffled.push(m.and([step.attacks[u], attacks, !s.silenced[u]]));
                 c.baffled.push(m.and([answers.by[u], answers_it, !s.silenced[u]]));
