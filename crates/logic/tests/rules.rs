@@ -3543,3 +3543,24 @@ fn what_is_not_followed_also_comes_of_other_damage() {
         }
     });
 }
+
+/// Whoever hurts these is destroyed or silenced for it, and then no longer hears of the death.
+#[test]
+fn a_reaction_that_the_model_does_not_follow_can_stop_the_last_blow() {
+    const SHADOWDANCER: u32 = 375;
+    const VERDKIN: u32 = 11311;
+    const TEMPTING_MANTELLA: u32 = 11314;
+    if is_missing() {
+        return;
+    }
+    let strikes = |at: u32, theirs: i32| {
+        let mut puzzle = small2((8, 0, theirs), &[], &[(SHADOWDANCER, 1, 2, 2), (at, 2, 3, 2)]);
+        puzzle.position.board[1].health = Some(1);
+        puzzle
+    };
+    assert_eq!(answer(&strikes(PLAIN, 1), SECOND, 0, Luck::None), (Status::Solved, true));
+    for baffling in [VERDKIN, TEMPTING_MANTELLA] {
+        same_until_unknown(&strikes(baffling, 1), SECOND);
+        assert_eq!(answer(&strikes(baffling, 1), SECOND, 0, Luck::None).0, Status::Impossible, "{baffling}");
+    }
+}
