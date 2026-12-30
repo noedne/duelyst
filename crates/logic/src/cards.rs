@@ -77,7 +77,7 @@ pub struct Baffles {
     pub plays: bool,
     /// It strikes and somebody dies.
     pub kills: bool,
-    /// Someone on the other side is hurt.
+    /// Someone on the other side is hurt, and then it heals its General.
     pub foes_hurt: bool,
     /// It is attacked, whether that does damage or not.
     pub attacked: bool,
@@ -999,6 +999,8 @@ impl Traits {
             (&mut b.dies, more.dies),
             (&mut b.hurt, more.hurt),
             (&mut b.general_hurt, more.general_hurt),
+            (&mut b.others_hurt, more.others_hurt),
+            (&mut b.strikes_minions, more.strikes_minions),
             (&mut b.strikes, more.strikes),
         ];
         each.into_iter().for_each(|(has, gets)| *has |= gets);
@@ -1273,18 +1275,18 @@ impl Traits {
             | T::ModifierDyingWishEquipArtifact
             | T::ModifierDyingWishRespawnBehindGeneral
             | T::ModifierDyingWishDestoryArtifactToRespawnEntity
-            | T::ModifierDyingWishApplyModifiers => self.baffles.dies = true,
+            | T::ModifierDyingWishApplyModifiers => self.baffle(Baffles { dies: true, ..Baffles::default() })?,
             T::ModifierTakeDamageWatchRandomTeleport
             | T::ModifierTakeDamageWatchSpawnRandomToken
             | T::ModifierTakeDamageWatchCloneSelf
             | T::ModifierTakeDamageWatchDispel
-            | T::ModifierTakeDamageWatchDestroy => self.baffles.hurt = true,
-            T::ModifierMyGeneralDamagedWatchDamageNearby => self.baffles.general_hurt = true,
-            T::ModifierMyOtherMinionsDamagedWatchDamagedMinionGrows => self.baffles.others_hurt = true,
+            | T::ModifierTakeDamageWatchDestroy => self.baffle(Baffles { hurt: true, ..Baffles::default() })?,
+            T::ModifierMyGeneralDamagedWatchDamageNearby => self.baffle(Baffles { general_hurt: true, ..Baffles::default() })?,
+            T::ModifierMyOtherMinionsDamagedWatchDamagedMinionGrows => self.baffle(Baffles { others_hurt: true, ..Baffles::default() })?,
             T::ModifierStealCardsOnDamage | T::ModifierDealDamageWatchSpawnEntityOnTarget | T::ModifierHealSelfWhenDealingDamage => {
-                self.baffles.strikes = true;
+                self.baffle(Baffles { strikes: true, ..Baffles::default() })?;
             }
-            T::ModifierDealDamageWatchTeleportToMe => self.baffles.strikes_minions = true,
+            T::ModifierDealDamageWatchTeleportToMe => self.baffle(Baffles { strikes_minions: true, ..Baffles::default() })?,
             // A shield stops whatever would hurt or kill it, once.
             T::ModifierForcefield | T::ModifierForcefieldAbsorb | T::ModifierShield => {
                 self.baffle(Baffles { hurt: true, attacked: true, dies: true, shield: true, ..Baffles::default() })?;
@@ -1308,7 +1310,7 @@ impl Traits {
                 self.baffle(Baffles { general_hurt: true, risky: true, ..Baffles::default() })?;
             }
             T::ModifierEnemyTakeDamageWatchHealMyGeneral => {
-                self.baffle(Baffles { foes_hurt: true, risky: true, ..Baffles::default() })?;
+                self.baffle(Baffles { foes_hurt: true, ..Baffles::default() })?;
             }
             T::ModifierDealDamageWatchDrawCard
             | T::ModifierDealDamageWatchHealMyGeneral
@@ -1387,7 +1389,7 @@ impl Traits {
             T::ModifierTransformed => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse.damage == 0 && spec.amt() > 0 => self.curse = Curse::of(spec),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
-            T::ModifierDyingWishSpawnEntity => self.baffles.dies = true,
+            T::ModifierDyingWishSpawnEntity => self.baffle(Baffles { dies: true, ..Baffles::default() })?,
             T::ModifierDyingWishDrawCard => self.wills += i64::from(spec.count.unwrap_or(1)),
             T::ModifierImmuneToSpellsByEnemy => self.aloof = true,
             T::ModifierImmuneToSpells => self.closed = true,

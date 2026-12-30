@@ -3390,6 +3390,8 @@ fn what_can_change_who_wins_is_not_followed_either() {
     const RHYTHMWEAVER: u32 = 184;
     const SLEET_DASHER: u32 = 601;
     const STORM_ARATHA: u32 = 11201;
+    const HANK_HART: u32 = 11253;
+    const SYVREL: u32 = 11238;
     const HEARTH_SISTER: u32 = 583; // changes places with a minion
     const PHOENIX_FIRE: u32 = 20423;
     const MASK_OF_DOMINION: u32 = 30136;
@@ -3414,6 +3416,10 @@ fn what_can_change_who_wins_is_not_followed_either() {
             scope.spawn(move || same_until_unknown(&small2(theirs, hand, board), SECOND));
         }
     });
+    // It has what its victims had besides its own, so that both count from then on.
+    let mut eats = small2(theirs, &[], &[(CHEW_E, 2, 3, 2), (HANK_HART, 1, 2, 2), (SYVREL, 1, 2, 3), (PLAIN, 1, 3, 3), (PLAIN, 1, 3, 1)]);
+    (eats.position.board[1].health, eats.position.board[2].health) = (Some(1), Some(1));
+    same_until_unknown(&eats, SECOND);
     // Healed at once, our General survives a blow that would have killed it.
     let mut healed = small2(theirs, &[], &[(KELAINO, 1, 0, 0), (KELAINO, 1, 0, 1), (PLAIN, 2, 2, 2)]);
     healed.position.players[0].health = Some(2);
