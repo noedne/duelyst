@@ -3153,3 +3153,72 @@ fn what_waits_for_something_else_is_the_same() {
         assert!(is_untried(&small2(theirs, &hand, &board), SECOND), "{hand:?} {board:?}");
     }
 }
+/// The same for healing, for new minions, for spells and for artifacts, and for what the enemy only does in its own turn.
+#[test]
+fn what_waits_for_more_is_the_same() {
+    const SUNFORGE_LANCER: u32 = 270307;
+    const SUN_SISTER_STEROPE: u32 = 270201;
+    const AVATAR_OF_THE_ZENITH: u32 = 81;
+    const WIND_SISTER_MAIA: u32 = 270206;
+    const GRAILMASTER: u32 = 11266;
+    const MIRKBLOOD_DEVOURER: u32 = 11212;
+    const VOICE_OF_THE_WIND: u32 = 581;
+    const GLACIAL_ELEMENTAL: u32 = 585;
+    const SILVER: u32 = 350001;
+    const PRISMATIC_ILLUSIONIST: u32 = 11178;
+    const ECHO_MAGE: u32 = 78;
+    const PSIONIC_RESONATOR: u32 = 11296;
+    const KOMODO_SCAVENGER: u32 = 11167;
+    const STORM_ARATHA: u32 = 11201;
+    const SLEET_DASHER: u32 = 601;
+    const FLUTTERCRANE: u32 = 186;
+    const ONYX_JAGUAR: u32 = 187;
+    const RIBBON_DANCER: u32 = 200;
+    const SKYCARRIER: u32 = 485;
+    const SUNSTONE_TEMPLAR: u32 = 63;
+    const RHYTHMWEAVER: u32 = 184;
+    const BOREAN_BEAR: u32 = 578; // of the tribe that Glacial Elemental waits for
+    const HEALING_MYSTIC: u32 = 11245;
+    const PHOENIX_FIRE: u32 = 20423;
+    const SUNSTONE_BRACERS: u32 = 30102;
+    const JUXTAPOSITION: u32 = 20434;
+    const MASK_OF_DOMINION: u32 = 30136;
+    let theirs = (8, 2, 20);
+    let untried = |hand: &[u32], board: &[(u32, u8, i32, i32)]| is_untried(&small2(theirs, hand, board), SECOND);
+    std::thread::scope(|scope| {
+        for (hand, board) in [
+            // Our cards are nothing to those of the enemy.
+            (
+                vec![PHOENIX_FIRE, PLAIN],
+                vec![(GRAILMASTER, 2, 3, 2), (PRISMATIC_ILLUSIONIST, 2, 3, 3), (WIND_SISTER_MAIA, 2, 2, 3), (PLAIN, 1, 2, 2)],
+            ),
+            (vec![SUNSTONE_BRACERS, PLAIN], vec![(KOMODO_SCAVENGER, 2, 3, 2), (MIRKBLOOD_DEVOURER, 2, 2, 3), (ECHO_MAGE, 1, 1, 1)]),
+            // In our turn it matters neither how those attack nor that they kill, are hurt or see a card played.
+            (vec![PLAIN], vec![(SLEET_DASHER, 2, 2, 3), (STORM_ARATHA, 2, 3, 2), (RHYTHMWEAVER, 2, 1, 3), (PLAIN, 1, 2, 2)]),
+            (vec![PLAIN, PHOENIX_FIRE], vec![(FLUTTERCRANE, 2, 2, 3), (RIBBON_DANCER, 2, 3, 2), (SKYCARRIER, 2, 2, 1), (ONYX_JAGUAR, 2, 0, 1)]),
+            // It has seen who was there before, and doesn't see itself.
+            (vec![GRAILMASTER], vec![(PLAIN, 1, 2, 2), (PLAIN, 2, 3, 2), (SUNSTONE_TEMPLAR, 2, 2, 3)]),
+            (vec![PLAIN, SILVER], vec![(GLACIAL_ELEMENTAL, 1, 2, 2), (BOREAN_BEAR, 1, 2, 3), (SUNFORGE_LANCER, 2, 3, 2)]),
+        ] {
+            scope.spawn(move || same_as_the_engine(&small2(theirs, &hand, &board), SECOND));
+        }
+    });
+    for waits in [SUNFORGE_LANCER, SUN_SISTER_STEROPE, AVATAR_OF_THE_ZENITH] {
+        assert!(untried(&[HEALING_MYSTIC], &[(waits, 1, 2, 2)]) && untried(&[HEALING_MYSTIC], &[(waits, 2, 3, 2)]), "{waits}");
+    }
+    for waits in [WIND_SISTER_MAIA, GRAILMASTER, MIRKBLOOD_DEVOURER, VOICE_OF_THE_WIND] {
+        assert!(untried(&[PLAIN], &[(waits, 1, 2, 2)]) && untried(&[PLAIN, waits], &[]), "{waits}");
+    }
+    assert!(untried(&[BOREAN_BEAR], &[(GLACIAL_ELEMENTAL, 1, 2, 2)]));
+    assert!(untried(&[], &[(SILVER, 2, 2, 2), (SILVER, 2, 4, 2)]));
+    for waits in [PRISMATIC_ILLUSIONIST, ECHO_MAGE, PSIONIC_RESONATOR] {
+        assert!(untried(&[PHOENIX_FIRE], &[(waits, 1, 2, 2)]) && untried(&[PHOENIX_FIRE, waits], &[]), "{waits}");
+    }
+    assert!(untried(&[SUNSTONE_BRACERS], &[(KOMODO_SCAVENGER, 1, 2, 2)]));
+    for waits in [STORM_ARATHA, SLEET_DASHER, FLUTTERCRANE, ONYX_JAGUAR, RIBBON_DANCER, SUNSTONE_TEMPLAR, RHYTHMWEAVER] {
+        assert!(untried(&[], &[(waits, 1, 2, 2)]), "{waits}");
+    }
+    for waits in [FLUTTERCRANE, ONYX_JAGUAR] {
+        assert!(untried(&[JUXTAPOSITION], &[(waits, 2, 3, 2)]) && untried(&[MASK_OF_DOMINION], &[(waits, 2, 3, 2)]), "{waits}");
+    }
+}
