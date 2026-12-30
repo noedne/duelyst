@@ -43,6 +43,8 @@ pub struct Seen {
     pub flash: bool,
     /// Whether our next spell is.
     pub thrift: bool,
+    /// How often new minions of ours get something.
+    pub blessed: i64,
     /// The spell that was cast last.
     pub last: Option<u32>,
     /// The enemy's parts of MECHAZ0R.
@@ -246,6 +248,7 @@ impl Game<'_> {
             shield: is(s.shield) && self.position.theirs.iter().zip(&s.theirs).any(|(worn, left)| worn.gives.absorbs > 0 && left.value(values) > 0),
             flash: is(s.flash),
             thrift: is(s.thrift),
+            blessed: s.blessed.value(values),
             last: self.last_spell(values, after),
             parts: s.parts.value(values) % PARTS,
         })
@@ -293,7 +296,7 @@ impl Position {
                         t.immune,
                         t.scholar,
                         unit.mine && !unit.attacked && unit.again,
-                        unit.fresh > 0,
+                        unit.mine && unit.fresh > 0,
                         t.curse.damage > 0,
                         t.stunned,
                         t.doubles,
@@ -319,6 +322,7 @@ impl Position {
             shield: self.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used),
             flash: self.units[self.general].traits.flash,
             thrift: self.units[self.general].traits.thrift,
+            blessed: self.units[self.general].traits.blessed,
             last: self.last_spell,
             parts: self.parts,
         }

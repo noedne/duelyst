@@ -93,6 +93,8 @@ pub struct State {
     pub flash: Lit,
     /// Our next spell costs less.
     pub thrift: Lit,
+    /// How often each new minion of ours gets `BLESSING` and Provoke.
+    pub blessed: Sum,
     /// By kind of card, whether it is the spell that was cast last. Only if that matters.
     pub last: Vec<Lit>,
 }
@@ -187,6 +189,8 @@ struct Changes {
     swapped: Vec<Vec<Lit>>,
     /// How much more of attack than of health whoever watches for spells has given, which comes before that.
     learnt: Vec<Sum>,
+    /// The health that comes with that.
+    learnt_hp: Vec<Sum>,
     /// Who is transformed.
     becomes: Vec<Vec<Lit>>,
     /// Who dies and comes back on our side.
@@ -216,7 +220,7 @@ struct Changes {
     /// The same, also where several can die on one side.
     ends: Lit,
     /// An artifact comes from the deck.
-    fetches: Lit,
+    fetches: Vec<(Goods, i64, Lit)>,
     /// Our artifacts are as good as new.
     refreshes: Lit,
     /// The enemy General loses its artifact.
@@ -387,6 +391,7 @@ impl<'a> Game<'a> {
             weakened: vec![Vec::new(); units],
             swapped: vec![Vec::new(); units],
             learnt: nothing(),
+            learnt_hp: nothing(),
             becomes: vec![Vec::new(); units],
             taken: vec![Vec::new(); units],
             leaves: vec![Vec::new(); units],
@@ -404,7 +409,7 @@ impl<'a> Game<'a> {
             twice: FALSE,
             held: FALSE,
             ends: FALSE,
-            fetches: FALSE,
+            fetches: Vec::new(),
             refreshes: FALSE,
             strips: FALSE,
             killed: vec![Vec::new(); units],
@@ -434,12 +439,13 @@ impl<'a> Game<'a> {
             .collect();
         self.movement(&s, &seen, &step, &mut c);
         self.combat(&s, &seen, &step, &live, &mut c);
+        self.watch_spells(&s, &step, &mut c);
         for kind in 0..self.position.kinds.len() {
             let picks = self.play(kind, &s, &seen, &mut step, &live, &mut c);
             step.picks.push(picks);
         }
         self.ward(&s, &step, &mut c);
-        self.watch_spells(&s, &step, &mut c);
+        self.leech(&s, &step, &mut c);
         self.avoid(&s, &step, &c);
         let next = self.after(&s, &seen, &step, live, c);
         self.states.push(next);
@@ -715,6 +721,7 @@ fn start(position: &Position) -> State {
         shield: position.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used).into(),
         flash: units[position.general].traits.flash.into(),
         thrift: units[position.general].traits.thrift.into(),
+        blessed: units[position.general].traits.blessed.into(),
         last: position.kinds.iter().map(|copies| (position.retrieves() && position.last_spell == Some(copies.rule.id)).into()).collect(),
     }
 }

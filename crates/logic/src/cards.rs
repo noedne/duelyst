@@ -60,6 +60,33 @@ pub enum Watched {
     Race(u32),
 }
 
+/// The cards that something is about.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Goods {
+    #[default]
+    Spells,
+    Artifacts,
+    /// All of them, or only those of a tribe.
+    Minions(Option<u32>),
+}
+impl Goods {
+    pub fn of(kind: Kind, race: Option<u32>) -> Option<Goods> {
+        match (kind, race) {
+            (Kind::Spell, None) => Some(Goods::Spells),
+            (Kind::Artifact, None) => Some(Goods::Artifacts),
+            (Kind::Unit, race) => Some(Goods::Minions(race)),
+            _ => None,
+        }
+    }
+    pub fn has(self, rule: &Rule) -> bool {
+        match self {
+            Goods::Spells => rule.is_spell(),
+            Goods::Artifacts => rule.artifact.is_some(),
+            Goods::Minions(race) => rule.is_unit && race.is_none_or(|race| rule.race == Some(race)),
+        }
+    }
+}
+
 /// What a unit's abilities do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Traits {
@@ -95,6 +122,8 @@ pub struct Traits {
     /// For each spell of its own player, before that does anything, and for each of the other's.
     pub by_spells: Buff,
     pub by_their_spells: Buff,
+    /// Whenever anyone is healed, whoever it is, after all else that the command does.
+    pub by_heals: Buff,
     /// What all others of a tribe on its side get for each spell of its player, before that does anything.
     pub tutors: Buff,
     pub tutors_race: Option<u32>,
@@ -118,10 +147,14 @@ pub struct Traits {
     pub thrift: bool,
     /// Damage to the enemy General for each death, and as much healing for its own.
     pub mourns: i64,
-    /// Its player's spells cost 1 less.
+    /// On a General: how often each new minion on its side gets `BLESSING` and Provoke until the turn ends.
+    pub blessed: i64,
+    /// Its player's spells cost 1 less, or other cards.
     pub forges: bool,
     /// The first few cards from the hand that its player makes cheaper by it cost 1 less, each turn.
     pub forges_times: i64,
+    /// Which cards, for both.
+    pub forges_for: Goods,
     pub rush: bool,
     /// It can move and attack twice.
     pub celerity: bool,
@@ -222,7 +255,11 @@ pub enum Gambit {
         buff: Buff,
         near: bool,
     },
+    /// Each minion that comes to our side after it gets `BLESSING` and Provoke, until the turn ends.
+    Bless,
 }
+/// What Lady Locke gives, besides Provoke.
+pub const BLESSING: Buff = Buff { atk: 1, hp: 1 };
 
 /// What a chosen unit has to stand next to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -248,6 +285,10 @@ pub enum Pick {
         ranged: bool,
         /// Another on the side of the first, which there must be.
         side_of_source: bool,
+        /// The second of two units, which there must be, on whichever side.
+        other: bool,
+        /// Only those that have lost health, or only those that haven't.
+        damaged: Option<bool>,
         /// Only if the tile in front of our General is free.
         into_front: bool,
     },
@@ -316,6 +357,8 @@ pub enum Does {
     Take(Buff),
     /// It changes sides, with the weaker enemy minions next to it.
     Exchange,
+    /// It changes sides alone.
+    Convert,
     SwapWithSource,
     ToFrontOfGeneral,
     ToBehindGeneral,
@@ -328,6 +371,8 @@ pub enum Does {
     /// The same once more.
     SummonAgain,
     Draw(i64),
+    /// So many of these from the deck, by chance which.
+    Fetch(Goods, i64),
     Kill,
     /// It dies, and its General is healed by as much health as it had.
     Martyr,
@@ -357,6 +402,9 @@ pub enum Does {
     },
 }
 impl Does {
+    pub fn changes_sides(&self) -> bool {
+        matches!(self, Does::Exchange | Does::Convert)
+    }
     /// Whether a unit can die of it at once.
     pub fn can_kill(&self) -> bool {
         match self {
@@ -437,6 +485,7 @@ pub struct Rule {
     pub airdrop: bool,
     pub artifact: Option<Artifact>,
     pub cost: i64,
+    pub race: Option<u32>,
     pub stages: Vec<Stage>,
     pub gambit: Option<Gambit>,
 }
@@ -498,6 +547,11 @@ impl Rule {
     /// Two units that it chooses take each other's place.
     pub fn swaps_two(&self) -> bool {
         !self.is_unit && self.does().any(|does| *does == Does::SwapWithSource)
+    }
+    /// What it brings from anywhere in the deck, and how many.
+    pub fn fetches(&self) -> Option<(Goods, i64)> {
+        let artifact = (self.gambit == Some(Gambit::DrawArtifact)).then_some((Goods::Artifacts, 1));
+        artifact.or(self.does().find_map(|does| if let Does::Fetch(goods, count) = does { Some((*goods, *count)) } else { None }))
     }
     pub fn draws(&self) -> i64 {
         self.does().map(|does| if let Does::Draw(count) = does { *count } else { 0 }).sum()
@@ -598,14 +652,22 @@ fn waits_for_a_turn(ty: T) -> bool {
             | T::ModifierSwapAttackHealthBuffs
     )
 }
-/// One mana less for our spells.
-fn is_discount(spec: &ModifierSpec) -> bool {
-    let is_grant = |aura: &Aura| matches!(&aura.grants[..], [one] if one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost) == Some(-1));
-    let reaches = |aura: &Aura| aura.to == Side::Ally && aura.kind == Some(Kind::Spell) && is_grant(aura);
-    matches!(spec.ty, T::PlayerModifierManaModifier | T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn)
-        && spec.aura.as_ref().is_some_and(|aura| reaches(aura))
-        && spec.bonus_mana.unwrap_or(0) == 0
-        && spec.bonus_mana_limit == 0
+/// One mana less for some of our cards, and for which.
+fn discount_of(spec: &ModifierSpec) -> Option<Goods> {
+    let aura = spec.aura.as_ref()?;
+    let is_grant = |one: &ModifierSpec| {
+        one.ty == T::ModifierManaCostChange && one.buff_of(Stat::ManaCost) == Some(-1) && one.absolute.is_empty() && one.rebased.is_empty()
+    };
+    let is_plain = aura.to == Side::Ally && aura.only.is_none() && aura.min_cost.is_none() && aura.having.is_none() && aura.having_kind.is_none();
+    let is_plain = is_plain && matches!(&aura.grants[..], [one] if is_grant(one)) && spec.bonus_mana.unwrap_or(0) == 0 && spec.bonus_mana_limit == 0;
+    let is_known =
+        matches!(spec.ty, T::PlayerModifierManaModifier | T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn);
+    if is_plain && is_known { Goods::of(aura.kind?, aura.race) } else { None }
+}
+/// What Lady Locke leaves on our General.
+fn is_blessing(spec: &ModifierSpec) -> bool {
+    let gives = |spec: &ModifierSpec| matches!(&spec.gives[..], [provoke, buff] if provoke.ty == T::ModifierProvoke && buff.ty == T::Modifier && buff_of(buff) == Ok(BLESSING));
+    spec.ty == T::PlayerModifierSummonWatchApplyModifiers && gives(spec)
 }
 
 /// One mana less for our minions.
@@ -697,6 +759,9 @@ fn draws_by_zeal(spec: &ModifierSpec) -> bool {
 }
 
 impl Traits {
+    pub fn forges_for_minions(&self) -> bool {
+        (self.forges || self.forges_times > 0) && matches!(self.forges_for, Goods::Minions(_))
+    }
     /// Adds an ability. Those that only matter when a unit is played, or at the end of a turn, change nothing here.
     pub fn learn(&mut self, spec: &ModifierSpec) -> Known<()> {
         let buff = spec.buffs.unwrap_or_default();
@@ -766,9 +831,11 @@ impl Traits {
             T::ModifierDyingWishBonusManaCrystal => {}
             T::ModifierDeathWatchDamageEnemyGeneral => self.mourns += amount,
             T::ModifierCardControlledPlayerModifiers => {
-                if spec.affects != [Who::Me] || !matches!(&spec.gives[..], [one] if is_discount(one)) || self.forges || self.forges_times > 0 {
-                    return Err(format!("{:?} that isn't one mana less for spells", spec.ty));
-                }
+                let goods = if let [one] = &spec.gives[..] { discount_of(one) } else { None };
+                let Some(goods) = goods.filter(|_| spec.affects == [Who::Me] && !self.forges && self.forges_times == 0) else {
+                    return Err(format!("{:?} that isn't one mana less for one kind of card", spec.ty));
+                };
+                self.forges_for = goods;
                 if spec.gives[0].ty == T::PlayerModifierManaModifier {
                     self.forges = true;
                 } else {
@@ -797,6 +864,12 @@ impl Traits {
             T::ModifierSpellWatchBuffOtherAlliesByRace if self.tutors_race.is_none() && spec.race.is_some() => {
                 (self.tutors, self.tutors_race) = (buffs_given(spec)?, spec.race);
             }
+            T::ModifierSpellWatchBuffAlliesByRace if self.tutors_race.is_none() && spec.race.is_some() => {
+                (self.tutors, self.tutors_race) = (buffs_given(spec)?, spec.race);
+                self.by_spells.add(buffs_given(spec)?);
+            }
+            T::ModifierHealWatchBuffSelf => self.by_heals.add(buffs_given(spec)?),
+            T::PlayerModifierSummonWatchApplyModifiers if is_blessing(spec) => self.blessed += 1,
             T::ModifierSpellWatchBloodLeech => self.leeches += amount,
             T::ModifierDispelOnAttack => self.hushes = true,
             T::ModifierRangedProvoke => self.lures = true,
@@ -822,12 +895,12 @@ impl Traits {
             }
             // Given by neighbours, and worked out from them.
             T::ModifierProvoked | T::ModifierRangedProvoked | T::ModifierBanded => {}
-            // From a unit on the board that makes spells cheaper, and counted there, or mana that has been collected already.
-            T::PlayerModifierManaModifier if is_discount(spec) || spec.aura.is_none() && spec.bonus_mana_limit == 0 => {}
+            // From a unit on the board that makes cards cheaper, and counted there, or mana that has been collected already.
+            T::PlayerModifierManaModifier if discount_of(spec).is_some() || spec.aura.is_none() && spec.bonus_mana_limit == 0 => {}
             // The cost of each spell says so: see cards_to_come().
             T::PlayerModifierManaModifier if dearer_by(spec).is_some() => {}
             T::ModifierSpellDamageWatchPutCardInHand => self.collects = true,
-            T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn if is_discount(spec) => {}
+            T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn if discount_of(spec).is_some() => {}
             // On every General. It does nothing without a Battle Pet, and those are refused.
             T::PlayerModifierBattlePetManager | T::PlayerModifierCardDrawModifier => {}
             // On every unit. One without it is refused with the position.
@@ -918,14 +991,14 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
         Some(_) => return Err(format!("a target of {filter:?}")),
     };
     let has_more = except.is_some() || max_cost.is_some() || carrying.is_some() || having.is_some();
-    let has_more = has_more || having_kind.is_some_and(|kind| kind != T::ModifierRanged) || damaged.is_some() || *on_enemy_half || not_race.is_some();
+    let has_more = has_more || having_kind.is_some_and(|kind| kind != T::ModifierRanged) || *on_enemy_half || not_race.is_some();
     let _ = not_battle_pet; // a position with one is refused
     if has_more || token_or.is_some() {
         return Err(format!("a target of {filter:?}"));
     }
     let UnitTarget { into_front_of_general, near, pair, weakest, not_spent_eggs, away_from_generals, on, .. } = target;
     let UnitTarget { if_tile_free, attacked_last_turn, behind_general, spent, again, pair_of_side, not_spent_d2_eggs, side_of_source, .. } = target;
-    let has_more = *pair || *not_spent_eggs || *away_from_generals || on.is_some() || if_tile_free.is_some() || *attacked_last_turn;
+    let has_more = *not_spent_eggs || *away_from_generals || on.is_some() || if_tile_free.is_some() || *attacked_last_turn;
     if has_more || *behind_general || *spent || *again || *not_spent_d2_eggs {
         return Err(format!("a target of {target:?}"));
     }
@@ -935,7 +1008,7 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
         Some(Near::General) => Some(Beside::OurGeneral),
         Some(other) => return Err(format!("a target near {other:?}")),
     };
-    let _ = pair_of_side; // the second choice says the same, and there must be one
+    let _ = (pair, pair_of_side); // the second choice says the same, and there must be one
     Ok(Pick::Unit {
         side: *side,
         generals: *generals,
@@ -946,6 +1019,8 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
         most_atk: max_atk.map(i64::from),
         ranged: having_kind.is_some(),
         side_of_source: *side_of_source,
+        other: false,
+        damaged: *damaged,
         into_front: *into_front_of_general,
     })
 }
@@ -996,7 +1071,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             let by_tile = *by_tile && !matches!(effects, [Effect { when: None, does: Effects::Kill {} }]);
             let is_part = *square || *column || *block || by_tile || *around_general || *alone;
             match unit_pick(units, &UnitTarget::default())? {
-                Pick::Unit { side, generals, race: None, only: None, most_atk, ranged: false, near: None, weakest: false, .. } if !is_part => {
+                Pick::Unit { side, generals, race: None, only: None, most_atk, ranged: false, near: None, weakest: false, damaged: None, .. }
+                    if !is_part =>
+                {
                     let half = half.map(|half| half == Half::Mine);
                     group = Some(Group { side, generals, minions: true, half, most_atk, column: false, away: *away_from_generals })
                 }
@@ -1123,6 +1200,10 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::AddHealthToAttack {} if is_unit => Does::AddHealthToAttack,
             Effects::SourceBecomesCopy {} if is_unit => Does::SourceBecomesCopy,
             Effects::Exchange {} if is_unit => Does::Exchange,
+            Effects::TakeControl {} if matches!(pick, Pick::Unit { side: Side::Enemy, generals: false, .. }) && effects.len() == 1 => Does::Convert,
+            Effects::DrawKind { kind, count, race } => {
+                Does::Fetch(Goods::of(*kind, *race).ok_or(format!("{:?}", effect.does))?, i64::try_from(*count).map_err(|why| why.to_string())?)
+            }
             Effects::SwapWithSource {} if is_unit => Does::SwapWithSource,
             Effects::ToFrontOfGeneral {} if is_unit => Does::ToFrontOfGeneral,
             Effects::ToBehindGeneral {} if is_unit => Does::ToBehindGeneral,
@@ -1202,6 +1283,9 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                 T::ModifierOpeningGambitApplyModifiers if is_ward(spec) => Gambit::Ward,
                 T::ModifierOpeningGambitApplyMechazorPlayerModifiers => return Err(format!("playing it with {:?}", spec.ty)),
                 T::ModifierOpeningGambitApplyModifiers => return Err(format!("playing it with {:?}", spec.ty)),
+                T::ModifierOpeningGambitApplyPlayerModifiers if spec.affects == [Who::Me] && matches!(&spec.gives[..], [one] if is_blessing(one)) => {
+                    Gambit::Bless
+                }
                 T::ModifierOpeningGambitApplyPlayerModifiers if !is_too_late(spec) => return Err(format!("playing it with {:?}", spec.ty)),
                 T::ModifierOpeningGambitRetrieveRandomSpell => return Err(format!("playing it with {:?}", spec.ty)),
                 _ => continue,
@@ -1227,12 +1311,25 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
         stages.push(Stage { aimed, ..stage(&follow_up.targets, follow_up.area.as_ref(), &follow_up.effects)? });
         next = follow_up.then.as_ref();
     }
+    let is_pair = |targets: &Targets| matches!(targets, Targets::Unit(_, target) if target.pair);
+    if card.targets.as_ref().is_some_and(is_pair) {
+        match &mut stages[..] {
+            [_, Stage { pick: Pick::Unit { other, side_of_source: false, near: None, .. }, .. }] if !is_unit => *other = true,
+            _ => return Err("a pair without a second choice".into()),
+        }
+    }
     check_order(&stages, is_unit)?;
     if gambit.is_some() && !stages.is_empty() {
         return Err("an Opening Gambit and a follow-up".into());
     }
+    let draws = |does: &Does| matches!(does, Does::Draw(_) | Does::Fetch(..));
+    if stages.iter().flat_map(|stage| &stage.does).filter(|does| draws(does)).count() > 1
+        && stages.iter().any(|stage| stage.does.iter().any(|does| matches!(does, Does::Fetch(..))))
+    {
+        return Err("two ways to draw cards".into());
+    }
     let airdrop = card.abilities.iter().any(|spec| spec.ty == T::ModifierAirdrop);
-    Ok(Rule { id: card.id, name: card.name.clone(), is_unit, airdrop, artifact: None, cost: card.cost.into(), stages, gambit })
+    Ok(Rule { id: card.id, name: card.name.clone(), is_unit, airdrop, artifact: None, cost: card.cost.into(), race: card.race, stages, gambit })
 }
 /// Whether nobody on the board is hurt by spells from now on.
 fn is_ward(spec: &ModifierSpec) -> bool {
@@ -1312,7 +1409,7 @@ fn read_artifact(card: &Definition) -> Known<Rule> {
         return Err("an artifact that does something else".into());
     }
     let (id, name, cost) = (card.id, card.name.clone(), card.cost.into());
-    Ok(Rule { id, name, is_unit: false, airdrop: false, artifact: Some(artifact), cost, stages: Vec::new(), gambit: None })
+    Ok(Rule { id, name, is_unit: false, airdrop: false, artifact: Some(artifact), cost, race: None, stages: Vec::new(), gambit: None })
 }
 
 /// All that a card does is worked out at once, from how things were before it. That is only right
@@ -1324,17 +1421,17 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
         // Who of ours dies first makes no difference to which enemy can be chosen.
         let kills_ours = |stage: &Stage| stage.does == [Does::Kill] && matches!(stage.pick, Pick::Unit { side: Side::Ally, .. });
         match &stage.pick {
-            Pick::Unit { near, side_of_source, weakest, most_atk, .. } => {
+            Pick::Unit { near, side_of_source, other, weakest, most_atk, damaged, .. } => {
                 let is_enemy = matches!(stage.pick, Pick::Unit { side: Side::Enemy, near: None, .. });
                 let changes = before.iter().filter(|stage| !(is_enemy && kills_ours(stage)));
                 if !changes.flat_map(|stage| &stage.does).all(is_buff) {
                     return Err("a choice of unit after something else happened".into());
                 }
                 // A new minion doesn't change the attack of an enemy, but Opening Gambits could.
-                if *weakest && is_unit || (*weakest || most_atk.is_some()) && place > 0 {
-                    return Err("a later choice by attack".into());
+                if *weakest && is_unit || (*weakest || most_atk.is_some() || damaged.is_some()) && place > 0 {
+                    return Err("a later choice by attack or health".into());
                 }
-                if *near == Some(Beside::Source) && !(is_unit && place == 0) || *side_of_source && place != 1 {
+                if *near == Some(Beside::Source) && !(is_unit && place == 0) || (*side_of_source || *other) && place != 1 {
                     return Err("a choice that depends on an unusual one".into());
                 }
             }
@@ -1372,7 +1469,11 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
         // A minion that has just come swaps with whoever is chosen.
         let swaps = stage.does.contains(&Does::SwapWithSource);
         let wants_two = swaps && !(is_unit && stages.len() == 1 && stage.does.len() == 1);
-        if wants_two && !(place == 1 && before[0].does.is_empty() && matches!(stage.pick, Pick::Unit { side_of_source: true, .. })) {
+        if wants_two
+            && !(place == 1
+                && before[0].does.is_empty()
+                && matches!(stage.pick, Pick::Unit { side_of_source: true, .. } | Pick::Unit { other: true, .. }))
+        {
             return Err("swapping with something other than the first choice".into());
         }
         let is_large = |does: &&Does| {
@@ -1381,6 +1482,7 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
                 Does::Buff(_)
                     | Does::BuffTribe { .. }
                     | Does::Draw(_)
+                    | Does::Fetch(..)
                     | Does::PutInHand(_)
                     | Does::Heal(_)
                     | Does::HealOurGeneral(_)
