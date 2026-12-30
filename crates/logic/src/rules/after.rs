@@ -477,7 +477,8 @@ impl Game<'_> {
         let mut kills = Vec::new();
         if abilities.iter().flatten().any(|ability| ability.when == When::Kills) {
             for u in (0..units).filter(|&u| u != position.general && u != position.enemy) {
-                kills.push((position.general, u, m.and([step.attacks[position.general], step.target[u]])));
+                let struck = c.struck.get(u).copied().unwrap_or(FALSE);
+                kills.push((position.general, u, m.and([step.attacks[position.general], struck])));
                 kills.push((position.enemy, u, m.and([step.attacks[u], c.enemy_answers])));
             }
         }

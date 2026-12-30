@@ -220,6 +220,8 @@ struct Changes {
     strikes: Option<(Lit, Vec<Lit>)>,
     /// Whether the enemy General strikes back.
     enemy_answers: Lit,
+    /// Whoever an attack hits.
+    struck: Vec<Lit>,
     /// Where a unit can come next to our General in this step.
     maybe: [Lit; TILES],
     sides: Vec<Vec<Lit>>,
@@ -398,6 +400,7 @@ impl<'a> Game<'a> {
             equal: vec![Vec::new(); units],
             strikes: None,
             enemy_answers: FALSE,
+            struck: Vec::new(),
             maybe: [FALSE; TILES],
             sides: vec![Vec::new(); units],
             arrives: vec![FALSE; units],
