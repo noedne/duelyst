@@ -3,6 +3,10 @@
 //! `all` in place of the cards takes every pair. The engine first looks for a line on which one card changes what comes of the
 //! other, by playing it again without either of them. If there is none, one on which both do something has to do. Only those
 //! lines go to the model.
+//!
+//! `idle:` before the cards is for those that the model takes to do nothing wherever it takes them. Then only the engine is asked:
+//! in every position that the model takes, each order must be there and do the same if the card has no abilities.
+//! Where that isn't so, the model is asked after all, as such a card can have a keyword too. Those count as not read if it is right.
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{GameState, Kind, Status};
@@ -358,6 +362,76 @@ fn look(
     best
 }
 
+/// An order whatever the units are called.
+fn plainly(order: &Order) -> String {
+    match order {
+        Order::Play(id, tiles) => format!("{:?}", Order::Play(id % PLAIN, tiles.clone())),
+        other => format!("{other:?}"),
+    }
+}
+
+/// What the model has wrong on a line. Nothing if it is right, or knows that it can't tell.
+fn mistake(engine: &Engine, line: &[Order], states: &[GameState]) -> Option<String> {
+    catch_unwind(AssertUnwindSafe(|| along(engine, line, states))).map_or(Some("it crashed".into()), |found| found.ok().flatten())
+}
+
+/// Whether a card does nothing on some lines from positions with both that the model takes. If it does, says where.
+fn idles(
+    engine: &Engine,
+    random: &mut Random,
+    cards: &Cards,
+    (idle, other): (usize, usize),
+    generals: (u32, u32),
+    count: &mut Count,
+) -> Option<(Value, String)> {
+    for _ in 0..TRIES {
+        let puzzle = position(random, cards, idle, other, generals);
+        let Some(start) = start_of(engine, &puzzle) else { continue };
+        if let Err(why) = Position::read(engine, &start) {
+            *count.refused.entry(why).or_default() += 1;
+            continue;
+        }
+        let Some(mut plain) = start_of(engine, &without(&puzzle, &cards.all[idle])) else { continue };
+        let Some((line, states, does)) = line_of(engine, random, start, [cards.all[idle].id, cards.all[other].id]) else { continue };
+        count.taken += 1;
+        for (n, order) in line.iter().enumerate() {
+            // What it leads to can be more than the model takes.
+            if Position::read(engine, &states[n]).is_err() {
+                break;
+            }
+            let (Ok(ours), Ok(mut theirs)) = (orders(engine, &states[n], false), orders(engine, &plain, false)) else { break };
+            let names = |all: Vec<&Order>| -> BTreeSet<String> { all.into_iter().map(plainly).collect() };
+            let (with, without) = (names(ours.keys().collect()), names(theirs.keys().collect()));
+            if with != without {
+                let differ: Vec<&String> = with.symmetric_difference(&without).take(4).collect();
+                let Some(why) = mistake(engine, &line[..n], &states[..=n]) else {
+                    count.unread += 1;
+                    break;
+                };
+                return Some((puzzle, format!("after {:?}\n  only with or only without it: {differ:?}\n  {why}", &line[..n])));
+            }
+            let same = theirs.keys().find(|other| plainly(other) == plainly(order)).cloned();
+            let next = theirs.remove(&same.expect("the same orders")).expect("it is there");
+            let without = changes(engine, &plain, &next)?;
+            if without != does[n] {
+                let Some(why) = mistake(engine, &line[..=n], &states[..=n + 1]) else {
+                    count.unread += 1;
+                    break;
+                };
+                return Some((puzzle, format!("{order:?} after {:?}\n  with it {:?}\n  without {without:?}\n  {why}", &line[..n], does[n])));
+            }
+            let seen = |before: &GameState, after: &GameState| Some(change(&outcome_of(engine, before).ok()?, &outcome_of(engine, after).ok()?));
+            let went = seen(&states[n], &states[n + 1]);
+            plain = next[next.iter().position(|after| seen(&plain, after) == went).unwrap_or(0)].clone();
+            count.both += 1;
+            if plain.status == Status::Over {
+                break;
+            }
+        }
+    }
+    None
+}
+
 #[derive(Default)]
 struct Count {
     together: usize,
@@ -388,7 +462,8 @@ fn main() {
     };
     let partners = ids(words.get(5).map_or("all", |word| word));
     let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
-    for a in ids(&words[4]) {
+    let idle: BTreeSet<usize> = words[4].strip_prefix("idle:").map(ids).unwrap_or_default().into_iter().collect();
+    for a in ids(words[4].trim_start_matches("idle:")) {
         pairs.extend(partners.iter().filter(|&&b| a != b).map(|&b| (a.min(b), a.max(b))));
     }
     // Not all of one card first, as the time may not be enough for all.
@@ -398,7 +473,7 @@ fn main() {
         pairs.swap(n, random.below(n + 1));
     }
     let (began, next) = (Instant::now(), AtomicUsize::new(0));
-    let (engine, cards, pairs, next) = (&engine, &cards, &pairs, &next);
+    let (engine, cards, pairs, next, idle) = (&engine, &cards, &pairs, &next, &idle);
     let lane = || {
         let (mut counts, mut wrong) = (BTreeMap::<(usize, usize), Count>::new(), Vec::new());
         while began.elapsed().as_secs() < seconds {
@@ -406,6 +481,17 @@ fn main() {
             let pair = pairs[n % pairs.len()];
             let mut random = Random::new(seed * 1_000_000_000 + n as u64);
             let count = counts.entry(pair).or_default();
+            if !idle.is_empty() {
+                let (a, b) = pair;
+                // Both of them can be such cards.
+                for (one, other) in [(a, b), (b, a)].into_iter().filter(|(one, _)| idle.contains(one)) {
+                    if let Some((puzzle, why)) = idles(engine, &mut random, cards, (one, other), generals, count) {
+                        count.wrong += 1;
+                        wrong.push((pair, puzzle, format!("{} isn't idle: {why}", cards.all[one].name)));
+                    }
+                }
+                continue;
+            }
             // Should the engine or the reading of a position crash, that is a mistake as well.
             let found = catch_unwind(AssertUnwindSafe(|| look(engine, &mut random, cards, pair, generals, count)));
             let Ok(found) = found else {

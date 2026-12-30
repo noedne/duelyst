@@ -61,19 +61,25 @@ pub enum Company {
 /// Abilities that do nothing as long as something doesn't happen: see `Position::check_mixtures()`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Waits {
-    /// Nobody can be healed.
-    pub no_healing: bool,
+    /// Someone is healed, or nobody can be.
+    pub healing: bool,
     /// An enemy is stunned.
     pub stun: bool,
     /// Once it has moved, nobody can attack it.
     pub moves: bool,
-    /// Another of this tribe is on its side when it dies.
-    pub guides: Option<u32>,
+    /// Another of this tribe is on its side.
+    pub tribe: Option<u32>,
+    /// Another minion comes to its side, or one of this tribe.
+    pub summons: bool,
+    pub summons_of: Option<u32>,
+    /// Its player casts a spell, or plays an artifact.
+    pub spells: bool,
+    pub artifacts: bool,
     /// A card with a Dying Wish is in its player's hand or deck when it dies.
     pub wishes: bool,
     /// A minion that costs 4 or more, likewise.
     pub dear_minions: bool,
-    /// It brings a card, or is ready sooner. That is nothing to us if it is theirs.
+    /// Something that only happens in its player's turn, or only matters then. That is nothing to us if it is theirs.
     pub ours: bool,
 }
 
@@ -703,6 +709,7 @@ fn waits_for_a_replace(ty: T) -> bool {
             | T::ModifierInquisitorKron
             | T::ModifierReplaceWatchBuffSelf
             | T::ModifierReplaceWatchDamageEnemy
+            | T::ModifierReplaceWatchDamagePattern
             | T::ModifierReplaceWatchExecuteActions
             | T::ModifierReplaceWatchShuffleCardIntoDeck
             | T::ModifierSummonSelfBehindOnReplaceAndDamageGeneral
@@ -913,6 +920,17 @@ fn company_of(spec: &ModifierSpec) -> Known<Company> {
         _ => Err(known()),
     }
 }
+/// Whether what a General gets only changes what its player can play, and what that does.
+fn is_for_own_turn(spec: &ModifierSpec) -> bool {
+    match spec.ty {
+        T::PlayerModiferCanSummonAnywhere | T::PlayerModifierSpellDamageModifier => true,
+        T::PlayerModifierManaModifier => is_burden(spec) || spec.aura.is_none() && spec.bonus_mana_limit > 0,
+        _ => false,
+    }
+}
+/// The tribe of the parts of MECHAZ0R.
+const MECH: u32 = 4;
+
 /// Whether this only makes minions cheaper that cost 4 or more.
 fn is_for_dear_minions(spec: &ModifierSpec) -> bool {
     let is_dear = |aura: &Aura| aura.kind == Some(Kind::Unit) && aura.min_cost == Some(4);
@@ -1041,10 +1059,45 @@ impl Traits {
             T::ModifierApplyModifiersToSelfByDynamicBoardCount if self.company.is_none() => self.company = Some(company_of(spec)?),
             T::ModifierMyAttackWatchHealGeneral => self.tends += amount,
             T::ModiferMyCounterattackWatchDamageGeneral => self.spite += amount,
-            T::ModifierPreventAllHealing => self.waits.no_healing = true,
+            T::ModifierPreventAllHealing
+            | T::ModifierHealWatchBuffGeneral
+            | T::ModifierHealWatchPutCardInHand
+            | T::ModifierHealMinionWatchPutCardInHand
+            | T::ModifierHealMinionWatchSummonNearby => self.waits.healing = true,
+            T::ModifierSummonWatchNearbyApplyModifiers
+            | T::ModifierSummonWatchApplyModifiersOnOneSide
+            | T::ModifierSummonWatchFromActionBarSpawnEntity
+            | T::ModifierSpiritScribe => self.waits.summons = true,
+            T::ModifierSummonWatchByRaceDamageEnemyMinion if self.waits.summons_of.is_none() && spec.race.is_some() => {
+                self.waits.summons_of = spec.race;
+            }
+            T::ModifierSummonWatchMechsShareKeywordsD2 if self.waits.tribe.is_none() => self.waits.tribe = Some(MECH),
+            T::ModifierSpellWatchSpawnEntity | T::ModifierSpellWatchDamagePattern | T::ModifierBandingSpellWatchInstantReplay => {
+                self.waits.spells = true;
+            }
+            T::ModifierGiveStatsOnPlayArtifactSingleUse => self.waits.artifacts = true,
+            // By moving on its own, or by being moved.
+            T::ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions
+            | T::ModifierMyMoveWatchAnyReasonCrane
+            | T::ModifierMyTeamMoveWatchAnyReasonBuffTarget => (self.waits.moves, self.waits.ours) = (true, true),
+            // By attacking or moving on its own, by what its player plays, or with a card that nobody sees.
+            T::ModifierMyAttachWatchDamageUnits
+            | T::ModifierMyAttackWatchKillPattern
+            | T::ModifierConsumeDrawAndHealGeneral
+            | T::ModifierKillWatchRefreshExhaustion
+            | T::ModifierPlayWatchSwapPositions
+            | T::ModifierSongweaver
+            | T::ModifierTakeDamageWatchDrawSpell => self.waits.ours = true,
+            T::ModifierCardControlledPlayerModifiers
+                if spec.affects == [Who::Me] && !spec.gives.is_empty() && spec.gives.iter().all(|given| is_for_own_turn(given)) =>
+            {
+                self.waits.ours = true;
+            }
+            ty if is_for_own_turn(spec) && ty != T::PlayerModifierManaModifier => self.waits.ours = true,
+            T::PlayerModifierManaModifier if spec.aura.is_none() && spec.bonus_mana_limit > 0 => self.waits.ours = true,
             T::ModifierEnemyStunWatchTransformThis | T::ModifierEnemyStunWatchFullyHeal => self.waits.stun = true,
             T::ModifierMeditate if matches!(&spec.gives[..], [one] if one.ty == T::ModifierImmuneToAttacks) => self.waits.moves = true,
-            T::ModifierDyingWishGoldenGuide if self.waits.guides.is_none() && spec.race.is_some() => self.waits.guides = spec.race,
+            T::ModifierDyingWishGoldenGuide if self.waits.tribe.is_none() && spec.race.is_some() => self.waits.tribe = spec.race,
             T::ModifierDyingWishReduceManaCostOfDyingWish => self.waits.wishes = true,
             T::ModifierDyingWishApplyModifiersToGenerals
                 if spec.affects == [Who::Me] && spec.gives.iter().all(|given| is_for_dear_minions(given)) =>

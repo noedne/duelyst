@@ -1076,7 +1076,7 @@ impl Position {
         let any = |wanted: fn(&Waits) -> bool| self.any_unit(|unit| wanted(&unit.traits.waits));
         let mine = |wanted: fn(&Waits) -> bool| self.any_unit(|unit| (unit.mine || exchange) && wanted(&unit.traits.waits));
         let worn = |wanted: fn(&Artifact) -> bool| self.worn.iter().chain(&self.theirs).any(|worn| wanted(&worn.gives));
-        if any(|waits| waits.no_healing) {
+        if any(|waits| waits.healing) {
             let heals = |does: &Does| matches!(does, Does::Heal(_) | Does::HealOurGeneral(_) | Does::Martyr | Does::Rebase(_));
             let by_trait = |unit: &Unit| {
                 let t = &unit.traits;
@@ -1084,7 +1084,7 @@ impl Position {
             };
             let by_gambit = self.kinds.iter().any(|copies| matches!(copies.rule.gambit, Some(Gambit::HealOurGeneral(_))));
             if self.has(heals) || by_gambit || self.any_unit(by_trait) || worn(|gives| gives.heals > 0) {
-                return refuse("a unit that prevents healing, with something that heals");
+                return refuse("a unit that prevents healing or waits for it, with something that heals");
             }
         }
         if any(|waits| waits.stun)
@@ -1097,13 +1097,30 @@ impl Position {
         let follows = self.worn.iter().any(|worn| worn.gives.leads); // an enemy too
         let moved = exchange || follows || self.has(moves) || self.any_unit(|unit| unit.traits.joined);
         if moved && self.any_unit(|unit| (!unit.mine || exchange) && unit.traits.waits.moves) {
-            return refuse("an enemy that nobody can attack once it has moved, with something that moves it");
+            return refuse("an enemy that does something when it is moved, with something that moves it");
         }
         for (u, unit) in self.units.iter().enumerate() {
-            let is_guided = |(v, other): (usize, &Unit)| v != u && other.mine == unit.mine && other.race == unit.traits.waits.guides;
-            if unit.traits.waits.guides.is_some() && (exchange || self.units.iter().enumerate().any(is_guided)) {
-                return refuse("a unit that takes the place of another of its tribe when it dies, with one of those");
+            let is_guided = |(v, other): (usize, &Unit)| v != u && other.mine == unit.mine && other.race == unit.traits.waits.tribe;
+            if unit.traits.waits.tribe.is_some() && (exchange || self.units.iter().enumerate().any(is_guided)) {
+                return refuse("a unit that does something with another of a tribe, with one of those");
             }
+        }
+        for (u, unit) in self.units.iter().enumerate() {
+            let Waits { summons, summons_of, .. } = unit.traits.waits;
+            let is_new = |(v, other): (usize, &Unit)| {
+                let counts = summons || summons_of.is_some() && other.race == summons_of;
+                v != u && other.mine == unit.mine && other.arrives != Arrives::Already && counts
+            };
+            if (summons || summons_of.is_some()) && (exchange || self.units.iter().enumerate().any(is_new)) {
+                return refuse("a unit that waits for new minions on its side, with one of those");
+            }
+        }
+        let holds = |wanted: fn(&Rule) -> bool| self.kinds.iter().any(|copies| wanted(&copies.rule));
+        if mine(|waits| waits.spells) && holds(Rule::is_spell) {
+            return refuse("a unit that waits for a spell, with a spell");
+        }
+        if mine(|waits| waits.artifacts) && holds(|rule| rule.artifact.is_some()) {
+            return refuse("a unit that waits for an artifact, with an artifact");
         }
         // It isn't in hand itself any more when it dies.
         let held = |waits: fn(&Waits) -> bool, wanted: fn(&Rule) -> bool| {
@@ -1118,7 +1135,7 @@ impl Position {
             return refuse("cheaper minions that cost 4 or more");
         }
         if mine(|waits| waits.ours) {
-            return refuse("a unit that brings us a card or is ready sooner because of others");
+            return refuse("a unit on our side that does something in our turn");
         }
         if any(|waits| waits.ours) && self.any_unit(|unit| unit.traits.parts > 0) {
             return refuse("cards for the enemy, with parts of MECHAZ0R");
