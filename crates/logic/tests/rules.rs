@@ -53,6 +53,18 @@ fn same_as_the_engine(puzzle: &Puzzle, cards: &str) {
     assert!(tally.refused.is_empty(), "{:?}", tally.refused);
     assert_eq!(tally.positions, 150);
 }
+/// The same where the model stops following some lines. What those lead to can be more than it takes.
+fn same_until_unknown(puzzle: &Puzzle, cards: &str) {
+    if is_missing() {
+        return;
+    }
+    let (engine, start) = set_up(puzzle, cards);
+    let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150, Measure::Nothing).unwrap();
+    assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
+    // Something that it can't read either is counted as refused.
+    let stops = tally.unknown > 0 || !tally.refused.is_empty();
+    assert!(tally.positions == 150 && stops, "{} {}", tally.positions, tally.unknown);
+}
 #[test]
 fn a_songhai_puzzle_is_the_same() {
     same_as_the_engine(&ours("songhai"), SECOND);
@@ -3304,16 +3316,7 @@ fn what_is_not_followed_ends_the_line() {
             // It heals itself by striking back.
             puzzle.position.board.iter_mut().filter(|unit| unit.id == HANK_HART && unit.player == Some(2)).for_each(|unit| unit.health = Some(3));
             assert!(read(&puzzle).unwrap().loses_track(), "{n}");
-            scope.spawn(move || {
-                if is_missing() {
-                    return;
-                }
-                // What it leads to can be more than the model takes.
-                let (engine, start) = set_up(&puzzle, SECOND);
-                let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150, Measure::Nothing).unwrap();
-                assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
-                assert!(tally.positions == 150 && tally.unknown > 0, "{n}: {} {}", tally.positions, tally.unknown);
-            });
+            scope.spawn(move || same_until_unknown(&puzzle, SECOND));
         }
     });
     if is_missing() {
@@ -3357,4 +3360,23 @@ fn what_is_not_followed_ends_the_line() {
     assert!(untried(&[], &[(VENOM_TOTH, 2, 3, 2), (DIOLTAS, 1, 2, 2)]));
     assert!(untried(&[GRASP_OF_AGONY], &[(DIOLTAS, 1, 2, 2)]));
     assert!(untried(&[BOUNDLESS_COURAGE], &[(CHAOS_ELEMENTAL, 1, 2, 2)]) && !untried(&[BOUNDLESS_COURAGE], &[(DIOLTAS, 1, 2, 2)]));
+}
+/// Syvrel pulls whom he hits besides a General, and Flash Reincarnation hurts the minion that it makes cheaper.
+#[test]
+fn what_is_not_followed_also_comes_of_other_damage() {
+    const SYVREL: u32 = 11238;
+    const DIRETIDE_FRENZY: u32 = 20477;
+    // Those of the original game.
+    const FLASH_REINCARNATION: u32 = 20112;
+    const CHAOS_ELEMENTAL: u32 = 10962;
+    const KHYMERA: u32 = 11013;
+    const TETHERMANCER: u32 = 11025;
+    let pulls = small2((3, 3, 20), &[DIRETIDE_FRENZY], &[(SYVREL, 1, 3, 2), (PLAIN, 2, 2, 1), (PLAIN, 2, 3, 1)]);
+    let hurts = |minion: u32| small((8, 2, 20), &[FLASH_REINCARNATION, minion], &[(TIGER, 2, 3, 3), (TIGER, 1, 2, 2)]);
+    std::thread::scope(|scope| {
+        scope.spawn(|| same_until_unknown(&pulls, SECOND));
+        for minion in [CHAOS_ELEMENTAL, KHYMERA, TETHERMANCER] {
+            scope.spawn(move || same_until_unknown(&hurts(minion), FIRST));
+        }
+    });
 }
