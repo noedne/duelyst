@@ -1051,11 +1051,22 @@ impl Position {
             usize::from(from_gambit) + rule.does().filter(|does| matches!(does, Does::Damage(_) | Does::DamageAround(_))).count()
         };
         let several = self.kinds.iter().any(|copies| hits(&copies.rule) > 1);
+        // What tramples a minion comes to the General besides the blow itself, if that reaches it too.
+        let can_blast = self.has(|does| *does == Does::Blast);
+        let tramples = |unit: &Unit| {
+            let t = &unit.traits;
+            (unit.mine || exchange && !unit.general) && t.trample && (t.frenzy || t.blast || can_blast)
+        };
+        let several = several || self.any_unit(tramples);
         if !self.theirs.is_empty() && (several || cursed + curses > 0 || mine(|t| t.mourns > 0 || t.burns > 0 || t.joined)) {
             return refuse("an artifact on the enemy General that can take several hits at once");
         }
         if self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.heals > 0) && all(|t| t.burns > 0) {
             return refuse("healing for a kill, with something else that comes of it");
+        }
+        // Everybody hit by a Blast strikes back, and only the last blow is the one that kills.
+        if blast && self.theirs.iter().any(|worn| worn.gives.heals > 0) {
+            return refuse("healing for a kill by the enemy General, with others that strike back too");
         }
         if copies && all(|t| t.sirens > 0) || (exchange || copies) && all(|t| t.burns > 0 || t.emboldens.is_some() || t.rooted) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");

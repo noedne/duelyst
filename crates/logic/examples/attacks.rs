@@ -145,7 +145,11 @@ fn main() {
         let (g, h) = (free(random), free(random));
         let (me_id, them_id) = if game == "2" { (60, 161) } else { (1, 101) };
         let mut me = general(random, me_id, place(g));
-        let enemy = general(random, them_id, place(h));
+        let mut enemy = general(random, them_id, place(h));
+        // Each hit wears it down.
+        if random.below(3) == 0 {
+            enemy["artifacts"] = json!([{"id": artifacts[2].1, "durability": 1 + random.below(3)}]);
+        }
         let mut board = Vec::new();
         let mut ours = Vec::new();
         let mut unit = |random: &mut Random, id: usize, player: u8, ours: &mut Vec<Tile>| {
@@ -169,6 +173,11 @@ fn main() {
             2 => {
                 unit(random, id(a, a), 1, &mut ours);
                 me["hand"] = json!([cards[b].1]);
+                // Each of the three choices of Syzygy is another ally, and only the last gets Blast.
+                if cards[b].0 == "Syzygy" {
+                    unit(random, FIRST, 1, &mut ours);
+                    unit(random, FIRST, 1, &mut ours);
+                }
             }
             3 => {
                 me["artifacts"] =
@@ -254,9 +263,10 @@ fn main() {
             // The card on that unit already, as lines seldom do that and then attack.
             let mut start = start;
             if how == 2 && random.below(2) == 0 {
-                let played = orders(engine, &start, false).unwrap().into_iter().find(|(order, _)| {
-                    matches!(order, Order::Play(card, tiles) if *card == cards[b].1 && !tiles.is_empty() && tiles.iter().all(|tile| *tile == ours[0]))
-                });
+                let played = orders(engine, &start, false)
+                    .unwrap()
+                    .into_iter()
+                    .find(|(order, _)| matches!(order, Order::Play(card, tiles) if *card == cards[b].1 && tiles.last() == Some(&ours[0])));
                 if let Some((_, states)) = played
                     && Position::read(engine, &states[0]).is_ok()
                 {
