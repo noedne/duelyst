@@ -80,6 +80,9 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
    One seed isn't enough: another has found older mistakes several times. A difference is printed as a puzzle for `logic compare`.
 8. `logic lines <cards>` for both, in the same way, above all if the card lets a player do more in a turn. Those comparisons don't show whether
    `most_steps()` and the number of copies of each card are high enough. This does.
+9. `cargo run --release -p duelyst-logic --example pairs <1|2> <seconds> <seed> <threads> <card>` for both games: it puts the card next to
+   each other one that is taken, on lines where both do something. It says how many pairs it couldn't show, and seldom finds what needs a
+   certain third card. An ability that is given acts after the unit's own ones, so its order can differ from one that is printed.
 
 ## Where things are
 

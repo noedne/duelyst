@@ -2395,3 +2395,25 @@ fn units_in_front_of_enemies_that_come_later_are_refused() {
     let (engine, start) = set_up(&puzzle(&[STARS_FURY, ASPECT_OF_THE_FOX]), SECOND);
     assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
 }
+/// Pummy swaps places before what it hits dies of that, and the Priestess hears of a death before the damage for healing.
+#[test]
+fn what_happens_before_a_death_is_refused() {
+    const DEATHSTRIKE_SEAL: u32 = 20432;
+    const PUMMY: u32 = 11292;
+    const CIRCLE_OF_LIFE: u32 = 20413;
+    const SUNRISER: u32 = 74;
+    const BLOODMOON_PRIESTESS: u32 = 367;
+    const TUSK_BOAR: u32 = 175;
+    let refused = |card: u32, board: &[(u32, u8, i32, i32)]| {
+        let (engine, start) = set_up(&small2((8, 4, 20), &[card], board), SECOND);
+        Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED))
+    };
+    for (card, board) in [
+        (DEATHSTRIKE_SEAL, vec![(PUMMY, 1, 3, 2), (TUSK_BOAR, 2, 4, 2)]),
+        (CIRCLE_OF_LIFE, vec![(SUNRISER, 2, 3, 2), (BLOODMOON_PRIESTESS, 1, 3, 3)]),
+    ] {
+        assert!(refused(card, &board));
+        assert!(!refused(TUSK_BOAR, &board));
+        assert!(!refused(card, &board[1..]));
+    }
+}
