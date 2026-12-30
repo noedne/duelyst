@@ -3254,3 +3254,107 @@ fn attack_that_is_replaced_and_follows_health_is_refused() {
     let after = orders(&engine, &start, false).unwrap().into_iter().find(|(order, _)| brings_back(order)).unwrap().1;
     assert!(Position::read(&engine, &after[0]).is_err_and(|why| why.starts_with(UNTRIED)));
 }
+/// What some units do when they die, are hurt or strike isn't followed. The model says so and stops there, but a blow that ends the
+/// game by itself still counts, and what comes before is the same.
+#[test]
+fn what_is_not_followed_ends_the_line() {
+    const VORPAL_REAVER: u32 = 371;
+    const WIND_SHRIKE: u32 = 265;
+    const SARLAC: u32 = 11210;
+    const AZURE_HORN_SHAMAN: u32 = 11215;
+    const DIOLTAS: u32 = 11240;
+    const MANA_ARTIFICER: u32 = 11287;
+    const CHAOS_ELEMENTAL: u32 = 11227;
+    const KHYMERA: u32 = 11269;
+    const DECAPOTHEOSIS: u32 = 11294;
+    const VERDKIN: u32 = 11311;
+    const TEMPTING_MANTELLA: u32 = 11314;
+    const RED_SYNJA: u32 = 11221;
+    const OROPSISAUR: u32 = 486;
+    const SILVERTONGUE_CORSAIR: u32 = 11161;
+    const SYVREL: u32 = 11238;
+    const DARKSPINE_ELEMENTAL: u32 = 373;
+    const HANK_HART: u32 = 11253;
+    const KUJATA: u32 = 467;
+    const PHOENIX_FIRE: u32 = 20423;
+    const CHROMATIC_COLD: u32 = 20494; // silences
+    const SIPHON_ENERGY: u32 = 20440;
+    let theirs = (8, 2, 20);
+    let read = |puzzle: &Puzzle| {
+        let (engine, start) = set_up(puzzle, SECOND);
+        Position::read(&engine, &start)
+    };
+    let boards = [
+        [(VORPAL_REAVER, 2, 3, 2), (CHAOS_ELEMENTAL, 2, 2, 3), (PLAIN, 1, 2, 2)],
+        [(WIND_SHRIKE, 2, 3, 2), (KHYMERA, 1, 2, 2), (PLAIN, 2, 3, 3)],
+        [(SARLAC, 2, 3, 2), (VERDKIN, 2, 2, 3), (PLAIN, 1, 2, 2)],
+        [(AZURE_HORN_SHAMAN, 2, 3, 2), (TEMPTING_MANTELLA, 1, 2, 2), (PLAIN, 2, 3, 3)],
+        [(DIOLTAS, 1, 2, 2), (DECAPOTHEOSIS, 2, 3, 2), (PLAIN, 2, 3, 3)],
+        [(MANA_ARTIFICER, 1, 2, 2), (OROPSISAUR, 2, 3, 2), (PLAIN, 2, 3, 3)],
+        [(RED_SYNJA, 2, 3, 2), (SILVERTONGUE_CORSAIR, 1, 2, 2), (PLAIN, 2, 3, 3)],
+        [(SYVREL, 1, 2, 2), (DARKSPINE_ELEMENTAL, 2, 3, 2), (PLAIN, 2, 2, 3)],
+        [(HANK_HART, 1, 2, 2), (RED_SYNJA, 1, 2, 3), (PLAIN, 2, 3, 2)],
+        [(KUJATA, 1, 2, 2), (OROPSISAUR, 1, 1, 3), (PLAIN, 2, 3, 2)],
+        [(HANK_HART, 2, 2, 2), (HANK_HART, 2, 2, 3), (PLAIN, 1, 1, 3)],
+    ];
+    std::thread::scope(|scope| {
+        for (n, board) in boards.iter().enumerate() {
+            let hand = if board[0].0 == KUJATA { [VERDKIN, CHAOS_ELEMENTAL] } else { [PHOENIX_FIRE, CHROMATIC_COLD] };
+            let mut puzzle = small2(theirs, &hand, board);
+            // It heals itself by striking back.
+            puzzle.position.board.iter_mut().filter(|unit| unit.id == HANK_HART && unit.player == Some(2)).for_each(|unit| unit.health = Some(3));
+            assert!(read(&puzzle).unwrap().loses_track(), "{n}");
+            scope.spawn(move || {
+                if is_missing() {
+                    return;
+                }
+                // What it leads to can be more than the model takes.
+                let (engine, start) = set_up(&puzzle, SECOND);
+                let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150, Measure::Nothing).unwrap();
+                assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
+                assert!(tally.positions == 150 && tally.unknown > 0, "{n}: {} {}", tally.positions, tally.unknown);
+            });
+        }
+    });
+    if is_missing() {
+        return;
+    }
+    // Only a unit's death makes room for our own. Afterwards nothing is won any more, unless it is silent.
+    let blocked = |last: u32| {
+        let walls = [(PLAIN, 2, 0, 1), (PLAIN, 2, 1, 0), (last, 2, 1, 1), (PLAIN, 1, 2, 1)];
+        let mut puzzle = small2((0, 0, 1), &[], &walls);
+        puzzle.position.board[2].health = Some(1);
+        puzzle
+    };
+    let solved = (Status::Solved, true);
+    assert_eq!(answer(&blocked(PLAIN), SECOND, 0, Luck::None), solved);
+    for baffling in [VORPAL_REAVER, SARLAC, DIOLTAS, CHAOS_ELEMENTAL, KHYMERA] {
+        assert_eq!(answer(&blocked(baffling), SECOND, 0, Luck::Chosen).0, Status::Impossible, "{baffling}");
+    }
+    let mut silent = blocked(VORPAL_REAVER);
+    silent.position.board[2].health = Some(2);
+    assert_eq!(answer(&silent, SECOND, 0, Luck::Chosen).0, Status::Impossible);
+    silent.position.players[0].hand = vec![SIPHON_ENERGY];
+    assert_eq!(answer(&silent, SECOND, 0, Luck::None), solved);
+    // Syvrel pulls nobody by hitting a General, so there can be two of them.
+    let mut twice = small2((8, 2, 1), &[], &[(SYVREL, 1, 2, 2), (SYVREL, 1, 2, 3)]);
+    twice.position.players[1].health = Some(2);
+    assert_eq!(answer(&twice, SECOND, 0, Luck::None), solved);
+    // The last blow counts, whatever it sets off.
+    for (striker, watcher) in [(SILVERTONGUE_CORSAIR, PLAIN), (HANK_HART, PLAIN), (DARKSPINE_ELEMENTAL, PLAIN), (PLAIN, RED_SYNJA)] {
+        let last = small2((3, 2, 1), &[], &[(striker, 1, 2, 2), (watcher, 2, 3, 3)]);
+        assert_eq!(answer(&last, SECOND, 0, Luck::None), solved, "{striker} {watcher}");
+    }
+    // Refused: what they do could change what else happens in the same step.
+    const WAR_TALON: u32 = 11282;
+    const VENOM_TOTH: u32 = 11225;
+    const GRASP_OF_AGONY: u32 = 20469;
+    const BOUNDLESS_COURAGE: u32 = 20498;
+    const ZEN_RUI: u32 = 11258;
+    let untried = |hand: &[u32], board: &[(u32, u8, i32, i32)]| is_untried(&small2(theirs, hand, board), SECOND);
+    assert!(untried(&[], &[(VERDKIN, 1, 2, 2), (WAR_TALON, 2, 3, 2)]));
+    assert!(untried(&[ZEN_RUI], &[(VORPAL_REAVER, 2, 3, 2)]) && untried(&[ZEN_RUI], &[(RED_SYNJA, 1, 3, 2), (PLAIN, 2, 4, 2)]));
+    assert!(untried(&[], &[(VENOM_TOTH, 2, 3, 2), (DIOLTAS, 1, 2, 2)]));
+    assert!(untried(&[GRASP_OF_AGONY], &[(DIOLTAS, 1, 2, 2)]));
+    assert!(untried(&[BOUNDLESS_COURAGE], &[(CHAOS_ELEMENTAL, 1, 2, 2)]) && !untried(&[BOUNDLESS_COURAGE], &[(DIOLTAS, 1, 2, 2)]));
+}

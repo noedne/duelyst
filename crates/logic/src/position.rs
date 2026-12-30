@@ -885,7 +885,7 @@ impl Position {
     /// Whether something can happen after which the model doesn't know how it goes on. It leaves those lines out, so then it
     /// can't say that there is no win.
     pub fn loses_track(&self) -> bool {
-        self.any_unit(|unit| unit.traits.moons)
+        self.any_unit(|unit| unit.traits.baffled_later())
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
     }
@@ -1157,6 +1157,7 @@ impl Position {
         let both_ways = self.has(|does| *does == Does::Exchange);
         let changes =
             |wanted: fn(&Traits) -> bool| exchange && self.any_unit(|unit| !unit.general && (both_ways || !unit.mine) && wanted(&unit.traits));
+        let takes = self.has(|does| matches!(does, Does::Take(_)));
         let grows = |does: &Does| matches!(does, Does::Grow(_));
         let clones = self.has(|does| *does == Does::Clone);
         // Copies of enemies, and of any unit. Where only the first matters, or the others are compared, it says so.
@@ -1209,7 +1210,7 @@ impl Position {
             }
             // Who dies of that has still heard of those who died of the card before it healed.
             let heals_after = |does: &Does| matches!(does, Does::HealOurGeneral(_));
-            if all(|t| t.moons) && self.has(heals_after) {
+            if all(Traits::baffled_later) && self.has(heals_after) {
                 return refuse("damage for healing, with a unit that brings others for a death");
             }
             // It would be next to them by then.
@@ -1302,7 +1303,7 @@ impl Position {
             return refuse("damage for each new minion, with a spell that also kills");
         }
         // What a unit does that comes after a death isn't followed, and this could end the game.
-        if all(|t| t.stings > 0) && all(|t| t.moons) {
+        if all(|t| t.stings > 0) && all(Traits::baffled_later) {
             return refuse("damage for each new minion, with a unit that brings some after a death");
         }
         // The artifacts are repaired before the damage comes.
@@ -1339,6 +1340,25 @@ impl Position {
             };
             if self.has(changes) {
                 return refuse("a structure, with something that changes its attack or its side");
+            }
+        }
+        if all(|t| t.baffles != Baffles::default()) {
+            // A cursed unit can be somewhere else by the time that it hurts its neighbours, or have more of them.
+            if cursed + curses > 0 {
+                return refuse("curses, with a unit that does something the model doesn't follow");
+            }
+            let by_side = |t: &Traits| t.baffles.general_hurt || t.baffles.others_hurt;
+            if (exchange || takes) && all(by_side) {
+                return refuse("a unit that watches its side for damage, with changed sides");
+            }
+            // What hurts it can be silenced, killed or alone before it has done the rest.
+            let does_more = |t: &Traits| t.spills() || t.drains || t.tends > 0 || t.spite > 0 || t.joined;
+            if all(|t| t.baffles.hurt) && all(does_more) {
+                return refuse("a unit that does something when it is hurt, with an attack that does more");
+            }
+            // That it would have been hurt can be enough.
+            if self.can_be_immune() && all(|t| t.baffles.hurt) {
+                return refuse("a unit that does something when it is hurt, with damage that is prevented");
             }
         }
         // That the enemy General has dearer cards is nothing to us.
@@ -1650,12 +1670,11 @@ impl Position {
         if swaps && self.silences() {
             return refuse("attack and health that change places, with silence");
         }
-        let takes = self.has(|does| matches!(does, Does::Take(_)));
         if takes
             && (exchange
                 || copies
                 || self.spawned().is_some()
-                || theirs(|t| t.leaves_unit.is_some() || t.teleports || t.moons || t.returns.is_some()))
+                || theirs(|t| t.leaves_unit.is_some() || t.teleports || t.baffled_later() || t.returns.is_some()))
         {
             return refuse("an enemy that comes back on our side, with something that hasn't been tried");
         }

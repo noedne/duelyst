@@ -225,8 +225,9 @@ fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BT
         if wanted.len() < states.len() {
             continue; // it leads to something unknown
         }
-        // The game goes on, but the model doesn't know how.
-        if ours[order] == [Outcome::Unknown] && wanted.iter().all(|outcome| matches!(outcome, Outcome::Goes(_))) {
+        // The model doesn't know how the game goes on, or what comes of what it doesn't follow. Then it never says that there is
+        // no win. That it knows a win by the command itself needs tests of its own.
+        if ours[order] == [Outcome::Unknown] {
             tally.unknown += 1;
             continue;
         }

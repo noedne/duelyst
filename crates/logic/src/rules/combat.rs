@@ -685,6 +685,13 @@ impl Game<'_> {
                 let healed = m.min(&[lost, unit.traits.tends.into()]);
                 c.healing[general] += m.when(tends, &healed);
             }
+            let Baffles { strikes, strikes_minions, .. } = unit.traits.baffles;
+            if strikes || strikes_minions {
+                let attacks = if strikes { TRUE } else { !step.target[position.enemy] };
+                let answers_it = if strikes { TRUE } else { answers.minion };
+                c.baffled.push(m.and([step.attacks[u], attacks, !s.silenced[u]]));
+                c.baffled.push(m.and([answers.by[u], answers_it, !s.silenced[u]]));
+            }
             if unit.traits.spite > 0 && answers.by[u] != FALSE {
                 // Without attack it doesn't strike back.
                 let strikes = m.is_at_least(&seen.atk[u], 1);
