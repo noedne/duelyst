@@ -172,6 +172,37 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
     Ok(all)
 }
 
+/// Compares at each place of one line, and at its end once more in one model. `states` has the start and what came of each order.
+/// `Ok(None)` if nothing is different, and an error if something there can't be compared.
+pub fn along(engine: &Engine, line: &[Order], states: &[GameState]) -> Result<Option<String>, String> {
+    let mut tally = Tally::default();
+    let first = Position::read(engine, &states[0])?;
+    let (mut passed, mut is_lost) = (Vec::new(), false);
+    for (place, state) in states.iter().enumerate() {
+        if place > 0 {
+            passed.push(outcome_of(engine, state)?);
+        }
+        let position = Position::read(engine, state)?;
+        let mut theirs = orders(engine, state, position.knows_end)?;
+        let ours = after_line(&position, &[], &[])?;
+        if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
+            return Ok(Some(format!("after {:?}\n  {why}", &line[..place])));
+        }
+        is_lost |= line.get(place).is_some_and(|order| ours.get(order).is_some_and(|outcomes| outcomes.contains(&Outcome::Unknown)));
+        if place > 0 && place == line.len() && !is_lost {
+            if !first.knows_end {
+                theirs.remove(&Order::End);
+            }
+            let why = match after_line(&first, line, &passed) {
+                Ok(ours) => difference(engine, &ours, &theirs, &mut tally),
+                Err(why) => Some(why),
+            };
+            return Ok(why.map(|why| format!("in one model, after {line:?}\n  {why}")));
+        }
+    }
+    Ok(None)
+}
+
 fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BTreeMap<Order, Vec<GameState>>, tally: &mut Tally) -> Option<String> {
     let extra: Vec<_> = ours.keys().filter(|order| !theirs.contains_key(order)).take(4).collect();
     let missing: Vec<_> = theirs.keys().filter(|order| !ours.contains_key(order)).take(4).collect();

@@ -1017,6 +1017,11 @@ impl Position {
             if all(|t| t.leaves_unit.is_some()) {
                 return refuse("damage for healing, with a unit that another leaves");
             }
+            // Who dies of that has still heard of those who died of the card before it healed.
+            let heals_after = |does: &Does| matches!(does, Does::HealOurGeneral(_));
+            if all(|t| t.moons) && self.has(heals_after) {
+                return refuse("damage for healing, with a unit that brings others for a death");
+            }
             // It would be next to them by then.
             let heals = |rule: &Rule| {
                 let by_gambit = matches!(rule.gambit, Some(Gambit::HealOurGeneral(_)));
@@ -1396,6 +1401,10 @@ impl Position {
         // It dies of the blow in return before what it hits dies, and not after it as usual.
         if both_sirens && self.has(|does| *does == Does::Deadly) {
             return refuse("units on both sides that heal or hurt as they die, with damage that kills");
+        }
+        // Given later than its own abilities, it kills after those have acted: whoever it hits has already swapped places with it.
+        if all(|t| t.joined) && self.has(|does| *does == Does::Deadly) {
+            return refuse("a unit that swaps places by attacking, with damage that kills");
         }
         if cursed + curses > 0 && can_be_deadly {
             return refuse("a curse, with a unit whose blows kill");
