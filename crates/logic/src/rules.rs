@@ -48,7 +48,8 @@ pub struct State {
     pub unafraid: Vec<Lit>,
     pub immune: Vec<Lit>,
     pub silenced: Vec<Lit>,
-    pub scholar: Vec<Lit>,
+    /// How many cards it draws for each blow next to its General.
+    pub scholar: Vec<Sum>,
     /// It has been given `Position::growth`.
     pub grows: Vec<Lit>,
     pub cursed: Vec<Lit>,
@@ -673,8 +674,11 @@ impl<'a> Game<'a> {
 fn start(position: &Position) -> State {
     let units = &position.units;
     // A copy has it if the other one does at that time.
-    let printed = |has: fn(&Traits) -> bool| -> Vec<Lit> {
-        units.iter().map(|unit| (has(&unit.traits) && !matches!(unit.arrives, Arrives::CopyOf { .. })).into()).collect()
+    let printed =
+        |has: fn(&Traits) -> bool| -> Vec<Lit> { units.iter().map(|unit| (has(&unit.traits) && unit.arrives.like().is_none()).into()).collect() };
+    // Whoever is a copy of an enemy has this from the start. An enemy that has lost it is refused: see Position::check_mixtures().
+    let known = |has: fn(&Traits) -> bool| -> Vec<Lit> {
+        units.iter().map(|unit| (has(&unit.traits) && !matches!(unit.arrives, Arrives::CloneOf { .. })).into()).collect()
     };
     State {
         on: units.iter().map(|unit| std::array::from_fn(|p| (unit.at == Some(p)).into())).collect(),
@@ -685,14 +689,14 @@ fn start(position: &Position) -> State {
         atk: units.iter().map(|unit| unit.atk.into()).collect(),
         moved: units.iter().map(|unit| unit.moved.into()).collect(),
         attacked: units.iter().map(|unit| unit.attacked.into()).collect(),
-        blast: units.iter().map(|unit| unit.traits.blast.into()).collect(),
-        flying: units.iter().map(|unit| unit.traits.flying.into()).collect(),
+        blast: known(|t| t.blast),
+        flying: known(|t| t.flying),
         provokes: printed(|t| t.provoke),
         frenzy: printed(|t| t.frenzy),
         deadly: printed(|t| t.deadly),
-        bonded: units.iter().map(|unit| unit.traits.bonded.into()).collect(),
-        unafraid: units.iter().map(|unit| unit.traits.unafraid.into()).collect(),
-        immune: units.iter().map(|unit| unit.traits.immune.into()).collect(),
+        bonded: known(|t| t.bonded),
+        unafraid: known(|t| t.unafraid),
+        immune: known(|t| t.immune),
         lost: FALSE,
         maybe: [FALSE; TILES],
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
@@ -705,7 +709,7 @@ fn start(position: &Position) -> State {
         harmless: units.iter().map(|unit| unit.traits.harmless.into()).collect(),
         again: units.iter().map(|unit| unit.again.into()).collect(),
         fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
-        warded: units.iter().map(|unit| unit.traits.warded.into()).collect(),
+        warded: known(|t| t.warded),
         spurs: units.iter().map(|unit| unit.traits.spurs.into()).collect(),
         hasty: units.iter().map(|_| FALSE).collect(),
         parts: position.parts.into(),

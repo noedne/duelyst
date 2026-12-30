@@ -32,10 +32,7 @@ pub(super) fn harmless(m: &mut Model, s: &State, c: &Changes, u: usize) -> Lit {
 
 /// Whether it arrives in this step as a copy of a unit of which this is true.
 fn copied(m: &mut Model, position: &Position, c: &Changes, u: usize, of: &[Lit]) -> Lit {
-    match position.units[u].arrives {
-        Arrives::CopyOf { unit: like, .. } => m.and([c.arrives[u], of[like]]),
-        _ => FALSE,
-    }
+    position.units[u].arrives.like().map_or(FALSE, |like| m.and([c.arrives[u], of[like]]))
 }
 
 impl Game<'_> {
@@ -72,7 +69,7 @@ impl Game<'_> {
         let bonded = self.gained(&s.bonded, &c.bonded, &c);
         let unafraid = self.gained(&s.unafraid, &c.unafraid, &c);
         let immune = self.gained(&s.immune, &c.immune, &c);
-        let scholar = self.gained(&s.scholar, &c.scholar, &c);
+        let scholar = self.scholars(s, &c);
         let grows = self.gained(&s.grows, &c.grows, &c);
         let warded = self.gained(&s.warded, &c.warded, &c);
         let hasty = self.gained(&s.hasty, &c.hasty, &c);
@@ -199,13 +196,14 @@ impl Game<'_> {
         each.collect()
     }
 
-    /// Each new minion of ours gets something, but for the one that brings that. No other way to arrive is known with it: see
-    /// Position::check_mixtures().
+    /// Each new minion of ours gets something, but for the one that brings that and those in the place of another. No other way to
+    /// arrive is known with it: see Position::check_mixtures().
     fn bless(&mut self, s: &State, c: &mut Changes) {
         if s.blessed == 0.into() {
             return;
         }
-        for (u, _) in self.position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.arrives != Arrives::Already) {
+        let is_new = |unit: &Unit| unit.mine && !matches!(unit.arrives, Arrives::Already | Arrives::Becomes);
+        for (u, _) in self.position.units.iter().enumerate().filter(|(_, unit)| is_new(unit)) {
             let m = &mut self.model;
             let times = m.when(c.arrives[u], &s.blessed);
             c.atk[u] += times.clone() * BLESSING.atk;
@@ -249,22 +247,21 @@ impl Game<'_> {
     }
 
     /// In whose place a unit can come that a card brings there, and what says so.
-    fn makes_way(&self, new: usize, c: &Changes) -> Vec<(usize, Lit)> {
+    fn makes_way(&mut self, new: usize, s: &State, c: &Changes) -> Vec<(usize, Lit)> {
         let units = &self.position.units;
         let lits = match units[new].arrives {
             Arrives::Becomes => &c.becomes,
             Arrives::Taken => &c.taken,
             _ => return Vec::new(),
         };
-        let fits = |u: usize| match units[new].arrives {
-            Arrives::Taken => !units[u].mine && units[u].id == units[new].id,
-            _ => units[u].mine == units[new].mine,
-        };
-        (0..units.len())
-            .filter(|&u| u != new && fits(u))
-            .flat_map(|u| lits[u].iter().map(move |&lit| (u, lit)))
-            .filter(|(_, lit)| *lit != FALSE)
-            .collect()
+        let m = &mut self.model;
+        let each = (0..units.len()).filter(|&u| u != new).flat_map(|u| lits[u].iter().map(move |&lit| (u, lit)));
+        let each = each.map(|(u, lit)| match units[new].arrives {
+            // Nobody changes sides then: see Position::check_mixtures().
+            Arrives::Taken => (u, if !units[u].mine && units[u].id == units[new].id { lit } else { FALSE }),
+            _ => (u, m.and([lit, if units[new].mine { s.mine[u] } else { !s.mine[u] }])),
+        });
+        each.filter(|(_, lit)| *lit != FALSE).collect()
     }
 
     /// Whoever is transformed goes, and another is there. So it is for those that come back on our side.
@@ -272,7 +269,7 @@ impl Game<'_> {
         let units = &self.position.units;
         let is_same = |u: usize, v: usize| units[u].arrives == units[v].arrives && units[u].mine == units[v].mine && units[u].id == units[v].id;
         for new in (0..units.len()).filter(|&u| matches!(units[u].arrives, Arrives::Becomes | Arrives::Taken)) {
-            let comes: Vec<Lit> = self.makes_way(new, c).into_iter().map(|(_, lit)| lit).collect();
+            let comes: Vec<Lit> = self.makes_way(new, s, c).into_iter().map(|(_, lit)| lit).collect();
             // Those that are the same are used in order.
             let before = (0..new).rev().find(|&other| is_same(other, new)).map_or(TRUE, |other| !s.waiting[other]);
             let comes = self.model.or(comes);
@@ -382,7 +379,7 @@ impl Game<'_> {
     /// Where everybody is.
     fn places(&mut self, s: &State, seen: &Seen, step: &Step, live: &[Lit], c: &Changes) -> Vec<[Lit; TILES]> {
         let (position, units) = (self.position, self.count());
-        let ways: Vec<Vec<(usize, Lit)>> = (0..units).map(|u| self.makes_way(u, c)).collect();
+        let ways: Vec<Vec<(usize, Lit)>> = (0..units).map(|u| self.makes_way(u, s, c)).collect();
         let m = &mut self.model;
         let spot_used = m.or(c.spot_used.iter().copied());
         if spot_used != FALSE {
@@ -442,7 +439,7 @@ impl Game<'_> {
                     Arrives::Played { .. } | Arrives::CopyOf { .. } => {
                         m.implies(&[arrives, step.spot[p]], swapped.iter().map(|(_, _, swap)| *swap).chain([place[p]]));
                     }
-                    Arrives::Summoned { nth } => {
+                    Arrives::Summoned { nth } | Arrives::CloneOf { nth, .. } => {
                         let tile = if nth == 0 { step.spot[p] } else { step.next.get(nth - 1).map_or(FALSE, |next| next[p]) };
                         m.implies(&[arrives, tile], [place[p]]);
                     }
@@ -638,9 +635,10 @@ impl Game<'_> {
                 left
             } else {
                 let arriving = match unit.arrives {
-                    Arrives::CopyOf { unit: like, .. } => s.hp[like].clone(),
-                    Arrives::Played { .. } if s.flash != FALSE => Sum::from(unit.base.hp) - Sum::from(s.flash) * FLASH,
-                    Arrives::Played { kind, .. } => Sum::from(unit.base.hp) - tolls[kind].clone() + s.blessed.clone() * BLESSING.hp,
+                    Arrives::CopyOf { unit: like, .. } | Arrives::CloneOf { unit: like, .. } => s.hp[like].clone(),
+                    Arrives::Played { kind, .. } => {
+                        Sum::from(unit.base.hp) - tolls[kind].clone() - Sum::from(s.flash) * FLASH + s.blessed.clone() * BLESSING.hp
+                    }
                     Arrives::Summoned { .. } => Sum::from(unit.base.hp) + s.blessed.clone() * BLESSING.hp,
                     _ => unit.base.hp.into(),
                 };
@@ -657,7 +655,7 @@ impl Game<'_> {
             };
             // A copy is as the other one is.
             let mut as_copied = |now: Sum, all: &[Sum]| {
-                let Arrives::CopyOf { unit: like, .. } = unit.arrives else { return now };
+                let Some(like) = unit.arrives.like() else { return now };
                 let ranges = [m.range(&now), m.range(&all[like])];
                 let either = m.int(ranges[0].0.min(ranges[1].0), ranges[0].1.max(ranges[1].1));
                 m.equal(either.clone(), now, &[!c.arrives[u]]);
@@ -787,14 +785,20 @@ impl Game<'_> {
     #[allow(clippy::too_many_arguments)]
     fn spent(&mut self, before: &[Lit], now: &[Lit], s: &State, step: &Step, sides: &[Lit], silenced: &[Lit], c: &Changes) -> Vec<Lit> {
         let (position, units) = (self.position, self.count());
-        let ways: Vec<Vec<(usize, Lit)>> = (0..units).map(|u| self.makes_way(u, c)).collect();
+        let ways: Vec<Vec<(usize, Lit)>> = (0..units).map(|u| self.makes_way(u, s, c)).collect();
         let m = &mut self.model;
         (0..units)
             .map(|u| {
                 // A copy of a silenced unit is silenced too, and so it has no Rush.
                 let tired = match position.units[u].arrives {
                     Arrives::Becomes => {
-                        let each: Vec<Lit> = ways[u].iter().map(|&(v, comes)| m.and([comes, before[v]])).collect();
+                        // Whoever is in the second of two rounds has already done as much as others can.
+                        let twice = |v: usize| position.units[v].traits.celerity || position.units[v].traits.infiltrates_twice;
+                        let tired = ways[u].iter().map(|&(v, comes)| {
+                            let is = if twice(v) { m.or([before[v], !s.again[v]]) } else { before[v] };
+                            m.and([comes, is])
+                        });
+                        let each: Vec<Lit> = tired.collect();
                         let tired = m.or(each);
                         m.and([c.arrives[u], tired])
                     }
@@ -845,6 +849,21 @@ impl Game<'_> {
                 m.or(now[u].iter().copied().chain([kept, from]))
             })
             .collect()
+    }
+
+    /// How many cards each draws for a blow. It can be given more than once, and silence takes it all. No copy has it: see
+    /// Position::check_mixtures().
+    fn scholars(&mut self, s: &State, c: &Changes) -> Vec<Sum> {
+        let m = &mut self.model;
+        let each = s.scholar.iter().zip(&c.scholar).zip(&c.silenced).map(|((before, given), silenced)| {
+            if given.is_empty() && *before == 0.into() {
+                return before.clone();
+            }
+            let hush = m.or(silenced.iter().copied());
+            let now = m.when(!hush, before) + sum(given.iter().copied());
+            m.named(now)
+        });
+        each.collect()
     }
 
     /// How much wear those of the enemy General can still take. It is never hurt twice at once: see Position::check_mixtures().
@@ -1039,13 +1058,10 @@ impl Game<'_> {
         }
         for (kind, (copies, &play)) in position.kinds.iter().zip(&step.plays).enumerate() {
             cost += Sum::from(play) * copies.rule.cost;
-            if copies.rule.is_unit && copies.rule.cost > 0 && cheapening != 0.into() {
-                let cheaper = m.min(&[cheapening.clone(), copies.rule.cost.into()]);
+            if copies.rule.is_unit && copies.rule.cost > 0 {
+                let less = cheapening.clone() + Sum::from(s.flash) * FLASH;
+                let cheaper = m.min(&[less, copies.rule.cost.into()]);
                 cost += -m.when(play, &cheaper);
-            }
-            if copies.rule.is_unit {
-                let cheaper = m.and([play, s.flash]);
-                cost += -Sum::from(cheaper) * FLASH.min(copies.rule.cost);
             }
             let mut discount = Sum::default();
             for (_, more) in discounts.iter().filter(|(goods, _)| uses(*goods, kind)) {

@@ -62,10 +62,12 @@ pub struct SeenUnit {
     pub can_attack: bool,
     /// How many cards it still makes cheaper.
     pub fresh: i64,
-    /// Blast, Flying, attack that follows health, no fear of Generals, no fear of anyone, a card for each blow, another round to come, and
+    /// How many cards it draws for each blow.
+    pub scholar: i64,
+    /// Blast, Flying, attack that follows health, no fear of Generals, no fear of anyone, another round to come, and
     /// a card still to be made cheaper, a curse, a stun, double damage to minions, no damage to Generals, something
     /// for each death, no damage by spells, a minion still to be made ready, Provoke, Frenzy, and damage that kills.
-    pub given: [bool; 18],
+    pub given: [bool; 17],
 }
 
 /// A pair that swaps places is the same either way around.
@@ -107,6 +109,9 @@ impl Game<'_> {
         }
         if let Some((_, times)) = rule.summons() {
             tiles.extend(step.next[..times - 1].iter().filter_map(|next| one(next)));
+        }
+        if rule.clones() {
+            tiles.extend([step.spot, step.next[0]].iter().filter_map(|tiles| one(tiles)));
         }
         Some(Order::Play(rule.id, in_order(rule, tiles)))
     }
@@ -160,10 +165,15 @@ impl Game<'_> {
                         (Pick::Unit { .. }, None) => fixed.extend(picks.iter().map(|&lit| !lit)),
                         (Pick::Middle, Some(tile)) => fixed.push(step.centre[tile]),
                         (Pick::Spot { .. } | Pick::Square, Some(tile)) => fixed.push(step.aim[tile]),
-                        (Pick::Place { .. }, Some(tile)) => {
-                            fixed.push(if place == 0 { step.spot[tile] } else { step.next.get(place - 1).map_or(FALSE, |next| next[tile]) })
+                        (Pick::Place { .. }, tile) => {
+                            // With copies the first choice is the unit.
+                            let nth = if rule.clones() { place - 1 } else { place };
+                            let tiles = if nth == 0 { step.spot } else { step.next.get(nth - 1).copied().unwrap_or([FALSE; TILES]) };
+                            match tile {
+                                Some(tile) => fixed.push(tiles[tile]),
+                                None => fixed.extend(tiles.map(|lit| !lit)),
+                            }
                         }
-                        (Pick::Place { .. }, None) => fixed.extend(step.next.get(place - 1).into_iter().flatten().map(|&lit| !lit)),
                         (_, Some(tile)) => fixed.push(step.to[tile]),
                         (_, None) => fixed.extend(step.to.iter().map(|&lit| !lit)),
                     }
@@ -211,13 +221,13 @@ impl Game<'_> {
                     can_move: ready && !unit.traits.wall && !unit.traits.rooted && moves,
                     can_attack: ready && attacks,
                     fresh: if mine && !is(s.silenced[u]) { s.fresh[u].value(values) } else { 0 },
+                    scholar: s.scholar[u].value(values),
                     given: [
                         is(s.blast[u]),
                         is(s.flying[u]),
                         is(s.bonded[u]),
                         is(s.unafraid[u]),
                         is(s.immune[u]),
-                        is(s.scholar[u]),
                         mine && !is(s.attacked[u]) && is(s.again[u]) && !(unit.traits.infiltrates_twice && is(s.silenced[u])),
                         mine && s.fresh[u].value(values) > 0 && !is(s.silenced[u]),
                         is(s.cursed[u]),
@@ -286,6 +296,7 @@ impl Position {
                 can_move: unit.mine && moves && !unit.attacked && !unit.traits.stunned && !unit.traits.wall && !unit.traits.rooted,
                 can_attack: unit.mine && attacks && !unit.attacked && !unit.traits.stunned,
                 fresh: if unit.mine { unit.fresh } else { 0 },
+                scholar: unit.traits.scholar,
                 given: {
                     let t = &unit.traits;
                     [
@@ -294,7 +305,6 @@ impl Position {
                         t.bonded,
                         t.unafraid,
                         t.immune,
-                        t.scholar,
                         unit.mine && !unit.attacked && unit.again,
                         unit.mine && unit.fresh > 0,
                         t.curse.damage > 0,

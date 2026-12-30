@@ -139,6 +139,9 @@ impl Game<'_> {
             }
             picks.push(picked);
         }
+        if rule.clones() {
+            self.clone_unit(play, &picks[0], s, seen, step, c);
+        }
         picks
     }
 
@@ -341,9 +344,7 @@ impl Game<'_> {
                 let before = if copy == 0 { TRUE } else { !s.waiting[units[copy - 1]] };
                 m.and([step.plays[kind], s.waiting[u], before])
             };
-            let is_frail = self.position.units[u].base.hp <= FLASH;
-            let hurt = if is_frail { s.flash } else { FALSE };
-            let hurt = if toll != 0.into() { m.is_at_least(&toll, self.position.units[u].base.hp) } else { hurt };
+            let hurt = m.is_at_least(&(toll.clone() + Sum::from(s.flash) * FLASH), self.position.units[u].base.hp);
             (c.arrives[u], c.stillborn[u]) = (m.and([comes, !hurt]), m.and([comes, hurt]));
         }
     }
@@ -425,6 +426,48 @@ impl Game<'_> {
             c.arrives[u] = m.and([this, comes.get(nth).copied().unwrap_or(FALSE)]);
         }
     }
+    /// Two that are like the chosen unit come next to it, as far as there is room.
+    fn clone_unit(&mut self, play: Lit, picked: &[Lit], s: &State, seen: &Seen, step: &mut Step, c: &mut Changes) {
+        let from = self.place_of(s, picked, play);
+        let m = &mut self.model;
+        if c.spot_used.is_empty() {
+            step.spot = std::array::from_fn(|_| m.lit());
+            for p in 0..TILES {
+                m.at_most(&(seen.taken[p].clone() + step.spot[p]), 1, &[]);
+            }
+        }
+        if step.next.is_empty() {
+            let next = std::array::from_fn(|_| m.lit());
+            m.at_most_one(next);
+            step.next.push(next);
+        }
+        let first = m.lit();
+        m.implies(&[first], [play]);
+        c.spot_used.push(first);
+        c.summons.push((2, play));
+        let next = step.next[0];
+        let second = m.or(next);
+        let second = m.and([play, second]);
+        m.implies(&[second], [first]);
+        for p in 0..TILES {
+            m.implies(&[play, step.spot[p]], around(p).map(|q| from[q]));
+            m.implies(&[play, next[p]], around(p).map(|q| from[q]));
+            let taken = m.or([seen.own_at[p], seen.foe_at[p]]);
+            m.any([!play, !next[p], !taken]);
+            m.any([!play, !next[p], !step.spot[p]]);
+            // Only without a free tile there are fewer.
+            for q in around(p) {
+                m.any([!from[q], first, taken]);
+                m.any([!from[q], second, taken, step.spot[p]]);
+            }
+        }
+        for (new, unit) in self.position.units.iter().enumerate() {
+            if let Arrives::CloneOf { unit: like, nth, .. } = unit.arrives {
+                c.arrives[new] = m.and([picked[like], [first, second][nth]]);
+            }
+        }
+    }
+
     /// Whether a unit stands next to where the minion played now arrives.
     fn near_spot(&mut self, s: &State, step: &Step, play: Lit, v: usize) -> Lit {
         let m = &mut self.model;
@@ -759,11 +802,12 @@ impl Game<'_> {
                 for (u, is) in targets {
                     c.leaves[u].push(is);
                     c.killed[u].push(is);
-                    // Nobody changes sides then: see Position::check_mixtures().
+                    // To the hand of whoever has it now.
+                    let ours = self.model.and([is, s.mine[u]]);
                     match position.kind_of(position.units[u].id) {
-                        _ if !position.units[u].mine => {}
-                        Some(kind) => c.given[kind] += is,
-                        None => c.unknown.push(is),
+                        _ if ours == FALSE => {}
+                        Some(kind) => c.given[kind] += ours,
+                        None => c.unknown.push(ours),
                     }
                 }
             }
@@ -888,8 +932,8 @@ impl Game<'_> {
                     c.arrives[new] = arrives;
                 }
             }
-            Does::Summon(_) | Does::SummonAgain => {} // see summon()
-            Does::Flash | Does::Thrift { .. } => {}   // see flash() and thrift()
+            Does::Summon(_) | Does::SummonAgain | Does::Clone => {} // see summon() and clone_unit()
+            Does::Flash | Does::Thrift { .. } => {}                 // see flash() and thrift()
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::StealHand | Does::HealOurGeneral(_) => {} // counted in play()
         }
     }
