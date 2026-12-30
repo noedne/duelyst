@@ -266,6 +266,8 @@ pub struct Traits {
     pub rooted: bool,
     /// Its health has been made equal to its attack.
     pub resized: bool,
+    /// So was its attack. Then attack that follows health changes nothing, or it depends on what came first.
+    pub rearmed: bool,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
