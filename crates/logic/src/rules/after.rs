@@ -6,6 +6,8 @@ use crate::phases::{self, Ability, Start, What, When};
 /// What comes of the deaths in a step.
 struct Deaths {
     died: Vec<Lit>,
+    /// A General dies, but not of what the command does itself: only of what comes of that.
+    late: Lit,
     /// Whether there was damage to the enemy General, even if all of it is absorbed or something else kept it out.
     hits_shield: Lit,
     /// All damage of the step, with what the deaths add.
@@ -740,6 +742,7 @@ impl Game<'_> {
         let two = position.kinds.iter().any(|copies| copies.rule.kills_twice());
         let matters = two || all.iter().flat_map(|unit| &unit.abilities).any(|ability| ability.when == When::Dies);
         let [held, ends] = [c.held, c.ends].map(|is| if matters { is } else { FALSE });
+        let fell = [position.general, position.enemy].map(|general| (general, all[general].died));
         let end = phases::play(m, Start { units: all, order, before: Some(before), kills, held, two, ends, rounds: 1 + curses });
 
         for (u, unit) in position.units.iter().enumerate() {
@@ -803,6 +806,8 @@ impl Game<'_> {
         }
         // What else comes of deaths.
         let died = end.died;
+        let late = fell.map(|(general, fell)| m.and([died[general], !fell]));
+        let late = m.or(late);
         let creep = std::array::from_fn(|p| {
             let leavers = (0..units).filter(|&u| position.units[u].traits.leaves.is_some() && s.on[u][p] != FALSE);
             let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
@@ -822,7 +827,7 @@ impl Game<'_> {
             damage[u] += end.damage[u].clone();
         }
         let (hits, grief) = (end.hits[position.general].clone() + stings, end.damage[position.general].clone() + stung);
-        let deaths = Deaths { died, hits_shield, damage, hits, grief, creep, silenced };
+        let deaths = Deaths { died, late, hits_shield, damage, hits, grief, creep, silenced };
         (deaths, Numbers { hp, max_hp, atk })
     }
 
@@ -1049,6 +1054,8 @@ impl Game<'_> {
             list.push(after);
         }
         let baffled = m.or(baffled);
+        // It can have stopped whoever did that: a unit that is destroyed or silenced for hurting another no longer hears of a death.
+        risks.push(m.and([baffled, deaths.late]));
         each.push(m.and([baffled, live[position.enemy], live[position.general]]));
         let risk = m.or(risks);
         each.push(risk);
