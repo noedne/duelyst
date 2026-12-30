@@ -58,6 +58,18 @@ pub enum Company {
     Walls,
 }
 
+/// After what a unit does something that the model doesn't follow, often by chance. None of it can hurt a General at once.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Baffles {
+    pub dies: bool,
+    pub hurt: bool,
+    pub general_hurt: bool,
+    /// Another minion of its side is hurt.
+    pub others_hurt: bool,
+    /// It attacks or strikes back, or does so to a minion.
+    pub strikes: bool,
+    pub strikes_minions: bool,
+}
 /// Abilities that do nothing as long as something doesn't happen: see `Position::check_mixtures()`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Waits {
@@ -242,6 +254,7 @@ pub struct Traits {
     pub teleports: bool,
     /// A unit comes next to it, by chance where, whenever another dies. The model doesn't follow what comes after that.
     pub moons: bool,
+    pub baffles: Baffles,
     /// Damage to the enemies next to it whenever anyone is healed.
     pub burns: i64,
     /// Units of this tribe on its side provoke as well.
@@ -948,6 +961,10 @@ fn attack_given(spec: &ModifierSpec) -> Known<i64> {
 }
 
 impl Traits {
+    /// Something can happen after which the model doesn't know how it goes on.
+    pub fn baffled_later(&self) -> bool {
+        self.moons || self.baffles != Baffles::default()
+    }
     /// It gains attack when its General is hurt.
     pub fn avenges(&self) -> bool {
         self.by_wounds > 0 || self.rages
@@ -1178,6 +1195,23 @@ impl Traits {
                 return Ok(());
             }
             T::ModifierDeathWatchSpawnEntity => self.moons = true,
+            T::ModifierDyingWishSpawnEntityAnywhere
+            | T::ModifierDyingWishSpawnEntityNearbyGeneral
+            | T::ModifierDyingWishEquipArtifact
+            | T::ModifierDyingWishRespawnBehindGeneral
+            | T::ModifierDyingWishDestoryArtifactToRespawnEntity
+            | T::ModifierDyingWishApplyModifiers => self.baffles.dies = true,
+            T::ModifierTakeDamageWatchRandomTeleport
+            | T::ModifierTakeDamageWatchSpawnRandomToken
+            | T::ModifierTakeDamageWatchCloneSelf
+            | T::ModifierTakeDamageWatchDispel
+            | T::ModifierTakeDamageWatchDestroy => self.baffles.hurt = true,
+            T::ModifierMyGeneralDamagedWatchDamageNearby => self.baffles.general_hurt = true,
+            T::ModifierMyOtherMinionsDamagedWatchDamagedMinionGrows => self.baffles.others_hurt = true,
+            T::ModifierStealCardsOnDamage | T::ModifierDealDamageWatchSpawnEntityOnTarget | T::ModifierHealSelfWhenDealingDamage => {
+                self.baffles.strikes = true;
+            }
+            T::ModifierDealDamageWatchTeleportToMe => self.baffles.strikes_minions = true,
             T::ModifierDyingWishTeleportGeneral => self.teleports = true,
             T::ModifierStunWhenAttacked => self.chills = Some(Chills::Attackers),
             T::ModifierStunWhenDamaged => self.chills = Some(Chills::WhoeverHurtsIt),
@@ -1214,6 +1248,7 @@ impl Traits {
             T::ModifierTransformed => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse.damage == 0 && spec.amt() > 0 => self.curse = Curse::of(spec),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
+            T::ModifierDyingWishSpawnEntity => self.baffles.dies = true,
             T::ModifierDyingWishDrawCard => self.wills += i64::from(spec.count.unwrap_or(1)),
             T::ModifierImmuneToSpellsByEnemy => self.aloof = true,
             T::ModifierImmuneToSpells => self.closed = true,

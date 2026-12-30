@@ -200,6 +200,8 @@ struct Changes {
     leaves: Vec<Vec<Lit>>,
     /// After this the model doesn't know how it goes on.
     unknown: Vec<Lit>,
+    /// Who strikes and then does something that isn't followed.
+    baffled: Vec<Lit>,
     cursed: Vec<Vec<Lit>>,
     stunned: Vec<Vec<Lit>>,
     doubles: Vec<Vec<Lit>>,
@@ -398,6 +400,7 @@ impl<'a> Game<'a> {
             taken: vec![Vec::new(); units],
             leaves: vec![Vec::new(); units],
             unknown: Vec::new(),
+            baffled: Vec::new(),
             cursed: vec![Vec::new(); units],
             stunned: vec![Vec::new(); units],
             doubles: vec![Vec::new(); units],

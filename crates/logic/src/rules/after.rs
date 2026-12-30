@@ -955,6 +955,38 @@ impl Game<'_> {
             let another = m.or((0..live.len()).filter(|&v| v != u).flat_map(|v| [deaths.died[v], c.stillborn[v]]));
             each.push(m.and([watches, another, !deaths.silenced[u], live[position.enemy], live[position.general]]));
         }
+        // If it is only silenced by this very step, it can have done it before.
+        let mut baffled = c.baffled.clone();
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.traits.baffles != Baffles::default()) {
+            let baffles = unit.traits.baffles;
+            let mut after = Vec::new();
+            if baffles.dies {
+                after.extend([deaths.died[u], c.stillborn[u]]);
+            }
+            if baffles.hurt {
+                after.push(m.is_at_least(&deaths.damage[u], 1));
+            }
+            // Kujata hurts each new minion on its side, whatever else happens to that.
+            let welcomed = position.any_unit(|other| other.traits.cheapens);
+            if baffles.hurt && welcomed {
+                after.extend([c.arrives[u], c.stillborn[u]]);
+            }
+            let there = m.or([s.live[u], live[u]]);
+            for (v, other) in position.units.iter().enumerate().filter(|&(v, other)| v != u && other.mine == unit.mine) {
+                if if other.general { baffles.general_hurt } else { baffles.others_hurt } {
+                    let hurt = m.is_at_least(&deaths.damage[v], 1);
+                    let hurt = if welcomed { m.or([hurt, c.arrives[v], c.stillborn[v]]) } else { hurt };
+                    after.push(m.and([hurt, there]));
+                }
+            }
+            if baffles.general_hurt && !unit.mine {
+                after.push(deaths.hits_shield);
+            }
+            let after = m.or(after);
+            baffled.push(m.and([after, !s.silenced[u]]));
+        }
+        let baffled = m.or(baffled);
+        each.push(m.and([baffled, live[position.enemy], live[position.general]]));
         m.or(each)
     }
 

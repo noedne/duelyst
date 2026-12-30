@@ -121,7 +121,7 @@ fn settings(options: &Options) -> Settings {
 }
 
 const LOSES_TRACK: &str =
-    "without what the model does not follow: a death that brings units by chance, or a card back in the hand that it does not know";
+    "without what the model does not follow: what some units do when they die, are hurt or strike, or a card back in the hand that it does not know";
 
 fn check_line(engine: &Engine, start: &GameState, options: &Options) {
     let position = Position::read(engine, start).unwrap_or_else(|why| fail(format!("not a position that the model knows: {why}")));
