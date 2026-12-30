@@ -200,7 +200,7 @@ pub fn along(engine: &Engine, line: &[Order], states: &[GameState]) -> Result<Op
             return Ok(why.map(|why| format!("in one model, after {line:?}\n  {why}")));
         }
     }
-    Ok(None)
+    if is_lost { Err("the model doesn't know what comes of an order on the line".into()) } else { Ok(None) }
 }
 
 fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BTreeMap<Order, Vec<GameState>>, tally: &mut Tally) -> Option<String> {

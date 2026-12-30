@@ -230,11 +230,18 @@ fn change(before: &Outcome, after: &Outcome) -> String {
     all.join("; ")
 }
 
-/// What each order of a line changes in a position without one of the cards. Nothing for those that can't be done there.
-fn again(engine: &Engine, puzzle: &Value, line: &[Order], card: &Card) -> Option<Vec<Option<String>>> {
+/// All that an order can change, by chance or not.
+fn changes(engine: &Engine, before: &GameState, after: &[GameState]) -> Option<BTreeSet<String>> {
+    let before = outcome_of(engine, before).ok()?;
+    after.iter().map(|state| Some(change(&before, &outcome_of(engine, state).ok()?))).collect()
+}
+
+/// What each order of a line can change in a position without one of the cards. Nothing for those that can't be done there.
+/// Chance goes the way that it went on the line, if it can: `went` has what each order changed there.
+fn again(engine: &Engine, puzzle: &Value, line: &[Order], went: &[String], card: &Card) -> Option<Vec<Option<BTreeSet<String>>>> {
     let mut state = start_of(engine, &without(puzzle, card))?;
     let mut all = Vec::new();
-    for order in line {
+    for (order, went) in line.iter().zip(went) {
         let order = match order {
             Order::Play(id, tiles) if *id == card.id && card.is_unit => Order::Play(id + PLAIN, tiles[..1.min(tiles.len())].to_vec()),
             other => other.clone(),
@@ -244,9 +251,10 @@ fn again(engine: &Engine, puzzle: &Value, line: &[Order], card: &Card) -> Option
             all.push(None);
             continue;
         };
+        all.push(Some(changes(engine, &state, &next)?));
         let before = outcome_of(engine, &state).ok()?;
-        all.push(Some(change(&before, &outcome_of(engine, &next[0]).ok()?)));
-        state = next[0].clone();
+        let same = next.iter().position(|state| outcome_of(engine, state).is_ok_and(|after| change(&before, &after) == *went));
+        state = next[same.unwrap_or(0)].clone();
     }
     Some(all)
 }
@@ -260,9 +268,12 @@ enum Shows {
     Together,
 }
 
+/// The orders, the start and what came of each, and all that each could change.
+type Line = (Vec<Order>, Vec<GameState>, Vec<BTreeSet<String>>);
+
 /// A line that plays what is in the hand and otherwise mostly has those two act or be attacked.
-fn line_of(engine: &Engine, random: &mut Random, start: GameState, pair: [u32; 2]) -> Option<(Vec<Order>, Vec<GameState>)> {
-    let (mut line, mut states) = (Vec::new(), vec![start]);
+fn line_of(engine: &Engine, random: &mut Random, start: GameState, pair: [u32; 2]) -> Option<Line> {
+    let (mut line, mut states, mut does) = (Vec::new(), vec![start], Vec::new());
     let mut wanted: BTreeSet<u32> = pair.into();
     for _ in 0..2 + random.below(3) {
         let state = states.last().unwrap();
@@ -285,6 +296,7 @@ fn line_of(engine: &Engine, random: &mut Random, start: GameState, pair: [u32; 2
         if let Order::Play(id, _) = order {
             wanted.remove(&id);
         }
+        does.push(changes(engine, state, &found[&order])?);
         let next = one(random, &found[&order]).clone();
         let is_over = next.status == Status::Over;
         line.push(order);
@@ -293,7 +305,7 @@ fn line_of(engine: &Engine, random: &mut Random, start: GameState, pair: [u32; 2
             break;
         }
     }
-    (!line.is_empty()).then_some((line, states))
+    (!line.is_empty()).then_some((line, states, does))
 }
 
 fn look(
@@ -302,22 +314,23 @@ fn look(
     cards: &Cards,
     (a, b): (usize, usize),
     generals: (u32, u32),
-    refused: &mut BTreeMap<String, usize>,
+    count: &mut Count,
 ) -> Option<(Shows, Try)> {
     let mut best: Option<(Shows, Try)> = None;
     for _ in 0..TRIES {
         let puzzle = position(random, cards, a, b, generals);
         let Some(start) = start_of(engine, &puzzle) else { continue };
         if let Err(why) = Position::read(engine, &start) {
-            *refused.entry(why).or_default() += 1;
+            *count.refused.entry(why).or_default() += 1;
             continue;
         }
-        let Some((mut line, mut states)) = line_of(engine, random, start, [cards.all[a].id, cards.all[b].id]) else { continue };
+        count.taken += 1;
+        let Some((mut line, mut states, does)) = line_of(engine, random, start, [cards.all[a].id, cards.all[b].id]) else { continue };
         let shows = (|| {
             let outcomes: Vec<Outcome> = states.iter().map(|state| outcome_of(engine, state)).collect::<Result<_, _>>().ok()?;
-            let does: Vec<Option<String>> = outcomes.windows(2).map(|two| Some(change(&two[0], &two[1]))).collect();
-            let (no_a, no_b) = (again(engine, &puzzle, &line, &cards.all[a])?, again(engine, &puzzle, &line, &cards.all[b])?);
-            let matters = |other: &[Option<String>], n: usize| other[n] != does[n];
+            let went: Vec<String> = outcomes.windows(2).map(|two| change(&two[0], &two[1])).collect();
+            let (no_a, no_b) = (again(engine, &puzzle, &line, &went, &cards.all[a])?, again(engine, &puzzle, &line, &went, &cards.all[b])?);
+            let matters = |other: &[Option<BTreeSet<String>>], n: usize| other[n].as_ref() != Some(&does[n]);
             let steps = 0..line.len();
             Some(if steps.clone().any(|n| matters(&no_a, n) && matters(&no_b, n)) {
                 Shows::Together
@@ -349,6 +362,8 @@ struct Count {
     both: usize,
     wrong: usize,
     unread: usize,
+    /// Positions that the model takes, whatever they showed.
+    taken: usize,
     refused: BTreeMap<String, usize>,
 }
 
@@ -390,7 +405,7 @@ fn main() {
             let mut random = Random::new(seed * 1_000_000_000 + n as u64);
             let count = counts.entry(pair).or_default();
             // Should the engine or the reading of a position crash, that is a mistake as well.
-            let found = catch_unwind(AssertUnwindSafe(|| look(engine, &mut random, cards, pair, generals, &mut count.refused)));
+            let found = catch_unwind(AssertUnwindSafe(|| look(engine, &mut random, cards, pair, generals, count)));
             let Ok(found) = found else {
                 count.wrong += 1;
                 wrong.push((pair, json!({"seed": seed * 1_000_000_000 + n as u64}), "it crashed before the comparison".into()));
@@ -421,6 +436,7 @@ fn main() {
             let one = all.entry(pair).or_default();
             (one.together, one.both, one.wrong, one.unread) =
                 (one.together + count.together, one.both + count.both, one.wrong + count.wrong, one.unread + count.unread);
+            one.taken += count.taken;
             count.refused.into_iter().for_each(|(why, count)| *one.refused.entry(why).or_default() += count);
         }
         wrong.extend(more);
@@ -436,9 +452,9 @@ fn main() {
     println!("{} of {} pairs looked at", all.len(), pairs.len());
     println!("  one changed what came of the other: {}", of(&|c| c.together > 0));
     println!("  only each by itself: {}", of(&|c| c.together == 0 && c.both > 0));
-    let seen = |c: &Count| c.together + c.both + c.wrong + c.unread > 0;
-    println!("  always refused: {}", of(&|c| !seen(c) && !c.refused.is_empty()));
-    println!("  NOT SHOWN: {}", of(&|c| !seen(c) && c.refused.is_empty()));
+    let seen = |c: &Count| c.together + c.both + c.wrong > 0;
+    println!("  always refused: {}", of(&|c| c.taken == 0 && c.wrong == 0 && !c.refused.is_empty()));
+    println!("  NOT SHOWN: {}", of(&|c| !seen(c) && (c.taken > 0 || c.refused.is_empty())));
     let sum = |of: &dyn Fn(&Count) -> usize| all.values().map(of).sum::<usize>();
     println!(
         "RESULT {} the same, {} not read, {} wrong in {} pairs",
