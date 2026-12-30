@@ -97,6 +97,8 @@ impl Game<'_> {
         self.spawn(s, step, &blow, live, c);
         self.chill(s, step, &hit, c);
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
+        self.pierce(s, step, &blow, &answers, &strikes, c);
+        self.drain(s, step, &blow, &strikes, c);
         self.joined_attack(s, seen, step, live, &reach.from, &blow, c);
     }
 
@@ -112,6 +114,10 @@ impl Game<'_> {
         for v in (0..position.units.len()).filter(|&v| hit.struck[v] != FALSE) {
             let hush = m.and([hushes, hit.struck[v]]);
             c.silenced[v].push(hush);
+            if position.units[v].traits.still {
+                s.silenced[v] = m.or([s.silenced[v], hush]);
+                continue;
+            }
             let mut plain = Sum::from(position.units[v].base.atk) + seen.rally[v].clone();
             if v == position.enemy {
                 for (worn, left) in position.theirs.iter().zip(&s.theirs) {
@@ -146,6 +152,24 @@ impl Game<'_> {
             m.implies(&[step.attacks[u]], [!s.attacked[u]]);
             m.implies(&[step.attacks[u]], [!s.stunned[u]]);
             m.implies(&[step.target[u]], [seen.foe[u]]);
+            // Whom it can choose, and who can be chosen.
+            let foes = |general: bool| (0..units).filter(move |&v| position.units[v].general == general);
+            let barred: Vec<usize> = match traits(u).aims {
+                Aims::Anyone => Vec::new(),
+                Aims::Minions => foes(true).collect(),
+                Aims::Generals => foes(false).collect(),
+            };
+            for v in barred {
+                m.any([!step.attacks[u], !step.target[v], s.silenced[u]]);
+            }
+            match traits(u).hides {
+                Some(Hides::Always) => m.implies(&[step.target[u]], [s.silenced[u]]),
+                Some(Hides::WhileUnhurt) if step.target[u] != FALSE => {
+                    let hurt = m.is_at_least(&(s.max_hp[u].clone() - s.hp[u].clone()), 1);
+                    m.implies(&[step.target[u]], [s.silenced[u], hurt]);
+                }
+                _ => {}
+            }
         }
 
         let ranged = attacker_with(m, s, step, |u| traits(u).ranged);
@@ -500,7 +524,7 @@ impl Game<'_> {
                     force += m.when(doubles, &back_atk[v]);
                 }
                 m.equal(back.clone(), force, &[answers[v]]);
-                if traits(v).trample {
+                if traits(v).spills() || traits(v).drains {
                     strikes[v] = m.when(answers[v], &back);
                 }
             }
@@ -611,6 +635,40 @@ impl Game<'_> {
                 let over_us = m.and([*minion, !s.silenced[v]]);
                 c.damage[general] += m.when(over_us, &over);
             }
+        }
+    }
+
+    /// Damage to the other General for each minion that is damaged, also by striking back.
+    fn pierce(&mut self, s: &State, step: &Step, blow: &Blow, answers: &Answers, strikes: &[Sum], c: &mut Changes) {
+        let (position, units) = (self.position, self.count());
+        let m = &mut self.model;
+        for u in (0..units).filter(|&u| position.units[u].traits.pierces > 0) {
+            let by = position.units[u].traits.pierces;
+            for v in (0..units).filter(|&v| step.attacks[u] != FALSE && !position.units[v].general && blow.hurts[v] != FALSE) {
+                let is = m.and([step.attacks[u], !s.silenced[u], blow.hurts[v], !blow.spares]);
+                c.damage[position.enemy] += Sum::from(is) * by;
+            }
+            if answers.by[u] != FALSE {
+                let hurts = m.is_at_least(&strikes[u], 1);
+                let is = m.and([hurts, answers.minion, !s.silenced[u]]);
+                c.damage[position.general] += Sum::from(is) * by;
+            }
+        }
+    }
+
+    /// Healing for the General of whoever does damage, as much as that is.
+    fn drain(&mut self, s: &State, step: &Step, blow: &Blow, strikes: &[Sum], c: &mut Changes) {
+        let position = self.position;
+        let drains = attacker_with(&mut self.model, s, step, |u| position.units[u].traits.drains);
+        let m = &mut self.model;
+        if drains != FALSE {
+            let all = m.named(sum(blow.dealt.iter().cloned()));
+            c.mending += m.when(drains, &all);
+        }
+        for v in (0..position.units.len()).filter(|&v| position.units[v].traits.drains && strikes[v] != 0.into()) {
+            let lost = s.max_hp[position.enemy].clone() - s.hp[position.enemy].clone();
+            let healed = m.min(&[lost, strikes[v].clone()]);
+            c.healing[position.enemy] += m.when(!s.silenced[v], &healed);
         }
     }
 

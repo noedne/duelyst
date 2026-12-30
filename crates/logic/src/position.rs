@@ -228,13 +228,10 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
     let mine = card.owner == Some(me);
     let stats = stats_of(ctx, card);
     let usual_reach = if traits.ranged { stats.reach > 8 } else { stats.reach == 1 };
-    let usual_speed = if traits.wall || traits.rooted {
-        0
-    } else if traits.flying {
-        16
-    } else {
-        2
-    };
+    let usual_speed = if traits.stays() { 0 } else { 2 + if traits.flying { 14 } else { 0 } - i32::from(traits.slow) };
+    if !traits.still && card.modifiers.iter().any(|m| m.active && m.fixed.contains(&Stat::Atk)) {
+        return Err(format!("{}: an attack that can't change", definition.name));
+    }
     let is_twice = |m: &duelyst_kernel::types::Modifier| m.active && is_from_infiltrate(m) && m.ty == T::ModifierTranscendance;
     let usual_rounds = if traits.celerity || card.modifiers.iter().any(is_twice) { 2 } else { 1 };
     let rounds = if traits.celerity || traits.infiltrates_twice { 2 } else { 1 };
@@ -291,7 +288,11 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         at: Some(tile_at(card.at)),
         mine,
         hears_first: state.player(me).receivers.contains(&ix),
-        atk: (stats.atk - banded - worn - backed - from_auras - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 }).into(),
+        atk: if traits.still {
+            0
+        } else {
+            (stats.atk - banded - worn - backed - from_auras - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 }).into()
+        },
         hp: stats.hp.into(),
         max_hp: stats.max_hp.into(),
         // The enemy's can only become ours too tired to do anything.
@@ -674,7 +675,7 @@ fn add_transformed(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> 
     let Pick::Unit { side, .. } = stage.pick else { return Err("a unit transformed without being chosen".into()) };
     let card = engine.context.definition(card);
     let new = newcomer(card, Arrives::Becomes)?;
-    if new.traits != (Traits { provoke: new.traits.provoke, ..Traits::default() }) {
+    if new.traits != (Traits { provoke: new.traits.provoke, hides: new.traits.hides, ..Traits::default() }) {
         return Err(format!("{}: a unit transformed into one with abilities", card.name));
     }
     for (mine, other) in [(true, Side::Enemy), (false, Side::Ally)] {
@@ -1066,7 +1067,7 @@ impl Position {
         let worn_blast = self.worn.iter().filter(|worn| worn.gives.blast).count();
         let blast = self.has(|does| *does == Does::Blast) || mine(|t| t.blast) || worn_blast > 0;
         // Given for good, which has only been compared with plain attacks.
-        if mine(|t| t.doubles && (t.trample || t.joined)) {
+        if mine(|t| t.doubles && (t.spills() || t.joined)) {
             return refuse("double damage to minions, with an attack that does more");
         }
         if clones {
@@ -1147,7 +1148,7 @@ impl Position {
                 || exchange
                 || copies
                 || all(|t| t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.burns > 0)
-                || theirs(|t| t.trample))
+                || theirs(Traits::spills))
         {
             return refuse("a unit that nothing hurts, with something else that comes of damage");
         }
@@ -1164,7 +1165,7 @@ impl Position {
         let can_blast = self.has(|does| matches!(does, Does::Blast | Does::Frenzy));
         let tramples = |unit: &Unit| {
             let t = &unit.traits;
-            (unit.mine || exchange && !unit.general) && t.trample && (t.frenzy || t.blast || can_blast)
+            (unit.mine || exchange && !unit.general) && t.spills() && (t.frenzy || t.blast || can_blast)
         };
         let several = several || self.any_unit(tramples);
         if !self.theirs.is_empty() && (several || cursed + curses > 0 || mine(|t| t.mourns > 0 || t.laments > 0 || t.burns > 0 || t.joined)) {
@@ -1186,7 +1187,31 @@ impl Position {
         if copies && (self.has(|does| *does == Does::HealthBecomesAttack) || theirs(|t| t.resized)) {
             return refuse("a copy of a unit with changed health");
         }
-        if self.has(|does| *does == Does::Fly) && all(|t| t.rooted) {
+        if all(|t| t.still) {
+            let changes = |does: &Does| {
+                matches!(does, Does::SwapStats | Does::AttackFollowsHealth | Does::HealthBecomesAttack | Does::AddHealthToAttack)
+                    || does.changes_sides()
+            };
+            if self.has(changes) {
+                return refuse("a structure, with something that changes its attack or its side");
+            }
+        }
+        if all(|t| t.drains) {
+            let watches = |t: &Traits| t.burns > 0 || t.by_heals != Buff::default() || t.mourns > 0 || t.sirens > 0 || t.laments > 0;
+            if exchange || all(watches) || cursed + curses > 0 || self.can_be_immune() || all(|t| t.drains && (t.spills() || t.joined)) {
+                return refuse("healing by damage, with something else that comes of it");
+            }
+            // Which of the two comes first would matter to the enemy General.
+            let several = blast || mine(|t| t.frenzy) || self.has(|does| *does == Does::Frenzy);
+            if theirs(|t| t.drains) && (several || mine(|t| t.spills() || t.joined)) {
+                return refuse("healing for the enemy by striking back, with an attack that hits several");
+            }
+        }
+        // Each would hurt our General by itself.
+        if theirs(|t| t.pierces > 0) && blast {
+            return refuse("damage by striking back for each that it hits, with Blast");
+        }
+        if self.has(|does| *does == Does::Fly) && all(|t| t.rooted || t.still) {
             return refuse("Flying for a unit without speed");
         }
         // Whoever strikes back does so as usual.
@@ -1239,7 +1264,9 @@ impl Position {
                     t.mourns > 0
                         || t.double_to_minions
                         || t.joined
-                        || t.trample
+                        || t.spills()
+                        || t.drains
+                        || t.still
                         || t.forges
                         || t.backstab > 0
                         || t.zeal > 0
@@ -1382,7 +1409,7 @@ impl Position {
         if mine(|t| t.hushes) && (exchange || copies) {
             return refuse("silence before a blow, with copies or units that change sides");
         }
-        if theirs(|t| t.hushes) && (self.can_be_immune() || mine(|t| t.celerity || t.infiltrates_twice || t.trample || t.joined)) {
+        if theirs(|t| t.hushes) && (self.can_be_immune() || mine(|t| t.celerity || t.infiltrates_twice || t.spills() || t.joined)) {
             return refuse("silence by striking back, with something that hasn't been tried");
         }
         if all(|t| t.lures) && (exchange || copies) {
@@ -1502,7 +1529,7 @@ impl Position {
         if absorbing > 0 {
             // It isn't known whether these do anything if no damage is left.
             let by_damage = self.worn.iter().any(|worn| worn.gives.spawns.is_some() || worn.gives.weakens);
-            let by_damage = by_damage || self.can_draw_by_blows() || mine(|t| t.trample);
+            let by_damage = by_damage || self.can_draw_by_blows() || mine(Traits::spills);
             if absorbing > 1 || by_damage || theirs(|t| t.immune) || self.has(|does| *does == Does::Immune) {
                 return refuse("damage that is absorbed, with something that hasn't been tried");
             }
@@ -1580,7 +1607,7 @@ impl Position {
         if self.can_draw_by_blows() && mine(|t| t.mourns > 0 || t.laments > 0 || t.burns > 0 || t.leeches > 0) {
             return refuse("cards for damage, with a unit that does it by an ability");
         }
-        if self.can_draw_by_blows() && mine(|t| t.trample || t.joined) {
+        if self.can_draw_by_blows() && mine(|t| t.spills() || t.joined) {
             return refuse("a card for each blow, with an attack that does more");
         }
         let silence = self.silences();
@@ -1648,9 +1675,7 @@ impl Position {
                 .iter()
                 .filter(|unit| !matches!(unit.arrives, Arrives::Becomes))
                 .map(|unit| {
-                    usize::from(!unit.moved && !unit.traits.wall && !unit.traits.rooted)
-                        + usize::from(!unit.attacked)
-                        + if unit.again && !unit.attacked { 2 } else { 0 }
+                    usize::from(!unit.moved && !unit.traits.stays()) + usize::from(!unit.attacked) + if unit.again && !unit.attacked { 2 } else { 0 }
                 })
                 .sum::<usize>()
     }

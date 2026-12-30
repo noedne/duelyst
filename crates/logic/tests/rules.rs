@@ -2770,3 +2770,87 @@ fn puzzles_with_copies_and_cards_for_blows_are_won() {
         assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true), "{name}");
     }
 }
+/// A structure never moves or attacks, whatever it is given, and silence doesn't change that. It does nothing by striking back.
+#[test]
+fn structures_are_the_same() {
+    const ETHEREAL_OBELYSK: u32 = 271;
+    const FIREBLAZE_OBELYSK: u32 = 272;
+    const WIND_DERVISH: u32 = 274;
+    const ISBEES_MONUMENT: u32 = 11299;
+    const BRAZIER_GOLDEN_FLAME: u32 = 215;
+    const DERVISH: u32 = 217;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const TUSK_BOAR: u32 = 175;
+    const INNER_FOCUS: u32 = 20553;
+    const BASTION: u32 = 11038;
+    const SABERSPINE_SEAL: u32 = 20080;
+    const SUNSTONE_TEMPLAR: u32 = 10;
+    const FIRST_SWORD_OF_AKRANE: u32 = 10984;
+    // Attack from a spell and from another unit, and a blow that silences.
+    let armed = [(BASTION, 1, 2, 3), (SUNSTONE_TEMPLAR, 1, 2, 2), (BASTION, 2, 3, 2), (FIRST_SWORD_OF_AKRANE, 2, 7, 4)];
+    let ours = [(FIREBLAZE_OBELYSK, 1, 2, 3), (WIND_DERVISH, 1, 3, 2), (WIND_DERVISH, 1, 4, 3), (TUSK_BOAR, 2, 4, 2)];
+    let theirs = [(FIREBLAZE_OBELYSK, 2, 3, 2), (WIND_DERVISH, 2, 3, 3), (TUSK_BOAR, 1, 2, 2), (ETHEREAL_OBELYSK, 2, 4, 1)];
+    all_the_same(vec![
+        (small2((8, 4, 20), &[SIPHON_ENERGY, INNER_FOCUS], &ours), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY, ETHEREAL_OBELYSK], &theirs), SECOND),
+        (small((8, 4, 20), &[SABERSPINE_SEAL, SABERSPINE_SEAL], &armed), FIRST),
+        (small((8, 4, 20), &[EPHEMERAL_SHROUD, BRAZIER_GOLDEN_FLAME], &[(BRAZIER_GOLDEN_FLAME, 1, 2, 3), (DERVISH, 1, 3, 2), (14, 2, 4, 2)]), FIRST),
+        (small2((8, 4, 20), &[ISBEES_MONUMENT, FIREBLAZE_OBELYSK], &[(WIND_DERVISH, 1, 2, 2), (TUSK_BOAR, 2, 3, 2)]), SECOND),
+    ]);
+}
+/// Some can only choose minions or only Generals, and some can't be chosen, or only when hurt. Silence ends all that. Blast and
+/// Frenzy still hit whoever can't be chosen.
+#[test]
+fn who_can_be_attacked_is_the_same() {
+    const FUSION_BANSHEE: u32 = 287;
+    const FIRE_SPITTER: u32 = 11166;
+    const PANDDO: u32 = 167;
+    const SAND_BURROWER: u32 = 11164;
+    const TUSK_BOAR: u32 = 175;
+    let aims = [(FUSION_BANSHEE, 1, 2, 2), (FIRE_SPITTER, 1, 2, 3), (TUSK_BOAR, 2, 3, 2), (TUSK_BOAR, 2, 3, 3)];
+    let hides = [(SAND_BURROWER, 2, 3, 2), (PANDDO, 2, 3, 3), (TUSK_BOAR, 1, 2, 2), (FUSION_BANSHEE, 1, 2, 3)];
+    let mut hurt = small2((8, 4, 20), &[SIPHON_ENERGY], &hides);
+    hurt.position.board[0].health = Some(2);
+    all_the_same(vec![
+        (small2((8, 4, 20), &[FUSION_BANSHEE, SIPHON_ENERGY], &aims), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY], &hides), SECOND),
+        (hurt, SECOND),
+    ]);
+}
+/// Onyx Bear Seal: whoever becomes a Panddo can't be attacked any more.
+#[test]
+fn becoming_one_that_cannot_be_attacked_is_the_same() {
+    const ONYX_BEAR_SEAL: u32 = 20430;
+    const TUSK_BOAR: u32 = 175;
+    let board = [(TUSK_BOAR, 1, 2, 2), (TUSK_BOAR, 2, 3, 2), (TIGER2, 2, 3, 3)];
+    all_the_same(vec![(small2((8, 4, 20), &[ONYX_BEAR_SEAL, SIPHON_ENERGY], &board), SECOND)]);
+}
+/// Phalanxar goes only one tile until it is silenced, but it can fly.
+#[test]
+fn a_slow_unit_is_the_same() {
+    const PHALANXAR: u32 = 464;
+    const ASTRAL_PHASING: u32 = 20577;
+    let board = [(PHALANXAR, 1, 2, 2), (PHALANXAR, 2, 5, 2)];
+    all_the_same(vec![(small2((8, 4, 20), &[SIPHON_ENERGY, ASTRAL_PHASING], &board), SECOND)]);
+}
+/// Damage to the other General for each minion that it damages, and healing for its own as high as its damage, also when striking
+/// back.
+#[test]
+fn what_comes_of_damage_done_is_the_same() {
+    const SPECTRAL_REVENANT: u32 = 377;
+    const SUN_SEER: u32 = 11176;
+    const TUSK_BOAR: u32 = 175;
+    let revenants = [(SPECTRAL_REVENANT, 1, 2, 2), (SPECTRAL_REVENANT, 2, 3, 2), (TUSK_BOAR, 1, 2, 3), (TUSK_BOAR, 2, 3, 3)];
+    let seers = [(SUN_SEER, 1, 2, 2), (SUN_SEER, 2, 3, 2), (TUSK_BOAR, 1, 2, 3), (TUSK_BOAR, 2, 3, 3)];
+    let mut unhurt = small2((8, 4, 20), &[SIPHON_ENERGY], &seers);
+    for player in &mut unhurt.position.players {
+        player.health = player.max_health;
+    }
+    all_the_same(vec![
+        (small2((8, 4, 20), &[SPECTRAL_REVENANT, SIPHON_ENERGY], &revenants), SECOND),
+        (small2((8, 4, 20), &[SIPHON_ENERGY], &seers), SECOND),
+        (small2((8, 4, 10), &[SIPHON_ENERGY], &[(SUN_SEER, 2, 3, 2), (TUSK_BOAR, 1, 2, 3)]), SECOND),
+        // Never more than they had.
+        (unhurt, SECOND),
+    ]);
+}
