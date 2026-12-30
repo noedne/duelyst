@@ -99,6 +99,7 @@ impl Game<'_> {
         self.trample(s, step, &reach, &hit, &blow, &answers, &strikes, c);
         self.pierce(s, step, &blow, &answers, &strikes, c);
         self.drain(s, step, &blow, &strikes, c);
+        self.tend(s, seen, step, &answers, c);
         self.joined_attack(s, seen, step, live, &reach.from, &blow, c);
     }
 
@@ -668,6 +669,27 @@ impl Game<'_> {
                 let hurts = m.is_at_least(&strikes[u], 1);
                 let is = m.and([hurts, answers.minion, !s.silenced[u]]);
                 c.damage[position.general] += Sum::from(is) * by;
+            }
+        }
+    }
+
+    /// Healing for our General when one of ours attacks, and damage to it when one of theirs strikes back, whoever attacks.
+    fn tend(&mut self, s: &State, seen: &Seen, step: &Step, answers: &Answers, c: &mut Changes) {
+        let (position, general) = (self.position, self.position.general);
+        let m = &mut self.model;
+        for (u, unit) in position.units.iter().enumerate() {
+            if unit.traits.tends > 0 && step.attacks[u] != FALSE {
+                let tends = m.and([step.attacks[u], !s.silenced[u]]);
+                // Before anyone strikes back.
+                let lost = s.max_hp[general].clone() - s.hp[general].clone();
+                let healed = m.min(&[lost, unit.traits.tends.into()]);
+                c.healing[general] += m.when(tends, &healed);
+            }
+            if unit.traits.spite > 0 && answers.by[u] != FALSE {
+                // Without attack it doesn't strike back.
+                let strikes = m.is_at_least(&seen.atk[u], 1);
+                let hurts = m.and([answers.by[u], strikes, !s.silenced[u]]);
+                c.damage[general] += Sum::from(hurts) * unit.traits.spite;
             }
         }
     }

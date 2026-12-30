@@ -3051,3 +3051,102 @@ fn who_watches_for_damage_is_the_same() {
     huge.position.board[1].buffs = serde_json::from_value(json!({"atk": 400})).unwrap();
     same_as_the_engine(&huge, SECOND);
 }
+/// Attack for those next to it, or for walls anywhere on its side, also silenced ones.
+#[test]
+fn attack_for_others_on_its_side_is_the_same() {
+    const ROGUE_WARDEN: u32 = 11198;
+    const BOREAN_BEAR: u32 = 578;
+    const FRIGID_SPINES: u32 = 590;
+    const ICE_BARRIER: u32 = 591;
+    const LIGHTBENDER: u32 = 11181;
+    const WILDFIRE_ANKH: u32 = 30108;
+    std::thread::scope(|scope| {
+        for (theirs, hand, board) in [
+            ((8, 2, 20), vec![PLAIN], vec![(ROGUE_WARDEN, 1, 2, 2), (PLAIN, 1, 3, 3), (PLAIN, 2, 4, 2)]),
+            // Those next to it can die, or it can be silenced.
+            ((8, 2, 20), vec![LIGHTBENDER], vec![(ROGUE_WARDEN, 2, 3, 2), (PLAIN, 2, 4, 2), (FRIGID_SPINES, 2, 3, 1), (PLAIN, 1, 2, 2)]),
+            ((8, 2, 20), vec![LIGHTBENDER], vec![(BOREAN_BEAR, 1, 2, 2), (ICE_BARRIER, 1, 5, 4), (FRIGID_SPINES, 1, 2, 3), (PLAIN, 2, 3, 2)]),
+            ((8, 2, 20), vec![], vec![(BOREAN_BEAR, 2, 3, 2), (FRIGID_SPINES, 2, 3, 3), (ICE_BARRIER, 2, 7, 4), (PLAIN, 1, 2, 2), (PLAIN, 1, 2, 3)]),
+        ] {
+            scope.spawn(move || same_as_the_engine(&small2(theirs, &hand, &board), SECOND));
+        }
+        // They die of the same blow that it strikes back for.
+        let mut line = small2((8, 2, 20), &[], &[(ROGUE_WARDEN, 2, 3, 2), (FRIGID_SPINES, 2, 4, 2), (BOREAN_BEAR, 2, 5, 2), (PLAIN, 1, 1, 1)]);
+        line.position.players[0].artifacts = serde_json::from_value(json!([{"id": WILDFIRE_ANKH, "durability": 3}])).unwrap();
+        line.position.board[1].health = Some(1);
+        scope.spawn(move || same_as_the_engine(&line, SECOND));
+    });
+}
+/// Purgatos heals its General by attacking, before anyone strikes back, and hurts the other General by striking back.
+#[test]
+fn healing_by_an_attack_and_damage_by_striking_back_are_the_same() {
+    const PURGATOS: u32 = 11255;
+    const LIGHTBENDER: u32 = 11181;
+    std::thread::scope(|scope| {
+        for (health, theirs) in [(1, (8, 2, 20)), (3, (4, 2, 3)), (24, (4, 2, 20)), (5, (4, 2, 20))] {
+            scope.spawn(move || {
+                let board = [(PURGATOS, 1, 2, 3), (PURGATOS, 2, 2, 2), (PLAIN, 1, 1, 1), (PLAIN, 2, 3, 3)];
+                let mut puzzle = small2(theirs, &[LIGHTBENDER], &board);
+                puzzle.position.players[0].health = Some(health);
+                same_as_the_engine(&puzzle, SECOND);
+            });
+        }
+        // The blow that it strikes back for kills it.
+        let mut dying = small2((8, 2, 20), &[], &[(PURGATOS, 2, 2, 2), (PLAIN, 1, 2, 3)]);
+        dying.position.board[0].health = Some(1);
+        dying.position.players[0].health = Some(4);
+        scope.spawn(move || same_as_the_engine(&dying, SECOND));
+    });
+    const SUNSTONE_BRACERS: u32 = 30102;
+    assert!(is_untried(&small2((8, 2, 20), &[SUNSTONE_BRACERS], &[(PURGATOS, 2, 3, 2)]), SECOND));
+}
+/// Abilities that only do something if something else happens. That is refused, and without it they do nothing.
+#[test]
+fn what_waits_for_something_else_is_the_same() {
+    const KHANUUM_KA: u32 = 260;
+    const IRON_DERVISH: u32 = 225;
+    const UMBRAL_STALKER: u32 = 188;
+    const JUXTAPOSITION: u32 = 20434;
+    const DEATHBLIGHTER: u32 = 11244;
+    const SUNDROP_ELIXIR: u32 = 20404;
+    const HEALING_MYSTIC: u32 = 11245;
+    const DISCIPLE_OF_YGGDRA: u32 = 602;
+    const YGGDRAS_VORACITY: u32 = 603;
+    const FLASH_FREEZE: u32 = 20495;
+    const ICE_BARRIER: u32 = 591;
+    const CARRION_COLLECTOR: u32 = 270310;
+    const ELDERCHAIN_CULTIST: u32 = 384;
+    const LANTERN_FOX: u32 = 176;
+    const THIEF_OF_MOMENTS: u32 = 179;
+    const PHOENIX_FIRE: u32 = 20423;
+    let theirs = (8, 2, 20);
+    std::thread::scope(|scope| {
+        for (hand, board) in [
+            (vec![UMBRAL_STALKER, KHANUUM_KA], vec![(UMBRAL_STALKER, 1, 2, 2), (UMBRAL_STALKER, 2, 3, 2), (PLAIN, 1, 2, 3)]),
+            (vec![CARRION_COLLECTOR, PHOENIX_FIRE], vec![(KHANUUM_KA, 1, 2, 2), (KHANUUM_KA, 2, 3, 2)]),
+            (
+                vec![PHOENIX_FIRE, PLAIN],
+                vec![(CARRION_COLLECTOR, 1, 2, 2), (ELDERCHAIN_CULTIST, 1, 2, 3), (LANTERN_FOX, 2, 3, 2), (THIEF_OF_MOMENTS, 2, 3, 3)],
+            ),
+            (vec![DISCIPLE_OF_YGGDRA], vec![(YGGDRAS_VORACITY, 1, 2, 2), (DEATHBLIGHTER, 2, 3, 2), (DISCIPLE_OF_YGGDRA, 2, 2, 3)]),
+        ] {
+            scope.spawn(move || same_as_the_engine(&small2(theirs, &hand, &board), SECOND));
+        }
+    });
+    for (hand, board) in [
+        (vec![IRON_DERVISH], vec![(KHANUUM_KA, 1, 2, 2)]),
+        (vec![], vec![(KHANUUM_KA, 2, 3, 2), (KHANUUM_KA, 2, 5, 2)]),
+        (vec![JUXTAPOSITION], vec![(UMBRAL_STALKER, 2, 3, 2), (PLAIN, 1, 2, 2)]),
+        (vec![SUNDROP_ELIXIR], vec![(DEATHBLIGHTER, 2, 3, 2)]),
+        (vec![HEALING_MYSTIC], vec![(DEATHBLIGHTER, 1, 3, 2)]),
+        (vec![FLASH_FREEZE], vec![(YGGDRAS_VORACITY, 1, 2, 2)]),
+        (vec![], vec![(DISCIPLE_OF_YGGDRA, 2, 3, 2), (ICE_BARRIER, 1, 2, 2)]),
+        (vec![CARRION_COLLECTOR], vec![(CARRION_COLLECTOR, 1, 2, 2)]),
+        (vec![CARRION_COLLECTOR, CARRION_COLLECTOR], vec![]),
+        (vec![KHANUUM_KA], vec![(ELDERCHAIN_CULTIST, 1, 2, 2)]),
+        (vec![], vec![(LANTERN_FOX, 1, 2, 2)]),
+        (vec![THIEF_OF_MOMENTS], vec![]),
+    ] {
+        assert!(is_untried(&small2(theirs, &hand, &board), SECOND), "{hand:?} {board:?}");
+    }
+}
