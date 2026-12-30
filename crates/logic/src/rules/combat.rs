@@ -414,10 +414,10 @@ impl Game<'_> {
                 c.killed[v].push(m.and([step.attacks[u], blow.hurts[v], s.deadly[u]]));
             }
         }
-        for u in (0..units).filter(|&u| step.attacks[u] != FALSE && s.scholar[u] != FALSE) {
+        for u in (0..units).filter(|&u| step.attacks[u] != FALSE && s.scholar[u] != 0.into()) {
             let zealous = self.next_to(s, &mut seen.joined.clone(), u, general);
             let m = &mut self.model;
-            let draws = m.and([step.attacks[u], s.scholar[u], zealous]);
+            let draws = m.and([step.attacks[u], zealous]);
             // Only for a blow that does damage.
             let blows = if hit.frenzy == FALSE && reach.blast == FALSE {
                 let spared = m.and([s.harmless[u], struck[position.enemy]]);
@@ -427,7 +427,11 @@ impl Game<'_> {
                     (0..units).map(|v| if position.units[v].general { m.and([struck[v], !s.harmless[u]]) } else { struck[v] }).collect();
                 m.when(draws, &sum(hurt))
             };
-            c.draws += blows;
+            // As many times as it has been given that.
+            for times in 1..=m.range(&s.scholar[u]).1 {
+                let has = m.is_at_least(&s.scholar[u], times);
+                c.draws += m.when(has, &blows);
+            }
         }
     }
 

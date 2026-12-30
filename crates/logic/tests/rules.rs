@@ -2614,3 +2614,159 @@ fn puzzles_with_healing_swaps_and_creep_are_won() {
         assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true), "{name}");
     }
 }
+/// `small` with cards to draw.
+fn small_with_deck(hand: &[u32], deck: &[u32], board: &[(u32, u8, i32, i32)]) -> Puzzle {
+    let mut puzzle = small((8, 4, 20), hand, board);
+    puzzle.position.players[0].deck = deck.to_vec();
+    puzzle
+}
+/// Whether abilities that are known one by one are refused together.
+fn is_untried(puzzle: &Puzzle, cards: &str) -> bool {
+    let (engine, start) = set_up(puzzle, cards);
+    Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED))
+}
+/// A minion with Lionheart Blessing twice draws two cards for each blow, silence takes both, and two minions can have it.
+#[test]
+fn cards_for_each_blow_twice_are_the_same() {
+    const LIONHEART_BLESSING: u32 = 20062;
+    const DIRETIDE_FRENZY: u32 = 20113;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    let deck = [10205, 19048, 10204];
+    let board = [(14, 1, 2, 2), (10205, 1, 2, 3), (10204, 2, 3, 2), (19048, 2, 3, 3), (14, 2, 3, 1)];
+    let twice = [LIONHEART_BLESSING, LIONHEART_BLESSING];
+    all_the_same(vec![
+        (small_with_deck(&twice, &deck, &board), FIRST),
+        (small_with_deck(&[&twice[..], &[DIRETIDE_FRENZY]].concat(), &deck[..2], &board), FIRST),
+        (small_with_deck(&[&twice[..], &[EPHEMERAL_SHROUD]].concat(), &deck[..2], &board), FIRST),
+    ]);
+}
+/// It would draw a card for the damage that it does by dying as well.
+#[test]
+fn a_card_for_each_blow_with_damage_by_dying_is_refused() {
+    const LIONHEART_BLESSING: u32 = 20062;
+    const AYMARA_HEALER: u32 = 220;
+    let with = |player: u8| small_with_deck(&[LIONHEART_BLESSING], &[14, 14], &[(AYMARA_HEALER, player, 2, 2), (10204, 2, 3, 2)]);
+    assert!(is_untried(&with(1), FIRST));
+    assert!(!is_untried(&with(2), FIRST));
+}
+/// What Infiltrate gives isn't swapped with the health, and is there again wherever the unit stands on their half.
+#[test]
+fn swapped_stats_with_infiltrate_are_the_same() {
+    const RITUAL_OF_THE_WIND: u32 = 20150;
+    const ARCTIC_RHYNO: u32 = 507;
+    const HEARTH_SISTER: u32 = 517;
+    let board = [(ARCTIC_RHYNO, 1, 5, 2), (ARCTIC_RHYNO, 1, 3, 1), (10204, 2, 6, 3), (ARCTIC_RHYNO, 2, 2, 3)];
+    all_the_same(vec![
+        (small((8, 4, 20), &[RITUAL_OF_THE_WIND, RITUAL_OF_THE_WIND, HEARTH_SISTER], &board), FIRST),
+        (small((8, 4, 20), &[RITUAL_OF_THE_WIND, HEARTH_SISTER, HEARTH_SISTER], &board), FIRST),
+    ]);
+}
+/// An enemy that we have taken comes to our hand, and one that we haven't doesn't.
+#[test]
+fn whoever_was_taken_comes_to_our_hand() {
+    const ZENRUI: u32 = 10994;
+    const ENSLAVE: u32 = 20028;
+    const ICE_CAGE: u32 = 20160;
+    const LADY_LOCKE: u32 = 10987;
+    let board = [(LADY_LOCKE, 2, 2, 2), (14, 2, 2, 3), (10205, 1, 1, 3)];
+    all_the_same(vec![(small((8, 4, 20), &[ZENRUI, ICE_CAGE], &board), FIRST), (small((8, 4, 20), &[ENSLAVE, ICE_CAGE, ICE_CAGE], &board), FIRST)]);
+}
+/// A unit that is transformed stays on the side that it is on by then, as tired as it was. In its second round it was as tired as
+/// others can be.
+#[test]
+fn transforming_whoever_was_taken_or_has_two_rounds_is_the_same() {
+    const ASPECT_OF_THE_WOLF: u32 = 20144;
+    const ZENRUI: u32 = 10994;
+    const ARCTIC_RHYNO: u32 = 507;
+    const LADY_LOCKE: u32 = 10987;
+    const AZURITE_LION: u32 = 21; // two rounds everywhere
+    let taken = [(14, 2, 2, 2), (10205, 1, 1, 3)];
+    let twice = [(ARCTIC_RHYNO, 1, 5, 2), (ARCTIC_RHYNO, 1, 3, 2), (10204, 2, 6, 2), (14, 2, 4, 3)];
+    let blessed = [(10205, 1, 2, 2), (14, 2, 3, 2)];
+    all_the_same(vec![
+        (small((8, 4, 20), &[ZENRUI, ASPECT_OF_THE_WOLF], &taken), FIRST),
+        (small((8, 4, 20), &[ASPECT_OF_THE_WOLF, ASPECT_OF_THE_WOLF], &twice), FIRST),
+        (small((8, 4, 20), &[ASPECT_OF_THE_WOLF], &[(AZURITE_LION, 1, 2, 2), (10204, 2, 3, 2)]), FIRST),
+        // Lady Locke gives nothing to whoever takes the place of another.
+        (small((8, 4, 20), &[LADY_LOCKE, ASPECT_OF_THE_WOLF, 14], &blessed), FIRST),
+    ]);
+}
+const FRACTAL_REPLICATION: u32 = 20063;
+/// Two come that are just like the one that is chosen: as hurt, as strong, stunned or silenced as it is, and tired unless they have
+/// Rush. Both stand next to that one, as far as there is room.
+#[test]
+fn copies_of_our_units_are_the_same() {
+    const ELUCIDATOR: u32 = 407;
+    const AMPLIFICATION: u32 = 20119;
+    const DIRETIDE_FRENZY: u32 = 20113;
+    const EPHEMERAL_SHROUD: u32 = 10020;
+    const BLACK_SOLUS: u32 = 321;
+    const WRAITHLING: u32 = 315;
+    const TEMPEST: u32 = 20044;
+    let mut hurt = small((8, 4, 20), &[FRACTAL_REPLICATION, AMPLIFICATION, DIRETIDE_FRENZY], &[(ELUCIDATOR, 1, 2, 2), (10204, 2, 4, 2)]);
+    hurt.position.board[0].health = Some(3);
+    let silenced = small((8, 4, 20), &[FRACTAL_REPLICATION, EPHEMERAL_SHROUD, DIRETIDE_FRENZY], &[(ELUCIDATOR, 1, 2, 2), (10204, 2, 4, 2)]);
+    // In the corner, with one free tile next to it and with none.
+    let one_free = [(ELUCIDATOR, 1, 0, 0), (14, 1, 1, 0), (14, 2, 1, 1)];
+    let none_free = [&one_free[..], &[(14, 2, 0, 1)]].concat();
+    let grown = small((8, 4, 20), &[FRACTAL_REPLICATION, WRAITHLING, TEMPEST], &[(ELUCIDATOR, 1, 2, 2), (WRAITHLING, 2, 3, 2), (10204, 2, 4, 2)]);
+    all_the_same(vec![
+        (hurt, FIRST),
+        (silenced, FIRST),
+        (small((8, 4, 20), &[FRACTAL_REPLICATION], &one_free), FIRST),
+        (small((8, 4, 20), &[FRACTAL_REPLICATION, TEMPEST], &none_free), FIRST),
+        (grown, FIRST),
+        (small2((8, 4, 20), &[20474, SIPHON_ENERGY], &[(TIGER2, 1, 2, 2), (TIGER2, 2, 3, 2)]), SECOND),
+    ]);
+    // A copy with Infiltrate hasn't been tried, but theirs can have it, as nobody copies them.
+    const ARCTIC_RHYNO: u32 = 507;
+    let with = |player: u8| small((8, 4, 20), &[FRACTAL_REPLICATION], &[(ELUCIDATOR, 1, 2, 2), (ARCTIC_RHYNO, player, 3, 2)]);
+    assert!(is_untried(&with(1), FIRST));
+    assert!(!is_untried(&with(2), FIRST));
+    // Black Solus watches for new units, which hasn't been tried.
+    assert!(is_untried(&small((8, 4, 20), &[FRACTAL_REPLICATION], &[(BLACK_SOLUS, 1, 2, 2)]), FIRST));
+}
+/// Each copy of Kujata makes minions cheaper as well, and hurts those from the hand, but no copy.
+#[test]
+fn copies_of_kujata_are_the_same() {
+    const KUJATA: u32 = 409;
+    const FLASH_REINCARNATION: u32 = 20112;
+    let board = [(KUJATA, 1, 2, 2), (14, 2, 3, 2)];
+    all_the_same(vec![(small((8, 4, 20), &[FRACTAL_REPLICATION, FLASH_REINCARNATION, 10204, 14], &board), FIRST)]);
+}
+/// Both make a minion cheaper, but never less than free, and both hurt it.
+#[test]
+fn minions_cheaper_in_two_ways_are_the_same() {
+    const KUJATA: u32 = 409;
+    const FLASH_REINCARNATION: u32 = 20112;
+    let board = [(KUJATA, 1, 2, 2), (KUJATA, 1, 2, 3), (10204, 2, 4, 2)];
+    let hand = [FLASH_REINCARNATION, FLASH_REINCARNATION, 14, 10978, 10205];
+    let mut poor = small((8, 4, 20), &hand, &board[1..]);
+    poor.position.players[0].mana = 3;
+    all_the_same(vec![(small((8, 4, 20), &hand, &board), FIRST), (poor, FIRST)]);
+}
+/// Flameblood Warlock dies of Flash Reincarnation, but takes a mana tile while its Opening Gambit is at work.
+#[test]
+fn a_frail_minion_with_an_opening_gambit_and_mana_tiles_is_refused() {
+    const FLASH_REINCARNATION: u32 = 20112;
+    const FLAMEBLOOD_WARLOCK: u32 = 19051;
+    const KUJATA: u32 = 409;
+    const MANA_TILE: u32 = 40001;
+    let hand = [FLASH_REINCARNATION, FLAMEBLOOD_WARLOCK];
+    let tile = (MANA_TILE, 0, 2, 2);
+    assert!(is_untried(&small((8, 4, 20), &hand, &[tile]), FIRST));
+    assert!(is_untried(&small((8, 4, 20), &[FLASH_REINCARNATION, 10205], &[tile, (KUJATA, 1, 1, 3)]), FIRST));
+    assert!(!is_untried(&small((8, 4, 20), &[FLASH_REINCARNATION, 10205], &[tile]), FIRST));
+    all_the_same(vec![(small((8, 4, 20), &hand, &[]), FIRST)]);
+}
+/// Puzzles that need copies of our units, or two cards for each blow.
+#[test]
+fn puzzles_with_copies_and_cards_for_blows_are_won() {
+    if is_missing() {
+        return;
+    }
+    for name in ["MediumMagmarChallenge1Changed", "BeginnerLyonarChallenge3Changed"] {
+        let puzzle = known("parity/changed-puzzles.json", name);
+        assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true), "{name}");
+    }
+}

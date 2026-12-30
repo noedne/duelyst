@@ -160,8 +160,8 @@ pub struct Traits {
     pub celerity: bool,
     /// Whatever it damages dies, but for Generals.
     pub deadly: bool,
-    /// Next to its General it draws a card for each blow.
-    pub scholar: bool,
+    /// The cards that it draws for each blow next to its General.
+    pub scholar: i64,
     /// Damage to its neighbours on its own side when it dies.
     pub curse: Curse,
     /// The cards that its player draws when it dies.
@@ -370,6 +370,8 @@ pub enum Does {
     Summon(u32),
     /// The same once more.
     SummonAgain,
+    /// Another comes that is just like the unit chosen first, but tired.
+    Clone,
     Draw(i64),
     /// So many of these from the deck, by chance which.
     Fetch(Goods, i64),
@@ -488,6 +490,8 @@ pub struct Rule {
     pub race: Option<u32>,
     pub stages: Vec<Stage>,
     pub gambit: Option<Gambit>,
+    /// Whether it has an Opening Gambit, also one that is too late to matter.
+    pub opens: bool,
 }
 impl Rule {
     /// Whether it makes a difference which units are near something, or on which half of the board.
@@ -552,6 +556,10 @@ impl Rule {
     pub fn fetches(&self) -> Option<(Goods, i64)> {
         let artifact = (self.gambit == Some(Gambit::DrawArtifact)).then_some((Goods::Artifacts, 1));
         artifact.or(self.does().find_map(|does| if let Does::Fetch(goods, count) = does { Some((*goods, *count)) } else { None }))
+    }
+    /// Whether it brings two that are like a unit of ours.
+    pub fn clones(&self) -> bool {
+        self.does().any(|does| *does == Does::Clone)
     }
     pub fn draws(&self) -> i64 {
         self.does().map(|does| if let Does::Draw(count) = does { *count } else { 0 }).sum()
@@ -854,7 +862,7 @@ impl Traits {
             T::ModifierEgg | T::ModifierD2Egg => self.later = true,
             T::ModifierCannotDamageGenerals if spec.removable == Some(false) => self.harmless = true,
             T::ModifierDealDamageWatchKillTarget => self.deadly = true,
-            T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) && !self.scholar => self.scholar = true,
+            T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => self.scholar += 1,
             T::PlayerModifierManaModifierSingleUse if thrift_of(spec).is_some() => self.thrift = true,
             T::ModifierSpellWatchApplyModifiers => match spec.affects[..] {
                 [Who::Opponent] => self.by_their_spells.add(buffs_given(spec)?),
@@ -1303,6 +1311,17 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     }
     let mut next = card.follow_up.as_ref();
     while let Some(follow_up) = next {
+        // Two copies, each next to the one that was chosen.
+        let is_plain_choice =
+            matches!(&stages[..], [Stage { pick: Pick::Unit { side: Side::Ally, generals: false, .. }, does, .. }] if does.is_empty());
+        if !is_unit && is_plain_choice && follow_up.times == 2 && follow_up.then.is_none() && follow_up.needs.is_none() && !follow_up.same_source {
+            let mut each = stage(&follow_up.targets, follow_up.area.as_ref(), &follow_up.effects)?;
+            if each.pick == (Pick::Place { first: false }) && each.does == [Does::SummonAgain] {
+                each.does = vec![Does::Clone];
+                stages.extend([each.clone(), each]);
+                break;
+            }
+        }
         if follow_up.needs.is_some() || follow_up.times != 1 || follow_up.same_source {
             return Err(format!("a follow-up with {:?}, {} times", follow_up.needs, follow_up.times));
         }
@@ -1329,7 +1348,9 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
         return Err("two ways to draw cards".into());
     }
     let airdrop = card.abilities.iter().any(|spec| spec.ty == T::ModifierAirdrop);
-    Ok(Rule { id: card.id, name: card.name.clone(), is_unit, airdrop, artifact: None, cost: card.cost.into(), race: card.race, stages, gambit })
+    let opens = card.abilities.iter().any(|spec| spec.ty.as_str().starts_with("ModifierOpeningGambit"));
+    let (id, name, cost, race) = (card.id, card.name.clone(), card.cost.into(), card.race);
+    Ok(Rule { id, name, is_unit, airdrop, artifact: None, cost, race, stages, gambit, opens })
 }
 /// Whether nobody on the board is hurt by spells from now on.
 fn is_ward(spec: &ModifierSpec) -> bool {
@@ -1409,7 +1430,7 @@ fn read_artifact(card: &Definition) -> Known<Rule> {
         return Err("an artifact that does something else".into());
     }
     let (id, name, cost) = (card.id, card.name.clone(), card.cost.into());
-    Ok(Rule { id, name, is_unit: false, airdrop: false, artifact: Some(artifact), cost, race: None, stages: Vec::new(), gambit: None })
+    Ok(Rule { id, name, is_unit: false, airdrop: false, artifact: Some(artifact), cost, race: None, stages: Vec::new(), gambit: None, opens: false })
 }
 
 /// All that a card does is worked out at once, from how things were before it. That is only right
@@ -1455,6 +1476,7 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
                     && !is_unit
                     && stage.does == [Does::SummonAgain]
                     && before.iter().all(|stage| matches!(stage.does[..], [Does::Summon(_) | Does::SummonAgain])) => {}
+            Pick::Place { first: false } if place > 0 && !is_unit && stage.does == [Does::Clone] => {}
             Pick::Middle | Pick::Anywhere if place == 0 => {}
             other => return Err(format!("{other:?} as a later choice")),
         }
