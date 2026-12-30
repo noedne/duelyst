@@ -88,11 +88,13 @@ fn read_cards(engine: &Engine, cards: &str) -> Cards {
         }
         let taken = accepted.places_of(engine, id).into_iter().filter(|(_, position)| position.is_ok());
         let place = |name: &str| match name {
-            "in hand" => Place::Hand,
-            "on our side" => Place::Ours,
-            _ => Place::Theirs,
+            "in hand" => Some(Place::Hand),
+            "on our side" => Some(Place::Ours),
+            "on theirs" => Some(Place::Theirs),
+            // An artifact on the enemy General isn't put next to other cards here.
+            _ => None,
         };
-        let places: Vec<Place> = taken.map(|(name, _)| place(name)).collect();
+        let places: Vec<Place> = taken.filter_map(|(name, _)| place(name)).collect();
         if !places.is_empty() {
             let mut does = BTreeSet::new();
             abilities(card, &mut does);
