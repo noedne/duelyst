@@ -26,7 +26,14 @@ const PLAIN: u32 = 5_000_000;
 /// How many positions the engine looks at for one that goes to the model.
 const TRIES: usize = 12;
 /// Any of many units, or several of them on any tile.
-const SLOW: [&str; 2] = ["ModifierTakeDamageWatchSpawnRandomToken", "ModifierDyingWishSpawnEntityAnywhere"];
+const SLOW: [&str; 6] = [
+    "ModifierTakeDamageWatchSpawnRandomToken",
+    "ModifierDyingWishSpawnEntityAnywhere",
+    "ModifierDyingWishSpawnTileAnywhere",
+    "ModifierDyingWishSpawnTribal",
+    "ModifierMyAttackWatchGamble",
+    "ModifierTakeDamageWatchJuggernaut",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Place {

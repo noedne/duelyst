@@ -40,6 +40,8 @@ pub struct Accepted {
     silences: Vec<u32>,
     /// Those that change how much can be done in a turn.
     busy: Vec<u32>,
+    /// Those after which the model stops following a line. There would be little left to compare with many of them.
+    untracked: BTreeSet<u32>,
     pub count: usize,
 }
 
@@ -83,9 +85,18 @@ impl Random {
     fn one<'a, T>(&mut self, of: &'a [T]) -> &'a T {
         &of[self.below(of.len())]
     }
-    fn card(&mut self, of: &ByAbility) -> u32 {
-        let alike = self.one(of);
-        *self.one(alike)
+    /// One of those, but none that is to be avoided.
+    fn card(&mut self, of: &ByAbility, avoid: Option<&BTreeSet<u32>>) -> u32 {
+        const TRIES: usize = 50;
+        let mut card = 0;
+        for _ in 0..TRIES {
+            let alike = self.one(of);
+            card = *self.one(alike);
+            if avoid.is_none_or(|avoid| !avoid.contains(&card)) {
+                break;
+            }
+        }
+        card
     }
 }
 
@@ -140,6 +151,7 @@ impl Accepted {
         let cards = game["cards"].as_array().ok_or("no list of cards")?;
         let id_of = |card: &Value| card["id"].as_u64().map(|id| id as u32).ok_or("a card without an id");
         let accepts = |us: u32, them: u32, hand: &[u32], board: Vec<Value>, spell: bool| alone(engine, (us, them), hand, board, spell).is_ok();
+        let mut untracked = BTreeSet::new();
         let mut all = Vec::new();
         for card in cards.iter().filter(|card| card["general"] == true) {
             all.push(id_of(card)?);
@@ -164,11 +176,12 @@ impl Accepted {
             if does.is_empty() {
                 does.insert(String::new());
             }
-            let is = [
-                accepts(us, them, &[], vec![unit(id, 1, MIDDLE)], false),
-                accepts(us, them, &[], vec![unit(id, 2, MIDDLE)], false),
-                accepts(us, them, &[id], Vec::new(), false),
-            ];
+            let places = [(vec![], vec![unit(id, 1, MIDDLE)]), (vec![], vec![unit(id, 2, MIDDLE)]), (vec![id], vec![])];
+            let there = places.map(|(hand, board)| alone(engine, (us, them), &hand, board, false));
+            if there.iter().flatten().any(Position::loses_track) {
+                untracked.insert(id);
+            }
+            let is = there.map(|position| position.is_ok());
             count += usize::from(is.contains(&true));
             for (by, _) in by.iter_mut().zip(is).filter(|(_, is)| *is) {
                 does.iter().for_each(|ability| by.entry(ability.clone()).or_default().push(id));
@@ -193,7 +206,7 @@ impl Accepted {
         let all: BTreeSet<u32> = by[0].values().chain(by[2].values()).flatten().copied().collect();
         let busy = all.into_iter().filter(|&id| is_busy(engine, id)).collect();
         let [ours, theirs, in_hand] = by.map(|by| by.into_values().collect());
-        Ok(Accepted { artifacts, their_artifacts, steals, aims, silences, busy, generals, spells, ours, theirs, in_hand, creep, count })
+        Ok(Accepted { artifacts, their_artifacts, steals, aims, silences, busy, generals, spells, ours, theirs, in_hand, creep, untracked, count })
     }
 
     /// A card by itself in each place where it can be, or why the model doesn't take it there.
@@ -231,6 +244,12 @@ impl Accepted {
 
     /// A crowded corner or middle of the board, as a puzzle. One card can be wanted in it, wherever it is accepted.
     pub fn position(&self, random: &mut Random, wanted: Option<u32>) -> Value {
+        let is_followed = random.below(4) > 0;
+        self.position_of(random, wanted, is_followed)
+    }
+    /// The same, if need be without the cards after which the model stops following a line, unless one of them is wanted.
+    pub fn position_of(&self, random: &mut Random, wanted: Option<u32>, is_followed: bool) -> Value {
+        let avoid = is_followed.then_some(&self.untracked);
         const AROUND: i32 = 2;
         let (x, y) = xy(random.below(TILES));
         let is_near = |&tile: &Tile| (xy(tile).0 - x).abs() <= AROUND && (xy(tile).1 - y).abs() <= AROUND;
@@ -245,7 +264,7 @@ impl Accepted {
         let place = if places.is_empty() { None } else { Some(*random.one(&places)) };
         let their_artifact = wanted.filter(|id| self.their_artifacts.contains(id));
         let mut wanted = [0, 1, 2].map(|here| wanted.filter(|_| place == Some(here)));
-        let mut card = |random: &mut Random, here: usize, by: &ByAbility| wanted[here].take().unwrap_or_else(|| random.card(by));
+        let mut card = |random: &mut Random, here: usize, by: &ByAbility| wanted[here].take().unwrap_or_else(|| random.card(by, avoid));
         // The smallest corner has 9 tiles, for at most 3 + 4 units and the Generals.
         let mut board = Vec::new();
         for _ in 0..1 + random.below(3) {
@@ -280,7 +299,7 @@ impl Accepted {
                 board.push(unit(id, 1, near.swap_remove(random.below(near.len()))));
             }
         }
-        let deck: Vec<u32> = (0..random.below(3)).map(|_| random.card(&self.in_hand)).collect();
+        let deck: Vec<u32> = (0..random.below(3)).map(|_| random.card(&self.in_hand, avoid)).collect();
         // Whoever is silenced or has worn an artifact for a while is rarely reached by the lines alone.
         if !self.silences.is_empty() && random.below(6) == 0 {
             hand.push(*random.one(&self.silences));
@@ -304,7 +323,7 @@ impl Accepted {
             me["spellCost"] = json!(1 + random.below(2));
         }
         if hand.iter().chain(&deck).any(|id| self.steals.contains(id)) {
-            let theirs: Vec<u32> = (0..random.below(4)).map(|_| random.card(&self.in_hand)).collect();
+            let theirs: Vec<u32> = (0..random.below(4)).map(|_| random.card(&self.in_hand, avoid)).collect();
             enemy["hand"] = json!(theirs);
         }
         if random.below(3) == 0 {

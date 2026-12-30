@@ -98,7 +98,7 @@ impl Game<'_> {
         let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u], !c.stillborn[u]])).collect();
         let durability = self.durability(s, step, &deaths, &c);
         let theirs = self.wear(s, &deaths.damage[position.enemy], c.strips);
-        let lost = self.lost(s, &live, &deaths, &c);
+        let (lost, risk) = self.lost(s, step, &on, &live, &deaths, &c);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
         let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
@@ -155,6 +155,7 @@ impl Game<'_> {
             durability,
             maybe,
             lost,
+            risk,
             theirs,
             shield,
             flash,
@@ -941,7 +942,8 @@ impl Game<'_> {
     }
 
     /// Whether someone dies while a unit watches that brings others by chance, and the game goes on.
-    fn lost(&mut self, s: &State, live: &[Lit], deaths: &Deaths, c: &Changes) -> Lit {
+    /// The second is whether that can change who wins.
+    fn lost(&mut self, s: &State, step: &Step, on: &[[Lit; TILES]], live: &[Lit], deaths: &Deaths, c: &Changes) -> (Lit, Lit) {
         let position = self.position;
         let m = &mut self.model;
         // Where one dies after the other, it can have seen the first even if it dies too.
@@ -957,8 +959,16 @@ impl Game<'_> {
         }
         // If it is only silenced by this very step, it can have done it before.
         let mut baffled = c.baffled.clone();
-        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.traits.baffles != Baffles::default()) {
-            let baffles = unit.traits.baffles;
+        if !c.kills.is_empty() {
+            let minions = (0..live.len()).filter(|&v| !position.units[v].general);
+            let dies = m.or(minions.flat_map(|v| [deaths.died[v], c.stillborn[v]]));
+            let strikes = m.or(c.kills.iter().copied());
+            baffled.push(m.and([strikes, dies]));
+        }
+        let mut risks = vec![s.risk];
+        risks.extend(&c.risks);
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.baffles() != Baffles::default()) {
+            let baffles = unit.baffles();
             let mut after = Vec::new();
             if baffles.dies {
                 after.extend([deaths.died[u], c.stillborn[u]]);
@@ -967,7 +977,13 @@ impl Game<'_> {
                 after.push(m.is_at_least(&deaths.damage[u], 1));
             }
             // Kujata hurts each new minion on its side, and Flash Reincarnation the one that it makes cheaper.
-            let welcomed = if position.any_unit(|other| other.traits.cheapens) { TRUE } else { s.flash };
+            let cheapens = position.units.iter().enumerate().filter(|(_, other)| other.traits.cheapens);
+            let there = cheapens.map(|(v, _)| {
+                let there = m.or([s.live[v], live[v]]);
+                m.and([there, !s.silenced[v]])
+            });
+            let there: Vec<Lit> = there.collect();
+            let welcomed = m.or(there.into_iter().chain([s.flash]));
             let new_and_hurt: Vec<Lit> = (0..live.len())
                 .map(|v| {
                     let new = m.or([c.arrives[v], c.stillborn[v]]);
@@ -988,12 +1004,56 @@ impl Game<'_> {
             if baffles.general_hurt && !unit.mine {
                 after.push(deaths.hits_shield);
             }
+            if baffles.attacked {
+                after.push(step.target[u]);
+            }
+            if baffles.foes_hurt {
+                for (v, _) in position.units.iter().enumerate().filter(|(_, other)| other.mine != unit.mine) {
+                    let hurt = m.is_at_least(&deaths.damage[v], 1);
+                    let hurt = m.or([hurt, new_and_hurt[v]]);
+                    after.push(m.and([hurt, there]));
+                }
+                after.push(if unit.mine { deaths.hits_shield } else { FALSE });
+            }
+            if baffles.plays {
+                let plays = m.or(step.plays.iter().copied());
+                after.push(m.and([plays, there]));
+            }
+            if baffles.team_attacks {
+                let attacks = m.or(step.attacks.iter().copied());
+                after.push(m.and([attacks, there]));
+            }
+            // By itself or in any other way, also as somebody arrives where it stood. Then both have been moved.
+            for (v, other) in position.units.iter().enumerate().filter(|(_, other)| other.mine == unit.mine) {
+                if v == u && baffles.moves || v != u && baffles.team_moves && !other.general {
+                    let mut moves = Vec::new();
+                    moves.extend(c.swaps.iter().filter(|(new, old, _)| *new == v || *old == v).map(|(_, _, swap)| *swap));
+                    moves.extend(c.takes_place.iter().filter(|(who, _, _)| *who == v).map(|(_, _, goes)| *goes));
+                    moves.extend((0..TILES).map(|p| m.and([s.on[v][p], live[v], !on[v][p]])));
+                    let moves = m.or(moves);
+                    after.push(m.and([moves, there]));
+                }
+            }
             let after = m.or(after);
-            baffled.push(m.and([after, !s.silenced[u]]));
+            let after = m.and([after, !s.silenced[u]]);
+            // Ours that heals our General for it is too late for theirs. A shield of ours matters if the unit would have died.
+            let heals_ours = baffles.foes_hurt && unit.mine;
+            if heals_ours {
+                let dies = m.and([after, !live[position.general]]);
+                risks.push(dies);
+            }
+            if baffles.shield {
+                let dies = if unit.mine { m.or([deaths.died[u], c.stillborn[u]]) } else { TRUE };
+                risks.push(m.and([after, dies]));
+            }
+            let list = if baffles.risky && !heals_ours { &mut risks } else { &mut baffled };
+            list.push(after);
         }
         let baffled = m.or(baffled);
         each.push(m.and([baffled, live[position.enemy], live[position.general]]));
-        m.or(each)
+        let risk = m.or(risks);
+        each.push(risk);
+        (m.or(each), risk)
     }
 
     /// How much wear our artifacts can still take. Any damage to our General costs each of them one.

@@ -197,6 +197,9 @@ impl Game<'_> {
         let s = &self.states[after];
         let is = |lit: Lit| lit.value(values);
         let lives = [self.position.general, self.position.enemy].map(|unit| is(s.live[unit]));
+        if is(s.risk) {
+            return Outcome::Unknown;
+        }
         if lives != [true, true] {
             return Outcome::Over(lives[0], lives[1]);
         }

@@ -53,7 +53,7 @@ pub enum Outcome {
 pub fn try_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, seed: u64) -> Outcome {
     let mut random = Random::new(seed);
     let wanted = wanted.or_else(|| if random.below(2) == 0 { accepted.busy_card(&mut random) } else { None });
-    let mut puzzle = accepted.position(&mut random, wanted);
+    let mut puzzle = accepted.position_of(&mut random, wanted, true);
     repeat_some(&mut puzzle, wanted, &mut random);
     let start = match puzzle_start(engine, &puzzle) {
         Ok(start) => start,

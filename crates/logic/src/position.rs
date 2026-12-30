@@ -101,6 +101,16 @@ pub struct Unit {
     pub most_atk: i64,
     pub most_hp: i64,
 }
+impl Unit {
+    /// After what the model stops following the line. What theirs do only in their turn is nothing to us.
+    pub fn baffles(&self) -> Baffles {
+        if self.traits.baffles.ours && !self.mine { Baffles::default() } else { self.traits.baffles }
+    }
+    /// Something can happen after which the model doesn't know how it goes on.
+    pub fn baffled_later(&self) -> bool {
+        self.traits.moons || self.baffles() != Baffles::default()
+    }
+}
 
 /// All copies of a card.
 #[derive(Clone, Debug)]
@@ -885,7 +895,7 @@ impl Position {
     /// Whether something can happen after which the model doesn't know how it goes on. It leaves those lines out, so then it
     /// can't say that there is no win.
     pub fn loses_track(&self) -> bool {
-        self.any_unit(|unit| unit.traits.baffled_later())
+        self.any_unit(Unit::baffled_later)
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
     }
@@ -1121,7 +1131,8 @@ impl Position {
         if mine(|waits| waits.spells) && holds(Rule::is_spell) {
             return refuse("a unit that waits for a spell, with a spell");
         }
-        if mine(|waits| waits.artifacts) && holds(|rule| rule.artifact.is_some()) {
+        let returns = self.worn.iter().any(|worn| worn.gives.reshuffles); // when it breaks
+        if mine(|waits| waits.artifacts) && (returns || holds(|rule| rule.artifact.is_some())) {
             return refuse("a unit that waits for an artifact, with an artifact");
         }
         // It isn't in hand itself any more when it dies.
@@ -1136,7 +1147,9 @@ impl Position {
         if held(|waits| waits.dear_minions, |rule| rule.is_unit && rule.cost >= 4) {
             return refuse("cheaper minions that cost 4 or more");
         }
-        if mine(|waits| waits.ours) {
+        let takes = self.has(|does| matches!(does, Does::Take(_)));
+        let acts = |unit: &Unit| unit.traits.waits.ours && (exchange || takes || unit.mine && !unit.traits.baffles.ours);
+        if self.any_unit(acts) {
             return refuse("a unit on our side that does something in our turn");
         }
         if any(|waits| waits.ours) && self.any_unit(|unit| unit.traits.parts > 0) {
@@ -1210,7 +1223,7 @@ impl Position {
             }
             // Who dies of that has still heard of those who died of the card before it healed.
             let heals_after = |does: &Does| matches!(does, Does::HealOurGeneral(_));
-            if all(Traits::baffled_later) && self.has(heals_after) {
+            if self.any_unit(Unit::baffled_later) && self.has(heals_after) {
                 return refuse("damage for healing, with a unit that brings others for a death");
             }
             // It would be next to them by then.
@@ -1303,7 +1316,7 @@ impl Position {
             return refuse("damage for each new minion, with a spell that also kills");
         }
         // What a unit does that comes after a death isn't followed, and this could end the game.
-        if all(|t| t.stings > 0) && all(Traits::baffled_later) {
+        if all(|t| t.stings > 0) && self.any_unit(Unit::baffled_later) {
             return refuse("damage for each new minion, with a unit that brings some after a death");
         }
         // The artifacts are repaired before the damage comes.
@@ -1342,22 +1355,40 @@ impl Position {
                 return refuse("a structure, with something that changes its attack or its side");
             }
         }
-        if all(|t| t.baffles != Baffles::default()) {
+        let baffles = |wanted: fn(&Baffles) -> bool| self.any_unit(|unit| wanted(&unit.baffles()));
+        if baffles(|b| *b != Baffles::default()) {
             // A cursed unit can be somewhere else by the time that it hurts its neighbours, or have more of them.
             if cursed + curses > 0 {
                 return refuse("curses, with a unit that does something the model doesn't follow");
             }
-            let by_side = |t: &Traits| t.baffles.general_hurt || t.baffles.others_hurt;
-            if (exchange || takes) && all(by_side) {
+            if (exchange || takes) && baffles(|b| b.general_hurt || b.others_hurt || b.foes_hurt) {
                 return refuse("a unit that watches its side for damage, with changed sides");
             }
             // What hurts it can be silenced, killed or alone before it has done the rest.
             let does_more = |t: &Traits| t.spills() || t.drains || t.tends > 0 || t.spite > 0 || t.joined;
-            if all(|t| t.baffles.hurt) && all(does_more) {
+            if baffles(|b| b.hurt && !b.risky) && all(does_more) {
                 return refuse("a unit that does something when it is hurt, with an attack that does more");
             }
+            // The engine asks for the second choice when the first has done its damage, and whoever that was may be elsewhere or alive.
+            let hurts_first = |rule: &Rule| {
+                let first = rule.stages.iter().rev().skip(1);
+                first.flat_map(|stage| &stage.does).any(|does| matches!(does, Does::Damage(_) | Does::DamageAround(_) | Does::Kill | Does::Take(_)))
+            };
+            let by_damage = |b: &Baffles| b.hurt || b.dies || b.foes_hurt || b.general_hurt || b.others_hurt;
+            if baffles(by_damage) && self.kinds.iter().any(|copies| hurts_first(&copies.rule)) {
+                return refuse("a unit that does something the model doesn't follow, with a card that hurts and then lets us choose");
+            }
+            // The engine counts its damage to an empty tile too.
+            // Who is moved and hurt at once can be saved by what it gets for having moved.
+            let moves = mine(|t| t.joined) || self.has(|does| matches!(does, Does::Rotate(_)));
+            if baffles(|b| b.moves) && moves {
+                return refuse("a unit that does something for moving, with something that moves and hurts");
+            }
+            if baffles(|b| b.foes_hurt) && self.has(|does| matches!(does, Does::Rotate(_))) {
+                return refuse("a unit that watches the other side for damage, with Firewhirl");
+            }
             // That it would have been hurt can be enough.
-            if self.can_be_immune() && all(|t| t.baffles.hurt) {
+            if self.can_be_immune() && baffles(|b| b.hurt) {
                 return refuse("a unit that does something when it is hurt, with damage that is prevented");
             }
         }
@@ -1472,13 +1503,6 @@ impl Position {
         {
             return refuse("a copy of a unit with an ability that hasn't been tried on our side");
         }
-        let shifts = |does: &Does| {
-            matches!(does, Does::SwapWithSource | Does::ToFrontOfGeneral | Does::ToBehindGeneral | Does::SourceGoes | Does::Rotate(_))
-                || does.changes_sides()
-        };
-        if self.units.iter().any(|unit| unit.traits.restless && unit.mine) || all(|t| t.restless) && (self.has(shifts) || mine(|t| t.joined)) {
-            return refuse("a unit that does something when it moves");
-        }
         if exchange && self.has(|does| matches!(does, Does::Martyr | Does::Fly | Does::Unafraid)) || changes(|t| t.unafraid || t.flying) {
             return refuse("an ability that hasn't been tried with units that change sides");
         }
@@ -1490,9 +1514,7 @@ impl Position {
         if self.kinds.iter().filter(|copies| copies.rule.stages.iter().any(|stage| stage.pick == Pick::Middle)).count() > 1 {
             return refuse("two different cards that turn part of the board");
         }
-        if self.worn.iter().any(|worn| worn.gives.leads)
-            && (self.can_provoke_for_us() || exchange || !self.mana_tiles.is_empty() || all(|t| t.restless))
-        {
+        if self.worn.iter().any(|worn| worn.gives.leads) && (self.can_provoke_for_us() || exchange || !self.mana_tiles.is_empty()) {
             return refuse("a unit that follows our General, with something that hasn't been tried");
         }
         let infiltrates = |t: &Traits| t.infiltrates > 0 || t.infiltrates_twice || t.returns.is_some();
@@ -1629,7 +1651,7 @@ impl Position {
         if teleports > 0 {
             let goes = |rule: &Rule| rule.does().any(|does| *does == Does::GeneralGoes) && rule.does().any(|does| matches!(does, Does::Damage(_)));
             let turns = self.has(|does| matches!(does, Does::Rotate(_))) || self.kinds.iter().any(|copies| goes(&copies.rule));
-            if exchange || copies || turns || all(|t| t.restless || t.joined) {
+            if exchange || copies || turns || all(|t| t.joined) {
                 return refuse("a unit that brings a General where it dies, with something else that moves units");
             }
         }
@@ -1696,7 +1718,7 @@ impl Position {
             return refuse("a unit that goes back to the hand, with something that hasn't been tried");
         }
         let transforms = self.has(|does| matches!(does, Does::Transform(_)));
-        if transforms && (copies || all(|t| t.restless)) {
+        if transforms && copies {
             return refuse("a unit that is transformed, with something that hasn't been tried");
         }
         if all(|t| t.rallies > 0) && (exchange || copies || self.has(|does| *does == Does::HealthBecomesAttack)) {
