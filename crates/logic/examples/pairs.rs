@@ -4,6 +4,9 @@
 //! other, by playing it again without either of them. If there is none, one on which both do something has to do. Only those
 //! lines go to the model.
 //!
+//! `--least=<n>` (5 if it isn't there) is how often the two of a pair have to matter in the same step before others get its turns.
+//! Pairs that stay below that when the time is over are named: a comparison finds no mistakes in what hardly ever happens.
+//!
 //! `idle:` before the cards is for those that the model takes to do nothing wherever it takes them. Then only the engine is asked:
 //! in every position that the model takes, each order must be there and do the same if the card has no abilities.
 //! Where that isn't so, the model is asked after all, as such a card can have a keyword too. Those count as not read if it is right.
@@ -23,6 +26,10 @@ use std::time::Instant;
 
 /// The same unit without any ability has this added to its id.
 const PLAIN: u32 = 5_000_000;
+/// So many meetings that the model can't tell of are worth one that is compared, for who gets the next turns.
+const UNTOLD: usize = 4;
+/// How many of the pairs that hardly met are named.
+const NAMED: usize = 40;
 /// How many positions the engine looks at for one that goes to the model.
 const TRIES: usize = 12;
 /// Any of many units, or several of them on any tile.
@@ -283,7 +290,7 @@ enum Shows {
     Nothing,
     /// Each does something on the line.
     Both,
-    /// One changes what comes of the other.
+    /// Without either of them, the same step would have gone another way.
     Together,
 }
 
@@ -455,13 +462,16 @@ struct Count {
     both: usize,
     wrong: usize,
     unread: usize,
+    /// Of those, where both mattered in one step.
+    untold: usize,
     /// Positions that the model takes, whatever they showed.
     taken: usize,
     refused: BTreeMap<String, usize>,
 }
 
 fn main() {
-    let words: Vec<String> = std::env::args().skip(1).collect();
+    let (options, words): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word.starts_with("--"));
+    let least = options.iter().map(|option| option.strip_prefix("--least=").expect("--least=<n>").parse::<usize>().unwrap()).next_back().unwrap_or(5);
     let list = std::fs::read_to_string(if words[0] == "2" { "out/duelyst2.json" } else { "out/cards.json" }).unwrap();
     let (seconds, seed, threads): (u64, u64, usize) = (words[1].parse().unwrap(), words[2].parse().unwrap(), words[3].parse().unwrap());
     let mut plain = Engine::from_json(&list).unwrap();
@@ -490,12 +500,26 @@ fn main() {
         pairs.swap(n, random.below(n + 1));
     }
     let (began, next) = (Instant::now(), AtomicUsize::new(0));
-    let (engine, cards, pairs, next, idle) = (&engine, &cards, &pairs, &next, &idle);
+    // How often each has met, and how many haven't often enough.
+    let met: Vec<AtomicUsize> = pairs.iter().map(|_| AtomicUsize::new(0)).collect();
+    let thin = AtomicUsize::new(if least == 0 || !idle.is_empty() { 0 } else { pairs.len() });
+    let (engine, cards, pairs, next, idle, met, thin) = (&engine, &cards, &pairs, &next, &idle, &met, &thin);
+    // Where the model says that it can't tell, more turns hardly help, so that counts a little too.
+    let enough = UNTOLD * least;
+    let meets = |n: usize, by: usize| {
+        let before = met[n % pairs.len()].fetch_add(by, Ordering::Relaxed);
+        if before < enough && before + by >= enough && idle.is_empty() {
+            thin.fetch_sub(1, Ordering::Relaxed);
+        }
+    };
     let lane = || {
         let (mut counts, mut wrong) = (BTreeMap::<(usize, usize), Count>::new(), Vec::new());
         while began.elapsed().as_secs() < seconds {
             let n = next.fetch_add(1, Ordering::Relaxed);
             let pair = pairs[n % pairs.len()];
+            if thin.load(Ordering::Relaxed) > 0 && met[n % pairs.len()].load(Ordering::Relaxed) >= enough {
+                continue;
+            }
             let mut random = Random::new(seed * 1_000_000_000 + n as u64);
             let count = counts.entry(pair).or_default();
             if !idle.is_empty() {
@@ -522,8 +546,17 @@ fn main() {
             let compared =
                 catch_unwind(AssertUnwindSafe(|| along(engine, &tried.line, &tried.states))).unwrap_or_else(|_| Ok(Some("it crashed".into())));
             match compared {
-                Err(_) => count.unread += 1,
-                Ok(None) if shows == Shows::Together => count.together += 1,
+                Err(_) => {
+                    count.unread += 1;
+                    if shows == Shows::Together {
+                        count.untold += 1;
+                        meets(n, 1);
+                    }
+                }
+                Ok(None) if shows == Shows::Together => {
+                    count.together += 1;
+                    meets(n, UNTOLD);
+                }
                 Ok(None) => count.both += 1,
                 Ok(Some(why)) => {
                     count.wrong += 1;
@@ -544,6 +577,7 @@ fn main() {
             (one.together, one.both, one.wrong, one.unread) =
                 (one.together + count.together, one.both + count.both, one.wrong + count.wrong, one.unread + count.unread);
             one.taken += count.taken;
+            one.untold += count.untold;
             count.refused.into_iter().for_each(|(why, count)| *one.refused.entry(why).or_default() += count);
         }
         wrong.extend(more);
@@ -557,11 +591,30 @@ fn main() {
     }
     let of = |is: &dyn Fn(&Count) -> bool| all.values().filter(|count| is(count)).count();
     println!("{} of {} pairs looked at", all.len(), pairs.len());
-    println!("  one changed what came of the other: {}", of(&|c| c.together > 0));
+    println!("  both mattered in one step: {}", of(&|c| c.together > 0));
+    if idle.is_empty() {
+        println!("    at least {least} times: {}", of(&|c| c.together >= least.max(1)));
+    }
     println!("  only each by itself: {}", of(&|c| c.together == 0 && c.both > 0));
     let seen = |c: &Count| c.together + c.both + c.wrong > 0;
     println!("  always refused: {}", of(&|c| c.taken == 0 && c.wrong == 0 && !c.refused.is_empty()));
-    println!("  NOT SHOWN: {}", of(&|c| !seen(c) && (c.taken > 0 || c.refused.is_empty())));
+    println!("  only where the model can't tell: {}", of(&|c| !seen(c) && c.untold > 0));
+    println!("  NOT SHOWN: {}", of(&|c| !seen(c) && c.untold == 0 && (c.taken > 0 || c.refused.is_empty())));
+    if idle.is_empty() {
+        // A pair that is always refused can't be wrong, and one with a mistake is shown above.
+        let is_thin = |c: &Count| c.together < least && c.wrong == 0 && c.untold < enough && !(c.taken == 0 && !c.refused.is_empty());
+        let mut few: Vec<_> = pairs.iter().map(|pair| (all.get(pair), pair)).filter(|(count, _)| count.is_none_or(&is_thin)).collect();
+        few.sort_by_key(|(count, pair)| (count.map_or(0, |count| count.together), count.map_or(0, |count| count.both), **pair));
+        println!("  THIN, fewer than {least} times: {}", few.len());
+        for (count, pair) in few.iter().take(NAMED) {
+            let of = |of: fn(&Count) -> usize| count.map_or(0, of);
+            let (together, untold, both, taken) = (of(|c| c.together), of(|c| c.untold), of(|c| c.both), of(|c| c.taken));
+            println!("    {}: {together} in one step, {untold} where the model can't tell, {both} each by itself, {taken} positions", name(**pair));
+        }
+        if few.len() > NAMED {
+            println!("    and {} more", few.len() - NAMED);
+        }
+    }
     let sum = |of: &dyn Fn(&Count) -> usize| all.values().map(of).sum::<usize>();
     println!(
         "RESULT {} the same, {} not read, {} wrong in {} pairs",
