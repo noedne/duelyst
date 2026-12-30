@@ -49,6 +49,34 @@ impl Buff {
     }
 }
 
+/// Whom a unit counts for its attack, each for 1.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Company {
+    /// Those next to it, the General too.
+    Near,
+    /// Walls, wherever they are and also silenced ones.
+    Walls,
+}
+
+/// Abilities that do nothing as long as something doesn't happen: see `Position::check_mixtures()`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Waits {
+    /// Nobody can be healed.
+    pub no_healing: bool,
+    /// An enemy is stunned.
+    pub stun: bool,
+    /// Once it has moved, nobody can attack it.
+    pub moves: bool,
+    /// Another of this tribe is on its side when it dies.
+    pub guides: Option<u32>,
+    /// A card with a Dying Wish is in its player's hand or deck when it dies.
+    pub wishes: bool,
+    /// A minion that costs 4 or more, likewise.
+    pub dear_minions: bool,
+    /// It brings a card, or is ready sooner. That is nothing to us if it is theirs.
+    pub ours: bool,
+}
+
 /// When a unit stuns those that hit it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Chills {
@@ -115,6 +143,14 @@ pub struct Traits {
     pub restless: bool,
     /// It makes things worse for the other player, but only after this turn if that isn't us.
     pub hampers: bool,
+    /// Attack for some of those on its side.
+    pub company: Option<Company>,
+    /// Healing for its General when it attacks.
+    pub tends: i64,
+    /// Damage to the other General when it strikes back.
+    pub spite: i64,
+    /// What it waits for, if the model refuses that. Without that it does nothing.
+    pub waits: Waits,
     /// What a minion can't take goes to its General.
     pub trample: bool,
     /// 2 damage to all joined to its target, and it swaps places with the farthest.
@@ -541,6 +577,8 @@ pub struct Rule {
     pub opens: bool,
     /// Whether others see one in it. A choice counts as well.
     pub seems_to_open: bool,
+    /// Whether it has a Dying Wish, also one that it would only get on the other half of the board.
+    pub wishes: bool,
 }
 impl Rule {
     /// Whether it makes a difference which units are near something, or on which half of the board.
@@ -859,6 +897,28 @@ fn draws_by_zeal(spec: &ModifierSpec) -> bool {
     matches!(&spec.gives[..], [one] if one.ty == T::ModifierDealDamageWatchDrawCard && one.count.unwrap_or(1) == 1)
 }
 
+/// Whom a unit counts for 1 attack each.
+fn company_of(spec: &ModifierSpec) -> Known<Company> {
+    let known = || format!("{:?} that counts something else", spec.ty);
+    let aura: &Aura = spec.reaching.as_ref().ok_or_else(known)?;
+    let Aura { to, radius, generals, reaches, kind, itself, race, having, having_kind, joined, .. } = aura;
+    let Aura { beside_generals_column, tribal, only, min_cost, grants, .. } = aura;
+    let is_plain = *to == Side::Ally && *generals && reaches.is_empty() && kind.is_none() && race.is_none() && having_kind.is_none();
+    let is_plain = is_plain && only.is_none() && min_cost.is_none() && grants.is_empty() && !(*joined || *beside_generals_column || *tribal);
+    let gives_one = matches!(&spec.gives[..], [one] if buff_of(one) == Ok(Buff { atk: 1, hp: 0 }));
+    match having {
+        _ if !is_plain || !gives_one => Err(known()),
+        None if (*radius, *itself) == (1, false) => Ok(Company::Near),
+        Some(T::ModifierWall) if *radius == COLUMNS => Ok(Company::Walls),
+        _ => Err(known()),
+    }
+}
+/// Whether this only makes minions cheaper that cost 4 or more.
+fn is_for_dear_minions(spec: &ModifierSpec) -> bool {
+    let is_dear = |aura: &Aura| aura.kind == Some(Kind::Unit) && aura.min_cost == Some(4);
+    spec.ty == T::PlayerModifierManaModifierFourOrMoreCostUnits && spec.aura.as_deref().is_some_and(is_dear)
+}
+
 /// Attack, and nothing else.
 fn attack_given(spec: &ModifierSpec) -> Known<i64> {
     match buffs_given(spec)? {
@@ -978,6 +1038,33 @@ impl Traits {
                 (self.hampers, self.later) = (true, true);
             }
             T::ModifierDyingWishAddCardToDeck if spec.affects == [Who::Opponent] => self.hampers = true,
+            T::ModifierApplyModifiersToSelfByDynamicBoardCount if self.company.is_none() => self.company = Some(company_of(spec)?),
+            T::ModifierMyAttackWatchHealGeneral => self.tends += amount,
+            T::ModiferMyCounterattackWatchDamageGeneral => self.spite += amount,
+            T::ModifierPreventAllHealing => self.waits.no_healing = true,
+            T::ModifierEnemyStunWatchTransformThis | T::ModifierEnemyStunWatchFullyHeal => self.waits.stun = true,
+            T::ModifierMeditate if matches!(&spec.gives[..], [one] if one.ty == T::ModifierImmuneToAttacks) => self.waits.moves = true,
+            T::ModifierDyingWishGoldenGuide if self.waits.guides.is_none() && spec.race.is_some() => self.waits.guides = spec.race,
+            T::ModifierDyingWishReduceManaCostOfDyingWish => self.waits.wishes = true,
+            T::ModifierDyingWishApplyModifiersToGenerals
+                if spec.affects == [Who::Me] && spec.gives.iter().all(|given| is_for_dear_minions(given)) =>
+            {
+                self.waits.dear_minions = true;
+            }
+            // What such a unit has left on its General.
+            T::PlayerModifierManaModifierFourOrMoreCostUnits if is_for_dear_minions(spec) => self.waits.dear_minions = true,
+            T::ModifierAttackWatchThiefOfMoments
+            | T::ModifierTakeDamageWatchPutCardInHand
+            | T::ModifierSituationalBuffSelfIfHaveMech
+            | T::ModifierSituationalBuffSelfIfHaveTribe => {
+                let is_known = spec.gives.iter().all(|given| given.ty == T::ModifierFirstBlood);
+                if !is_known {
+                    return Err(format!("{:?} that gives something else", spec.ty));
+                }
+                self.waits.ours = true;
+            }
+            // What it costs in hand: see read_rule().
+            T::ModifierAdjustManaCostByMinionsOnBoard => {}
             T::ModifierCardControlledPlayerModifiers => {
                 let goods = if let [one] = &spec.gives[..] { discount_of(one) } else { None };
                 let Some(goods) = goods.filter(|_| spec.affects == [Who::Me] && !self.forges && self.forges_times == 0) else {
@@ -1418,6 +1505,7 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     if is_unit {
         for spec in &card.abilities {
             let one = match spec.ty {
+                T::ModifierAdjustManaCostByMinionsOnBoard => return Err("a cost that depends on who is there".into()),
                 T::ModifierOpeningGambitDamageNearby => Gambit::DamageNearby(spec.amt().into()),
                 T::ModifierOpeningGambitDispel => Gambit::DispelNearby,
                 T::ModifierOpeningGambitRefreshArtifacts => Gambit::RefreshArtifacts,
@@ -1504,7 +1592,10 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     let opens = card.abilities.iter().any(|spec| spec.ty.as_str().starts_with("ModifierOpeningGambit"));
     let seems_to_open = opens || card.follow_up.is_some() && !card.not_opening_gambit;
     let (id, name, cost, race) = (card.id, card.name.clone(), card.cost.into(), card.race);
-    Ok(Rule { id, name, is_unit, airdrop, artifact: None, cost, race, stages, gambit, opens, seems_to_open })
+    // Every ability that the engine takes for a Dying Wish.
+    let is_wish = |ty: T| ty.as_str().contains("DyingWish") || matches!(ty, T::ModifierInfiltrate | T::ModifierUnseven | T::ModifierInkhornGaze);
+    let wishes = card.abilities.iter().any(|spec| is_wish(spec.ty));
+    Ok(Rule { id, name, is_unit, airdrop, artifact: None, cost, race, stages, gambit, opens, seems_to_open, wishes })
 }
 /// Whether nobody on the board is hurt by spells from now on.
 fn is_ward(spec: &ModifierSpec) -> bool {
@@ -1598,6 +1689,7 @@ fn read_artifact(card: &Definition) -> Known<Rule> {
         gambit: None,
         opens: false,
         seems_to_open: false,
+        wishes: false,
     })
 }
 

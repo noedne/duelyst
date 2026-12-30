@@ -507,6 +507,17 @@ impl<'a> Game<'a> {
                 let more = s.hp[u].clone() - unit.base.atk;
                 seen.atk[u] += self.model.when(s.bonded[u], &more);
             }
+            if let Some(company) = unit.traits.company {
+                // Nobody changes sides then: see Position::check_mixtures().
+                for (v, other) in self.position.units.iter().enumerate().filter(|&(v, other)| v != u && other.mine == unit.mine) {
+                    let is = match company {
+                        Company::Near => self.next_to(s, &mut seen.joined, u, v),
+                        Company::Walls if other.traits.wall => s.live[v],
+                        Company::Walls => FALSE,
+                    };
+                    seen.atk[u] += Sum::from(self.model.and([is, !s.silenced[u]]));
+                }
+            }
             if unit.traits.zeal > 0 {
                 // No unit with Zeal changes sides: see Position::check_mixtures().
                 let general = if unit.mine { self.position.general } else { self.position.enemy };

@@ -252,6 +252,9 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
     let is_counted =
         |m: &duelyst_kernel::types::Modifier| is_from_infiltrate(m) || m.parent.is_some_and(is_backing) || card.general && m.durability.is_some();
     let from_auras = card.modifiers.iter().filter(|m| m.active && m.from_aura && m.ty == T::Modifier && !is_counted(m));
+    let counts = |index: u32| card.modifiers.iter().any(|m| m.index == index && m.ty == T::ModifierApplyModifiersToSelfByDynamicBoardCount);
+    let company = card.modifiers.iter().filter(|m| m.active && m.ty == T::Modifier && m.parent.is_some_and(counts));
+    let company: i32 = company.filter_map(|m| m.buff_of(Stat::Atk)).sum();
     let from_auras: i32 = from_auras.filter_map(|m| m.buff_of(Stat::Atk)).sum();
     // Whatever replaces a General's stats for good is as if printed on it.
     let for_good =
@@ -293,7 +296,8 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         atk: if traits.still {
             0
         } else {
-            (stats.atk - banded - worn - backed - from_auras - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 }).into()
+            (stats.atk - banded - worn - backed - from_auras - company - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 })
+                .into()
         },
         hp: stats.hp.into(),
         max_hp: stats.max_hp.into(),
@@ -1066,6 +1070,61 @@ impl Position {
         self.has(|does| matches!(does, Does::Grow(_))) || self.any_unit(|unit| grows(&unit.traits))
     }
 
+    /// Abilities that wait for something that can't happen here, as far as the model knows them.
+    fn check_waits(&self, exchange: bool) -> Known<()> {
+        let refuse = |why: &str| Err(format!("{UNTRIED}{why}"));
+        let any = |wanted: fn(&Waits) -> bool| self.any_unit(|unit| wanted(&unit.traits.waits));
+        let mine = |wanted: fn(&Waits) -> bool| self.any_unit(|unit| (unit.mine || exchange) && wanted(&unit.traits.waits));
+        let worn = |wanted: fn(&Artifact) -> bool| self.worn.iter().chain(&self.theirs).any(|worn| wanted(&worn.gives));
+        if any(|waits| waits.no_healing) {
+            let heals = |does: &Does| matches!(does, Does::Heal(_) | Does::HealOurGeneral(_) | Does::Martyr | Does::Rebase(_));
+            let by_trait = |unit: &Unit| {
+                let t = &unit.traits;
+                t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.leeches > 0 || t.drains || t.tends > 0
+            };
+            let by_gambit = self.kinds.iter().any(|copies| matches!(copies.rule.gambit, Some(Gambit::HealOurGeneral(_))));
+            if self.has(heals) || by_gambit || self.any_unit(by_trait) || worn(|gives| gives.heals > 0) {
+                return refuse("a unit that prevents healing, with something that heals");
+            }
+        }
+        if any(|waits| waits.stun)
+            && (self.has(|does| *does == Does::Stun) || self.any_unit(|unit| unit.traits.chills.is_some()) || worn(|gives| gives.freezes))
+        {
+            return refuse("a unit that waits for a stun, with something that stuns");
+        }
+        let moves =
+            |does: &Does| matches!(does, Does::SwapWithSource | Does::ToFrontOfGeneral | Does::ToBehindGeneral | Does::SourceGoes | Does::Rotate(_));
+        let moved = exchange || self.has(moves) || self.any_unit(|unit| unit.traits.joined);
+        if moved && self.any_unit(|unit| (!unit.mine || exchange) && unit.traits.waits.moves) {
+            return refuse("an enemy that nobody can attack once it has moved, with something that moves it");
+        }
+        for (u, unit) in self.units.iter().enumerate() {
+            let is_guided = |(v, other): (usize, &Unit)| v != u && other.mine == unit.mine && other.race == unit.traits.waits.guides;
+            if unit.traits.waits.guides.is_some() && (exchange || self.units.iter().enumerate().any(is_guided)) {
+                return refuse("a unit that takes the place of another of its tribe when it dies, with one of those");
+            }
+        }
+        // It isn't in hand itself any more when it dies.
+        let held = |waits: fn(&Waits) -> bool, wanted: fn(&Rule) -> bool| {
+            let there = self.any_unit(|unit| (unit.mine || exchange) && waits(&unit.traits.waits) && !matches!(unit.arrives, Arrives::Played { .. }));
+            let cards: i64 = self.kinds.iter().filter(|copies| wanted(&copies.rule)).map(|copies| copies.most).sum();
+            mine(waits) && cards > i64::from(!there)
+        };
+        if held(|waits| waits.wishes, |rule| rule.wishes) {
+            return refuse("cheaper cards with a Dying Wish");
+        }
+        if held(|waits| waits.dear_minions, |rule| rule.is_unit && rule.cost >= 4) {
+            return refuse("cheaper minions that cost 4 or more");
+        }
+        if mine(|waits| waits.ours) {
+            return refuse("a unit that brings us a card or is ready sooner because of others");
+        }
+        if any(|waits| waits.ours) && self.any_unit(|unit| unit.traits.parts > 0) {
+            return refuse("cards for the enemy, with parts of MECHAZ0R");
+        }
+        Ok(())
+    }
+
     /// Rules that are known one by one, but whose meeting hasn't been compared with the engine.
     fn check_mixtures(&self) -> Known<()> {
         let refuse = |why: &str| Err(format!("{UNTRIED}{why}"));
@@ -1278,6 +1337,26 @@ impl Position {
                 return refuse("healing for the enemy by striking back, with an attack that hits several");
             }
         }
+        if self.any_unit(|unit| unit.traits.waits != Waits::default()) {
+            self.check_waits(exchange)?;
+        }
+        if all(|t| t.company.is_some()) {
+            let changes = |does: &Does| matches!(does, Does::HealthBecomesAttack | Does::AddHealthToAttack | Does::SwapStats | Does::Rotate(_));
+            let weakens = self.worn.iter().any(|worn| worn.gives.weakens);
+            if exchange || copies || weakens || self.spawned().is_some() || self.has(changes) {
+                return refuse("attack for others on its side, with something that hasn't been tried");
+            }
+        }
+        if all(|t| t.tends > 0) {
+            let watches = |t: &Traits| t.burns > 0 || t.by_heals != Buff::default() || t.mourns > 0 || t.sirens > 0 || t.laments > 0;
+            if exchange || copies || all(watches) || cursed + curses > 0 || theirs(Traits::spills) {
+                return refuse("healing by an attack, with something else that comes of it");
+            }
+        }
+        // It would hurt our General once more, by itself.
+        if theirs(|t| t.spite > 0) && (blast || !self.worn.is_empty() || mine(|t| t.avenges()) || self.can_be_immune() || exchange) {
+            return refuse("damage by striking back, with something else that comes of it");
+        }
         // Each would hurt our General by itself.
         if theirs(|t| t.pierces > 0) && blast {
             return refuse("damage by striking back for each that it hits, with Blast");
@@ -1376,7 +1455,7 @@ impl Position {
         if all(|t| t.infiltrates_twice && t.celerity) {
             return refuse("Infiltrate with Celerity");
         }
-        let theirs_gets = |t: &Traits| t.wills > 0 || t.returns.is_some() || t.scholar > 0;
+        let theirs_gets = |t: &Traits| t.wills > 0 || t.returns.is_some() || t.scholar > 0 || t.waits.ours;
         if self.has(|does| *does == Does::StealHand) && self.any_unit(|unit| !unit.mine && theirs_gets(&unit.traits)) {
             return refuse("cards for the enemy, with a card that takes them");
         }
