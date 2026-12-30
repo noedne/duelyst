@@ -1008,12 +1008,16 @@ impl Game<'_> {
                 after.push(step.target[u]);
             }
             if baffles.foes_hurt {
+                let mut hurts = vec![if unit.mine { deaths.hits_shield } else { FALSE }];
                 for (v, _) in position.units.iter().enumerate().filter(|(_, other)| other.mine != unit.mine) {
-                    let hurt = m.is_at_least(&deaths.damage[v], 1);
-                    let hurt = m.or([hurt, new_and_hurt[v]]);
-                    after.push(m.and([hurt, there]));
+                    hurts.extend([m.is_at_least(&deaths.damage[v], 1), new_and_hurt[v]]);
                 }
-                after.push(if unit.mine { deaths.hits_shield } else { FALSE });
+                let hurts = m.or(hurts);
+                let heals = m.and([hurts, there, !s.silenced[u]]);
+                // For ours it is too late when theirs is dead, but it could save ours.
+                let matters = if unit.mine { !live[position.general] } else { TRUE };
+                risks.push(m.and([heals, matters]));
+                baffled.push(heals);
             }
             if baffles.plays {
                 let plays = m.or(step.plays.iter().copied());
@@ -1036,17 +1040,12 @@ impl Game<'_> {
             }
             let after = m.or(after);
             let after = m.and([after, !s.silenced[u]]);
-            // Ours that heals our General for it is too late for theirs. A shield of ours matters if the unit would have died.
-            let heals_ours = baffles.foes_hurt && unit.mine;
-            if heals_ours {
-                let dies = m.and([after, !live[position.general]]);
-                risks.push(dies);
-            }
+            // A shield of ours matters if the unit would have died.
             if baffles.shield {
                 let dies = if unit.mine { m.or([deaths.died[u], c.stillborn[u]]) } else { TRUE };
                 risks.push(m.and([after, dies]));
             }
-            let list = if baffles.risky && !heals_ours { &mut risks } else { &mut baffled };
+            let list = if baffles.risky { &mut risks } else { &mut baffled };
             list.push(after);
         }
         let baffled = m.or(baffled);

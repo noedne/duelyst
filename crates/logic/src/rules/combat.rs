@@ -686,21 +686,22 @@ impl Game<'_> {
                 c.healing[general] += m.when(tends, &healed);
             }
             let Baffles { strikes, strikes_minions, kills, risky, .. } = unit.baffles();
-            if strikes || strikes_minions || kills {
+            let by_itself = [step.attacks[u], answers.by[u]].map(|strikes| m.and([strikes, !s.silenced[u]]));
+            if strikes {
+                let list = if risky { &mut c.risks } else { &mut c.baffled };
+                list.extend(by_itself);
+            }
+            if strikes_minions {
                 // Frenzy hits minions along with a General.
                 let minions = (0..position.units.len()).filter(|&v| !position.units[v].general).map(|v| blow.hurts[v]);
-                let attacks = if strikes || kills { TRUE } else { m.or(minions) };
-                let answers_it = if strikes || kills { TRUE } else { answers.minion };
-                let each = [[step.attacks[u], attacks], [answers.by[u], answers_it]];
-                let after = each.map(|[strikes, counts]| m.and([strikes, counts, !s.silenced[u]]));
-                let list = if risky {
-                    &mut c.risks
-                } else if kills {
-                    &mut c.kills
-                } else {
-                    &mut c.baffled
-                };
+                let hits = [m.or(minions), answers.minion];
+                let after = [0, 1].map(|n| m.and([by_itself[n], hits[n]]));
+                let list = if risky { &mut c.risks } else { &mut c.baffled };
                 list.extend(after);
+            }
+            if kills {
+                let list = if risky { &mut c.risks } else { &mut c.kills };
+                list.extend(by_itself);
             }
             if unit.traits.spite > 0 && answers.by[u] != FALSE {
                 // Without attack it doesn't strike back.
