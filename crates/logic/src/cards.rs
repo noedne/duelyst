@@ -109,6 +109,8 @@ pub struct Traits {
     pub immune: bool,
     /// Something happens when it moves, for whatever reason. Only known as long as it never does.
     pub restless: bool,
+    /// It makes things worse for the other player, but only after this turn if that isn't us.
+    pub hampers: bool,
     /// What a minion can't take goes to its General.
     pub trample: bool,
     /// 2 damage to all joined to its target, and it swaps places with the farthest.
@@ -504,6 +506,8 @@ pub struct Artifact {
     pub absorbs: i64,
     /// When it breaks, a card like it comes into the deck. Only known as long as nothing is drawn.
     pub reshuffles: bool,
+    /// It doesn't wear down in the other player's turn.
+    pub holds: bool,
     /// It does something as a turn starts or ends, which isn't known.
     pub later: bool,
 }
@@ -638,6 +642,49 @@ pub fn buffs_given(spec: &ModifierSpec) -> Known<Buff> {
 fn is_for_later(does: &Effects) -> bool {
     matches!(does, Effects::ApplyToOwnGeneral { modifiers, .. } if modifiers.iter().all(|spec| spec.ty == T::PlayerModifierCardDrawModifier))
 }
+/// Whether an ability only does something when a card is replaced, which the model leaves out: see `Position::could_replace`.
+fn waits_for_a_replace(ty: T) -> bool {
+    matches!(
+        ty,
+        T::ModifierBuffSelfOnReplace
+            | T::ModifierInquisitorKron
+            | T::ModifierReplaceWatchBuffSelf
+            | T::ModifierReplaceWatchDamageEnemy
+            | T::ModifierReplaceWatchExecuteActions
+            | T::ModifierReplaceWatchShuffleCardIntoDeck
+            | T::ModifierSummonSelfBehindOnReplaceAndDamageGeneral
+            | T::ModifierSummonSelfOnReplace
+    )
+}
+/// Another card to replace in a turn, or one from the other deck.
+fn is_for_replacing(spec: &ModifierSpec) -> bool {
+    matches!(spec.ty, T::PlayerModifierReplaceCardModifier | T::PlayerModifierReplaceRedirection)
+}
+/// Whether a card makes it possible to replace more than before.
+pub fn lets_replace(card: &Definition) -> bool {
+    let by_spell =
+        card.effects.iter().any(|effect| matches!(&effect.does, Effects::Apply { modifiers } if modifiers.iter().any(|spec| is_for_replacing(spec))));
+    by_spell || card.abilities.iter().flat_map(|spec| &spec.gives).any(|spec| is_for_replacing(spec))
+}
+/// Whether it makes cards in its player's hand dearer.
+fn is_burden(spec: &ModifierSpec) -> bool {
+    let is_dearer = |one: &ModifierSpec| {
+        one.ty == T::ModifierManaCostChange && one.absolute.is_empty() && one.buff_of(Stat::ManaCost).is_some_and(|more| more > 0)
+    };
+    let is_known = matches!(spec.ty, T::PlayerModifierManaModifier | T::PlayerModifierManaModifierSingleUse);
+    let is_plain = spec.bonus_mana.unwrap_or(0) == 0 && spec.bonus_mana_limit == 0;
+    is_known && is_plain && spec.aura.as_ref().is_some_and(|aura| aura.to == Side::Ally && aura.grants.iter().all(|one| is_dearer(one)))
+}
+/// Whether what a General gets makes no difference to anyone in this turn.
+fn is_for_nothing(spec: &ModifierSpec) -> bool {
+    spec.ty == T::PlayerModifierCardDrawModifier || is_for_replacing(spec)
+}
+/// Growth for minions as a turn starts, from an artifact.
+fn is_growth(spec: &ModifierSpec) -> bool {
+    spec.aura
+        .as_ref()
+        .is_some_and(|aura| aura.reaches.is_empty() && !aura.grants.is_empty() && aura.grants.iter().all(|one| one.ty == T::ModifierGrowPermanent))
+}
 /// Whether an ability only does something as a turn starts or ends. The engine has them under these two only, though some
 /// cards make them work at once: an effect that the model doesn't know.
 fn waits_for_a_turn(ty: T) -> bool {
@@ -673,6 +720,7 @@ fn waits_for_a_turn(ty: T) -> bool {
             | T::ModifierGateway
             | T::ModifierGrow
             | T::ModifierGrowPermanent
+            | T::ModifierHexCharm
             | T::ModifierStartTurnWatchBounceToActionBar
             | T::ModifierStartTurnWatchDamageBothGenerals
             | T::ModifierStartTurnWatchDamageEnemiesInRow
@@ -877,6 +925,20 @@ impl Traits {
             // A mana crystal more, which only brings mana from the next turn on.
             T::ModifierDyingWishBonusManaCrystal => {}
             T::ModifierDeathWatchDamageEnemyGeneral => self.mourns += amount,
+            ty if waits_for_a_replace(ty) => {}
+            T::PlayerModifierReplaceCardModifier | T::PlayerModifierReplaceRedirection => {}
+            // A mana crystal less, which only takes mana from the next turn on.
+            T::ModifierOpeningGambitDestroyManaCrystal | T::ModifierDyingWishDestroyManaCrystal | T::ModifierOpeningGambitBonusManaCrystal => {}
+            T::ModifierCardControlledPlayerModifiers if spec.gives.iter().all(|given| is_for_nothing(given)) => {}
+            T::ModifierCardControlledPlayerModifiers if spec.affects == [Who::Opponent] && spec.gives.iter().all(|given| is_burden(given)) => {
+                self.hampers = true;
+            }
+            T::ModifierDyingWishApplyModifiersToGenerals
+                if spec.affects == [Who::Opponent] && spec.gives.iter().all(|given| is_burden(given) || waits_for_a_turn(given.ty)) =>
+            {
+                (self.hampers, self.later) = (true, true);
+            }
+            T::ModifierDyingWishAddCardToDeck if spec.affects == [Who::Opponent] => self.hampers = true,
             T::ModifierCardControlledPlayerModifiers => {
                 let goods = if let [one] = &spec.gives[..] { discount_of(one) } else { None };
                 let Some(goods) = goods.filter(|_| spec.affects == [Who::Me] && !self.forges && self.forges_times == 0) else {
@@ -959,6 +1021,8 @@ impl Traits {
             T::PlayerModifierManaModifier if discount_of(spec).is_some() || spec.aura.is_none() && spec.bonus_mana_limit == 0 => {}
             // The cost of each spell says so: see cards_to_come().
             T::PlayerModifierManaModifier if dearer_by(spec).is_some() => {}
+            // Position::read() refuses it for our General.
+            T::PlayerModifierManaModifier | T::PlayerModifierManaModifierSingleUse if is_burden(spec) => self.hampers = true,
             T::ModifierSpellDamageWatchPutCardInHand => self.collects = true,
             T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn if discount_of(spec).is_some() => {}
             // On every General. It does nothing without a Battle Pet, and those are refused.
@@ -1184,9 +1248,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::Heal { amount } if is_unit => Does::Heal((*amount).into()),
             Effects::HealOwnGeneral { amount } if group.is_none() => Does::HealOurGeneral((*amount).into()),
             Effects::Apply { modifiers } if is_unit => {
-                for spec in
-                    modifiers.iter().filter(|spec| !matches!(spec.ty, T::PlayerModifierStartTurnGainBonusMana | T::PlayerModifierCardDrawModifier))
-                {
+                for spec in modifiers.iter().filter(|spec| !(spec.ty == T::PlayerModifierStartTurnGainBonusMana || is_for_nothing(spec))) {
                     only.push(side);
                     does.push(match spec.ty {
                         T::Modifier if of_our_general && spec.rebased == [Stat::Atk, Stat::MaxHp] && spec.removable == Some(false) => {
@@ -1432,7 +1494,7 @@ fn banner_of(spec: &ModifierSpec) -> Known<i64> {
 /// Adds what one part of an artifact gives.
 pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bool) -> Known<()> {
     let safe = match spec.safe_on[..] {
-        [] => false,
+        [] | [Who::Opponent] => false,
         [Who::Me] => true,
         _ => return Err(format!("an artifact that is safe on the turns of {:?}", spec.safe_on)),
     };
@@ -1440,7 +1502,9 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
         return Err("an artifact that wears down in part".into());
     }
     artifact.safe = safe;
+    artifact.holds |= spec.safe_on == [Who::Opponent];
     match spec.ty {
+        T::Modifier if is_growth(spec) => artifact.later = true,
         T::Modifier if spec.aura.is_some() => artifact.banner += banner_of(spec)?,
         T::Modifier => {
             let buff = buff_of(spec)?;
