@@ -797,7 +797,9 @@ impl Position {
         let ids = units.iter().map(|unit| unit.id).chain(kinds.iter().map(|copies| copies.rule.id));
         let more_replaces = ids.into_iter().any(|id| lets_replace(ctx.definition(id)));
         let theirs_too = more_replaces || replaces_from(state, me) != me;
-        let has_deck = !us.deck.is_empty() || theirs_too && !state.player(1 - me).deck.is_empty();
+        // Cards can also come to their deck: from an artifact that breaks, or a minion of ours that dies.
+        let theirs_fills = theirs.iter().any(|worn| worn.gives.reshuffles) || units.iter().any(|unit| unit.traits.hampers);
+        let has_deck = !us.deck.is_empty() || theirs_too && (theirs_fills || !state.player(1 - me).deck.is_empty());
         let could_replace = (has_deck || artifacts.iter().any(|worn| worn.gives.reshuffles))
             && (more_replaces || us.replaces_made < replaces_allowed(ctx, state, me));
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
