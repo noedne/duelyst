@@ -127,6 +127,12 @@ fn alone(engine: &Engine, (us, them): (u32, u32), hand: &[u32], board: Vec<Value
     me["spellReady"] = json!(spell);
     Position::read(engine, &puzzle_start(engine, &puzzle([me, general(them, TILES - 1, 20)], board))?)
 }
+/// A position with nothing but the Generals and an artifact on the enemy's.
+fn worn_by_them(engine: &Engine, (us, them): (u32, u32), id: u32) -> Result<Position, String> {
+    let mut enemy = general(them, TILES - 1, 20);
+    enemy["artifacts"] = json!([{"id": id, "durability": 3}]);
+    Position::read(engine, &puzzle_start(engine, &puzzle([general(us, 0, 20), enemy], Vec::new()))?)
+}
 
 impl Accepted {
     pub fn read(engine: &Engine, cards: &str) -> Result<Accepted, String> {
@@ -174,12 +180,6 @@ impl Accepted {
         let silences = by[2].get("ModifierSilence").cloned().unwrap_or_default();
         let held: BTreeSet<u32> = by[2].values().flatten().copied().collect();
         let artifacts: Vec<u32> = held.into_iter().filter(|&id| engine.context.definition(id).kind == Kind::Artifact).collect();
-        let worn = |id: u32| {
-            let mut enemy = general(them, TILES - 1, 20);
-            enemy["artifacts"] = json!([{"id": id, "durability": 3}]);
-            let start = puzzle_start(engine, &puzzle([general(us, 0, 20), enemy], Vec::new()));
-            start.is_ok_and(|start| Position::read(engine, &start).is_ok())
-        };
         let aim = |id: u32| {
             let rule = rule_of(&engine.context, id).ok()?;
             rule.stages.iter().find_map(|stage| if let Pick::Unit { only: Some(only), .. } = stage.pick { Some((id, only)) } else { None })
@@ -187,7 +187,7 @@ impl Accepted {
         let aims = by[2].values().flatten().filter_map(|&id| aim(id)).collect();
         // Some are only known on their side.
         let all = cards.iter().filter_map(|card| id_of(card).ok()).filter(|&id| engine.context.definition(id).kind == Kind::Artifact);
-        let their_artifacts = all.filter(|&id| rule_of(&engine.context, id).is_ok() && worn(id)).collect();
+        let their_artifacts = all.filter(|&id| rule_of(&engine.context, id).is_ok() && worn_by_them(engine, (us, them), id).is_ok()).collect();
         let steals = by[2].get("").into_iter().flatten().copied();
         let steals = steals.filter(|&id| rule_of(&engine.context, id).is_ok_and(|rule| rule.does().any(|does| *does == Does::StealHand))).collect();
         let all: BTreeSet<u32> = by[0].values().chain(by[2].values()).flatten().copied().collect();
@@ -204,11 +204,14 @@ impl Accepted {
         if kind != Kind::Tile {
             places.push(("in hand", alone(engine, generals, &[id], Vec::new(), false)));
         }
+        if kind == Kind::Artifact {
+            places.push(("worn by them", worn_by_them(engine, generals, id)));
+        }
         if matches!(kind, Kind::Unit | Kind::Tile) {
             let there = if id == MANA_TILE_ID { json!({"id": id, "at": at(MIDDLE)}) } else { unit(id, 1, MIDDLE) };
-            places.push((if kind == Kind::Tile { "on the board" } else { "on our side" }, alone(engine, generals, &[], vec![there], false)));
+            places.push((if id == MANA_TILE_ID { "on the board" } else { "on our side" }, alone(engine, generals, &[], vec![there], false)));
         }
-        if kind == Kind::Unit {
+        if kind == Kind::Unit || kind == Kind::Tile && id != MANA_TILE_ID {
             places.push(("on theirs", alone(engine, generals, &[], vec![unit(id, 2, MIDDLE)], false)));
         }
         places
