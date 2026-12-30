@@ -3,7 +3,9 @@
 use crate::cards::*;
 use duelyst_kernel::Engine;
 use duelyst_kernel::names::ModifierType as T;
-use duelyst_kernel::queries::{available_mana, cost_of, is_behind, mana_limit, mechaz0r_progress, replaces_allowed, stats_of, worn_artifacts};
+use duelyst_kernel::queries::{
+    available_mana, cost_of, is_behind, mana_limit, mechaz0r_progress, replaces_allowed, replaces_from, stats_of, worn_artifacts,
+};
 use duelyst_kernel::rules::MECHAZ0R_PARTS;
 use duelyst_kernel::types::{Card, Definition, GameState, Ix, Kind, Player, Side, Stat};
 use std::collections::BTreeSet;
@@ -764,10 +766,18 @@ impl Position {
                 absorbs: worn.gives.absorbs,
                 heals: worn.gives.heals,
                 later: worn.gives.later,
+                backstab: worn.gives.backstab,
+                banner: worn.gives.banner,
+                // Only for attacks in its own turn.
+                blast: worn.gives.blast,
+                // To their deck.
+                reshuffles: worn.gives.reshuffles,
+                // Not in ours.
+                safe: worn.gives.safe,
                 ..Artifact::default()
             };
             if worn.gives != known {
-                return Err("an artifact on the enemy General that does more than give attack, heal and absorb damage".into());
+                return Err("an artifact on the enemy General that does something else in our turn".into());
             }
         }
 
@@ -784,8 +794,12 @@ impl Position {
         add_taken(engine, &mut units, &kinds)?;
         add_clones(&mut units, &kinds)?;
         add_those_left(engine, &mut units)?;
-        let could_replace =
-            (!us.deck.is_empty() || artifacts.iter().any(|worn| worn.gives.reshuffles)) && us.replaces_made < replaces_allowed(ctx, state, me);
+        let ids = units.iter().map(|unit| unit.id).chain(kinds.iter().map(|copies| copies.rule.id));
+        let more_replaces = ids.into_iter().any(|id| lets_replace(ctx.definition(id)));
+        let theirs_too = more_replaces || replaces_from(state, me) != me;
+        let has_deck = !us.deck.is_empty() || theirs_too && !state.player(1 - me).deck.is_empty();
+        let could_replace = (has_deck || artifacts.iter().any(|worn| worn.gives.reshuffles))
+            && (more_replaces || us.replaces_made < replaces_allowed(ctx, state, me));
         let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
         if mana > most_mana {
             return Err("more mana than there can be".into());
@@ -959,7 +973,7 @@ impl Position {
         let added: i64 = self.does().filter(|(_, does)| **does == Does::AddHealthToAttack).map(|(copies, _)| copies.most).sum();
         let equal = self.has(|does| *does == Does::HealthBecomesAttack);
         let swaps = self.has(|does| *does == Does::SwapStats);
-        let banners: i64 = self.worn.iter().map(|worn| worn.gives.banner).sum();
+        let banners: i64 = self.worn.iter().chain(&self.theirs).map(|worn| worn.gives.banner).sum();
         let others = self.units.len() as i64;
         let spells: i64 = self.kinds.iter().filter(|copies| copies.rule.is_spell()).map(|copies| copies.most).sum();
         let grown: i64 = self.does().filter(|(_, does)| matches!(does, Does::Grow(_))).map(|(copies, _)| copies.most).sum();
@@ -1195,6 +1209,11 @@ impl Position {
             if self.has(changes) {
                 return refuse("a structure, with something that changes its attack or its side");
             }
+        }
+        // That the enemy General has dearer cards is nothing to us.
+        let on_us = |unit: &Unit| unit.traits.hampers && unit.mine == unit.general;
+        if self.any_unit(on_us) || exchange && all(|t| t.hampers) {
+            return refuse("dearer cards for us");
         }
         if all(|t| t.drains) {
             let watches = |t: &Traits| t.burns > 0 || t.by_heals != Buff::default() || t.mourns > 0 || t.sirens > 0 || t.laments > 0;
@@ -1438,7 +1457,12 @@ impl Position {
         }
         if self.worn.iter().any(|worn| worn.gives.weakens) {
             let from_health = all(|t| t.bonded) || self.has(|does| matches!(does, Does::AttackFollowsHealth | Does::HealthBecomesAttack));
-            if from_health || exchange || copies || theirs(|t| t.infiltrates > 0 || t.infiltrates_twice) {
+            if from_health
+                || exchange
+                || copies
+                || self.theirs.iter().any(|worn| worn.gives.banner != 0)
+                || theirs(|t| t.infiltrates > 0 || t.infiltrates_twice)
+            {
                 return refuse("attack that becomes 1, with something else that changes it");
             }
             // Which of the two counts would depend on what came first.

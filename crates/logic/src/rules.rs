@@ -264,6 +264,8 @@ struct Seen {
     joined: HashMap<(usize, usize), Lit>,
     /// The part of that which comes from others anywhere on its side.
     rally: Vec<Sum>,
+    /// The part that an artifact on the enemy General gives its neighbours.
+    led: Vec<Sum>,
     /// On the other side's half, with an ability for that.
     deep: Vec<Lit>,
 }
@@ -476,7 +478,18 @@ impl<'a> Game<'a> {
             m.and([there, !s.silenced[u]])
         });
         let deep = deep.collect();
-        let mut seen = Seen { own, foe, taken, own_at, foe_at, atk: s.atk.clone(), joined: HashMap::new(), rally: vec![Sum::default(); units], deep };
+        let mut seen = Seen {
+            own,
+            foe,
+            taken,
+            own_at,
+            foe_at,
+            atk: s.atk.clone(),
+            joined: HashMap::new(),
+            rally: vec![Sum::default(); units],
+            led: vec![Sum::default(); units],
+            deep,
+        };
         // Nobody changes sides then: see Position::check_mixtures().
         for (v, by) in self.position.units.iter().enumerate().filter(|(_, by)| by.traits.rallies > 0) {
             let works = self.model.and([s.live[v], !s.silenced[v]]);
@@ -505,6 +518,14 @@ impl<'a> Game<'a> {
         for (worn, left) in self.position.theirs.iter().zip(&s.theirs) {
             let works = self.model.is_at_least(left, 1);
             seen.atk[self.position.enemy] += Sum::from(works) * worn.gives.atk;
+            if worn.gives.banner != 0 {
+                for u in (0..units).filter(|&u| !self.position.units[u].general && seen.foe[u] != FALSE) {
+                    let near = self.next_to(s, &mut seen.joined, u, self.position.enemy);
+                    let led = self.model.and([near, seen.foe[u], works]);
+                    seen.atk[u] += Sum::from(led) * worn.gives.banner;
+                    seen.led[u] += Sum::from(led) * worn.gives.banner;
+                }
+            }
         }
         for (worn, left) in self.position.worn.iter().zip(&s.durability) {
             let works = self.model.is_at_least(left, 1);

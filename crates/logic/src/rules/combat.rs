@@ -118,7 +118,7 @@ impl Game<'_> {
                 s.silenced[v] = m.or([s.silenced[v], hush]);
                 continue;
             }
-            let mut plain = Sum::from(position.units[v].base.atk) + seen.rally[v].clone();
+            let mut plain = Sum::from(position.units[v].base.atk) + seen.rally[v].clone() + seen.led[v].clone();
             if v == position.enemy {
                 for (worn, left) in position.theirs.iter().zip(&s.theirs) {
                     plain += Sum::from(m.is_at_least(left, 1)) * worn.gives.atk;
@@ -295,6 +295,13 @@ impl Game<'_> {
             let each = m.or(each);
             let works = m.and([each, !s.silenced[v]]);
             from_behind[v] = Sum::from(works) * traits(v).backstab;
+        }
+        let masks = position.theirs.iter().zip(&s.theirs).filter(|(worn, _)| worn.gives.backstab > 0 && step.target[position.enemy] != FALSE);
+        for (worn, left) in masks {
+            let each: Vec<Lit> = (0..TILES).filter_map(|p| beside(p, -1).map(|q| m.and([from[p], s.on[position.enemy][q]]))).collect();
+            let each = m.or(each);
+            let there = m.is_at_least(left, 1);
+            from_behind[position.enemy] += Sum::from(m.and([each, there])) * worn.gives.backstab;
         }
         // Behind an enemy is one tile to the right of it.
         let mut behind = vec![FALSE; units];
@@ -511,9 +518,12 @@ impl Game<'_> {
         let mut strikes = vec![Sum::default(); units];
         if reach.blast == FALSE {
             // Only the chosen target does, so one number is enough.
-            let most = (0..units)
-                .filter(|&v| answers[v] != FALSE)
-                .map(|v| m.range(&seen.atk[v]).1 * (1 + i64::from(traits(v).double_to_minions)) + traits(v).backstab);
+            let masks: i64 = position.theirs.iter().map(|worn| worn.gives.backstab).sum();
+            let most = (0..units).filter(|&v| answers[v] != FALSE).map(|v| {
+                m.range(&seen.atk[v]).1 * (1 + i64::from(traits(v).double_to_minions))
+                    + traits(v).backstab
+                    + if v == position.enemy { masks } else { 0 }
+            });
             let back = m.int(0, most.max().unwrap_or(0));
             let any = m.or(answers.iter().copied());
             m.equal(back.clone(), 0, &[!any]);

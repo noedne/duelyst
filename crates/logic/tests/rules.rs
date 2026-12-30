@@ -2882,3 +2882,92 @@ fn a_limit_on_attacks_that_stays_is_refused() {
     let why = Position::read(&engine, &after[0]).err().unwrap_or_default();
     assert!(why.contains("ModifierCannotAttackGeneral"), "{why}");
 }
+/// A minion of Duelyst II without abilities.
+const PLAIN: u32 = 575;
+/// An enemy General that wears this artifact, which breaks at the second hit.
+fn with_theirs(mut puzzle: Puzzle, artifact: u32) -> Puzzle {
+    puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": artifact, "durability": 2}])).unwrap();
+    puzzle
+}
+/// What only waits for a card to be replaced does nothing in any line of the model, which says that it leaves those out.
+#[test]
+fn what_waits_for_a_replace_is_the_same() {
+    const MINDWARPER: u32 = 11229;
+    const AETHERMASTER: u32 = 11257;
+    const WHITE_WIDOW: u32 = 11275;
+    const WINGS_OF_PARADISE: u32 = 11276;
+    const DREAMGAZER: u32 = 11278;
+    const DEZARK: u32 = 11290;
+    const AUGURY: u32 = 20527;
+    let board = [(WINGS_OF_PARADISE, 1, 2, 2), (MINDWARPER, 1, 1, 3), (WHITE_WIDOW, 2, 3, 2), (AETHERMASTER, 2, 3, 3)];
+    let hand = [AETHERMASTER, AUGURY, DREAMGAZER, DEZARK, WHITE_WIDOW];
+    same_as_the_engine(&with_deck(small2((4, 2, 20), &hand, &board), &[DREAMGAZER, WINGS_OF_PARADISE]), SECOND);
+    let could_replace = |hand: &[u32], deck: &[u32], theirs: &[u32]| {
+        let mut puzzle = with_deck(small2((7, 2, 20), hand, &[]), deck);
+        puzzle.position.players[1].deck = theirs.to_vec();
+        let (mut engine, start) = set_up(&puzzle, SECOND);
+        engine.context.rules.replaces_per_turn = 0;
+        Position::read(&engine, &start).unwrap().could_replace
+    };
+    assert!(!could_replace(&[DEZARK], &[DEZARK], &[DEZARK]));
+    assert!(could_replace(&[AETHERMASTER], &[DEZARK], &[]));
+    assert!(could_replace(&[AUGURY], &[DEZARK], &[]));
+    assert!(could_replace(&[AETHERMASTER, MINDWARPER], &[], &[DEZARK]));
+    assert!(!could_replace(&[AETHERMASTER], &[], &[]));
+}
+/// Crystals only bring mana from the next turn on, and what makes the enemy's cards dearer is nothing to us. If ours are, it is refused.
+#[test]
+fn what_only_matters_in_the_next_turn_is_the_same() {
+    const FYLGJA: u32 = 597;
+    const MALICIOUS_WISP: u32 = 270312;
+    const ARCHON_SPELLBINDER: u32 = 11208;
+    const CROSSBONES: u32 = 11218;
+    const HEX_CHARM: u32 = 30124;
+    const GODHAMMER: u32 = 30127;
+    let board = [(CROSSBONES, 1, 2, 2), (MALICIOUS_WISP, 1, 2, 3), (MALICIOUS_WISP, 2, 3, 2), (PLAIN, 2, 3, 3)];
+    let mut dying = small2((4, 2, 20), &[CROSSBONES, MALICIOUS_WISP, FYLGJA, HEX_CHARM], &board);
+    // With less mana than there can be.
+    dying.position.players[0].mana = 7;
+    same_as_the_engine(&dying, SECOND);
+    let archon = small2((4, 2, 20), &[ARCHON_SPELLBINDER, GODHAMMER, 20527], &[(ARCHON_SPELLBINDER, 1, 2, 2), (PLAIN, 2, 3, 2)]);
+    same_as_the_engine(&archon, SECOND);
+    assert!(is_untried(&small2((7, 2, 20), &[], &[(ARCHON_SPELLBINDER, 2, 5, 2)]), SECOND));
+    assert!(is_untried(&small2((7, 2, 20), &[], &[(CROSSBONES, 2, 5, 2)]), SECOND));
+    let (engine, start) = set_up(&with_theirs(small2((7, 2, 20), &[], &[]), HEX_CHARM), SECOND);
+    assert!(Position::read(&engine, &start).is_err());
+}
+/// Mask of Shadows also counts when the enemy General strikes back at someone right in front of it, and Skywind Glaives for its
+/// neighbours, until the artifact breaks.
+#[test]
+fn artifacts_of_the_enemy_that_count_as_it_strikes_back_are_the_same() {
+    const SKYWIND_GLAIVES: u32 = 30101;
+    const MASK_OF_SHADOWS: u32 = 30104;
+    const WILDFIRE_ANKH: u32 = 30108;
+    const HEXBLADE: u32 = 30109;
+    let fighters = [(11276, 1, 5, 2), (PLAIN, 1, 5, 3), (PLAIN, 2, 4, 3), (PLAIN, 2, 3, 2)];
+    for artifact in [SKYWIND_GLAIVES, MASK_OF_SHADOWS, WILDFIRE_ANKH] {
+        same_as_the_engine(&with_theirs(small2((4, 2, 20), &[], &fighters), artifact), SECOND);
+    }
+    // One hit by the other of them breaks it, before the General strikes back at the one in front.
+    let mut breaks = with_theirs(small2((4, 2, 20), &[], &fighters[..2]), MASK_OF_SHADOWS);
+    breaks.position.players[1].artifacts[0].durability = Some(1);
+    same_as_the_engine(&breaks, SECOND);
+    // Whoever is silenced keeps what the artifact gives it.
+    const SUNSTONE_TEMPLAR: u32 = 10;
+    const INDOMITABLE_WILL: u32 = 30001;
+    let silencing = small((4, 2, 20), &[], &[(SUNSTONE_TEMPLAR, 1, 5, 3), (SUNSTONE_TEMPLAR, 1, 3, 4), (14, 2, 4, 3), (14, 2, 3, 2)]);
+    same_as_the_engine(&with_theirs(silencing, INDOMITABLE_WILL), FIRST);
+    // A Blast that hits several, who all strike back.
+    let mut blast = small2((4, 2, 20), &[WILDFIRE_ANKH], &[(PLAIN, 2, 3, 2), (PLAIN, 2, 4, 3)]);
+    blast.position.players[0].at = serde_json::from_value(json!({"x": 5, "y": 2})).unwrap();
+    for artifact in [SKYWIND_GLAIVES, MASK_OF_SHADOWS] {
+        same_as_the_engine(&with_theirs(blast.clone(), artifact), SECOND);
+    }
+    let mut hexblade = with_theirs(small2((4, 2, 20), &[], &[(PLAIN, 2, 4, 3)]), SKYWIND_GLAIVES);
+    assert!(!is_untried(&hexblade, SECOND));
+    hexblade.position.players[0].hand = vec![HEXBLADE];
+    assert!(is_untried(&hexblade, SECOND));
+    const POISON_HEXBLADE: u32 = 30011;
+    let poison = with_theirs(small((4, 2, 20), &[POISON_HEXBLADE], &[(14, 2, 4, 3)]), INDOMITABLE_WILL);
+    assert!(is_untried(&poison, FIRST));
+}
