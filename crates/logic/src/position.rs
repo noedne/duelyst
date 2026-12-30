@@ -227,6 +227,8 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
     }
     traits.rooted = definition.speed == 0;
     traits.resized = card.modifiers.iter().any(|m| m.active && m.absolute == [Stat::MaxHp]);
+    let replaces = |m: &duelyst_kernel::types::Modifier| m.absolute.contains(&Stat::Atk) || m.rebased.contains(&Stat::Atk);
+    traits.rearmed = card.modifiers.iter().any(|m| m.active && m.ty != T::ModifierAttackEqualsHealth && replaces(m));
     let mine = card.owner == Some(me);
     let stats = stats_of(ctx, card);
     let usual_reach = if traits.ranged { stats.reach > 8 } else { stats.reach == 1 };
@@ -1412,6 +1414,9 @@ impl Position {
         let changes_health = |does: &Does| matches!(does, Does::HealthBecomesAttack | Does::SourceBecomesCopy) || does.changes_sides();
         if follows && self.silences() || (follows || self.has(|does| *does == Does::AddHealthToAttack)) && self.has(changes_health) {
             return refuse("attack from health, with changed health or sides");
+        }
+        if follows && (all(|t| t.rearmed) || self.has(|does| matches!(does, Does::Take(_)))) {
+            return refuse("attack that follows health, with attack that is replaced");
         }
         if all(|t| t.backstab > 0 && t.doubles) {
             return refuse("Backstab with double damage to minions");

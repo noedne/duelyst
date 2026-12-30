@@ -3222,3 +3222,26 @@ fn what_waits_for_more_is_the_same() {
         assert!(untried(&[JUXTAPOSITION], &[(waits, 2, 3, 2)]) && untried(&[MASK_OF_DOMINION], &[(waits, 2, 3, 2)]), "{waits}");
     }
 }
+/// What Zen'Rui brings back has 2 attack for good, which Divine Bond doesn't change. The model let it follow its health.
+#[test]
+fn attack_that_is_replaced_and_follows_health_is_refused() {
+    const DIVINE_BOND: u32 = 20416;
+    const ZEN_RUI: u32 = 11258;
+    let puzzle = small2((8, 0, 20), &[ZEN_RUI, DIVINE_BOND], &[(PLAIN, 1, 2, 2), (PLAIN, 2, 3, 2)]);
+    assert!(is_untried(&puzzle, SECOND));
+    // Afterwards too, when Zen'Rui isn't in hand any more. If it has taken nobody, there is nothing to refuse.
+    let (engine, start) = set_up(&puzzle, SECOND);
+    let (mut taken, mut not_taken) = (0, 0);
+    for (order, states) in orders(&engine, &start, false).unwrap() {
+        let Order::Play(ZEN_RUI, tiles) = order else { continue };
+        let read = Position::read(&engine, &states[0]);
+        if tiles.len() > 1 {
+            assert!(read.is_err_and(|why| why.starts_with(UNTRIED)), "{tiles:?}");
+            taken += 1;
+        } else {
+            assert!(read.is_ok(), "{tiles:?}");
+            not_taken += 1;
+        }
+    }
+    assert!(taken > 0 && not_taken > 0);
+}
