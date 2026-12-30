@@ -84,6 +84,8 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
 9. `cargo run --release -p duelyst-logic --example pairs <1|2> <seconds> <seed> <threads> <card>` for both games: it puts the card next to
    each other one that is taken, on lines where both do something. It says how many pairs it couldn't show, and seldom finds what needs a
    certain third card. An ability that is given acts after the unit's own ones, so its order can differ from one that is printed.
+10. `cargo run --release -p duelyst-logic --example taken cards <1|2>` before and after, with `diff`: a wider refusal may shut out a card
+   that was taken. `taken puzzles <1|2>` lists all that each refused puzzle still lacks, to choose the next cards by.
 
 ## Where things are
 
