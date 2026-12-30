@@ -3244,4 +3244,13 @@ fn attack_that_is_replaced_and_follows_health_is_refused() {
         }
     }
     assert!(taken > 0 && not_taken > 0);
+    // What a unit got for its company before is gone as well.
+    const BOREAN_BEAR: u32 = 578;
+    const BLAZING_SPINES: u32 = 20493;
+    let puzzle = |hand: &[u32]| small2((8, 0, 20), hand, &[(BOREAN_BEAR, 2, 3, 2)]);
+    assert!(is_untried(&puzzle(&[ZEN_RUI, BLAZING_SPINES]), SECOND));
+    let (engine, start) = set_up(&puzzle(&[ZEN_RUI]), SECOND);
+    let brings_back = |order: &Order| matches!(order, Order::Play(ZEN_RUI, tiles) if tiles.len() > 1);
+    let after = orders(&engine, &start, false).unwrap().into_iter().find(|(order, _)| brings_back(order)).unwrap().1;
+    assert!(Position::read(&engine, &after[0]).is_err_and(|why| why.starts_with(UNTRIED)));
 }
