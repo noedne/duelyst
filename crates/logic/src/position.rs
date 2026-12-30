@@ -1418,6 +1418,10 @@ impl Position {
         if follows && (all(|t| t.rearmed) || self.has(|does| matches!(does, Does::Take(_)))) {
             return refuse("attack that follows health, with attack that is replaced");
         }
+        let replaced = |unit: &Unit| unit.traits.company.is_some() && (unit.traits.rearmed || unit.arrives == Arrives::Taken);
+        if self.any_unit(replaced) {
+            return refuse("a unit that gets attack for others, with attack that is replaced");
+        }
         if all(|t| t.backstab > 0 && t.doubles) {
             return refuse("Backstab with double damage to minions");
         }
