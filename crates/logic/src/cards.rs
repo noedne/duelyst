@@ -812,6 +812,7 @@ impl Traits {
     pub fn learn(&mut self, spec: &ModifierSpec) -> Known<()> {
         let buff = spec.buffs.unwrap_or_default();
         let amount = i64::from(spec.amount.unwrap_or(1));
+        let can_go = spec.removable != Some(false);
         match spec.ty {
             T::ModifierProvoke => self.provoke = true,
             T::ModifierRanged => self.ranged = true,
@@ -922,10 +923,11 @@ impl Traits {
             T::ModifierSilence => self.silenced = true,
             T::ModifierWall => self.wall = true,
             T::ModifierPortal => self.still = true,
-            T::ModifierCannotAttackGeneral if self.aims == Aims::Anyone => self.aims = Aims::Minions,
-            T::ModifierCanOnlyAttackGeneral if self.aims == Aims::Anyone => self.aims = Aims::Generals,
-            T::ModifierImmuneToAttacks if self.hides.is_none() => self.hides = Some(Hides::Always),
-            T::ModifierImmuneToAttackIfNotDamaged if self.hides.is_none() => self.hides = Some(Hides::WhileUnhurt),
+            // Only what silence takes away: see Game::reach().
+            T::ModifierCannotAttackGeneral if self.aims == Aims::Anyone && can_go => self.aims = Aims::Minions,
+            T::ModifierCanOnlyAttackGeneral if self.aims == Aims::Anyone && can_go => self.aims = Aims::Generals,
+            T::ModifierImmuneToAttacks if self.hides.is_none() && can_go => self.hides = Some(Hides::Always),
+            T::ModifierImmuneToAttackIfNotDamaged if self.hides.is_none() && can_go => self.hides = Some(Hides::WhileUnhurt),
             T::ModifierDamageGeneralOnAttack => self.pierces += amount,
             T::ModifierDealDamageWatchHealMyGeneralDynamic if !self.drains => self.drains = true,
             T::Modifier if !self.slow && is_slower(spec) => {
