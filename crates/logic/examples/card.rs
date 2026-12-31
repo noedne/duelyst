@@ -2,13 +2,15 @@
 //! with the cards of the original game or those of Duelyst II.
 //!
 //! First it shows what the engine lets the card be played on, also if the model doesn't take it yet. `--look` does only that, which is
-//! for before a rule is written. After that each check gets `--seconds=` (50) and starts from `--seed=` (1), and all of them run side by side.
+//! for before a rule is written. A choice that needs something special, such as an Egg, isn't shown. After that each check gets `--seconds=` (50) and starts from `--seed=` (1), and all of them run side by side.
 //!
 //! FAIL is a mistake, a crash or a check that compared nothing. LOOK is something that may be meant, such as a place where the card is
 //! refused. Neither says anything about planted mistakes, or about cards that aren't taken any more: see CLAUDE.md.
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, GameState, Kind};
+use duelyst_logic::cpsat::{Preparation, Settings, solve};
+use duelyst_logic::model::Model;
 use duelyst_solver::{Puzzle, use_challenge_rules};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -41,20 +43,22 @@ fn who(state: &GameState, at: duelyst_kernel::types::Position) -> &'static str {
         Some((false, false)) => "an enemy minion",
     }
 }
-/// Everybody close together, some of them hurt, and an artifact on each General.
-fn small(second: bool, id: u32, on_board: bool) -> Value {
+/// Everybody close together, some of them hurt or weak, and an artifact on each General.
+fn small(second: bool, id: u32, weak: u32) -> Value {
     let (generals, plain, artifact) = if second { ([60, 161], 392, 30102) } else { ([1, 101], 10012, 30004) };
     let player = |place: usize, x: i32| json!({"general": generals[place], "at": {"x": x, "y": 2}, "health": 15, "maxHealth": 25, "mana": 9, "artifacts": [{"id": artifact, "durability": 3}]});
     let (mut me, enemy) = (player(0, 3), player(1, 5));
-    me["hand"] = json!(if on_board { vec![] } else { vec![id] });
+    me["hand"] = json!([id]);
     let unit = |id: u32, player: u8, x: i32, y: i32| json!({"id": id, "player": player, "at": {"x": x, "y": y}});
-    let mut board = vec![unit(plain, 1, 3, 3), unit(plain, 2, 4, 2), unit(plain, 2, 5, 3), unit(plain, 1, 4, 1)];
+    let mut board = vec![unit(plain, 1, 3, 3), unit(plain, 2, 4, 2), unit(weak, 2, 5, 3), unit(weak, 1, 4, 1)];
     board[1]["health"] = json!(1);
     board[3]["health"] = json!(1);
     json!({"name": "small", "position": {"players": [me, enemy], "board": board}})
 }
 /// What each choice can be, one after the other.
 fn choices(engine: &Engine, state: &GameState, place: usize, all: &mut Vec<BTreeSet<&'static str>>) {
+    // What comes next can depend on the very tile. After that one of each kind has to do, or there would be too many.
+    const EVERY: usize = 2;
     const MOST: usize = 4;
     for command in engine.legal_commands(state) {
         let at = match command {
@@ -65,8 +69,8 @@ fn choices(engine: &Engine, state: &GameState, place: usize, all: &mut Vec<BTree
         if all.len() <= place {
             all.push(BTreeSet::new());
         }
-        // One of each kind is enough to see what comes next.
-        if all[place].insert(who(state, at)) && place < MOST {
+        let is_new = all[place].insert(who(state, at));
+        if (is_new || place < EVERY) && place < MOST {
             choices(engine, &engine.step_legal(state, &command, None).0, place + 1, all);
         }
     }
@@ -74,7 +78,15 @@ fn choices(engine: &Engine, state: &GameState, place: usize, all: &mut Vec<BTree
 fn look(engine: &Engine, list: &Value, second: bool, id: u32) {
     let card = list["cards"].as_array().unwrap().iter().find(|card| card["id"] == id);
     println!("{}", card.unwrap_or_else(|| fail(format!("no card {id}"))));
-    let puzzle: Puzzle = serde_json::from_value(small(second, id, false)).unwrap();
+    if engine.context.definition(id).kind == Kind::Tile {
+        return println!("  a tile, which isn't played");
+    }
+    // Some cards are only for units with little attack.
+    let is_plain = |card: &&Value| ["abilities", "followUp"].iter().all(|field| card[field].as_array().map_or(card[field].is_null(), Vec::is_empty));
+    let weak = list["cards"].as_array().unwrap().iter().filter(|card| card["general"] != true && !card["atk"].is_null()).filter(is_plain);
+    let weak = weak.filter(|card| card["atk"] == 1 || card["atk"] == 2).min_by_key(|card| card["id"].as_u64()).expect("a weak unit");
+    let weak = weak["id"].as_u64().unwrap() as u32;
+    let puzzle: Puzzle = serde_json::from_value(small(second, id, weak)).unwrap();
     let state = engine.create_position(&puzzle.position, None).unwrap_or_else(|why| fail(why));
     let mut all = Vec::new();
     choices(engine, &state, 0, &mut all);
@@ -172,6 +184,11 @@ fn main() {
     if only_look {
         return;
     }
+    // Without OR-Tools every check would fail, as if the card were wrong.
+    let settings = Settings { seconds: 1.0, threads: 1, seed: 1, log: false, all: false, preparation: Preparation::Usual };
+    if let Err(why) = solve(&Model::default().bytes(), settings) {
+        fail(why);
+    }
     // The others are programs of their own, and nothing else sees to it that they are of the code as it is now.
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let built = Process::new(cargo).args(["build", "--release", "--quiet", "-p", "duelyst-logic", "--bins", "--examples"]).status();
@@ -184,7 +201,14 @@ fn main() {
     let mut worst = Verdict::Pass;
     for id in ids {
         println!("\n{id} {}", engine.context.definition(id).name);
+        let is_tile = engine.context.definition(id).kind == Kind::Tile;
         let run = |&(check, about, share): &(&'static str, &'static str, usize)| {
+            let path = format!("target/card-{game}-{id}-{check}.txt");
+            if is_tile && ["pairs", "phases"].contains(&check) {
+                let text = "it doesn't look at tiles".to_string();
+                std::fs::write(&path, &text).unwrap_or_else(|why| fail(format!("{path}: {why}")));
+                return (check, about, path, Verdict::Look, text);
+            }
             let threads = (cores * share / shares).max(1).to_string();
             let [id, seconds, seed] = [u64::from(id), seconds, seed].map(|number| number.to_string());
             let options = [format!("--seconds={seconds}"), format!("--threads={threads}"), format!("--seed={seed}")];
@@ -200,7 +224,6 @@ fn main() {
             };
             let done = process.output().unwrap_or_else(|why| fail(format!("{check}: {why}")));
             let output = format!("{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
-            let path = format!("target/card-{game}-{id}-{check}.txt");
             std::fs::write(&path, &output).unwrap_or_else(|why| fail(format!("{path}: {why}")));
             let (verdict, text) = judge(check, &output, done.status.success());
             (check, about, path, verdict, text)
