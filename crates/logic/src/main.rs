@@ -272,6 +272,8 @@ fn compare(engine: &Engine, start: &GameState, options: &Options) {
 fn random_positions(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, measure: Measure, options: &Options, time: Duration) -> Vec<Outcome> {
     for_each_seed(options, time, |seed| compare_one(engine, accepted, wanted, seed, measure))
 }
+/// The usual solver goes a call deeper for each command, and some positions have hundreds that cost nothing.
+const STACK: usize = 256 << 20;
 fn for_each_seed<T: Send>(options: &Options, time: Duration, look: impl Fn(u64) -> T + Sync) -> Vec<T> {
     // Seeds are far apart, so that another one gives other positions.
     let next = AtomicU64::new(options.number("seed").unwrap_or(1) as u64 * 1_000_000);
@@ -284,7 +286,9 @@ fn for_each_seed<T: Send>(options: &Options, time: Duration, look: impl Fn(u64) 
             }
             outcomes
         };
-        let each: Vec<_> = (0..options.number("threads").unwrap_or(10)).map(|_| scope.spawn(lane)).collect();
+        let each: Vec<_> = (0..options.number("threads").unwrap_or(10))
+            .map(|_| thread::Builder::new().stack_size(STACK).spawn_scoped(scope, lane).expect("a thread"))
+            .collect();
         each.into_iter().flat_map(|one| one.join().expect("a comparison that doesn't crash")).collect()
     })
 }
