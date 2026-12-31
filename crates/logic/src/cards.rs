@@ -563,18 +563,49 @@ impl Does {
         );
         hurts_or_helps || matches!(self, Does::Blast | Does::Frenzy | Does::Fly | Does::Provoke | Does::Silence | Does::Ready | Does::PutInHand(_))
     }
-    pub fn changes_sides(&self) -> bool {
-        matches!(self, Does::Exchange | Does::Convert)
-    }
-    /// Whether a unit can die of it at once.
-    pub fn can_kill(&self) -> bool {
+    /// Said for each of them, without a rule for all others: whoever adds one has to decide.
+    pub fn nature(&self) -> Nature {
+        let none = Nature::default();
         match self {
-            Does::Buff(buff) | Does::BuffTribe { buff, .. } => buff.hp < 0,
-            Does::Damage(_) | Does::DamageAround(_) | Does::Rotate(_) => true,
-            Does::Kill | Does::Martyr | Does::Consume | Does::Take(_) | Does::SwapStats => true,
-            _ => false,
+            Does::Buff(buff) | Does::BuffTribe { buff, .. } => Nature { kills: buff.hp < 0, ..none },
+            Does::Damage(_) | Does::DamageAround(_) | Does::Kill | Does::Consume | Does::Take(_) => Nature { kills: true, ..none },
+            Does::Martyr => Nature { kills: true, heals: true, ..none },
+            Does::Rotate(_) => Nature { kills: true, by_tile: true, moves: true, ..none },
+            Does::SwapStats => Nature { kills: true, converts: true, ..none },
+            Does::HealthBecomesAttack | Does::AddHealthToAttack | Does::AttackFollowsHealth => Nature { converts: true, ..none },
+            Does::Heal(_) | Does::HealOurGeneral(_) | Does::Rebase(_) => Nature { heals: true, ..none },
+            Does::Exchange | Does::Convert => Nature { changes_sides: true, ..none },
+            Does::SwapWithSource | Does::ToFrontOfGeneral | Does::ToBehindGeneral | Does::SourceGoes => Nature { moves: true, ..none },
+            // Our General goes somewhere by itself, and nothing waits for that.
+            Does::GeneralGoes => none,
+            Does::BuffPerArtifact(_) | Does::Blind | Does::Stun | Does::Double | Does::Harmless | Does::Silence | Does::Dispel(_) => none,
+            Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
+            Does::Transform(_) | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => none,
+            Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone => none,
+            Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::StealHand | Does::Thrift { .. } => none,
         }
     }
+    pub fn changes_sides(&self) -> bool {
+        self.nature().changes_sides
+    }
+    pub fn can_kill(&self) -> bool {
+        self.nature().kills
+    }
+}
+/// What something does has in common with others, for the refusals in `position/mixtures.rs`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Nature {
+    /// A unit can die of it at once.
+    pub kills: bool,
+    /// Those that it hurts or kills die tile by tile, not all together.
+    pub by_tile: bool,
+    /// It moves a unit.
+    pub moves: bool,
+    /// It heals a unit that is there.
+    pub heals: bool,
+    /// Attack comes from health, or the other way round.
+    pub converts: bool,
+    pub changes_sides: bool,
 }
 pub const FLASH: i64 = 2;
 
@@ -666,6 +697,10 @@ pub struct Rule {
     pub raids: bool,
 }
 impl Rule {
+    /// Whether those that it kills can die tile by tile, not all together.
+    pub fn goes_by_tile(&self) -> bool {
+        self.stages.iter().any(|stage| stage.group.is_some_and(|group| group.row) || stage.does.iter().any(|does| does.nature().by_tile))
+    }
     /// Whether nothing that it does goes beyond this list: see `Position::is_plain()`.
     pub fn is_plain(&self) -> bool {
         self.gambit.is_none() && self.artifact.is_none() && self.does().all(Does::is_plain)

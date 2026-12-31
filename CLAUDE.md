@@ -71,8 +71,9 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
    Read what the engine does with it in `crates/kernel`. Read the card's data in `cards.rs`, and refuse by name what isn't known.
 2. Write the rule in `rules/`. `position.rs` must bring every unit and card that it can lead to, and `most_steps()` must allow enough steps.
    `set_limits()` must allow every size that a unit can reach, also on the other side if it can be taken.
-3. Think of every ability that it can meet. Refuse a pair in `Position::check_mixtures()` unless it has been compared. Rules rely on what is
-   refused there, and say so, so look for those comments before allowing a pair. If the card gives something that others already have, add it
+3. Think of every ability that it can meet. Refuse a pair in `position/mixtures.rs` unless it has been compared, and go through each of its
+   topics: deaths, curses, damage, healing and so on. A new effect also has to say in `Does::nature()` what it has in common with others, such
+   as that units die of it tile by tile, and the refusals that ask for that then count it by themselves. Rules rely on what is refused, and say so, so look for those comments before allowing a pair. If the card gives something that others already have, add it
    to `can_be_harmless()` and the others like it, or to each refusal that names it: it must be refused from the start, wherever it comes from.
    "REFUSED only after" in a comparison means that one was missed.
 4. The same without `--look` until it says PASS, or until each LOOK is meant. It takes about a minute for each card and runs the checks of
@@ -122,7 +123,7 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
   a new field doesn't compile until it is there. **A rule that asks for the order of something in the past, such as the last spell cast, needs `latest()` or `first()`**,
   because `unordered()` lists forget it. `tests/key.rs` tries the cards that look back; add yours to `LOOKS_BACK`.
 - `crates/logic` finds a win this turn, or proves that there is none, with constraints for OR-Tools' CP-SAT. `cards.rs` reads card data as rules,
-  `position.rs` a position with all that can still come, and decides what is refused. `rules.rs` and `rules/` are the rules, `model.rs` what they
+  `position.rs` a position with all that can still come, and `position/mixtures.rs` decides which mixtures are refused. `rules.rs` and `rules/` are the rules, `model.rs` what they
   are written with, and `cpsat.rs` calls the library. `play.rs` turns a solution into commands and back. `compare.rs` and `random.rs` compare the rules
   with the engine, `lines.rs` looks whether whole lines fit in the model, `coverage.rs` counts which abilities took effect, and `check.rs` asks which parts of a line are needed.
 - `.github/workflows` runs `npm test` and `npm run test:rust` on each push, themed games and the logic solver's random positions each night, and
