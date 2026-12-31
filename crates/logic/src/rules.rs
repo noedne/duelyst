@@ -84,7 +84,10 @@ pub struct State {
     /// Our Shadow Creep, by kind and then by tile.
     pub creep: Vec<[Lit; TILES]>,
     pub durability: Vec<Sum>,
-    /// Where the unit can be that comes by chance next to our General.
+    /// Who has come next to our General by chance, so that it isn't known where. Without luck nothing may depend on that. With luck it is
+    /// chosen, and there are none of these.
+    pub unsure: Vec<Lit>,
+    /// Where those can be. Empty once all of them are gone.
     pub maybe: [Lit; TILES],
     /// How often anyone was hurt this turn. Only if that matters.
     pub wounds: Sum,
@@ -256,7 +259,9 @@ struct Changes {
     answered: Option<Sum>,
     /// Whoever an attack hits.
     struck: Vec<Lit>,
-    /// Where a unit can come next to our General in this step.
+    /// Where a unit can come next to our General in this step, who does, and where if it isn't known.
+    beside: [Lit; TILES],
+    unsure: Vec<Lit>,
     maybe: [Lit; TILES],
     sides: Vec<Vec<Lit>>,
     arrives: Vec<Lit>,
@@ -462,6 +467,8 @@ impl<'a> Game<'a> {
             enemy_answers: FALSE,
             struck: Vec::new(),
             maybe: [FALSE; TILES],
+            beside: [FALSE; TILES],
+            unsure: vec![FALSE; units],
             sides: vec![Vec::new(); units],
             arrives: vec![FALSE; units],
             given: vec![Sum::default(); self.position.kinds.len()],
@@ -503,10 +510,9 @@ impl<'a> Game<'a> {
         let foe: Vec<Lit> = (0..units).map(|u| m.and([s.live[u], !s.mine[u]])).collect();
         let taken: Vec<Sum> = (0..TILES).map(|p| sum((0..units).map(|u| s.on[u][p]))).collect();
         // Nothing can rely on where chance has put a unit.
-        let unsure = self.position.spawned().filter(|_| self.luck == Luck::None);
         let mut at = |p: Tile, ours: bool| {
-            let each = (0..units).filter(|&u| !(ours && Some(u) == unsure));
-            let each: Vec<Lit> = each.map(|u| m.and([s.on[u][p], if ours { s.mine[u] } else { !s.mine[u] }])).collect();
+            let each = (0..units).map(|u| if ours { m.and([s.on[u][p], s.mine[u], !s.unsure[u]]) } else { m.and([s.on[u][p], !s.mine[u]]) });
+            let each: Vec<Lit> = each.collect();
             m.or(each)
         };
         let own_at = (0..TILES).map(|p| at(p, true)).collect();
@@ -808,6 +814,7 @@ fn start(position: &Position) -> State {
         lost: FALSE,
         risk: FALSE,
         maybe: [FALSE; TILES],
+        unsure: vec![FALSE; position.units.len()],
         silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
         grows: units.iter().map(|unit| (unit.traits.growth != Buff::default()).into()).collect(),

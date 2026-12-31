@@ -140,7 +140,17 @@ impl Game<'_> {
             s.wounds.clone()
         };
         let creep = deaths.creep;
-        let maybe = std::array::from_fn(|p| self.model.or([s.maybe[p], c.maybe[p]]));
+        let unsure: Vec<Lit> = (0..units)
+            .map(|u| {
+                let is = self.model.or([s.unsure[u], c.unsure[u]]);
+                self.model.and([is, live[u]])
+            })
+            .collect();
+        let are_there = self.model.or(unsure.iter().copied());
+        let maybe = std::array::from_fn(|p| {
+            let either = self.model.or([s.maybe[p], c.maybe[p]]);
+            self.model.and([either, are_there])
+        });
         State {
             on,
             live,
@@ -181,6 +191,7 @@ impl Game<'_> {
             creep,
             durability,
             maybe,
+            unsure,
             wounds,
             lost,
             risk,
@@ -522,7 +533,7 @@ impl Game<'_> {
                         }
                     }
                     Arrives::LeftBy { unit } => m.implies(&[arrives, s.on[unit][p]], [place[p]]),
-                    Arrives::Beside => m.any([!arrives, !place[p], c.maybe[p]]),
+                    Arrives::Beside | Arrives::Scattered { .. } => m.any([!arrives, !place[p], c.beside[p]]),
                     Arrives::Already => {}
                 }
             }

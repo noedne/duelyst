@@ -534,6 +534,8 @@ pub enum Does {
     Summon(u32),
     /// Our tile of this kind on each of four tiles, in place of any that is there. `Position::read` checks that it is Shadow Creep.
     Spread(u32),
+    /// So many of this unit come next to our General, by chance where, as far as there are free tiles.
+    Scatter(u32, usize),
     /// The same once more.
     SummonAgain,
     /// Another comes that is just like the unit chosen first, but tired.
@@ -609,7 +611,7 @@ impl Does {
             | Does::Dispel(_) => none,
             Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
             Does::Transform(_) | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => none,
-            Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Spread(_) => none,
+            Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Spread(_) | Does::Scatter(..) => none,
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::Discount(_) | Does::StealHand | Does::Thrift { .. } => none,
         }
     }
@@ -771,6 +773,10 @@ impl Rule {
     pub fn summons(&self) -> Option<(u32, usize)> {
         let times = 1 + self.does().filter(|does| **does == Does::SummonAgain).count();
         self.does().find_map(|does| if let Does::Summon(id) = does { Some((*id, times)) } else { None })
+    }
+    /// What comes next to our General by chance, and how many.
+    pub fn scatters(&self) -> Option<(u32, usize)> {
+        self.does().find_map(|does| if let Does::Scatter(id, count) = does { Some((*id, *count)) } else { None })
     }
     /// Whether nobody is told of the deaths until all of it is done: with a second choice, or with something as it arrives.
     pub fn holds_back(&self) -> bool {
@@ -1756,13 +1762,14 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         other => return Err(format!("a target of {other:?}")),
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
-    let mut in_front = false;
+    let (mut in_front, mut scattered) = (false, None);
     let of_one =
         |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false, row: false, away: false, some: None };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
         Some(Area::Named(NamedArea::InFrontOfEnemies)) => in_front = true,
+        Some(Area::Named(NamedArea::RandomNearGeneral(count))) if pick == Pick::Anywhere && effects.len() == 1 => scattered = Some(*count),
         Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(of_one(Side::Ally)),
         Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(of_one(Side::Enemy)),
         Some(Area::Named(NamedArea::EnemiesInGeneralsColumn)) => {
@@ -1858,6 +1865,10 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::Summon { card, with, neutral: false, .. } if pick == (Pick::Place { first: true }) && with.is_empty() => Does::Summon(*card),
             Effects::CloneSource {} if pick == (Pick::Place { first: false }) => Does::SummonAgain,
             other if in_front => return Err(format!("{other:?} in front of enemies")),
+            Effects::Summon { card, with, neutral: false, silent: true } if scattered.is_some() && with.is_empty() => {
+                Does::Scatter(*card, scattered.expect("just seen"))
+            }
+            other if scattered.is_some() => return Err(format!("{other:?} by chance where")),
             Effects::Summon { card, with, neutral: false, silent: false } if pick == Pick::Square && with.is_empty() => Does::Spread(*card),
             Effects::ApplyToOwnGeneral { modifiers, once: false } => match &modifiers[..] {
                 [one] => Does::Discount(next_minion_less(one).ok_or_else(|| format!("{:?}", effect.does))?),

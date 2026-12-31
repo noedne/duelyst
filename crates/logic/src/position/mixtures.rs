@@ -357,7 +357,7 @@ impl Mixtures<'_> {
 
     /// Whoever is hurt or can't be, and those who watch for it.
     fn damage(&self) -> Known<()> {
-        if self.spawned().is_some() {
+        if self.leaves_to_chance() {
             let twice = self.blast || self.has(|does| matches!(does, Does::Ready | Does::Blast));
             let moves = self.exchange
                 || self.copies
@@ -367,7 +367,7 @@ impl Mixtures<'_> {
             // The two could want the same tile.
             let leaves = self.theirs(|t| t.leaves_unit.is_some());
             if twice || moves || leaves {
-                return refuse("a unit that damage brings, with something else that depends on it");
+                return refuse("a unit that comes by chance where, with something else that depends on it");
             }
         }
         let each_blow = self.can_draw_by_blows();
@@ -572,7 +572,7 @@ impl Mixtures<'_> {
         if self.takes
             && (self.exchange
                 || self.copies
-                || self.spawned().is_some()
+                || self.leaves_to_chance()
                 || self.theirs(|t| t.leaves_unit.is_some() || t.teleports || t.baffled_later() || t.returns.is_some()))
         {
             return refuse("an enemy that comes back on our side, with something that hasn't been tried");
@@ -622,7 +622,7 @@ impl Mixtures<'_> {
         if self.all(|t| t.company.is_some()) {
             let changes = |does: &Does| matches!(does, Does::HealthBecomesAttack | Does::AddHealthToAttack | Does::SwapStats | Does::Rotate(_));
             let weakens = self.worn.iter().any(|worn| worn.gives.weakens) || self.has(|does| *does == Does::Blind);
-            if self.exchange || self.copies || weakens || self.spawned().is_some() || self.has(changes) {
+            if self.exchange || self.copies || weakens || self.leaves_to_chance() || self.has(changes) {
                 return refuse("attack for others on its side, with something that hasn't been tried");
             }
         }
@@ -744,13 +744,14 @@ impl Mixtures<'_> {
         if self.theirs(|t| t.stings > 0) {
             let heals = |t: &Traits| t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.leeches > 0 || t.drains || t.leaves_unit.is_some();
             let heals = self.all(heals) || self.worn.iter().any(|worn| worn.gives.heals > 0);
-            if heals || self.curses > 0 || self.spawned().is_some() {
+            if heals || self.curses > 0 || self.leaves_to_chance() {
                 return refuse("damage for each new minion, with something else that hasn't been tried");
             }
         }
         // It isn't known whether whoever such a spell kills still hears of the new unit.
         let brings_and_kills = |copies: &Copies| {
-            let brings = |does: &Does| matches!(does, Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone);
+            let brings =
+                |does: &Does| matches!(does, Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Scatter(..));
             copies.rule.is_spell() && copies.rule.does().any(brings) && copies.rule.does().any(Does::can_kill)
         };
         if self.theirs(|t| t.stings > 0) && self.kinds.iter().any(brings_and_kills) {

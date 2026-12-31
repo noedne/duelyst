@@ -61,6 +61,8 @@ pub enum Arrives {
     Taken,
     /// Next to our General when that does damage, by chance where. There is only one.
     Beside,
+    /// Next to our General by a spell, by chance where, as this one of those that it can bring.
+    Scattered { nth: usize },
 }
 
 impl Arrives {
@@ -518,7 +520,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         }
         for does in rule.does() {
             match does {
-                Does::Transform(id) | Does::Summon(id) | Does::SummonInFrontOfEnemies(id) => fresh_bodies.push(*id),
+                Does::Transform(id) | Does::Summon(id) | Does::SummonInFrontOfEnemies(id) | Does::Scatter(id, _) => fresh_bodies.push(*id),
                 Does::Take(_) | Does::Exchange | Does::Convert => fresh_bodies.extend(&theirs),
                 _ => {}
             }
@@ -662,6 +664,12 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
             for nth in (0..copies.most).flat_map(|_| 0..times) {
                 copies.units.push(units.len());
                 units.push(newcomer(ctx.definition(id), Arrives::Summoned { nth })?);
+            }
+        }
+        if let Some((id, count)) = rule.scatters() {
+            for nth in (0..copies.most).flat_map(|_| 0..count) {
+                copies.units.push(units.len());
+                units.push(newcomer(ctx.definition(id), Arrives::Scattered { nth })?);
             }
         }
         for does in rule.does() {
@@ -1059,6 +1067,10 @@ impl Position {
     /// The unit that comes when our General does damage.
     pub fn spawned(&self) -> Option<usize> {
         self.units.iter().position(|unit| unit.arrives == Arrives::Beside)
+    }
+    /// Whether any unit comes next to our General by chance.
+    pub fn leaves_to_chance(&self) -> bool {
+        self.any_unit(|unit| matches!(unit.arrives, Arrives::Beside | Arrives::Scattered { .. }))
     }
     /// Whether the next card of the deck can be drawn. Then it matters where in the deck each card is.
     pub fn draws(&self) -> bool {
