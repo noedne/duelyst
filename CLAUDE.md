@@ -92,7 +92,8 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
    Cards that are taken only to do nothing are hardly ever shown that way: put `idle:` before them. Then the engine checks that each order
    does the same without their abilities, which is quick, and the model is asked only where it doesn't.
 10. `cargo run --release -p duelyst-logic --example taken cards <1|2>` before and after, with `diff`: a wider refusal may shut out a card
-   that was taken. `taken puzzles <1|2>` lists all that each refused puzzle still lacks, to choose the next cards by.
+   that was taken. `taken puzzles <1|2>` lists all that each refused puzzle still lacks, and `taken wins <1|2>`
+   where the model can't follow a known win, also of a puzzle that is taken. Look at both to choose the next cards.
 
 ## Where things are
 
