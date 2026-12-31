@@ -9,6 +9,10 @@
 //! `--least=<n>` (5 if it isn't there) is how often the two of a pair should matter in the same step.
 //! Pairs that stay below that when the time is over are named: a comparison finds no mistakes in what hardly ever happens.
 //!
+//! `--ours=<card>[,<card>...]`, `--theirs=` and `--held=` put one of these on our side, on theirs or in our hand in every position.
+//! A pair hardly tests a rule that needs two cards to do anything, such as Snow Elemental (519) and a Vespyr (518, 512). With
+//! `519 --ours=519 --held=518,512` every other card is the third, and with `--theirs=518,512` for what copies or takes one.
+//!
 //! `--first` stops at the first mistake and says how long that took, to measure the check with a mistake that is known.
 //!
 //! `idle:` before the cards is for those that the model takes to do nothing wherever it takes them. Then only the engine is asked:
@@ -71,6 +75,8 @@ struct Cards {
     alike: Vec<Vec<usize>>,
     /// What each card is among.
     kinds: Vec<Vec<usize>>,
+    /// One of each of these is in every position, there.
+    always: Vec<(Place, Vec<usize>)>,
 }
 
 fn with_plain_ones(cards: &str) -> String {
@@ -142,7 +148,7 @@ fn read_cards(engine: &Engine, cards: &str) -> Cards {
     }
     let alike: Vec<Vec<usize>> = by.into_values().collect();
     let kinds = (0..all.len()).map(|n| (0..alike.len()).filter(|&kind| alike[kind].contains(&n)).collect()).collect();
-    Cards { all, alike, kinds }
+    Cards { all, alike, kinds, always: Vec::new() }
 }
 
 struct Try {
@@ -190,8 +196,23 @@ fn position(random: &mut Random, cards: &Cards, a: usize, b: usize, generals: (u
         let health = if random.below(2) == 0 { card.hp } else { 1 + random.below(card.hp.max(1) as usize) as i64 };
         board.push(json!({"id": id, "player": player, "at": free(random), "health": health}));
     };
-    for card in [&cards.all[a], &cards.all[b]] {
-        match *one(random, &card.places) {
+    // One of the pair can be what is always there.
+    let mut missing: Vec<&(Place, Vec<usize>)> = cards.always.iter().collect();
+    for n in [a, b] {
+        let card = &cards.all[n];
+        let place = match missing.iter().position(|(_, of)| of.contains(&n)) {
+            Some(which) => missing.remove(which).0,
+            None => *one(random, &card.places),
+        };
+        match place {
+            Place::Hand => hand.push(card.id),
+            Place::Ours => unit(random, card, card.id, 1),
+            Place::Theirs => unit(random, card, card.id, 2),
+        }
+    }
+    for (place, of) in missing {
+        let card = &cards.all[*one(random, of)];
+        match place {
             Place::Hand => hand.push(card.id),
             Place::Ours => unit(random, card, card.id, 1),
             Place::Theirs => unit(random, card, card.id, 2),
@@ -515,12 +536,22 @@ fn main() {
     let (options, words): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word.starts_with("--"));
     let (first, options): (Vec<String>, Vec<String>) = options.into_iter().partition(|option| option == "--first");
     let (only_first, found) = (!first.is_empty(), AtomicBool::new(false));
-    let least = options.iter().map(|option| option.strip_prefix("--least=").expect("--least=<n>").parse::<usize>().unwrap()).next_back().unwrap_or(5);
+    let mut least = 5;
+    let mut wanted: Vec<(Place, String)> = Vec::new();
+    for option in &options {
+        match option.split_once('=') {
+            Some(("--least", count)) => least = count.parse().unwrap(),
+            Some(("--ours", of)) => wanted.push((Place::Ours, of.into())),
+            Some(("--theirs", of)) => wanted.push((Place::Theirs, of.into())),
+            Some(("--held", of)) => wanted.push((Place::Hand, of.into())),
+            _ => panic!("{option} isn't an option"),
+        }
+    }
     let list = std::fs::read_to_string(if words[0] == "2" { "out/duelyst2.json" } else { "out/cards.json" }).unwrap();
     let (seconds, seed, threads): (u64, u64, usize) = (words[1].parse().unwrap(), words[2].parse().unwrap(), words[3].parse().unwrap());
     let mut plain = Engine::from_json(&list).unwrap();
     use_challenge_rules(&mut plain);
-    let cards = read_cards(&plain, &list);
+    let mut cards = read_cards(&plain, &list);
     let mut engine = Engine::from_json(&with_plain_ones(&list)).unwrap();
     use_challenge_rules(&mut engine);
     let generals = if words[0] == "2" { (60, 161) } else { (1, 101) };
@@ -531,12 +562,18 @@ fn main() {
         let find = |id: &str| cards.all.iter().position(|card| id.parse() == Ok(card.id)).unwrap_or_else(|| panic!("{id} isn't taken"));
         word.split(',').map(find).collect()
     };
+    let always: Vec<(Place, Vec<usize>)> = wanted.iter().map(|(place, of)| (*place, ids(of))).collect();
+    for (place, of) in &always {
+        let elsewhere = of.iter().find(|&&n| !cards.all[n].places.contains(place));
+        assert!(elsewhere.is_none(), "{} can't be there", cards.all[*elsewhere.unwrap()].name);
+    }
     let partners = ids(words.get(5).map_or("all", |word| word));
     let mut pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
     let idle: BTreeSet<usize> = words[4].strip_prefix("idle:").map(ids).unwrap_or_default().into_iter().collect();
     for a in ids(words[4].trim_start_matches("idle:")) {
         pairs.extend(partners.iter().filter(|&&b| a != b).map(|&b| (a.min(b), a.max(b))));
     }
+    cards.always = always;
     // Not all of one card first, as the time may not be enough for all.
     let mut pairs: Vec<(usize, usize)> = pairs.into_iter().collect();
     let mut random = Random::new(seed);
