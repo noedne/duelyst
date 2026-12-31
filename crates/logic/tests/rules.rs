@@ -3652,6 +3652,12 @@ fn damage_to_an_enemy_for_each_new_vespyr_is_the_same() {
         puzzles.push((with(&[BOREAN_BEAR, DERVISH], &one, &foes[..count]), FIRST));
         puzzles.push((with(&[SNOW_ELEMENTAL], &two, &foes[..count]), FIRST));
     }
+    // One that dies as it arrives counts, and one that becomes a copy of a Vespyr doesn't.
+    const FLASH_REINCARNATION: u32 = 20112;
+    const WATER_BEAR: u32 = 518;
+    const MIRROR_MASTER: u32 = 219;
+    puzzles.push((with(&[FLASH_REINCARNATION, WATER_BEAR], &one, &foes), FIRST));
+    puzzles.push((with(&[MIRROR_MASTER], &one, &[(WATER_BEAR, 2, 3, 3), foes[2]]), FIRST));
     all_the_same(puzzles);
     const DEATHSTRIKE_SEAL: u32 = 20094;
     const CRIMSON_OCULUS: u32 = 19030;

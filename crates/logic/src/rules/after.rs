@@ -524,13 +524,14 @@ impl Game<'_> {
             stung += times.clone() * unit.traits.stings;
             stings += times;
         }
-        // One of the enemy's for a new one of ours. The card that brings it does nothing else: see Position::check_mixtures().
+        // One of the enemy's for a new one of ours, even if that dies as it arrives. What becomes a copy came as something else. The card that brings it does nothing else: see Position::check_mixtures().
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.hurls > 0) {
             let is_heard = |v: usize| {
                 let other = &position.units[v];
-                v != u && other.race == unit.traits.waits.summons_of && !matches!(other.arrives, Arrives::LeftBy { .. } | Arrives::Becomes)
+                let is_new = !matches!(other.arrives, Arrives::LeftBy { .. } | Arrives::Becomes | Arrives::CopyOf { .. });
+                v != u && other.race == unit.traits.waits.summons_of && is_new
             };
-            let new = m.or((0..units).filter(|&v| is_heard(v)).map(|v| c.arrives[v]));
+            let new = m.or((0..units).filter(|&v| is_heard(v)).flat_map(|v| [c.arrives[v], c.stillborn[v]]));
             let hurls = m.and([seen.own[u], live[u], !silenced[u], new]);
             if hurls == FALSE {
                 continue;
