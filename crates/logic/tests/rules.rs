@@ -3229,7 +3229,11 @@ fn what_waits_for_more_is_the_same() {
     for waits in [WIND_SISTER_MAIA, GRAILMASTER, MIRKBLOOD_DEVOURER, VOICE_OF_THE_WIND] {
         assert!(untried(&[PLAIN], &[(waits, 1, 2, 2)]) && untried(&[PLAIN, waits], &[]), "{waits}");
     }
-    assert!(untried(&[BOREAN_BEAR], &[(GLACIAL_ELEMENTAL, 1, 2, 2)]));
+    // This is known, but not if the enemy stuns whoever hurts it.
+    const ICE_BARRIER: u32 = 591;
+    let elemental = |enemy: u32| small2(theirs, &[BOREAN_BEAR], &[(GLACIAL_ELEMENTAL, 1, 2, 2), (enemy, 2, 3, 2), (PLAIN, 2, 6, 1)]);
+    same_as_the_engine(&elemental(PLAIN), SECOND);
+    assert!(is_untried(&elemental(ICE_BARRIER), SECOND));
     assert!(untried(&[], &[(SILVER, 2, 2, 2), (SILVER, 2, 4, 2)]));
     for waits in [PRISMATIC_ILLUSIONIST, ECHO_MAGE, PSIONIC_RESONATOR] {
         assert!(untried(&[PHOENIX_FIRE], &[(waits, 1, 2, 2)]) && untried(&[PHOENIX_FIRE, waits], &[]), "{waits}");
@@ -3627,4 +3631,50 @@ fn two_enemies_by_chance_are_the_same() {
     let chancy = blocked(&[(DERVISH, 2, 8, 0)]);
     assert_eq!(answer(&chancy, FIRST, 0, Luck::None).0, Status::Impossible);
     assert_eq!(answer(&chancy, FIRST, 0, Luck::Chosen), (Status::Solved, false));
+}
+
+/// Snow Elemental hurts an enemy minion, by chance which, for each Vespyr that comes to its side.
+#[test]
+fn damage_to_an_enemy_for_each_new_vespyr_is_the_same() {
+    const SNOW_ELEMENTAL: u32 = 519;
+    const BOREAN_BEAR: u32 = 512;
+    const DERVISH: u32 = 225; // without abilities, and no Vespyr
+    let with = |hand: &[u32], ours: &[(u32, u8, i32, i32)], enemies: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small((8, 4, 2), hand, &[ours, enemies].concat());
+        puzzle.position.board.iter_mut().filter(|unit| unit.id == DERVISH).for_each(|unit| unit.health = Some(2));
+        puzzle
+    };
+    let one = [(SNOW_ELEMENTAL, 1, 2, 2)];
+    let two = [one[0], (SNOW_ELEMENTAL, 1, 2, 3)];
+    let foes = [(DERVISH, 2, 6, 0), (DERVISH, 2, 6, 1), (437, 2, 6, 4)];
+    let mut puzzles = Vec::new();
+    for count in 0..=3 {
+        puzzles.push((with(&[BOREAN_BEAR, DERVISH], &one, &foes[..count]), FIRST));
+        puzzles.push((with(&[SNOW_ELEMENTAL], &two, &foes[..count]), FIRST));
+    }
+    all_the_same(puzzles);
+    const DEATHSTRIKE_SEAL: u32 = 20094;
+    const CRIMSON_OCULUS: u32 = 19030;
+    assert!(is_untried(&with(&[BOREAN_BEAR, DEATHSTRIKE_SEAL], &one, &foes), FIRST));
+    assert!(is_untried(&with(&[BOREAN_BEAR], &one, &[(CRIMSON_OCULUS, 2, 6, 0)]), FIRST));
+    // In the way of our blow at their General there is a minion that only this kills, or perhaps another one.
+    const PROVOKES: u32 = 11;
+    let blocked = |more: &[(u32, u8, i32, i32)]| {
+        let board = [&[one[0], (DERVISH, 1, 6, 3), (PROVOKES, 2, 5, 4)][..], more].concat();
+        let mut puzzle = small((7, 3, 2), &[BOREAN_BEAR], &board);
+        puzzle.position.board.iter_mut().for_each(|unit| unit.health = Some(2));
+        puzzle
+    };
+    assert_eq!(answer(&blocked(&[]), FIRST, 0, Luck::None), (Status::Solved, true));
+    let chancy = blocked(&[(DERVISH, 2, 8, 0)]);
+    assert_eq!(answer(&chancy, FIRST, 0, Luck::None).0, Status::Impossible);
+    assert_eq!(answer(&chancy, FIRST, 0, Luck::Chosen), (Status::Solved, false));
+}
+#[test]
+fn beginner_vanar_one_is_won() {
+    let first = known("parity/unsolved-puzzles.json", "BeginnerVanarChallenge1");
+    let changed = known("parity/changed-puzzles.json", "BeginnerVanarChallenge1Changed");
+    for puzzle in [first, changed] {
+        assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true), "{}", puzzle.name);
+    }
 }
