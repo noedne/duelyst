@@ -2,14 +2,14 @@
 //! finds what is known of them. Needs the cards (`npm run export-cards`). Does nothing without OR-Tools: see main.rs.
 
 use duelyst_kernel::Engine;
-use duelyst_kernel::types::{Command, GameState};
+use duelyst_kernel::types::{Command, GameState, Kind};
 use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
 use duelyst_logic::compare::random_lines;
 use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::lines;
 use duelyst_logic::model::Model;
-use duelyst_logic::play::{Order, TOO_MANY, orders, orders_of, results, wins, wins_each_time};
+use duelyst_logic::play::{Order, Outcome as Seen, TOO_MANY, orders, orders_of, outcome_of_end, results, wins, wins_each_time};
 use duelyst_logic::position::{Position, UNTRIED};
 use duelyst_logic::random::{Accepted, Outcome, Random, compare_one};
 use duelyst_logic::rules::{Game, Luck};
@@ -4112,4 +4112,84 @@ fn the_known_win_of_medium_magmar_one_is_a_win() {
     game.must_win();
     let settings = Settings { seconds: 100.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
     assert_eq!(solve(&game.model.bytes(), settings).unwrap().status, Status::Solved);
+}
+/// A card that comes back to the hand and costs more than there can be isn't among those that the model looks at. That it wouldn't be
+/// tried with another in hand is no mistake then. With enough mana the start is refused.
+#[test]
+fn what_comes_back_too_dear_is_no_difference() {
+    const VOICE_OF_THE_WIND: u32 = 515; // costs 4, and waits for new minions
+    const ICE_CAGE: u32 = 20160;
+    const LUX_IGNIS: u32 = 10973; // costs 5
+    let with_mana = |mana: i32| {
+        let mut puzzle = small((8, 4, 20), &[ICE_CAGE, VOICE_OF_THE_WIND], &[(LUX_IGNIS, 1, 5, 2)]);
+        puzzle.position.players[0].mana = mana;
+        puzzle
+    };
+    assert!(is_untried(&with_mana(5), FIRST) && !is_untried(&with_mana(4), FIRST));
+    same_until_unknown(&with_mana(4), FIRST);
+}
+/// Creep that kills the enemy General wins, unless a unit does something as it is hurt or dies there: Eclipse hurts our General as well.
+/// The model has to know of each of those that it doesn't know the end of the turn. Needs no solver.
+#[test]
+fn whoever_reacts_to_creep_makes_the_end_unknown() {
+    const ECLIPSE: u32 = 11250;
+    let (mut unknown, mut wrong) = (Vec::new(), Vec::new());
+    for (cards, creep, damage, plain) in [(FIRST, 40004, 1, 10012), (SECOND, 40019, 2, PLAIN)] {
+        let make = if cards == FIRST { small } else { small2 };
+        let (engine, _) = set_up(&make((8, 4, 20), &[], &[]), cards);
+        // Some walls have no health.
+        let units = engine.context.cards.values().filter(|card| card.kind == Kind::Unit && !card.general && card.hp > 0);
+        let ids: Vec<u32> = units.map(|card| card.id).collect();
+        let mut known = 0;
+        for (id, player) in ids.into_iter().flat_map(|id| [(id, 1), (id, 2)]) {
+            for (weak, is_first) in [(false, false), (false, true), (true, false), (true, true)] {
+                let mut board = vec![(id, player, 7, 4), (plain, 2, 7, 3), (creep, 1, 7, 3), (creep, 1, 8, 4)];
+                board.insert(if is_first { 2 } else { 4 }, (creep, 1, 7, 4));
+                let mut puzzle = make((8, 4, damage), &[], &board);
+                puzzle.position.players[0].at = serde_json::from_value(json!({"x": 6, "y": 3})).unwrap();
+                puzzle.position.players[0].health = Some(1);
+                if weak {
+                    puzzle.position.board.iter_mut().take(2).for_each(|unit| unit.health = Some(1));
+                }
+                let start = engine.create_position(&puzzle.position, None).unwrap();
+                let Ok(position) = Position::read(&engine, &start) else { continue };
+                if !position.knows_end {
+                    unknown.push((cards, id));
+                    continue;
+                }
+                known += 1;
+                let ends = results(&engine, &start, &Command::EndTurn);
+                if !ends.iter().all(|end| outcome_of_end(end) == Seen::Over(true, false)) {
+                    wrong.push(format!("{} {id} of player {player}, weak: {weak}, first: {is_first}", engine.context.definition(id).name));
+                }
+            }
+        }
+        assert!(known > 1000, "{known}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(unknown.contains(&(SECOND, ECLIPSE)));
+}
+/// Whoever hurts these is silenced at once. Portal Guardian loses the attack that it had gained, and does nothing to the General next.
+#[test]
+fn an_attacker_silenced_between_two_hits_doesnt_win() {
+    const TETHERMANCER: u32 = 11025;
+    const VERDKIN: u32 = 11311;
+    let guardian = |id: u32| (id, 1, 7, 3);
+    for (puzzle, cards) in [
+        (small((8, 4, 1), &[10012], &[guardian(221), (TETHERMANCER, 2, 7, 4)]), FIRST),
+        (small2((8, 4, 1), &[PLAIN], &[guardian(278), (VERDKIN, 2, 7, 4)]), SECOND),
+    ] {
+        same_until_unknown(&puzzle, cards);
+    }
+}
+/// War Talon tramples when it strikes back. If a Blast hits another too that has already killed the attacker, less is left over.
+#[test]
+fn trample_after_another_has_struck_back_isnt_followed() {
+    const PYROMANCER: u32 = 270;
+    const WAR_TALON: u32 = 11282;
+    const FIRE_SPITTER: u32 = 11166;
+    let board = [(PYROMANCER, 1, 4, 1), (WAR_TALON, 2, 3, 1), (FIRE_SPITTER, 2, 1, 1)];
+    same_until_unknown(&small2((8, 4, 20), &[], &board), SECOND);
+    // Alone it is followed.
+    same_as_the_engine(&small2((8, 4, 20), &[], &board[..2]), SECOND);
 }

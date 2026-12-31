@@ -295,6 +295,7 @@ fn read_answer(bytes: &[u8], all: bool) -> Answer {
     });
     let status = match status {
         1 => Status::Invalid,
+        2 if all => Status::Unknown, // there was no time to find them all
         2 | 4 => Status::Solved,
         3 => Status::Impossible,
         _ => Status::Unknown,

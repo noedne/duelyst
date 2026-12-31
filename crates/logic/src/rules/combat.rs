@@ -656,6 +656,11 @@ impl Game<'_> {
                 let over = m.max(&[strikes[v].clone() - health, 0.into()]);
                 let over_us = m.and([*minion, !s.silenced[v]]);
                 c.damage[general] += m.when(over_us, &over);
+                // With others that a Blast hit it depends on who strikes back first: whatever kills the attacker is the last to count.
+                if reach.blast != FALSE {
+                    let others = m.or((0..units).filter(|&w| w != v).map(|w| answers[w]));
+                    c.risks.push(m.and([over_us, answers[v], others]));
+                }
             }
         }
     }

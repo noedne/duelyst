@@ -470,7 +470,7 @@ impl Mixtures<'_> {
             }
             // What hurts it can be silenced, killed or alone before it has done the rest.
             let does_more = |t: &Traits| t.spills() || t.drains || t.tends > 0 || t.spite > 0 || t.joined;
-            if baffles(|b| b.hurt && !b.risky) && self.all(does_more) {
+            if baffles(|b| b.hurt && (!b.risky || b.silences)) && self.all(does_more) {
                 return refuse("a unit that does something when it is hurt, with an attack that does more");
             }
             // The engine asks for the second choice when the first has done its damage, and whoever that was may be elsewhere or alive.

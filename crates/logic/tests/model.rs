@@ -75,3 +75,14 @@ fn it_can_be_impossible() {
     m.at_least(&(Sum::from(a) + b), 2, &[]);
     assert_eq!(solve(&m.bytes(), ALL).unwrap().status, Status::Impossible);
 }
+/// All solutions are wanted, but there is only time for some: then it isn't known, not solved.
+#[test]
+fn some_solutions_arent_all() {
+    if is_missing() {
+        return;
+    }
+    let mut m = Model::default();
+    let lits: Vec<_> = (0..40).map(|_| m.lit()).collect();
+    m.any(lits);
+    assert_eq!(solve(&m.bytes(), Settings { seconds: 0.5, ..ALL }).unwrap().status, Status::Unknown);
+}
