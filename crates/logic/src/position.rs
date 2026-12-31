@@ -861,6 +861,21 @@ impl Position {
 
         let mut artifacts = worn_by(state, me)?;
         let mut theirs = worn_by(state, 1 - me)?;
+        let ToCome { mut kinds, deck, bloodbound, built, their_hand } = cards_to_come(engine, state, &units)?;
+        add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
+        let spawns: Vec<u32> = artifacts.iter().filter_map(|worn| worn.gives.spawns).collect();
+        if let [id, ref more @ ..] = spawns[..] {
+            if !more.is_empty() {
+                return Err("two artifacts that bring units".into());
+            }
+            units.push(newcomer(ctx.definition(id), Arrives::Beside)?);
+        }
+        add_transformed(engine, &mut units, &kinds)?;
+        add_taken(engine, &mut units, &kinds)?;
+        add_clones(&mut units, &kinds)?;
+        add_those_left(engine, &mut units)?;
+        equip_those_left(engine, &mut units, &mut theirs)?;
+        // Also those that a death brings.
         for worn in &theirs {
             let known = Artifact {
                 atk: worn.gives.atk,
@@ -881,21 +896,6 @@ impl Position {
                 return Err("an artifact on the enemy General that does something else in our turn".into());
             }
         }
-
-        let ToCome { mut kinds, deck, bloodbound, built, their_hand } = cards_to_come(engine, state, &units)?;
-        add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
-        let spawns: Vec<u32> = artifacts.iter().filter_map(|worn| worn.gives.spawns).collect();
-        if let [id, ref more @ ..] = spawns[..] {
-            if !more.is_empty() {
-                return Err("two artifacts that bring units".into());
-            }
-            units.push(newcomer(ctx.definition(id), Arrives::Beside)?);
-        }
-        add_transformed(engine, &mut units, &kinds)?;
-        add_taken(engine, &mut units, &kinds)?;
-        add_clones(&mut units, &kinds)?;
-        add_those_left(engine, &mut units)?;
-        equip_those_left(engine, &mut units, &mut theirs)?;
         // Whatever else one makes as the turn ends isn't known.
         for unit in &mut units {
             unit.traits.later |= unit.traits.spreads.is_some_and(|id| !is_creep(ctx.definition(id)));
