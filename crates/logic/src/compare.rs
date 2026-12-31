@@ -99,6 +99,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                         difference(engine, &ours, &theirs, is_sure, &mut tally)
                     }
                     Err(_) if can_stop => None,
+                    Err(_) if gives_up(&first, &line, &passed) => None,
                     Err(why) => Some(why),
                 };
                 tally.reached += 1;
@@ -142,6 +143,15 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
         }
     }
     Ok(tally)
+}
+
+/// Whether the model stops following a line on the way, while one made later on can go on: see `Position::gives_up`.
+fn gives_up(position: &Position, line: &[Order], passed: &[Outcome]) -> bool {
+    position.gives_up
+        && (0..line.len()).any(|step| {
+            let known = after_line(position, &line[..step], &passed[..step]);
+            known.is_ok_and(|(all, _)| all.get(&line[step]).is_some_and(|outcomes| outcomes.contains(&Outcome::Unknown)))
+        })
 }
 
 /// Everything that the model allows after a line, and what it says comes of it. Where chance has played a part in the
@@ -212,6 +222,7 @@ pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: boo
             let why = match after_line(&first, line, &passed) {
                 Ok((ours, is_sure)) => difference(engine, &ours, &theirs, is_sure, &mut tally),
                 Err(_) if can_stop => None,
+                Err(_) if gives_up(&first, line, &passed) => None,
                 Err(why) => Some(why),
             };
             return Ok(why.map(|why| format!("in one model, after {line:?}\n  {why}")));

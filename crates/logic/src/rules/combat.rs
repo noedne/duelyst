@@ -557,6 +557,10 @@ impl Game<'_> {
                 answer += strikes[v].clone();
             }
             answer = m.named(answer);
+            if position.counts_hits() {
+                let hurts: Vec<Lit> = (0..units).map(|v| m.is_at_least(&strikes[v], 1)).collect();
+                c.answered = Some(sum(hurts));
+            }
             let attacks = step.attacks[position.general];
             if attacks != FALSE && (!position.worn.is_empty() || position.any_unit(|unit| unit.mine && unit.traits.avenges())) {
                 let hurts = (0..units).map(|v| m.is_at_least(&strikes[v], 1)).collect();

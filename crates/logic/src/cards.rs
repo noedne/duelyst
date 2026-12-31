@@ -335,6 +335,8 @@ pub struct Traits {
     pub spreads: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
     pub leaves_unit: Option<u32>,
+    /// The artifact that its General gets when it dies. Only followed for the enemy's: see `equip_those_left()`.
+    pub equips: Option<u32>,
     /// Spells of the other side can't be aimed at it.
     pub aloof: bool,
     /// No spell can be aimed at it.
@@ -483,6 +485,8 @@ pub enum Does {
     Rebase(Buff),
     /// Attack for each artifact that our General wears.
     BuffPerArtifact(i64),
+    /// So much for each time that anyone was hurt this turn, on either side.
+    BuffPerHit(Buff),
     /// Its attack becomes 0. What others give it still counts, and so does what it gets later. Only for minions: on a General it would
     /// depend on when an artifact came.
     Blind,
@@ -569,7 +573,11 @@ impl Does {
             self,
             Does::Damage(_) | Does::Heal(_) | Does::HealOurGeneral(_) | Does::Buff(_) | Does::Deadly | Does::Kill | Does::Stun | Does::Draw(_)
         );
-        hurts_or_helps || matches!(self, Does::Blast | Does::Frenzy | Does::Fly | Does::Provoke | Does::Silence | Does::Ready | Does::PutInHand(_))
+        hurts_or_helps
+            || matches!(
+                self,
+                Does::BuffPerHit(_) | Does::Blast | Does::Frenzy | Does::Fly | Does::Provoke | Does::Silence | Does::Ready | Does::PutInHand(_)
+            )
     }
     /// Said for each of them, without a rule for all others: whoever adds one has to decide.
     pub fn nature(&self) -> Nature {
@@ -586,7 +594,14 @@ impl Does {
             Does::SwapWithSource | Does::ToFrontOfGeneral | Does::ToBehindGeneral | Does::SourceGoes => Nature { moves: true, ..none },
             // Our General goes somewhere by itself, and nothing waits for that.
             Does::GeneralGoes => none,
-            Does::BuffPerArtifact(_) | Does::Blind | Does::Stun | Does::Double | Does::Harmless | Does::Silence | Does::Dispel(_) => none,
+            Does::BuffPerArtifact(_)
+            | Does::BuffPerHit(_)
+            | Does::Blind
+            | Does::Stun
+            | Does::Double
+            | Does::Harmless
+            | Does::Silence
+            | Does::Dispel(_) => none,
             Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
             Does::Transform(_) | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => none,
             Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Spread(_) => none,
@@ -1451,10 +1466,10 @@ impl Traits {
             T::ModifierDeathWatchSpawnEntity => self.moons = true,
             T::ModifierDyingWishSpawnEntityAnywhere
             | T::ModifierDyingWishSpawnEntityNearbyGeneral
-            | T::ModifierDyingWishEquipArtifact
             | T::ModifierDyingWishRespawnBehindGeneral
             | T::ModifierDyingWishDestoryArtifactToRespawnEntity
             | T::ModifierDyingWishApplyModifiers => self.baffle(Baffles { dies: true, ..Baffles::default() })?,
+            T::ModifierDyingWishEquipArtifact if self.equips.is_none() => self.equips = spec.summon,
             T::ModifierTakeDamageWatchRandomTeleport => {
                 self.jumps = true;
                 self.baffle(JUMPS)?;
@@ -1880,6 +1895,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 [Effect { when: None, does: Effects::Damage { amount } }] => Does::DamageAround((*amount).into()),
                 other => return Err(format!("{other:?} around a unit")),
             },
+            Effects::BuffPerDamage { atk, max_hp } if matches!(pick, Pick::Unit { generals: false, .. }) && group.is_none() => {
+                Does::BuffPerHit(Buff { atk: (*atk).into(), hp: (*max_hp).into() })
+            }
             Effects::BuffPerArtifact { atk } if of_our_general => Does::BuffPerArtifact((*atk).into()),
             Effects::HealthBecomesAttack {} if is_unit => Does::HealthBecomesAttack,
             Effects::SwapStats {} if is_unit => Does::SwapStats,

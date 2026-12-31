@@ -4037,3 +4037,79 @@ fn absorbed_damage_after_red_synja_is_gone_is_the_same() {
     let puzzle = small2((8, 4, 20), &[ONYX_BEAR_SEAL], &[(RED_SYNJA, 2, 5, 0), (PLAIN, 1, 7, 4)]);
     same_until_unknown(&with_theirs(puzzle, ARCLYTE_REGALIA), SECOND);
 }
+/// Blood Rage counts whoever was hurt this turn on either side, whatever by: blows and answers with Blast and Frenzy, spells, a
+/// new minion that was cheaper, and what a death brings. Twice in hand, so that each is compared after more of it.
+#[test]
+fn blood_rage_counts_all_damage() {
+    const BLOOD_RAGE: u32 = 20531;
+    const TEMPEST: u32 = 20405;
+    const DIRETIDE_FRENZY: u32 = 20477;
+    const KUJATA: u32 = 467;
+    const ELUCIDATOR: u32 = 465;
+    const SCARAB: u32 = 266; // Blast
+    const PORTAL_GUARDIAN: u32 = 278; // Frenzy
+    const BLOOD_SIREN: u32 = 370;
+    const WAR_TALON: u32 = 11282;
+    const TUSK_BOAR: u32 = 175;
+    const ENVY: u32 = 11234; // ranged
+    let twice = [BLOOD_RAGE, BLOOD_RAGE];
+    let with = |card: u32| [BLOOD_RAGE, BLOOD_RAGE, card];
+    all_the_same(vec![
+        (small2((4, 3, 20), &twice, &[(TUSK_BOAR, 1, 3, 2), (PORTAL_GUARDIAN, 1, 3, 3), (TUSK_BOAR, 2, 4, 2)]), SECOND),
+        (small2((5, 2, 20), &twice, &[(SCARAB, 1, 2, 2), (TUSK_BOAR, 2, 3, 2), (PORTAL_GUARDIAN, 2, 4, 2)]), SECOND),
+        // Two that Blast hits strike back.
+        (small2((8, 4, 20), &twice, &[(SCARAB, 1, 2, 2), (ENVY, 2, 3, 2), (ENVY, 2, 4, 2)]), SECOND),
+        (small2((8, 4, 20), &with(TEMPEST), &[(BLOOD_SIREN, 1, 2, 2), (BLOOD_SIREN, 2, 3, 2), (SCARAB, 2, 3, 3)]), SECOND),
+        (small2((8, 4, 20), &with(ELUCIDATOR), &[(KUJATA, 1, 2, 2), (KUJATA, 1, 1, 3), (TUSK_BOAR, 2, 3, 2)]), SECOND),
+        (small2((8, 4, 20), &with(DIRETIDE_FRENZY), &[(TUSK_BOAR, 1, 3, 2), (TUSK_BOAR, 2, 4, 2), (KUJATA, 2, 4, 3)]), SECOND),
+    ]);
+    // Trample hurts the General in the same blow.
+    assert!(is_untried(&small2((8, 4, 20), &twice, &[(WAR_TALON, 1, 3, 2)]), SECOND));
+}
+/// Each of two copies has what the other has: a cheaper next minion, another artifact card, and what the enemy's grow by.
+#[test]
+fn copies_of_ours_near_enemies_that_grow_are_the_same() {
+    const FRACTAL_REPLICATION: u32 = 20474;
+    const KUJATA: u32 = 467;
+    const MANAFORGER: u32 = 11177;
+    const ELUCIDATOR: u32 = 465;
+    const SIPHON_ENERGY: u32 = 20440;
+    const PORTAL_GUARDIAN: u32 = 278;
+    all_the_same(vec![
+        (small2((8, 4, 20), &[FRACTAL_REPLICATION, ELUCIDATOR], &[(KUJATA, 1, 2, 2), (PORTAL_GUARDIAN, 2, 3, 2)]), SECOND),
+        (small2((8, 4, 20), &[FRACTAL_REPLICATION, SIPHON_ENERGY, SIPHON_ENERGY], &[(MANAFORGER, 1, 2, 2), (PORTAL_GUARDIAN, 2, 3, 2)]), SECOND),
+    ]);
+}
+/// The enemy General gets an artifact when a Wind Shrike of theirs dies, whole even if the same blow hurts the General, and
+/// strikes back harder from then on. Not if the Shrike is silenced.
+#[test]
+fn an_artifact_that_a_death_brings_is_the_same() {
+    const WIND_SHRIKE: u32 = 265;
+    const INNER_FOCUS: u32 = 20553;
+    const PORTAL_GUARDIAN: u32 = 278; // Frenzy
+    const CHROMATIC_COLD: u32 = 20494; // silences
+    const TUSK_BOAR: u32 = 175;
+    all_the_same(vec![
+        (small2((4, 2, 20), &[INNER_FOCUS], &[(PORTAL_GUARDIAN, 1, 3, 2), (WIND_SHRIKE, 2, 4, 3), (WIND_SHRIKE, 2, 4, 1)]), SECOND),
+        (small2((3, 2, 20), &[CHROMATIC_COLD, TUSK_BOAR], &[(TUSK_BOAR, 1, 2, 3), (WIND_SHRIKE, 2, 3, 3)]), SECOND),
+    ]);
+    // Of ours the model doesn't follow it.
+    same_until_unknown(&small2((8, 4, 20), &[], &[(WIND_SHRIKE, 1, 2, 3), (TUSK_BOAR, 2, 3, 2)]), SECOND);
+}
+/// The solver finds a win by itself in a minute on a fast machine, too long for GitHub's. So only the line that is known, in which
+/// Wind Shrikes die and bring artifacts.
+#[test]
+fn the_known_win_of_medium_magmar_one_is_a_win() {
+    if is_missing() {
+        return;
+    }
+    let puzzle = known("duelyst2/puzzles.json", "MediumMagmarChallenge1");
+    let (engine, start) = set_up(&puzzle, SECOND);
+    let position = Position::read(&engine, &start).unwrap();
+    let line = orders_of(&engine, &start, &puzzle.solution).unwrap();
+    let mut game = Game::new(&position, line.len(), Luck::None, true);
+    line.iter().enumerate().for_each(|(step, order)| game.must_do(step, order));
+    game.must_win();
+    let settings = Settings { seconds: 100.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
+    assert_eq!(solve(&game.model.bytes(), settings).unwrap().status, Status::Solved);
+}

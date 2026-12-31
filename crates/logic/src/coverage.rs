@@ -66,12 +66,16 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
                         _ => {}
                     }
                 }
+                if stringify!($name) == "equips" {
+                    let Position { units, theirs, .. } = &mut other;
+                    theirs.iter_mut().filter(|worn| worn.left_by.is_some_and(|u| units[u].traits.equips.is_none())).for_each(|worn| worn.left_by = None);
+                }
                 all.insert(stringify!($name).into(), other);
             }
         )*};
     }
     traits!(company tends spite jealous stings by_wounds by_hits rages still slow aims hides pierces drains provoke ranged frenzy blast flying bonded unafraid immune trample joined backstab double_to_minions zeal by_attacking
-        by_deaths growth by_summons by_spells by_their_spells leeches hushes lures thrift discount infiltrates infiltrates_twice returns mourns forges forges_times tutors rush celerity deadly scholar curse wills sirens laments burns teleports rallies moons baffles emboldens doubles harmless leaves leaves_unit by_heals blessed aloof closed warded cheapens spurs parts wall chills stunned);
+        by_deaths growth by_summons by_spells by_their_spells leeches hushes lures thrift discount infiltrates infiltrates_twice returns mourns forges forges_times tutors rush celerity deadly scholar curse wills sirens laments burns teleports rallies moons baffles emboldens doubles harmless leaves leaves_unit equips by_heals blessed aloof closed warded cheapens spurs parts wall chills stunned);
     macro_rules! artifacts {
         ($($name:ident)*) => {$(
             if position.worn.iter().chain(&position.theirs).any(|worn| is_its(worn) && worn.gives.$name != Artifact::default().$name) {

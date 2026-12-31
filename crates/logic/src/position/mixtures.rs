@@ -398,6 +398,14 @@ impl Mixtures<'_> {
         {
             return refuse("damage by striking back, with something else that comes of it");
         }
+        if self.counts_hits() {
+            let twice = |t: &Traits| t.spills() || t.joined || t.burns > 0 || t.leeches > 0 || t.spite > 0 || t.stabs > 0 || t.hurls > 0;
+            let absorbs = self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.absorbs > 0);
+            let turns = self.has(|does| matches!(does, Does::Rotate(_)));
+            if self.several_hits || self.all(twice) || absorbs || turns || self.can_be_immune() {
+                return refuse("something for each time that anyone is hurt, with one that can be hurt twice at once");
+            }
+        }
         // Each would hurt our General by itself.
         if self.theirs(|t| t.pierces > 0) && self.blast {
             return refuse("damage by striking back for each that it hits, with Blast");
@@ -524,20 +532,19 @@ impl Mixtures<'_> {
         {
             return refuse("a copy of a silenced unit with a way to attack or move");
         }
-        if self.copies
-            && (self.exchange
-                || self.all(|t| {
-                    t.mourns > 0
-                        || t.double_to_minions
-                        || t.joined
-                        || t.spills()
-                        || t.drains
-                        || t.still
-                        || t.forges
-                        || t.backstab > 0
-                        || t.zeal > 0
-                        || t.by_summons != Buff::default()
-                }))
+        if self.copies && self.exchange
+            || self.copied(|t| {
+                t.mourns > 0
+                    || t.double_to_minions
+                    || t.joined
+                    || t.spills()
+                    || t.drains
+                    || t.still
+                    || t.backstab > 0
+                    || t.zeal > 0
+                    || t.by_summons != Buff::default()
+            })
+            || self.copies_theirs && self.all(|t| t.forges)
         {
             return refuse("a copy of a unit with an ability that hasn't been tried on our side");
         }
@@ -581,9 +588,9 @@ impl Mixtures<'_> {
         if transforms && self.copies {
             return refuse("a unit that is transformed, with something that hasn't been tried");
         }
-        let does_more = |t: &Traits| t.celerity || t.forges_times > 0;
+        let forges = self.copies_theirs && self.all(|t| t.forges_times > 0);
         let celerity = |t: &Traits| t.celerity;
-        if (self.exchange || self.copies) && self.can_draw_by_blows() || self.copies && self.all(does_more) || self.changes(celerity) {
+        if (self.exchange || self.copies) && self.can_draw_by_blows() || self.copied(celerity) || forges || self.changes(celerity) {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
         Ok(())
@@ -934,8 +941,17 @@ impl Mixtures<'_> {
 
     /// Artifacts, on either General.
     fn artifacts(&self) -> Known<()> {
+        const MOST_WORN: usize = 3; // the next takes the place of the oldest
         if self.theirs.len() > 1 && self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::RemoveArtifact) || copies.rule.raids) {
             return refuse("one of several artifacts, by chance which");
+        }
+        if self.theirs.iter().any(|worn| worn.left_by.is_some()) {
+            let strips = self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::RemoveArtifact) || copies.rule.raids);
+            let at_death = |t: &Traits| t.mourns > 0 || t.sirens > 0 || t.laments > 0;
+            let waits = self.any_unit(|unit| !unit.mine && unit.traits.waits.artifacts);
+            if strips || waits || self.exchange || self.takes || self.all(at_death) || self.theirs.len() > MOST_WORN {
+                return refuse("an artifact that a death brings, with something that hasn't been tried");
+            }
         }
         if self.counted && (self.several_hits || self.curses > 0 || self.mine(|t| t.mourns > 0 || t.laments > 0 || t.burns > 0 || t.joined)) {
             return refuse("an artifact on the enemy General that can take several hits at once");
@@ -955,7 +971,6 @@ impl Mixtures<'_> {
                 return refuse("damage that is absorbed, with something that hasn't been tried");
             }
         }
-        const MOST_WORN: usize = 3; // the next takes the place of the oldest
         if self.worn.len() > MOST_WORN {
             return refuse("too many artifacts");
         }

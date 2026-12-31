@@ -133,6 +133,8 @@ pub struct Worn {
     pub durability: i64,
     /// The kind of card that brings it.
     pub kind: Option<usize>,
+    /// The enemy whose death brings it.
+    pub left_by: Option<usize>,
     /// Whether it has absorbed damage in this turn.
     pub used: bool,
     /// The card that it is. Only for the engine's own artifacts is there none.
@@ -165,6 +167,8 @@ pub struct Position {
     pub worn: Vec<Worn>,
     /// The artifacts of the enemy General.
     pub theirs: Vec<Worn>,
+    /// It stops following a line at some deaths that it can follow with less on the board.
+    pub gives_up: bool,
     /// The kind that is our Bloodbound Spell, if it is ready.
     pub bloodbound: Option<usize>,
     /// Of an artifact that has just been played.
@@ -182,6 +186,8 @@ pub struct Position {
     pub growth: Buff,
     /// The spell that was cast last, whoever did it.
     pub last_spell: Option<u32>,
+    /// How often anyone was hurt this turn.
+    pub hits: i64,
     /// Whether a card could be replaced. The model leaves that out, so then it can't say that there is no win.
     pub could_replace: bool,
 }
@@ -373,7 +379,7 @@ fn worn_by(state: &GameState, player: Player) -> Known<Vec<Worn>> {
     let general = state.general(player);
     let each = worn_artifacts(state, general).into_iter().map(|(card, parts)| {
         let id = card.map(|card| state.card(card).id);
-        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None, used: false, id };
+        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None, left_by: None, used: false, id };
         for (place, m) in general.modifiers.iter().filter(|m| parts.contains(&m.index)).enumerate() {
             one.durability = one.durability.min(m.durability.expect("durability").into());
             learn_artifact(&mut one.gives, m, place == 0)?;
@@ -631,7 +637,14 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
             if copies.most > 1 {
                 return Err(format!("{}: more than one", rule.name));
             }
-            artifacts.extend((0..copies.most).map(|_| Worn { gives, durability: 0, kind: Some(kind), used: false, id: Some(rule.id) }));
+            artifacts.extend((0..copies.most).map(|_| Worn {
+                gives,
+                durability: 0,
+                kind: Some(kind),
+                left_by: None,
+                used: false,
+                id: Some(rule.id),
+            }));
         }
         if rule.is_unit {
             for copy in 0..copies.most as usize {
@@ -770,10 +783,42 @@ fn add_clones(units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
         for nth in 0..2 {
             let ready = units[unit].traits.rush;
             let arrives = Arrives::CloneOf { kind, unit, nth };
-            units.push(Unit { arrives, at: None, hears_first: true, new: true, hp: 0, moved: !ready, attacked: !ready, ..units[unit].clone() });
+            let fresh = units[unit].traits.forges_times;
+            units.push(Unit {
+                arrives,
+                at: None,
+                fresh,
+                hears_first: true,
+                new: true,
+                hp: 0,
+                moved: !ready,
+                attacked: !ready,
+                ..units[unit].clone()
+            });
         }
     }
     Ok(())
+}
+
+/// The artifacts that the enemy General gets when a minion dies. Of ours the model doesn't follow it.
+fn equip_those_left(engine: &Engine, units: &mut [Unit], theirs: &mut Vec<Worn>) -> Known<()> {
+    for (u, unit) in units.iter_mut().enumerate() {
+        let Some(id) = unit.traits.equips else { continue };
+        if unit.mine {
+            stop_at_its_death(unit);
+            continue;
+        }
+        let mut gives = Artifact::default();
+        for (place, spec) in engine.context.definition(id).gives.iter().enumerate() {
+            learn_artifact(&mut gives, spec, place == 0)?;
+        }
+        theirs.push(Worn { gives, durability: 0, kind: None, left_by: Some(u), used: false, id: Some(id) });
+    }
+    Ok(())
+}
+fn stop_at_its_death(unit: &mut Unit) {
+    unit.traits.equips = None;
+    unit.traits.baffles.dies = true;
 }
 
 /// How it starts when known rules are refused together, and not a card by itself.
@@ -815,7 +860,7 @@ impl Position {
         }
 
         let mut artifacts = worn_by(state, me)?;
-        let theirs = worn_by(state, 1 - me)?;
+        let mut theirs = worn_by(state, 1 - me)?;
         for worn in &theirs {
             let known = Artifact {
                 atk: worn.gives.atk,
@@ -850,6 +895,7 @@ impl Position {
         add_taken(engine, &mut units, &kinds)?;
         add_clones(&mut units, &kinds)?;
         add_those_left(engine, &mut units)?;
+        equip_those_left(engine, &mut units, &mut theirs)?;
         // Whatever else one makes as the turn ends isn't known.
         for unit in &mut units {
             unit.traits.later |= unit.traits.spreads.is_some_and(|id| !is_creep(ctx.definition(id)));
@@ -876,6 +922,9 @@ impl Position {
         if mana > most_mana {
             return Err("more mana than there can be".into());
         }
+        // After a choice that was taken back it isn't known.
+        let hits = state.damage_this_turn.iter().map(|record| record.total.map(|total| i64::from(total > 0)));
+        let hits = hits.sum::<Option<i64>>();
         let mut position = Position {
             units,
             general,
@@ -892,6 +941,7 @@ impl Position {
             curse: Curse::default(),
             worn: artifacts,
             theirs,
+            gives_up: false,
             bloodbound,
             parts: parts_of(state, 1 - me),
             our_parts: parts_of(state, me),
@@ -900,9 +950,13 @@ impl Position {
             full_durability: rules.artifact_durability.into(),
             could_replace,
             growth: Buff::default(),
+            hits: hits.unwrap_or(0),
             last_spell: state.spells_cast.last().map(|&spell| state.card(spell).id),
             thrift_reaches: state.general(me).modifiers.iter().any(|m| m.active && thrift_of(m) == Some(true)),
         };
+        if hits.is_none() && position.counts_hits() {
+            return Err("damage before a choice that was taken back".into());
+        }
         let curses = |does: &Does| if let Does::Curse(curse) = does { Some(*curse) } else { None };
         let printed = position.units.iter().map(|unit| unit.traits.curse).find(|curse| curse.damage > 0);
         let given = position.does().find_map(|(_, does)| curses(does));
@@ -930,7 +984,17 @@ impl Position {
             && !position.any_unit(|unit| watches(&unit.traits))
             && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
         position.set_limits();
-        position.check_mixtures()?;
+        if let Err(why) = position.check_mixtures() {
+            if position.theirs.iter().all(|worn| worn.left_by.is_none()) {
+                return Err(why);
+            }
+            // Then the model stops at these deaths.
+            position.gives_up = true;
+            position.theirs.retain(|worn| worn.left_by.is_none());
+            position.units.iter_mut().filter(|unit| unit.traits.equips.is_some()).for_each(stop_at_its_death);
+            position.set_limits();
+            position.check_mixtures()?;
+        }
         if position.units.iter().any(|unit| unit.traits.parts > 0) && state.hand_of(1 - me).len() >= ctx.rules.hand_size {
             return Err("parts of MECHAZ0R, with a full hand".into());
         }
@@ -1000,6 +1064,30 @@ impl Position {
     pub fn can_flash(&self) -> bool {
         self.units[self.general].traits.flash || self.has(|does| *does == Does::Flash)
     }
+    /// Whether it matters how often anyone was hurt.
+    pub fn counts_hits(&self) -> bool {
+        self.has(|does| matches!(does, Does::BuffPerHit(_)))
+    }
+    /// How often that can be in one step, at most.
+    pub fn most_hits_at_once(&self) -> i64 {
+        let units = self.units.len() as i64;
+        let at_death = |t: &Traits| t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.curse.damage > 0;
+        let by_deaths = if self.any_unit(|unit| at_death(&unit.traits)) || self.has(|does| matches!(does, Does::Curse(_))) { 2 * units } else { 0 };
+        // A unit has 8 neighbours at most, and each that is hurt can strike back.
+        let blows = if self.has(|does| matches!(does, Does::Blast | Does::Frenzy)) || self.any_unit(|unit| unit.traits.blast || unit.traits.frenzy) {
+            16
+        } else {
+            2
+        };
+        let blows = if self.worn.iter().any(|worn| worn.gives.blast) { 16 } else { blows };
+        let by_cards = self.kinds.iter().any(|copies| copies.rule.gambit.is_some() || copies.rule.stages.iter().any(|stage| stage.group.is_some()));
+        let stung = self.units.iter().filter(|unit| unit.traits.stings > 0).count() as i64 * 2;
+        blows.max(if by_cards || self.has(|does| matches!(does, Does::DamageAround(_))) { units } else { 2 })
+            + by_deaths
+            + stung
+            + self.cheapening()
+            + 1
+    }
     /// How much less our next minion can cost, if all that says so comes together. `can_flash()` and `cheapening()` aren't in it.
     pub fn most_discount(&self) -> i64 {
         let of = |(copies, does): (&Copies, &Does)| if let Does::Discount(less) = does { copies.most * less } else { 0 };
@@ -1055,6 +1143,13 @@ impl Position {
             if let Some(Gambit::Buff { buff, .. }) = copies.rule.gambit {
                 given.atk += copies.most * buff.atk.max(0);
                 given.hp += copies.most * buff.hp.max(0);
+            }
+        }
+        let hits = self.hits + self.most_steps() as i64 * self.most_hits_at_once();
+        for (copies, does) in self.does() {
+            if let Does::BuffPerHit(buff) = does {
+                given.atk += copies.most * buff.atk * hits;
+                given.hp += copies.most * buff.hp * hits;
             }
         }
         for (copies, does) in self.does() {
