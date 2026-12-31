@@ -167,6 +167,8 @@ fn turned(centre: Tile, of: Tile) -> Tile {
 struct Changes {
     damage: Vec<Sum>,
     healing: Vec<Sum>,
+    /// Health that a new minion gets by its own Opening Gambit.
+    fed: Vec<Sum>,
     /// For our General, after the damage of the step.
     mending: Sum,
     atk: Vec<Sum>,
@@ -403,6 +405,7 @@ impl<'a> Game<'a> {
         let mut c = Changes {
             damage: nothing(),
             healing: nothing(),
+            fed: nothing(),
             mending: Sum::default(),
             atk: nothing(),
             hp: nothing(),
@@ -609,7 +612,7 @@ impl<'a> Game<'a> {
     /// Who still acts on a minion of this kind once it is there. Whoever its Opening Gambit kills doesn't, but whoever its follow-up
     /// kills does.
     fn still_acts(&self, kind: usize, live: &[Lit]) -> Vec<Lit> {
-        let kills = matches!(self.position.kinds[kind].rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_)));
+        let kills = matches!(self.position.kinds[kind].rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_) | Gambit::Sacrifice(_)));
         if kills { live.to_vec() } else { vec![TRUE; live.len()] }
     }
 

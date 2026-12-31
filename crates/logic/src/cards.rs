@@ -412,6 +412,8 @@ pub enum Gambit {
         buff: Buff,
         near: bool,
     },
+    /// Our other minions next to it are destroyed, and for each of them it gets this.
+    Sacrifice(Buff),
     /// Each minion that comes to our side after it gets `BLESSING` and Provoke, until the turn ends.
     Bless,
 }
@@ -746,7 +748,7 @@ impl Rule {
     /// Whether it makes a difference which units are near something, or on which half of the board.
     pub fn looks_around(&self) -> bool {
         let gambit = match self.gambit {
-            Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_) | Gambit::DispelNearby) => true,
+            Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_) | Gambit::DispelNearby | Gambit::Sacrifice(_)) => true,
             Some(Gambit::Buff { near, .. }) => near,
             Some(Gambit::Provoke) => true,
             _ => false,
@@ -782,7 +784,10 @@ impl Rule {
                 .iter()
                 .any(|does| *does == Does::Exchange || does.can_kill() && (stage.group.is_some() || matches!(does, Does::DamageAround(_))))
         };
-        self.holds_back() && (matches!(self.gambit, Some(Gambit::DamageNearby(_))) || self.stages.iter().any(several))
+        self.holds_back() && (matches!(self.gambit, Some(Gambit::DamageNearby(_) | Gambit::Sacrifice(_))) || self.stages.iter().any(several))
+    }
+    pub fn sacrifices(&self) -> bool {
+        matches!(self.gambit, Some(Gambit::Sacrifice(_)))
     }
     /// Whether it destroys two units, one after the other.
     pub fn kills_twice(&self) -> bool {
@@ -1634,6 +1639,7 @@ impl Traits {
             | T::ModifierOpeningGambitDamageBothGenerals
             | T::ModifierOpeningGambitHealMyGeneral
             | T::ModifierOpeningGambitDispel
+            | T::ModifierOpeningGambitSacrificeNearbyBuffSelf
             | T::ModifierOpeningGambitApplyModifiers
             | T::ModifierOpeningGambitApplyPlayerModifiers
             | T::ModifierOpeningGambitRefreshArtifacts
@@ -2005,6 +2011,7 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
                 T::ModifierAdjustManaCostByMinionsOnBoard => return Err("a cost that depends on who is there".into()),
                 T::ModifierOpeningGambitDamageNearby => Gambit::DamageNearby(spec.amt().into()),
                 T::ModifierOpeningGambitDispel => Gambit::DispelNearby,
+                T::ModifierOpeningGambitSacrificeNearbyBuffSelf => Gambit::Sacrifice(buffs_given(spec)?),
                 T::ModifierOpeningGambitRefreshArtifacts => Gambit::RefreshArtifacts,
                 T::ModifierOpeningGambitRemoveRandomArtifact => Gambit::RemoveArtifact,
                 T::ModifierOpeningGambitRetrieveMostRecentSpell => Gambit::RetrieveSpell,

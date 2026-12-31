@@ -74,6 +74,27 @@ impl Game<'_> {
                 c.hp[u] += Sum::from(is) * buff.hp;
             }
         }
+        if let Some(Gambit::Sacrifice(buff)) = rule.gambit {
+            let mut victims = Vec::new();
+            for u in (0..self.count()).filter(|&u| !position.units[u].general) {
+                let near = self.near_spot(s, step, play, u);
+                let dies = self.model.and([near, seen.own[u]]);
+                c.killed[u].push(dies);
+                victims.push((u, dies));
+            }
+            let count = self.model.named(sum(victims.iter().map(|&(_, dies)| dies)));
+            for &new in &copies.units {
+                let fed = self.model.when(c.arrives[new], &count);
+                c.atk[new] += fed.clone() * buff.atk;
+                c.hp[new] += fed.clone() * buff.hp;
+                c.fed[new] += fed * buff.hp;
+            }
+            // One that watches for deaths still hears of those before it, which depends on the tiles.
+            for &(u, dies) in victims.iter().filter(|&&(u, _)| position.units[u].traits.mourns > 0) {
+                let others = self.model.or(victims.iter().filter(|victim| victim.0 != u).map(|victim| victim.1));
+                c.risks.push(self.model.and([dies, others, !s.silenced[u]]));
+            }
+        }
         if rule.gambit == Some(Gambit::Provoke) {
             for u in (0..self.count()).filter(|&u| !position.units[u].general) {
                 let near = self.near_spot(s, step, play, u);

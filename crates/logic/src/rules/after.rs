@@ -817,7 +817,9 @@ impl Game<'_> {
                 let arriving = match unit.arrives {
                     Arrives::CopyOf { unit: like, .. } | Arrives::CloneOf { unit: like, .. } => s.hp[like].clone(),
                     Arrives::Played { kind, .. } => {
-                        Sum::from(unit.base.hp) - tolls[kind].clone() - Sum::from(s.flash) * FLASH + s.blessed.clone() * BLESSING.hp
+                        Sum::from(unit.base.hp) - tolls[kind].clone() - Sum::from(s.flash) * FLASH
+                            + s.blessed.clone() * BLESSING.hp
+                            + c.fed[u].clone()
                     }
                     Arrives::Summoned { .. } => Sum::from(unit.base.hp) + s.blessed.clone() * BLESSING.hp,
                     _ => unit.base.hp.into(),

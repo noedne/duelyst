@@ -293,11 +293,16 @@ impl Mixtures<'_> {
         // They kill tile by tile and hold those deaths back, which is only known for one on each side.
         let several = self.kinds.iter().any(|copies| copies.rule.holds_several_back());
         let grows_by_deaths = self.can_grow_by_deaths();
+        // Of ours that watch for deaths and die themselves the model says that it doesn't know.
+        let others = self.kinds.iter().any(|copies| copies.rule.holds_several_back() && !copies.rule.sacrifices());
+        let mourns = |t: &Traits| t.mourns > 0;
         if several
-            && (self.all(|t| t.mourns > 0 || t.laments > 0)
+            && (self.all(|t| t.laments > 0)
+                || (others || self.exchange || self.copies) && self.all(mourns)
+                || self.theirs(mourns)
                 || self.both_sirens
                 || self.curses > 0
-                || grows_by_deaths && self.all(|t| t.leaves_unit.is_some()))
+                || (grows_by_deaths || self.all(mourns)) && self.all(|t| t.leaves_unit.is_some()))
         {
             return refuse("a minion that can kill several as it arrives, with something else that comes of a death");
         }
@@ -340,7 +345,9 @@ impl Mixtures<'_> {
         // Whoever is taken is an enemy as it dies.
         let hurts_ours = |does: &Does| does.can_kill() && !matches!(does, Does::Take(_));
         let hurts = |rule: &Rule| {
-            rule.is_unit && (matches!(rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_))) || rule.does().any(hurts_ours))
+            rule.is_unit
+                && (matches!(rule.gambit, Some(Gambit::DamageNearby(_) | Gambit::DamageInFront(_) | Gambit::Sacrifice(_)))
+                    || rule.does().any(hurts_ours))
         };
         if can_be_ours && self.kinds.iter().any(|copies| hurts(&copies.rule)) {
             return refuse("a curse on our own unit, with a minion that hurts as it arrives");
@@ -824,6 +831,7 @@ impl Mixtures<'_> {
                     || t.teleports
                     || t.returns.is_some()
                     || swaps
+                    || matches!(unit.arrives, Arrives::Played { kind, .. } if self.kinds[kind].rule.sacrifices())
             };
             // Whether it has the time to take a mana tile depends on what else happens before it dies. Only one of the two ways leaves it that
             // for sure, and an Opening Gambit if that finds something to do. For a spell that comes back this is known.
