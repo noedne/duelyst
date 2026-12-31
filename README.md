@@ -67,8 +67,8 @@ Needs Node 22.18+, git and bash. TypeScript runs directly; there is no build ste
 Tests and comparisons use every core. `CLAUDE.md` describes how to work on the engine.
 
 GitHub Actions runs `npm test` and `npm run test:rust` on every push. Each night it plays 1,500 themed games with seeds
-taken from the date, and opens an issue for a difference, one per theme, or for a crash. It also compares the logic solver's
-rules with the engine on random positions, in the same way. Each week it
+taken from the date, and opens an issue for a difference, one per theme, or for a crash. Every six
+hours it compares the logic solver's rules with the engine on random positions, in the same way. Each week it
 plants every bug in `scripts/mutations`, shared out among eight machines, and keeps one issue listing those
 that nothing noticed. It also makes up 300 more, different each week, and lists the ones nothing noticed in the run's summary.
 

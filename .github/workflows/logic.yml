@@ -1,0 +1,117 @@
+# Compares the logic solver's rules with the Rust engine, every six hours, for an hour on each of twelve machines: on random
+# positions, eight with Duelyst II's cards and two with the original's. The other two look whether whole lines and known wins
+# fit in its model. The seeds come from the number of the run, as GitHub can start one hours late.
+# A difference opens an issue, unless one is already open for the same cards. So does a crash.
+name: Logic solver
+on:
+  schedule:
+    - cron: '41 1,7,13,19 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: logic # never two at once, which would leave no machines for the tests
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Most of Duelyst II's cards are known, and each new one can go wrong with any two others.
+        include:
+          - { what: random, cards: duelyst2, part: 1 }
+          - { what: random, cards: duelyst2, part: 2 }
+          - { what: random, cards: duelyst2, part: 3 }
+          - { what: random, cards: duelyst2, part: 4 }
+          - { what: random, cards: duelyst2, part: 5 }
+          - { what: random, cards: duelyst2, part: 6 }
+          - { what: random, cards: duelyst2, part: 7 }
+          - { what: random, cards: duelyst2, part: 8 }
+          - { what: random, cards: cards, part: 9 }
+          - { what: random, cards: cards, part: 10 }
+          - { what: lines, cards: duelyst2, part: 11 }
+          - { what: lines, cards: cards, part: 12 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: ./.github/actions/ortools
+      - run: node scripts/export-cards.ts && node scripts/export-cards.ts --duelyst2
+      - run: cargo build --release -p duelyst-logic
+      - name: Compare
+        id: compare
+        timeout-minutes: 75 # less than the job's, so that taking too long is reported too
+        shell: bash # stops at a failure anywhere in a pipe, unlike the default
+        run: |
+          seed=$(( 2000000 + GITHUB_RUN_NUMBER * 100 + ${{ matrix.part }} )) # each has room for a million positions
+          command="target/release/logic ${{ matrix.what }} out/${{ matrix.cards }}.json --seconds=3600 --threads=$(nproc) --seed=$seed"
+          echo "command=$command" >> "$GITHUB_OUTPUT"
+          $command 2>&1 | tee out/logic.log
+      - name: Describe what happened
+        id: describe
+        if: failure() && steps.compare.outcome == 'failure'
+        env:
+          COMMAND: ${{ steps.compare.outputs.command }}
+          PART: out/logic-${{ matrix.part }}.md
+        run: |
+          {
+            echo '```'
+            echo "$COMMAND"
+            echo '```'
+            echo
+            echo '```'
+            # Positions whole, so that they can be used, and the start of what differs. An issue has room for 65,536 characters, for up to eight parts.
+            awk '/^refused: /{next} /^[{]"name"/{print; next} {print substr($0, 1, 1000)}' out/logic.log | head -c 7000
+            echo
+            echo '```'
+            echo
+          } > "$PART"
+      - uses: actions/upload-artifact@v7
+        if: failure() && steps.describe.outcome == 'success'
+        with:
+          name: logic-${{ matrix.what }}-${{ matrix.cards }}-${{ matrix.part }}
+          path: out/logic-${{ matrix.part }}.md
+  # One issue for all parts: they end at the same time, so each would find that there is none yet.
+  report:
+    needs: logic
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cards: [cards, duelyst2]
+        what: [random, lines]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: logic-${{ matrix.what }}-${{ matrix.cards }}-*
+          path: parts
+          merge-multiple: true
+      - name: Put the parts together
+        id: issue
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CARDS: out/${{ matrix.cards }}.json
+        run: |
+          ls parts/*.md 2>/dev/null || exit 0 # nothing went wrong with these
+          mkdir -p out
+          {
+            echo "The logic solver's rules differ from the engine, or it has no room for a line that is possible, or the comparison crashed, in [this run]($RUN_URL). Until this is fixed, don't trust its proofs that there is no win."
+            echo
+            echo "Below each position is what is wrong. If that is a difference on a line, save the position as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. Each command gives the same positions again, in the same order. A slower machine needs more seconds to get as far:"
+            echo
+            cat parts/*.md
+          } > out/issue.md
+          echo "found=true" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/issue
+        if: steps.issue.outputs.found == 'true'
+        with:
+          title: "The logic solver differs from the engine: ${{ matrix.what }}, ${{ matrix.cards }}"
+          body-file: out/issue.md
+          label: logic
+          label-description: The logic solver's rules differ from the engine
