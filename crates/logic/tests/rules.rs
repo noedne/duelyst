@@ -3600,3 +3600,31 @@ fn a_minion_that_comes_back_can_hurt_a_general() {
         assert!(knows_end(&[CONSUMING_REBIRTH], PLAIN, player));
     }
 }
+
+/// Twin Strike hits two enemy minions, by chance which. Only with exactly two of them nothing is left to chance.
+#[test]
+fn two_enemies_by_chance_are_the_same() {
+    const TWIN_STRIKE: u32 = 20082;
+    const DERVISH: u32 = 225; // without abilities
+    const CHAOS_ELEMENTAL: u32 = 10962; // it goes anywhere when it is hurt
+    let with = |enemies: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small((8, 4, 2), &[TWIN_STRIKE], &[&[(DERVISH, 1, 2, 2)][..], enemies].concat());
+        puzzle.position.board.iter_mut().for_each(|unit| unit.health = Some(2));
+        puzzle
+    };
+    let three = [(DERVISH, 2, 3, 2), (DERVISH, 2, 3, 3), (DERVISH, 2, 3, 1)];
+    let puzzles = (0..=3).map(|count| (with(&three[..count]), FIRST)).collect();
+    all_the_same(puzzles);
+    same_as_the_engine(&with(&[(CHAOS_ELEMENTAL, 2, 3, 2), three[1], three[2]]), FIRST);
+    // The two in front of their General have to die for a blow to reach it.
+    let blocked = |more: &[(u32, u8, i32, i32)]| {
+        const PROVOKES: u32 = 11;
+        let mut puzzle = small((7, 2, 2), &[TWIN_STRIKE], &[&[(DERVISH, 1, 6, 2), (PROVOKES, 2, 6, 3), (PROVOKES, 2, 6, 1)][..], more].concat());
+        puzzle.position.board.iter_mut().for_each(|unit| unit.health = Some(2));
+        puzzle
+    };
+    assert_eq!(answer(&blocked(&[]), FIRST, 0, Luck::None), (Status::Solved, true));
+    let chancy = blocked(&[(DERVISH, 2, 8, 0)]);
+    assert_eq!(answer(&chancy, FIRST, 0, Luck::None).0, Status::Impossible);
+    assert_eq!(answer(&chancy, FIRST, 0, Luck::Chosen), (Status::Solved, false));
+}

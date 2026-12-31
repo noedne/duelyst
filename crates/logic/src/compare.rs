@@ -216,7 +216,7 @@ fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BT
             match outcome {
                 Ok(outcome) => wanted.push(outcome),
                 // The start was taken, so `check_mixtures` has missed there how this can come.
-                Err(why) if why.starts_with(UNTRIED) && ours[order] != [Outcome::Unknown] => {
+                Err(why) if why.starts_with(UNTRIED) && !ours[order].contains(&Outcome::Unknown) => {
                     return Some(format!("REFUSED only after {order:?}: {why}"));
                 }
                 Err(why) => *tally.refused.entry(why).or_default() += 1,
@@ -235,6 +235,17 @@ fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BT
         wanted.dedup();
         tally.orders += 1;
         tally.random += usize::from(wanted.len() > 1);
+        // It can be up to chance whether it does. Then each result that it does know has to be there, unless some were left out.
+        if ours[order].contains(&Outcome::Unknown) {
+            tally.unknown += 1;
+            if states.len() >= MOST_WAYS {
+                continue;
+            }
+            if let Some(known) = ours[order].iter().find(|outcome| **outcome != Outcome::Unknown && !wanted.contains(outcome)) {
+                return Some(format!("RESULT of {order:?}, where not all are known\n  model  [{known:?}]\n  engine {wanted:?}"));
+            }
+            continue;
+        }
         if ours[order] != wanted {
             return Some(format!("RESULT of {order:?}\n  model  {:?}\n  engine {:?}", ours[order], wanted));
         }

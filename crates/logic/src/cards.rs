@@ -553,6 +553,8 @@ pub struct Group {
     pub column: bool,
     /// Only those that aren't next to a General, whichever it is.
     pub away: bool,
+    /// Only so many of them, by chance which. There have to be that many.
+    pub some: Option<i64>,
 }
 
 /// One choice, and what it does.
@@ -1524,8 +1526,15 @@ fn tile_pick(target: &TileTarget) -> Known<Pick> {
 }
 
 fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<Stage> {
+    // As many as there have to be. The tile itself makes no difference.
+    let of_two = |filter: &UnitFilter| {
+        let any_enemy = UnitFilter { side: Side::Enemy, ..UnitFilter::default() };
+        unit_pick(filter, &UnitTarget::default()).is_ok_and(|pick| Ok(pick) == unit_pick(&any_enemy, &UnitTarget::default()))
+    };
+    let two = matches!((targets, area), (Targets::IfTwo(filter), Some(Area::Named(NamedArea::RandomEnemies(2)))) if of_two(filter));
     let mut pick = match targets {
         Targets::Anywhere => Pick::Anywhere,
+        Targets::IfTwo(_) if two => Pick::Anywhere,
         Targets::Middle => Pick::Middle,
         Targets::Square => Pick::Square,
         Targets::Occupied => Pick::Spot { near_source: false, occupied: true },
@@ -1535,7 +1544,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
     let mut in_front = false;
-    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false, away: false };
+    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false, away: false, some: None };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
@@ -1543,7 +1552,21 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(of_one(Side::Ally)),
         Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(of_one(Side::Enemy)),
         Some(Area::Named(NamedArea::EnemiesInGeneralsColumn)) => {
-            group = Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, most_atk: None, column: true, away: false });
+            group =
+                Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, most_atk: None, column: true, away: false, some: None });
+        }
+        // One after the other, so with more than one effect the first could change what the second does.
+        Some(Area::Named(NamedArea::RandomEnemies(2))) if two && effects.iter().filter(|effect| !is_for_later(&effect.does)).count() == 1 => {
+            group = Some(Group {
+                side: Side::Enemy,
+                generals: false,
+                minions: true,
+                half: None,
+                most_atk: None,
+                column: false,
+                away: false,
+                some: Some(2),
+            });
         }
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(of_one(Side::Any)),
         Some(Area::Units(area)) => {
@@ -1556,7 +1579,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                     if !is_part =>
                 {
                     let half = half.map(|half| half == Half::Mine);
-                    group = Some(Group { side, generals, minions: true, half, most_atk, column: false, away: *away_from_generals })
+                    group = Some(Group { side, generals, minions: true, half, most_atk, column: false, away: *away_from_generals, some: None })
                 }
                 _ => return Err(format!("an area of {area:?}")),
             }

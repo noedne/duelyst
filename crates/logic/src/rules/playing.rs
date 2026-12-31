@@ -274,7 +274,7 @@ impl Game<'_> {
     fn members(&mut self, group: Group, only: Side, play: Lit, s: &State, seen: &Seen) -> Vec<Lit> {
         let units = self.position.units.iter().enumerate();
         let m = &mut self.model;
-        units
+        let members = units
             .map(|(u, unit)| {
                 if if unit.general { !group.generals } else { !group.minions } {
                     return FALSE;
@@ -309,7 +309,20 @@ impl Game<'_> {
             .into_iter()
             .enumerate()
             .map(|(u, there)| if group.away { self.away_from_generals(u, there, s, seen) } else { there })
-            .collect()
+            .collect::<Vec<Lit>>();
+        let Some(count) = group.some.filter(|_| play != FALSE) else { return members };
+        let m = &mut self.model;
+        let all = sum(members.iter().copied());
+        m.at_least(&all, count, &[play]);
+        if self.luck == Luck::None {
+            m.at_least(&(Sum::from(count) - all), 0, &[play]);
+        }
+        let hit: Vec<Lit> = members.iter().map(|&there| if there == FALSE { FALSE } else { m.lit() }).collect();
+        for (&hit, &there) in hit.iter().zip(&members) {
+            m.any([!hit, there]);
+        }
+        m.equal(sum(hit.iter().copied()), count, &[play]);
+        hit
     }
 
     fn away_from_generals(&mut self, u: usize, there: Lit, s: &State, seen: &Seen) -> Lit {
