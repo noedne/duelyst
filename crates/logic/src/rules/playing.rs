@@ -723,6 +723,13 @@ impl Game<'_> {
                     c.hp[u] += Sum::from(is) * buff.hp;
                 }
             }
+            Does::BuffPerHit(buff) => {
+                for (u, is) in targets {
+                    let times = self.model.when(is, &s.wounds);
+                    c.atk[u] += times.clone() * buff.atk;
+                    c.hp[u] += times * buff.hp;
+                }
+            }
             Does::BuffTribe { race, others, buff } => {
                 for (u, is) in targets.into_iter().filter(|&(u, _)| (position.units[u].race == Some(race)) != others) {
                     c.atk[u] += Sum::from(is) * buff.atk;

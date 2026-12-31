@@ -17,6 +17,8 @@ struct Deaths {
     /// All that these take.
     grief: Sum,
     creep: Vec<[Lit; TILES]>,
+    /// How often anyone is hurt. Only if that matters.
+    wounds: Sum,
     /// Whoever was silenced before or in this step.
     silenced: Vec<Lit>,
 }
@@ -112,7 +114,7 @@ impl Game<'_> {
             .collect();
         let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u], !c.stillborn[u]])).collect();
         let durability = self.durability(s, step, &deaths, &c);
-        let theirs = self.wear(s, &deaths.damage[position.enemy], c.strips);
+        let theirs = self.wear(s, &deaths, c.strips);
         let (lost, risk) = self.lost(s, step, &on, &live, &deaths, &c);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
@@ -129,6 +131,14 @@ impl Game<'_> {
             let is = self.model.or(taken.into_iter().chain([s.used[p]]));
             self.model.and([is, !dispelled[p]])
         });
+        let wounds = if position.counts_hits() {
+            let most = position.hits + position.most_steps() as i64 * position.most_hits_at_once();
+            let now = self.model.int(0, most);
+            self.model.equal(now.clone(), s.wounds.clone() + deaths.wounds.clone(), &[]);
+            now
+        } else {
+            s.wounds.clone()
+        };
         let creep = deaths.creep;
         let maybe = std::array::from_fn(|p| self.model.or([s.maybe[p], c.maybe[p]]));
         State {
@@ -171,6 +181,7 @@ impl Game<'_> {
             creep,
             durability,
             maybe,
+            wounds,
             lost,
             risk,
             theirs,
@@ -621,6 +632,25 @@ impl Game<'_> {
                 damage[v] += Sum::from(hurt) * unit.traits.hurls;
             }
         }
+        // Whoever is hurt by the command itself is so once, but for an attacker that several strike back: see Position::check_mixtures().
+        let mut wounds = Sum::default();
+        if position.counts_hits() {
+            let attacks = m.or(step.attacks.iter().copied());
+            for (u, of) in damage.iter().enumerate() {
+                let hurt = m.is_at_least(of, 1);
+                // Its own are counted one by one.
+                let is_counted = if c.answered.is_some() { step.attacks[u] } else { FALSE };
+                wounds += m.and([hurt, !is_counted]);
+            }
+            if let Some(answered) = &c.answered {
+                wounds += m.when(attacks, answered);
+            }
+            wounds += stings.clone();
+            // A new minion that is hurt because it was cheaper, by each that made it so.
+            for kind in (0..position.kinds.len()).filter(|&kind| position.kinds[kind].rule.is_unit) {
+                wounds += m.when(step.plays[kind], &(tolls[kind].clone() + Sum::from(s.flash)));
+            }
+        }
         // How often each is hurt by the command itself.
         let mut blows: Vec<Sum> = vec![Sum::default(); units];
         for (u, unit) in position.units.iter().enumerate() {
@@ -946,7 +976,10 @@ impl Game<'_> {
             damage[u] += end.damage[u].clone();
         }
         let (hits, grief) = (end.hits[position.general].clone() + stings, end.damage[position.general].clone() + stung);
-        let deaths = Deaths { died, late, hits_shield, damage, hits, grief, creep, silenced };
+        if position.counts_hits() {
+            wounds += sum(end.hits.iter().cloned());
+        }
+        let deaths = Deaths { wounds, died, late, hits_shield, damage, hits, grief, creep, silenced };
         (deaths, Numbers { hp, max_hp, atk })
     }
 
@@ -1051,15 +1084,23 @@ impl Game<'_> {
     }
 
     /// How much wear those of the enemy General can still take. It is never hurt twice at once: see Position::check_mixtures().
-    fn wear(&mut self, s: &State, damage: &Sum, strips: Lit) -> Vec<Sum> {
+    /// One that a death brings comes after all damage.
+    fn wear(&mut self, s: &State, deaths: &Deaths, strips: Lit) -> Vec<Sum> {
+        let position = self.position;
         let m = &mut self.model;
-        let hurt = m.is_at_least(damage, 1);
+        let hurt = m.is_at_least(&deaths.damage[position.enemy], 1);
         s.theirs
             .iter()
-            .map(|left| {
+            .zip(&position.theirs)
+            .map(|(left, artifact)| {
                 let works = m.is_at_least(left, 1);
                 let worn = m.and([hurt, works]);
-                let left = if worn == FALSE { left.clone() } else { m.named(left.clone() - worn) };
+                let comes = artifact.left_by.map_or(FALSE, |u| m.and([deaths.died[u], !deaths.silenced[u]]));
+                let left = if worn == FALSE && comes == FALSE {
+                    left.clone()
+                } else {
+                    m.named(left.clone() - worn + Sum::from(comes) * position.full_durability)
+                };
                 if strips == FALSE { left } else { m.when(!strips, &left) }
             })
             .collect()

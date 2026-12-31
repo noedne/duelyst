@@ -86,6 +86,8 @@ pub struct State {
     pub durability: Vec<Sum>,
     /// Where the unit can be that comes by chance next to our General.
     pub maybe: [Lit; TILES],
+    /// How often anyone was hurt this turn. Only if that matters.
+    pub wounds: Sum,
     /// Something has happened after which it isn't known how things stand. Nothing is done then.
     pub lost: Lit,
     /// The same of who wins: a General can have been hurt, healed or saved by it.
@@ -248,6 +250,8 @@ struct Changes {
     strikes: Option<(Lit, Vec<Lit>)>,
     /// Whether the enemy General strikes back.
     enemy_answers: Lit,
+    /// How often the attacker is struck back, if several can do so.
+    answered: Option<Sum>,
     /// Whoever an attack hits.
     struck: Vec<Lit>,
     /// Where a unit can come next to our General in this step.
@@ -451,6 +455,7 @@ impl<'a> Game<'a> {
             silenced: vec![Vec::new(); units],
             equal: vec![Vec::new(); units],
             strikes: None,
+            answered: None,
             enemy_answers: FALSE,
             struck: Vec::new(),
             maybe: [FALSE; TILES],
@@ -827,6 +832,7 @@ fn start(position: &Position) -> State {
         flash: units[position.general].traits.flash.into(),
         thrift: units[position.general].traits.thrift.into(),
         discount: units[position.general].traits.discount.into(),
+        wounds: position.hits.into(),
         blessed: units[position.general].traits.blessed.into(),
         last: position.kinds.iter().map(|copies| (position.retrieves() && position.last_spell == Some(copies.rule.id)).into()).collect(),
     }
