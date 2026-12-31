@@ -16,7 +16,7 @@ struct Deaths {
     hits: Sum,
     /// All that these take.
     grief: Sum,
-    creep: [Lit; TILES],
+    creep: Vec<[Lit; TILES]>,
     /// Whoever was silenced before or in this step.
     silenced: Vec<Lit>,
 }
@@ -119,6 +119,7 @@ impl Game<'_> {
         let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
         let flash = self.flash(s, step);
         let thrift = self.thrift(s, step);
+        let discount = self.discount(s, step);
         let blessed = self.blessed(s, step);
         let shield = self.model.and([s.shield, !deaths.hits_shield]);
         let last = self.last(s, step);
@@ -176,6 +177,7 @@ impl Game<'_> {
             shield,
             flash,
             thrift,
+            discount,
             blessed,
             last,
         }
@@ -247,6 +249,24 @@ impl Game<'_> {
         let uses = m.or(uses);
         let kept = m.and([s.thrift, !uses]);
         m.or(brings.into_iter().chain([kept]))
+    }
+
+    /// Only a minion from the hand uses it up, even one that costs nothing. Silencing our General doesn't.
+    fn discount(&mut self, s: &State, step: &Step) -> Sum {
+        let position = self.position;
+        let most = position.most_discount();
+        if most == 0 {
+            return Sum::default();
+        }
+        let kinds = || position.kinds.iter().zip(&step.plays);
+        let brings = kinds().flat_map(|(copies, &play)| copies.rule.does().map(move |does| (does, play)));
+        let brings = sum(brings.filter_map(|(does, play)| if let Does::Discount(less) = does { Some(Sum::from(play) * *less) } else { None }));
+        let m = &mut self.model;
+        let uses = m.or(kinds().filter(|(copies, _)| copies.rule.is_unit).map(|(_, &play)| play));
+        let kept = m.when(!uses, &s.discount);
+        let now = m.int(0, most);
+        m.equal(now.clone(), kept + brings, &[]);
+        now
     }
 
     /// Any card from the hand uses it up, but for the one that brings it. Silencing our General doesn't.
@@ -895,12 +915,24 @@ impl Game<'_> {
         let died = end.died;
         let late = fell.map(|(general, fell)| m.and([died[general], !fell]));
         let late = m.or(late);
-        let creep = std::array::from_fn(|p| {
-            let leavers = (0..units).filter(|&u| position.units[u].traits.leaves.is_some() && s.on[u][p] != FALSE);
-            let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
-            let kept = m.and([s.creep[p], !dispelled[p]]);
-            m.or(left.into_iter().chain([kept]))
+        let mut comes: Vec<[Lit; TILES]> = Vec::new();
+        for (creep, spread) in position.creeps.iter().zip(&c.spread) {
+            comes.push(std::array::from_fn(|p| {
+                let leavers = (0..units).filter(|&u| position.units[u].traits.leaves == Some(creep.id) && s.on[u][p] != FALSE);
+                let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
+                m.or(left.into_iter().chain(spread[p].iter().copied()))
+            }));
+        }
+        let creep = (0..comes.len()).map(|kind| {
+            std::array::from_fn(|p| {
+                // Another kind takes its place.
+                let others = (0..comes.len()).filter(|&other| other != kind).map(|other| !comes[other][p]);
+                let kept: Vec<Lit> = others.chain([s.creep[kind][p], !dispelled[p]]).collect();
+                let kept = m.and(kept);
+                m.or([comes[kind][p], kept])
+            })
         });
+        let creep = creep.collect();
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.wills > 0) {
             c.draws += Sum::from(m.and([died[u], !silenced[u]])) * unit.traits.wills;
         }
@@ -1331,7 +1363,7 @@ impl Game<'_> {
         for (kind, (copies, &play)) in position.kinds.iter().zip(&step.plays).enumerate() {
             cost += Sum::from(play) * copies.rule.cost;
             if copies.rule.is_unit && copies.rule.cost > 0 {
-                let less = cheapening.clone() + Sum::from(s.flash) * FLASH;
+                let less = cheapening.clone() + Sum::from(s.flash) * FLASH + s.discount.clone();
                 let cheaper = m.min(&[less, copies.rule.cost.into()]);
                 cost += -m.when(play, &cheaper);
             }
@@ -1369,7 +1401,9 @@ impl Game<'_> {
             let ours = m.or(ours);
             let theirs: Vec<Lit> = (0..units).map(|u| m.and([on[u][p], !mine[u]])).collect();
             let theirs = m.or(theirs);
-            tiles.push(m.and([there, !ours, !theirs, !dispelled[p]]));
+            // Creep that a card makes takes its place. That of a unit comes where the unit had taken the mana.
+            let covered = m.or(c.spread.iter().flat_map(|spread| spread[p].iter().copied()));
+            tiles.push(m.and([there, !ours, !theirs, !dispelled[p], !covered]));
             found += m.and([there, ours]);
         }
         // The cost is paid before a tile is collected.

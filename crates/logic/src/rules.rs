@@ -81,8 +81,8 @@ pub struct State {
     pub tiles: Vec<Lit>,
     /// By tile, whether a mana tile without its mana is there.
     pub used: [Lit; TILES],
-    /// Our Shadow Creep, by tile.
-    pub creep: [Lit; TILES],
+    /// Our Shadow Creep, by kind and then by tile.
+    pub creep: Vec<[Lit; TILES]>,
     pub durability: Vec<Sum>,
     /// Where the unit can be that comes by chance next to our General.
     pub maybe: [Lit; TILES],
@@ -98,6 +98,8 @@ pub struct State {
     pub flash: Lit,
     /// Our next spell costs less.
     pub thrift: Lit,
+    /// How much less our next minion costs.
+    pub discount: Sum,
     /// How often each new minion of ours gets `BLESSING` and Provoke.
     pub blessed: Sum,
     /// By kind of card, whether it is the spell that was cast last. Only if that matters.
@@ -261,6 +263,8 @@ struct Changes {
     aim_used: Vec<Lit>,
     /// By tile, what silences all that is there.
     dispelled: Vec<Vec<Lit>>,
+    /// Shadow Creep that a card makes, by kind and then by tile.
+    spread: Vec<Vec<Vec<Lit>>>,
 }
 
 /// Questions about the state before the step, answered once.
@@ -308,7 +312,7 @@ impl<'a> Game<'a> {
         self.stop_after_the_win();
     }
     /// Whether the enemy General would die if the turn ended in this state. Then each of our tiles of Shadow Creep hurts an
-    /// enemy on it by 1, and a cursed unit that this kills hurts its neighbours.
+    /// enemy on it, and a cursed unit that this kills hurts its neighbours.
     pub fn end_kills(&mut self, at: usize) -> Lit {
         let s = self.states[at].clone();
         let (position, enemy) = (self.position, self.position.enemy);
@@ -317,10 +321,18 @@ impl<'a> Game<'a> {
         for u in 0..self.count() {
             let m = &mut self.model;
             let is_foe = m.and([s.live[u], !s.mine[u]]);
-            let each: Vec<Lit> = (0..TILES).map(|p| m.and([s.on[u][p], s.creep[p]])).collect();
-            let stands = m.or(each);
-            let stands = m.and([stands, is_foe]);
-            hurt.push(Sum::from(stands));
+            let mut by_creep = Sum::default();
+            for (creep, there) in position.creeps.iter().zip(&s.creep) {
+                let each: Vec<Lit> = (0..TILES).map(|p| m.and([s.on[u][p], there[p]])).collect();
+                let stands = m.or(each);
+                let stands = m.and([stands, is_foe]);
+                by_creep += Sum::from(stands) * creep.damage;
+                if creep.for_each > 0 {
+                    let others = sum(there.iter().copied()) - 1;
+                    by_creep += m.when(stands, &(others * creep.for_each));
+                }
+            }
+            hurt.push(by_creep);
         }
         for u in (0..self.count()).filter(|&u| u != enemy && s.cursed[u] != FALSE) {
             let near = self.next_to(&s, &mut HashMap::new(), u, enemy);
@@ -450,6 +462,7 @@ impl<'a> Game<'a> {
             summons: Vec::new(),
             aim_used: Vec::new(),
             dispelled: vec![Vec::new(); TILES],
+            spread: vec![vec![Vec::new(); TILES]; self.position.creeps.len()],
         };
         // Who lives is needed for some of the rules, before it is known why.
         let live: Vec<Lit> = (0..units)
@@ -807,12 +820,13 @@ fn start(position: &Position) -> State {
         mana: position.mana.into(),
         tiles: position.mana_tiles.iter().map(|_| TRUE).collect(),
         used: std::array::from_fn(|p| position.used_tiles.contains(&p).into()),
-        creep: std::array::from_fn(|p| position.creep.contains(&p).into()),
+        creep: (0..position.creeps.len()).map(|kind| std::array::from_fn(|p| position.creep.contains(&(p, kind)).into())).collect(),
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
         theirs: position.theirs.iter().map(|worn| worn.durability.into()).collect(),
         shield: position.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used).into(),
         flash: units[position.general].traits.flash.into(),
         thrift: units[position.general].traits.thrift.into(),
+        discount: units[position.general].traits.discount.into(),
         blessed: units[position.general].traits.blessed.into(),
         last: position.kinds.iter().map(|copies| (position.retrieves() && position.last_spell == Some(copies.rule.id)).into()).collect(),
     }

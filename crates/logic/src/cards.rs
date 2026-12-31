@@ -265,6 +265,8 @@ pub struct Traits {
     pub flash: bool,
     /// On a General: its next spell from the hand costs 1 less.
     pub thrift: bool,
+    /// On a General: its next minion from the hand costs so much less.
+    pub discount: i64,
     /// Damage to the enemy General for each death, and as much healing for its own.
     pub mourns: i64,
     /// On a General: how often each new minion on its side gets `BLESSING` and Provoke until the turn ends.
@@ -329,6 +331,8 @@ pub struct Traits {
     pub rearmed: bool,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
+    /// Shadow Creep that it makes under itself as its player's turn ends: too late to hurt anyone. `Position::read` checks that it is.
+    pub spreads: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
     pub leaves_unit: Option<u32>,
     /// Spells of the other side can't be aimed at it.
@@ -519,6 +523,8 @@ pub enum Does {
     Rotate(i64),
     SummonInFrontOfEnemies(u32),
     Summon(u32),
+    /// Our tile of this kind on each of four tiles, in place of any that is there. `Position::read` checks that it is Shadow Creep.
+    Spread(u32),
     /// The same once more.
     SummonAgain,
     /// Another comes that is just like the unit chosen first, but tired.
@@ -547,6 +553,8 @@ pub enum Does {
     SourceBecomesCopy,
     /// Our next minion from the hand costs `FLASH` less and is hurt by as much, if no other card comes first.
     Flash,
+    /// Our next minion from the hand costs so much less, even if other cards come first. Several add up, and one minion uses them all.
+    Discount(i64),
     /// Our hand is replaced by the cards in the enemy's.
     StealHand,
     /// Our next spell costs 1 less, also a Bloodbound Spell if that is said here.
@@ -581,8 +589,8 @@ impl Does {
             Does::BuffPerArtifact(_) | Does::Blind | Does::Stun | Does::Double | Does::Harmless | Does::Silence | Does::Dispel(_) => none,
             Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
             Does::Transform(_) | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => none,
-            Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone => none,
-            Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::StealHand | Does::Thrift { .. } => none,
+            Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Spread(_) => none,
+            Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::Discount(_) | Does::StealHand | Does::Thrift { .. } => none,
         }
     }
     pub fn changes_sides(&self) -> bool {
@@ -897,7 +905,7 @@ fn waits_for_a_turn(ty: T) -> bool {
             | T::ModifierEndTurnWatchSpawnD2Egg
             | T::ModifierEndTurnWatchSpawnEgg
             | T::ModifierEndTurnWatchSpawnRandomEntity
-            | T::ModifierEndTurnWatchSpawnTile
+            | T::ModifierEndTurnWatchSpawnTile // but see `Traits::spreads`
             | T::ModifierEndTurnWatchSummonMinionInFrontAndBehind
             | T::ModifierEndTurnWatchTimekeeper
             | T::ModifierEndTurnWatchTransformNearbyEnemies
@@ -969,6 +977,36 @@ pub fn thrift_of(spec: &ModifierSpec) -> Option<bool> {
         _ => return None,
     };
     (spec.ty == T::PlayerModifierManaModifierSingleUse && is_grant && is_plain).then_some(bloodbound)
+}
+
+/// How much less our next minion costs.
+pub fn next_minion_less(spec: &ModifierSpec) -> Option<i64> {
+    // Naming every field makes the compiler ask about a new one.
+    let Aura {
+        to,
+        radius: _,
+        generals: _,
+        reaches,
+        kind,
+        itself,
+        race,
+        having,
+        having_kind,
+        joined,
+        beside_generals_column,
+        tribal,
+        only,
+        min_cost,
+        grants,
+    } = spec.aura.as_deref()?;
+    let is_more = *itself || race.is_some() || having.is_some() || having_kind.is_some() || *joined || *beside_generals_column || *tribal;
+    let is_plain =
+        *to == Side::Ally && *kind == Some(Kind::Unit) && reaches[..] == [Location::Hand] && !is_more && only.is_none() && min_cost.is_none();
+    let [one] = &grants[..] else { return None };
+    let is_grant = one.ty == T::ModifierManaCostChange && one.absolute.is_empty() && one.fixed.is_empty();
+    let is_plain = is_plain && is_grant && spec.bonus_mana.unwrap_or(0) == 0 && spec.bonus_mana_limit == 0;
+    let less = one.buff_of(Stat::ManaCost).map(|more| -i64::from(more)).filter(|&less| less > 0)?;
+    (spec.ty == T::PlayerModifierManaModifierSingleUse && is_plain).then_some(less)
 }
 
 /// How much more all of its player's spells cost, also a Bloodbound Spell.
@@ -1373,6 +1411,12 @@ impl Traits {
             T::ModifierDealDamageWatchKillTarget => self.deadly = true,
             T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => self.scholar += 1,
             T::PlayerModifierManaModifierSingleUse if thrift_of(spec).is_some() => self.thrift = true,
+            T::PlayerModifierManaModifierSingleUse if next_minion_less(spec).is_some() => self.discount += next_minion_less(spec).unwrap_or(0),
+            T::ModifierEndTurnWatchSpawnTile
+                if self.spreads.is_none() && spec.summon.is_some() && matches!(spec.tiles[..], [here] if (here.x, here.y) == (0, 0)) =>
+            {
+                self.spreads = spec.summon;
+            }
             T::ModifierSpellWatchApplyModifiers => match spec.affects[..] {
                 [Who::Opponent] => self.by_their_spells.add(buffs_given(spec)?),
                 [] | [Who::Me] => self.by_spells.add(buffs_given(spec)?),
@@ -1784,6 +1828,11 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::Summon { card, with, neutral: false, .. } if pick == (Pick::Place { first: true }) && with.is_empty() => Does::Summon(*card),
             Effects::CloneSource {} if pick == (Pick::Place { first: false }) => Does::SummonAgain,
             other if in_front => return Err(format!("{other:?} in front of enemies")),
+            Effects::Summon { card, with, neutral: false, silent: false } if pick == Pick::Square && with.is_empty() => Does::Spread(*card),
+            Effects::ApplyToOwnGeneral { modifiers, once: false } => match &modifiers[..] {
+                [one] => Does::Discount(next_minion_less(one).ok_or_else(|| format!("{:?}", effect.does))?),
+                _ => return Err(format!("{:?}", effect.does)),
+            },
             Effects::Damage { amount } if is_unit => Does::Damage((*amount).into()),
             Effects::Heal { amount } if is_unit => Does::Heal((*amount).into()),
             Effects::HealOwnGeneral { amount } if group.is_none() => Does::HealOurGeneral((*amount).into()),
@@ -2191,7 +2240,7 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
             {
                 continue;
             }
-            Pick::Square if place == 0 && !is_unit && matches!(stage.does[..], [Does::Dispel(_)]) => {}
+            Pick::Square if place == 0 && !is_unit && matches!(stage.does[..], [Does::Dispel(_) | Does::Spread(_)]) => {}
             Pick::Place { first: true } if place == 0 && !is_unit && matches!(stage.does[..], [Does::Summon(_)]) => {}
             Pick::Place { first: false }
                 if (1..4).contains(&place)
@@ -2236,6 +2285,7 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
                     | Does::Frenzy
                     | Does::Deadly
                     | Does::Stun
+                    | Does::Discount(_)
             )
         };
         if stage.does.iter().filter(is_large).count() > 1 {

@@ -792,6 +792,9 @@ impl Mixtures<'_> {
                 return refuse("cheaper minions that are hurt, with something that comes of it");
             }
         }
+        if self.most_discount() > 0 && self.all(|t| t.returns.is_some()) {
+            return refuse("a cheaper minion, with one that comes back");
+        }
         if self.can_flash() || cheapening > 0 {
             if self.all(|t| t.returns.is_some()) {
                 return refuse("a cheaper minion, with one that comes back");
@@ -918,7 +921,9 @@ impl Mixtures<'_> {
         if self.has(|does| matches!(does, Does::Fetch(..))) && (self.all(|t| t.wills > 0) || self.can_draw_by_blows()) {
             return refuse("cards from anywhere in the deck, with cards for a death or a blow");
         }
-        if self.all(Traits::forges_for_minions) && (self.cheapening() > 0 || self.can_flash() || self.all(|t| t.returns.is_some())) {
+        if self.all(Traits::forges_for_minions)
+            && (self.cheapening() > 0 || self.can_flash() || self.most_discount() > 0 || self.all(|t| t.returns.is_some()))
+        {
             return refuse("minions made cheaper in two ways, or one that comes back");
         }
         if self.bloodbound.is_some() && self.any_unit(|unit| unit.traits.forges && unit.traits.forges_for == Goods::Spells) {

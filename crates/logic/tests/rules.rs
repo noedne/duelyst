@@ -9,7 +9,7 @@ use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::lines;
 use duelyst_logic::model::Model;
-use duelyst_logic::play::{Order, TOO_MANY, orders, results, wins, wins_each_time};
+use duelyst_logic::play::{Order, TOO_MANY, orders, orders_of, results, wins, wins_each_time};
 use duelyst_logic::position::{Position, UNTRIED};
 use duelyst_logic::random::{Accepted, Outcome, Random, compare_one};
 use duelyst_logic::rules::{Game, Luck};
@@ -3920,4 +3920,88 @@ fn entropic_decay_is_the_same() {
 fn advanced_vetruvian_two_is_won() {
     let puzzle = known("duelyst2/puzzles.json", "AdvancedVetruvianChallenge2");
     assert_eq!(answer(&puzzle, SECOND, 0, Luck::None), (Status::Solved, true));
+}
+/// Shadow Nova puts our creep on four tiles, in place of any tile that is there: the enemy's, a mana tile, or creep of another kind.
+#[test]
+fn shadow_nova_is_the_same() {
+    const NOVA: [u32; 2] = [20051, 20460];
+    const COUNTED_CREEP: u32 = 40011;
+    const MANA_TILE: u32 = 40001;
+    let board = |creep: u32, [ours, theirs]: [u32; 2]| [(creep, 2, 3, 2), (creep, 1, 4, 2), (MANA_TILE, 0, 3, 3), (ours, 1, 2, 2), (theirs, 2, 4, 3)];
+    let mut both = small2((8, 4, 4), &[NOVA[1]], &board(COUNTED_CREEP, [PLAIN, PLAIN]));
+    both.position.players[0].mana = 6;
+    // On the enemy General at the edge, where two kinds of creep and a curse add up.
+    let edge = small2((8, 4, 4), &[NOVA[1], 20469], &[(COUNTED_CREEP, 1, 8, 4), (COUNTED_CREEP, 1, 7, 4), (PLAIN, 2, 7, 3)]);
+    all_the_same(vec![(small((8, 4, 2), &[NOVA[0]], &board(SHADOW_CREEP, [10205, 10204])), FIRST), (both, SECOND), (edge, SECOND)]);
+}
+/// Each kind of creep has its own damage. The one that counts leaves itself out, and Abyssal Crawler's own creep can take its place, but
+/// only after the damage has been counted.
+#[test]
+fn each_kind_of_creep_hurts_as_much_as_it_says() {
+    if is_missing() {
+        return;
+    }
+    const COUNTED: u32 = 40011;
+    const BY_TWO: u32 = 40019;
+    const CRAWLER: u32 = 365;
+    let ends = |health, board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small2((8, 4, health), &[], board);
+        puzzle.ends_turn = true;
+        answer(&puzzle, SECOND, 0, Luck::Chosen).0
+    };
+    let most = |board: &[(u32, u8, i32, i32)]| (1..8).take_while(|&health| ends(health, board) == Status::Solved).count();
+    assert_eq!(most(&[(COUNTED, 1, 8, 4)]), 1);
+    assert_eq!(most(&[(COUNTED, 1, 8, 4), (COUNTED, 1, 0, 4), (COUNTED, 1, 1, 4)]), 3);
+    assert_eq!(most(&[(COUNTED, 1, 8, 4), (COUNTED, 2, 0, 4), (BY_TWO, 1, 1, 4)]), 1);
+    assert_eq!(most(&[(BY_TWO, 1, 8, 4), (BY_TWO, 1, 0, 4), (COUNTED, 1, 1, 4)]), 2);
+    assert_eq!(most(&[(COUNTED, 1, 8, 4), (COUNTED, 1, 0, 4), (CRAWLER, 1, 0, 4)]), 2);
+}
+/// Creep that kills a Blood Siren hurts our General or heals theirs, which the model doesn't follow.
+#[test]
+fn creep_with_a_unit_that_hurts_as_it_dies_is_not_known_at_the_end() {
+    const BLOOD_SIREN: u32 = 370;
+    const BY_TWO: u32 = 40019;
+    let knows = |board: &[(u32, u8, i32, i32)]| {
+        let (engine, start) = set_up(&small2((8, 4, 20), &[], board), SECOND);
+        Position::read(&engine, &start).unwrap().knows_end
+    };
+    assert!(knows(&[(BLOOD_SIREN, 2, 4, 2)]) && knows(&[(BY_TWO, 1, 4, 2)]));
+    assert!(!knows(&[(BLOOD_SIREN, 2, 4, 2), (BY_TWO, 1, 0, 4)]));
+}
+/// Two of them make one minion 4 cheaper. A spell in between doesn't use that up, and a minion that costs nothing does.
+#[test]
+fn darkfire_sacrifice_is_the_same() {
+    const DARK_SACRIFICE: u32 = 20059;
+    const DARKFIRE_SACRIFICE: u32 = 20465;
+    const DRAGONBONE_GOLEM: u32 = 11174; // costs 7
+    const CRAWLER: u32 = 365; // costs 1
+    const DAEMONIC_LURE: u32 = 20458;
+    let board = [(CRAWLER, 1, 2, 2), (CRAWLER, 1, 2, 3), (PLAIN, 2, 6, 2)];
+    let with_mana = |mut puzzle: Puzzle, mana: i32| {
+        puzzle.position.players[0].mana = mana;
+        puzzle
+    };
+    all_the_same(vec![
+        (with_mana(small2((8, 4, 9), &[DARKFIRE_SACRIFICE, DARKFIRE_SACRIFICE, DRAGONBONE_GOLEM], &board), 3), SECOND),
+        (with_mana(small2((8, 4, 9), &[DARKFIRE_SACRIFICE, CRAWLER, DAEMONIC_LURE], &board), 2), SECOND),
+        (with_mana(small((8, 4, 9), &[DARK_SACRIFICE, 10205], &[(10205, 1, 2, 2), (10204, 2, 4, 2)]), 2), FIRST),
+    ]);
+}
+/// The solver finds a win by itself in 40 s on a fast machine, which is too long for GitHub's. So only the line that is known.
+#[test]
+fn the_known_win_of_advanced_abyssian_one_is_a_win() {
+    if is_missing() {
+        return;
+    }
+    let puzzle = known("duelyst2/puzzles.json", "AdvancedAbyssianChallenge1");
+    let (engine, start) = set_up(&puzzle, SECOND);
+    let position = Position::read(&engine, &start).unwrap();
+    assert!(position.knows_end);
+    // Without the end of the turn.
+    let line = orders_of(&engine, &start, &puzzle.solution[..puzzle.solution.len() - 1]).unwrap();
+    let mut game = Game::new(&position, line.len(), Luck::None, true);
+    line.iter().enumerate().for_each(|(step, order)| game.must_do(step, order));
+    game.must_win_by_the_end();
+    let settings = Settings { seconds: 100.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
+    assert_eq!(solve(&game.model.bytes(), settings).unwrap().status, Status::Solved);
 }

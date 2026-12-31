@@ -154,8 +154,10 @@ pub struct Position {
     pub mana_tiles: Vec<Tile>,
     /// Where one was, or where the enemy's Shadow Creep is. Something can still be aimed at them.
     pub used_tiles: Vec<Tile>,
-    /// Our Shadow Creep.
-    pub creep: Vec<Tile>,
+    /// Our Shadow Creep, with its place in `creeps`.
+    pub creep: Vec<(Tile, usize)>,
+    /// Every kind of it that there is or can be on our side.
+    pub creeps: Vec<Creep>,
     /// Whether all that happens as the turn ends is known, as far as it can win.
     pub knows_end: bool,
     /// Damage when the one cursed unit dies.
@@ -335,11 +337,36 @@ fn is_used_up(definition: &Definition, tile: &Card) -> bool {
     matches!(&definition.abilities[..], [one] if one.ty == T::ModifierCollectableBonusMana) && tile.modifiers.is_empty()
 }
 
+/// A kind of Shadow Creep. As our turn ends, it hurts an enemy that stands on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Creep {
+    pub id: u32,
+    pub damage: i64,
+    /// So much more for each other tile of this kind that we have.
+    pub for_each: i64,
+}
 /// Shadow Creep, and nothing more.
+fn creep_of(definition: &Definition) -> Option<Creep> {
+    let mut creep = Creep { id: definition.id, damage: 0, for_each: 0 };
+    for spec in &definition.abilities {
+        match (spec.ty, &spec.aura) {
+            (T::ModifierStackingShadows, None) if creep.damage == 0 => creep.damage = spec.amount.unwrap_or(1).into(),
+            (T::ModifierStackingShadowsDebuff, _) => {}
+            (T::Modifier, Some(aura)) if creep.for_each == 0 && aura.to == Side::Ally && aura.radius >= COLUMNS => {
+                let is_own = aura.kind == Some(Kind::Tile) && aura.only.as_deref() == Some(&[definition.id]) && aura.reaches.is_empty();
+                let [bonus] = &aura.grants[..] else { return None };
+                if !is_own || bonus.ty != T::ModifierStackingShadowsBonusDamage || !bonus.duelyst2 {
+                    return None;
+                }
+                creep.for_each = bonus.amt().into();
+            }
+            _ => return None,
+        }
+    }
+    (definition.kind == Kind::Tile && creep.damage > 0).then_some(creep)
+}
 fn is_creep(definition: &Definition) -> bool {
-    let known = |ty: T| matches!(ty, T::ModifierStackingShadows | T::ModifierStackingShadowsDebuff);
-    let has = definition.abilities.iter().any(|spec| spec.ty == T::ModifierStackingShadows && spec.amount.unwrap_or(1) == 1);
-    definition.kind == Kind::Tile && has && definition.abilities.iter().all(|spec| known(spec.ty))
+    creep_of(definition).is_some()
 }
 
 fn worn_by(state: &GameState, player: Player) -> Known<Vec<Worn>> {
@@ -407,19 +434,20 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     fresh_bodies.extend(left.filter(|&left| ctx.definition(left).kind == Kind::Unit));
     let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| has_mana(card)).count() as i64;
     // Those that there is no mana for, unless something can make minions cheaper.
-    let mut cheap = units.iter().any(|unit| unit.traits.cheapens || unit.traits.flash || unit.traits.forges_for_minions());
+    let discount = units.iter().filter(|unit| unit.mine).map(|unit| unit.traits.discount).sum::<i64>();
+    let mut cheap = discount > 0 || units.iter().any(|unit| unit.traits.cheapens || unit.traits.flash || unit.traits.forges_for_minions());
     let mut too_dear = Vec::new();
     for card in state.hand_of(me) {
         let card = state.card(card);
         let kind = place_of(&mut kinds, card.id)?;
         let rule = &kinds[kind].rule;
         let flash = if units.iter().any(|unit| unit.mine && unit.traits.flash) { FLASH } else { 0 };
-        let discount = match () {
+        let less = match () {
             () if rule.is_spell() => (makes_cheaper(rule) + thrift).min(rule.cost as i32),
-            () if rule.is_unit => (flash + cheapens + i64::from(makes_cheaper(rule))).min(rule.cost) as i32,
+            () if rule.is_unit => (flash + cheapens + discount + i64::from(makes_cheaper(rule))).min(rule.cost) as i32,
             () => makes_cheaper(rule).min(rule.cost as i32),
         };
-        if i64::from(cost_of(ctx, card) + discount) != rule.cost {
+        if i64::from(cost_of(ctx, card) + less) != rule.cost {
             return Err(format!("{}: a changed cost", rule.name));
         }
         kinds[kind].in_hand += 1;
@@ -503,7 +531,8 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
             }
         }
         let helps = |t: Traits| t.cheapens || t.forges_for_minions();
-        cheap |= rule.is_unit && helps(traits_of(ctx.definition(rule.id))?) || rule.does().any(|does| *does == Does::Flash);
+        cheap |=
+            rule.is_unit && helps(traits_of(ctx.definition(rule.id))?) || rule.does().any(|does| matches!(does, Does::Flash | Does::Discount(_)));
         for id in back {
             let kind = place_of(&mut kinds, id)?;
             let cost = kinds[kind].rule.cost;
@@ -654,6 +683,14 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
     Ok(())
 }
 
+/// Whether a tile has no more than its card says, but for what creep of its own kind gives it.
+fn is_as_printed(definition: &Definition, tile: &Card) -> bool {
+    let is_given = |m: &&duelyst_kernel::types::Modifier| m.from_aura && m.ty == T::ModifierStackingShadowsBonusDamage;
+    let by_others = tile.modifiers.iter().filter(is_given).count();
+    let gives = creep_of(definition).is_some_and(|creep| creep.for_each > 0);
+    tile.modifiers.len() - by_others == definition.abilities.len() && (gives || by_others == 0)
+}
+
 /// The units that others leave where they die, and those that they leave in turn.
 fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
     const MOST: usize = 80;
@@ -763,9 +800,9 @@ impl Position {
                 Kind::Unit => units.push(on_board(engine, state, ix, me)?),
                 Kind::Tile if is_used_up(ctx.definition(card.id), card) => used_tiles.push(tile_at(card.at)),
                 Kind::Tile if has_mana(card) => mana_tiles.push(tile_at(card.at)),
-                Kind::Tile if is_creep(ctx.definition(card.id)) && card.modifiers.len() == ctx.definition(card.id).abilities.len() => {
+                Kind::Tile if is_creep(ctx.definition(card.id)) && is_as_printed(ctx.definition(card.id), card) => {
                     // The enemy's hurts nobody in our turn. All that it does is that something can be aimed at it.
-                    if card.owner == Some(me) { &mut creep } else { &mut used_tiles }.push(tile_at(card.at));
+                    if card.owner == Some(me) { creep.push((tile_at(card.at), card.id)) } else { used_tiles.push(tile_at(card.at)) }
                 }
                 _ => return Err(format!("{} on the board", ctx.definition(card.id).name)),
             }
@@ -812,6 +849,20 @@ impl Position {
         add_taken(engine, &mut units, &kinds)?;
         add_clones(&mut units, &kinds)?;
         add_those_left(engine, &mut units)?;
+        // Whatever else one makes as the turn ends isn't known.
+        for unit in &mut units {
+            unit.traits.later |= unit.traits.spreads.is_some_and(|id| !is_creep(ctx.definition(id)));
+        }
+        let left = units.iter().filter_map(|unit| unit.traits.leaves);
+        let made = kinds.iter().flat_map(|copies| copies.rule.does()).filter_map(|does| if let Does::Spread(id) = does { Some(*id) } else { None });
+        let ids: BTreeSet<u32> = creep.iter().map(|&(_, id)| id).chain(left).chain(made).collect();
+        let creeps = ids.into_iter().map(|id| {
+            let card = ctx.definition(id);
+            creep_of(card).ok_or_else(|| format!("{}: a tile that isn't only Shadow Creep", card.name))
+        });
+        let creeps = creeps.collect::<Known<Vec<Creep>>>()?;
+        let kind_of = |id: u32| creeps.iter().position(|creep| creep.id == id).expect("a kind for each tile");
+        let creep = creep.into_iter().map(|(tile, id)| (tile, kind_of(id))).collect();
         let ids = units.iter().map(|unit| unit.id).chain(kinds.iter().map(|copies| copies.rule.id));
         let more_replaces = ids.into_iter().any(|id| lets_replace(ctx.definition(id)));
         let theirs_too = more_replaces || replaces_from(state, me) != me;
@@ -835,6 +886,7 @@ impl Position {
             mana_tiles,
             used_tiles,
             creep,
+            creeps,
             knows_end: false,
             curse: Curse::default(),
             worn: artifacts,
@@ -869,7 +921,10 @@ impl Position {
             let mut traits = Traits::default();
             ctx.definition(id).abilities.iter().any(|spec| traits.learn(spec).is_ok() && watches(&traits))
         });
+        // Only creep kills units then, but one of these can hurt our General or heal theirs.
+        let grieves = !position.creeps.is_empty() && position.any_unit(|unit| unit.traits.sirens > 0);
         position.knows_end = !comes_back
+            && !grieves
             && !stung
             && !position.any_unit(|unit| watches(&unit.traits))
             && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
@@ -910,7 +965,8 @@ impl Position {
     pub fn is_plain(&self) -> bool {
         self.units.iter().all(|unit| unit.traits.is_plain() && !(unit.mine && unit.traits.jumps))
             && self.kinds.iter().all(|copies| copies.rule.is_plain())
-            && [&self.mana_tiles, &self.used_tiles, &self.creep].iter().all(|tiles| tiles.is_empty())
+            && [&self.mana_tiles, &self.used_tiles].iter().all(|tiles| tiles.is_empty())
+            && self.creep.is_empty()
             && self.worn.is_empty()
             && self.theirs.is_empty()
             && self.curse == Curse::default()
@@ -942,6 +998,11 @@ impl Position {
     /// Whether a minion can come cheaper and hurt.
     pub fn can_flash(&self) -> bool {
         self.units[self.general].traits.flash || self.has(|does| *does == Does::Flash)
+    }
+    /// How much less our next minion can cost, if all that says so comes together. `can_flash()` and `cheapening()` aren't in it.
+    pub fn most_discount(&self) -> i64 {
+        let of = |(copies, does): (&Copies, &Does)| if let Does::Discount(less) = does { copies.most * less } else { 0 };
+        self.units[self.general].traits.discount + self.does().map(of).sum::<i64>()
     }
     /// How many of ours can make our minions cheaper and hurt them.
     pub fn cheapening(&self) -> i64 {
@@ -1122,7 +1183,7 @@ impl Position {
         let flashes = flashes + i64::from(self.units[self.general].traits.flash);
         let thrifts: i64 = self.does().filter(|(_, does)| matches!(does, Does::Thrift { .. })).map(|(copies, _)| copies.most).sum();
         let thrifts = thrifts + i64::from(self.units[self.general].traits.thrift);
-        let mut mana = self.mana + self.mana_tiles.len() as i64 + once + flashes * FLASH + thrifts;
+        let mut mana = self.mana + self.mana_tiles.len() as i64 + once + flashes * FLASH + thrifts + self.most_discount();
         let cards = costs.into_iter().take_while(|cost| {
             mana -= cost;
             mana >= 0
