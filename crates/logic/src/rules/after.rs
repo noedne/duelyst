@@ -503,15 +503,21 @@ impl Game<'_> {
         }
 
         // Each of ours that comes to the board, one by one, once it is there.
+        // What such a minion does as it arrives comes first, and nobody hears of it once that has won the game.
         let mut stings = Sum::default();
         let mut stung = Sum::default();
+        let is_won = if position.units.iter().any(|unit| !unit.mine && unit.traits.stings > 0) {
+            m.is_at_least(&(damage[position.enemy].clone() - s.hp[position.enemy].clone()), 0)
+        } else {
+            FALSE
+        };
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| !unit.mine && unit.traits.stings > 0) {
             let is_summoned = |v: &usize| !matches!(position.units[*v].arrives, Arrives::LeftBy { .. } | Arrives::Becomes);
             let heard: Vec<Lit> = (0..units)
                 .filter(is_summoned)
                 .map(|v| {
                     let acts = if let Arrives::Played { kind, .. } = position.units[v].arrives { acts[kind][u] } else { live[u] };
-                    m.and([seen.foe[u], acts, !silenced[u], c.arrives[v]])
+                    m.and([seen.foe[u], acts, !silenced[u], c.arrives[v], !is_won])
                 })
                 .collect();
             let times = m.named(sum(heard));
