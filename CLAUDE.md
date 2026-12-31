@@ -67,14 +67,18 @@ seeds that haven't been used, on the exact code being committed.
 `crates/logic` has the rules a second time, as constraints. The Rust engine is the specification there: a wrong rule makes a false proof
 that there is no win. README.md, under "Solving with logic", says how to get OR-Tools and build `logic`.
 
-1. Read what the engine does with the card in `crates/kernel`. Read the card's data in `cards.rs`, and refuse by name what isn't known.
+1. `cargo run --release -p duelyst-logic --example card <1|2> <id> --look` shows the card and what the engine lets it be played on.
+   Read what the engine does with it in `crates/kernel`. Read the card's data in `cards.rs`, and refuse by name what isn't known.
 2. Write the rule in `rules/`. `position.rs` must bring every unit and card that it can lead to, and `most_steps()` must allow enough steps.
    `set_limits()` must allow every size that a unit can reach, also on the other side if it can be taken.
 3. Think of every ability that it can meet. Refuse a pair in `Position::check_mixtures()` unless it has been compared. Rules rely on what is
    refused there, and say so, so look for those comments before allowing a pair. If the card gives something that others already have, add it
    to `can_be_harmless()` and the others like it, or to each refusal that names it: it must be refused from the start, wherever it comes from.
    "REFUSED only after" in a comparison means that one was missed.
-4. `logic card <cards> <id or name>` until the card is "good": taken, the same as the engine, and tested often enough.
+4. The same without `--look` until it says PASS, or until each LOOK is meant. It takes about a minute for each card and runs the checks of
+   steps 7 to 9 that are about the card, `logic card` (taken, the same as the engine, and tested often enough) and `phases cards` (the order
+   of deaths) side by side. Do this again on the exact code being committed, with another `--seed`. Entropic Decay kills tile by tile, which
+   only `phases` had noticed, and that was the one that had been forgotten.
 5. Add a test to `tests/rules.rs` with a small position for each case. Random positions seldom show rare ones.
 6. Plant mistakes in the new rule, one at a time, and see that a test fails for each. Take them out again.
 7. `logic random <cards>` for both `out/cards.json` and `out/duelyst2.json`, with `--with=<card>` and without, and with several values of `--seed`.
