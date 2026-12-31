@@ -172,9 +172,9 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
     Ok(all)
 }
 
-/// Compares at each place of one line, and at its end once more in one model. `states` has the start and what came of each order.
+/// Compares at each place of one line, and at its end once more in one model if `at_once`, which takes longest. `states` has the start and what came of each order.
 /// `Ok(None)` if nothing is different, and an error if something there can't be compared.
-pub fn along(engine: &Engine, line: &[Order], states: &[GameState]) -> Result<Option<String>, String> {
+pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: bool) -> Result<Option<String>, String> {
     let mut tally = Tally::default();
     let first = Position::read(engine, &states[0])?;
     let (mut passed, mut is_lost) = (Vec::new(), false);
@@ -189,7 +189,7 @@ pub fn along(engine: &Engine, line: &[Order], states: &[GameState]) -> Result<Op
             return Ok(Some(format!("after {:?}\n  {why}", &line[..place])));
         }
         is_lost |= line.get(place).is_some_and(|order| ours.get(order).is_some_and(|outcomes| outcomes.contains(&Outcome::Unknown)));
-        if place > 0 && place == line.len() && !is_lost {
+        if at_once && place > 0 && place == line.len() && !is_lost {
             if !first.knows_end {
                 theirs.remove(&Order::End);
             }

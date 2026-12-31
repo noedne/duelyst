@@ -4,34 +4,42 @@
 //! other, by playing it again without either of them. If there is none, one on which both do something has to do. Only those
 //! lines go to the model.
 //!
-//! `--least=<n>` (5 if it isn't there) is how often the two of a pair have to matter in the same step before others get its turns.
+//! Every pair gets as many turns as any other. More of them for pairs that have met found fewer known mistakes.
+//!
+//! `--least=<n>` (5 if it isn't there) is how often the two of a pair should matter in the same step.
 //! Pairs that stay below that when the time is over are named: a comparison finds no mistakes in what hardly ever happens.
+//!
+//! `--first` stops at the first mistake and says how long that took, to measure the check with a mistake that is known.
 //!
 //! `idle:` before the cards is for those that the model takes to do nothing wherever it takes them. Then only the engine is asked:
 //! in every position that the model takes, each order must be there and do the same if the card has no abilities.
 //! Where that isn't so, the model is asked after all, as such a card can have a keyword too. Those count as not read if it is right.
 
 use duelyst_kernel::Engine;
-use duelyst_kernel::types::{GameState, Kind, Status};
+use duelyst_kernel::types::{Command, GameState, Kind, Status};
 use duelyst_logic::compare::along;
-use duelyst_logic::play::{Order, Outcome, orders, outcome_of};
+use duelyst_logic::play::{Order, Outcome, on, orders, orders_by, outcome_of};
 use duelyst_logic::position::{Position, TILES, Tile, xy};
 use duelyst_logic::random::{Accepted, Random};
 use duelyst_solver::{Puzzle, use_challenge_rules};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// The same unit without any ability has this added to its id.
 const PLAIN: u32 = 5_000_000;
-/// So many meetings that the model can't tell of are worth one that is compared, for who gets the next turns.
-const UNTOLD: usize = 4;
 /// How many of the pairs that hardly met are named.
 const NAMED: usize = 40;
-/// How many positions the engine looks at for one that goes to the model.
-const TRIES: usize = 12;
+/// How many positions the engine looks at for one that goes to the model. Few, as most pairs have nothing to do with each other.
+const TRIES: usize = 4;
+/// The same for cards that do nothing.
+const IDLE_TRIES: usize = 12;
+/// A pair that takes the engine longer than this for one turn gets no more: chance has too many ways to go there.
+const LONG: f64 = 1.0;
+/// One of so many lines is also compared in one model, which takes longest.
+const AT_ONCE: usize = 4;
 /// Any of many units, or several of them on any tile.
 const SLOW: [&str; 6] = [
     "ModifierTakeDamageWatchSpawnRandomToken",
@@ -272,7 +280,7 @@ fn again(engine: &Engine, puzzle: &Value, line: &[Order], went: &[String], card:
             Order::Play(id, tiles) if *id == card.id && card.is_unit => Order::Play(id + PLAIN, tiles[..1.min(tiles.len())].to_vec()),
             other => other.clone(),
         };
-        let found = if state.status == Status::Over { None } else { orders(engine, &state, false).ok()?.remove(&order) };
+        let found = if state.status == Status::Over { None } else { only(engine, &state, &order) };
         let Some(next) = found else {
             all.push(None);
             continue;
@@ -297,33 +305,67 @@ enum Shows {
 /// The orders, the start and what came of each, and all that each could change.
 type Line = (Vec<Order>, Vec<GameState>, Vec<BTreeSet<String>>);
 
+/// The card that a command plays.
+fn card_of(state: &GameState, command: &Command) -> Option<u32> {
+    let us = state.player(state.current);
+    let card = match command {
+        Command::Play { hand, .. } => us.hand[*hand],
+        Command::Spell { .. } => us.spell,
+        _ => None,
+    };
+    card.map(|card| state.card(card).id)
+}
+/// What comes of one order, without working out the others.
+fn only(engine: &Engine, state: &GameState, order: &Order) -> Option<Vec<GameState>> {
+    let is_it = |command: &Command, sure: bool| match (command, order) {
+        (Command::Move { from, to }, Order::Move(a, b)) | (Command::Attack { from, to }, Order::Attack(a, b)) => (on(*from), on(*to)) == (*a, *b),
+        (Command::Play { at, .. } | Command::Spell { at }, Order::Play(id, tiles)) => {
+            card_of(state, command) == Some(*id) && (!sure || tiles.contains(&on(*at)))
+        }
+        _ => false,
+    };
+    let commands = engine.legal_commands(state);
+    // The tile of a card without a target isn't in its order.
+    [true, false].into_iter().find_map(|sure| {
+        let some: Vec<Command> = commands.iter().filter(|command| is_it(command, sure)).cloned().collect();
+        orders_by(engine, state, some, false).ok()?.remove(order)
+    })
+}
+
 /// A line that plays what is in the hand and otherwise mostly has those two act or be attacked.
 fn line_of(engine: &Engine, random: &mut Random, start: GameState, pair: [u32; 2]) -> Option<Line> {
     let (mut line, mut states, mut does) = (Vec::new(), vec![start], Vec::new());
     let mut wanted: BTreeSet<u32> = pair.into();
     for _ in 0..2 + random.below(3) {
         let state = states.last().unwrap();
-        let mut found = orders(engine, state, false).ok()?;
-        found.remove(&Order::End);
+        let mut found = engine.legal_commands(state);
+        found.retain(|command| matches!(command, Command::Move { .. } | Command::Attack { .. } | Command::Play { .. } | Command::Spell { .. }));
         let Outcome::Goes(seen) = outcome_of(engine, state).ok()? else { break };
-        let is_one = |tile: Tile| seen.units.iter().any(|unit| unit.at == tile && pair.contains(&unit.id));
-        let plays: Vec<&Order> =
-            found.keys().filter(|order| matches!(order, Order::Play(id, _) if wanted.contains(id) || random.below(3) == 0)).collect();
-        let attacks: Vec<&Order> = found.keys().filter(|order| matches!(order, Order::Attack(..))).collect();
-        let theirs: Vec<&Order> = attacks.iter().copied().filter(|order| matches!(order, Order::Attack(a, b) if is_one(*a) || is_one(*b))).collect();
-        let moves: Vec<&Order> = found.keys().filter(|order| matches!(order, Order::Move(a, _) if is_one(*a))).collect();
-        let all: Vec<&Order> = found.keys().collect();
+        let is_one = |at: &duelyst_kernel::types::Position| seen.units.iter().any(|unit| unit.at == on(*at) && pair.contains(&unit.id));
+        let plays: Vec<&Command> =
+            found.iter().filter(|command| card_of(state, command).is_some_and(|id| wanted.contains(&id) || random.below(3) == 0)).collect();
+        let attacks: Vec<&Command> = found.iter().filter(|command| matches!(command, Command::Attack { .. })).collect();
+        let theirs: Vec<&Command> =
+            attacks.iter().copied().filter(|command| matches!(command, Command::Attack { from, to } if is_one(from) || is_one(to))).collect();
+        let moves: Vec<&Command> = found.iter().filter(|command| matches!(command, Command::Move { from, .. } if is_one(from))).collect();
+        let all: Vec<&Command> = found.iter().collect();
         let of = [&plays, &plays, &plays, &theirs, &theirs, &attacks, &moves, &all][random.below(8)];
         let of = if of.is_empty() { &all } else { of };
         if of.is_empty() {
             break;
         }
-        let order = (*one(random, of)).clone();
+        let mut found = orders_by(engine, state, vec![(*one(random, of)).clone()], false).ok()?;
+        let all: Vec<Order> = found.keys().cloned().collect();
+        if all.is_empty() {
+            break;
+        }
+        let order = one(random, &all).clone();
         if let Order::Play(id, _) = order {
             wanted.remove(&id);
         }
-        does.push(changes(engine, state, &found[&order])?);
-        let next = one(random, &found[&order]).clone();
+        let after = found.remove(&order).unwrap();
+        does.push(changes(engine, state, &after)?);
+        let next = one(random, &after).clone();
         let is_over = next.status == Status::Over;
         line.push(order);
         states.push(next);
@@ -392,7 +434,7 @@ fn plainly(order: &Order) -> String {
 
 /// What the model has wrong on a line. Nothing if it is right, or knows that it can't tell.
 fn mistake(engine: &Engine, line: &[Order], states: &[GameState]) -> Option<String> {
-    catch_unwind(AssertUnwindSafe(|| along(engine, line, states))).map_or(Some("it crashed".into()), |found| found.ok().flatten())
+    catch_unwind(AssertUnwindSafe(|| along(engine, line, states, true))).map_or(Some("it crashed".into()), |found| found.ok().flatten())
 }
 
 /// Whether a card does nothing on some lines from positions with both that the model takes. If it does, says where.
@@ -404,7 +446,7 @@ fn idles(
     generals: (u32, u32),
     count: &mut Count,
 ) -> Option<(Value, String)> {
-    for _ in 0..TRIES {
+    for _ in 0..IDLE_TRIES {
         let puzzle = position(random, cards, idle, other, generals);
         let Some(start) = start_of(engine, &puzzle) else { continue };
         if let Err(why) = Position::read(engine, &start) {
@@ -471,6 +513,8 @@ struct Count {
 
 fn main() {
     let (options, words): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word.starts_with("--"));
+    let (first, options): (Vec<String>, Vec<String>) = options.into_iter().partition(|option| option == "--first");
+    let (only_first, found) = (!first.is_empty(), AtomicBool::new(false));
     let least = options.iter().map(|option| option.strip_prefix("--least=").expect("--least=<n>").parse::<usize>().unwrap()).next_back().unwrap_or(5);
     let list = std::fs::read_to_string(if words[0] == "2" { "out/duelyst2.json" } else { "out/cards.json" }).unwrap();
     let (seconds, seed, threads): (u64, u64, usize) = (words[1].parse().unwrap(), words[2].parse().unwrap(), words[3].parse().unwrap());
@@ -500,24 +544,19 @@ fn main() {
         pairs.swap(n, random.below(n + 1));
     }
     let (began, next) = (Instant::now(), AtomicUsize::new(0));
-    // How often each has met, and how many haven't often enough.
-    let met: Vec<AtomicUsize> = pairs.iter().map(|_| AtomicUsize::new(0)).collect();
-    let thin = AtomicUsize::new(if least == 0 || !idle.is_empty() { 0 } else { pairs.len() });
-    let (engine, cards, pairs, next, idle, met, thin) = (&engine, &cards, &pairs, &next, &idle, &met, &thin);
-    // Where the model says that it can't tell, more turns hardly help, so that counts a little too.
-    let enough = UNTOLD * least;
-    let meets = |n: usize, by: usize| {
-        let before = met[n % pairs.len()].fetch_add(by, Ordering::Relaxed);
-        if before < enough && before + by >= enough && idle.is_empty() {
-            thin.fetch_sub(1, Ordering::Relaxed);
-        }
-    };
+    let long: Vec<AtomicBool> = pairs.iter().map(|_| AtomicBool::new(false)).collect();
+    let (engine, cards, pairs, next, idle, long) = (&engine, &cards, &pairs, &next, &idle, &long);
     let lane = || {
         let (mut counts, mut wrong) = (BTreeMap::<(usize, usize), Count>::new(), Vec::new());
-        while began.elapsed().as_secs() < seconds {
+        while began.elapsed().as_secs() < seconds && !found.load(Ordering::Relaxed) {
+            if only_first && !wrong.is_empty() {
+                found.store(true, Ordering::Relaxed);
+                break;
+            }
             let n = next.fetch_add(1, Ordering::Relaxed);
             let pair = pairs[n % pairs.len()];
-            if thin.load(Ordering::Relaxed) > 0 && met[n % pairs.len()].load(Ordering::Relaxed) >= enough {
+            let is_long = &long[n % pairs.len()];
+            if is_long.load(Ordering::Relaxed) {
                 continue;
             }
             let mut random = Random::new(seed * 1_000_000_000 + n as u64);
@@ -536,26 +575,29 @@ fn main() {
                 continue;
             }
             // Should the engine or the reading of a position crash, that is a mistake as well.
+            let since = Instant::now();
             let found = catch_unwind(AssertUnwindSafe(|| look(engine, &mut random, cards, pair, generals, count)));
+            if since.elapsed().as_secs_f64() > LONG {
+                is_long.store(true, Ordering::Relaxed);
+            }
             let Ok(found) = found else {
                 count.wrong += 1;
                 wrong.push((pair, json!({"seed": seed * 1_000_000_000 + n as u64}), "it crashed before the comparison".into()));
                 continue;
             };
             let Some((shows, tried)) = found else { continue };
-            let compared =
-                catch_unwind(AssertUnwindSafe(|| along(engine, &tried.line, &tried.states))).unwrap_or_else(|_| Ok(Some("it crashed".into())));
+            let at_once = random.below(AT_ONCE) == 0;
+            let compared = catch_unwind(AssertUnwindSafe(|| along(engine, &tried.line, &tried.states, at_once)))
+                .unwrap_or_else(|_| Ok(Some("it crashed".into())));
             match compared {
                 Err(_) => {
                     count.unread += 1;
                     if shows == Shows::Together {
                         count.untold += 1;
-                        meets(n, 1);
                     }
                 }
                 Ok(None) if shows == Shows::Together => {
                     count.together += 1;
-                    meets(n, UNTOLD);
                 }
                 Ok(None) => count.both += 1,
                 Ok(Some(why)) => {
@@ -583,6 +625,10 @@ fn main() {
         wrong.extend(more);
     }
     let name = |(a, b): (usize, usize)| format!("{} {} + {} {}", cards.all[a].id, cards.all[a].name, cards.all[b].id, cards.all[b].name);
+    if only_first {
+        let took = began.elapsed().as_secs_f64();
+        println!("FIRST {} after {took:.1} s, {} turns", if wrong.is_empty() { "nothing" } else { "mistake" }, next.load(Ordering::Relaxed));
+    }
     let mut shown = BTreeSet::new();
     for (pair, puzzle, why) in &wrong {
         if shown.len() < 25 && shown.insert(*pair) {
@@ -600,9 +646,13 @@ fn main() {
     println!("  always refused: {}", of(&|c| c.taken == 0 && c.wrong == 0 && !c.refused.is_empty()));
     println!("  only where the model can't tell: {}", of(&|c| !seen(c) && c.untold > 0));
     println!("  NOT SHOWN: {}", of(&|c| !seen(c) && c.untold == 0 && (c.taken > 0 || c.refused.is_empty())));
+    let longest = long.iter().filter(|is| is.load(Ordering::Relaxed)).count();
+    if longest > 0 {
+        println!("  no more turns, as one took too long: {longest}");
+    }
     if idle.is_empty() {
         // A pair that is always refused can't be wrong, and one with a mistake is shown above.
-        let is_thin = |c: &Count| c.together < least && c.wrong == 0 && c.untold < enough && !(c.taken == 0 && !c.refused.is_empty());
+        let is_thin = |c: &Count| c.together < least && c.wrong == 0 && !(c.taken == 0 && !c.refused.is_empty());
         let mut few: Vec<_> = pairs.iter().map(|pair| (all.get(pair), pair)).filter(|(count, _)| count.is_none_or(&is_thin)).collect();
         few.sort_by_key(|(count, pair)| (count.map_or(0, |count| count.together), count.map_or(0, |count| count.both), **pair));
         println!("  THIN, fewer than {least} times: {}", few.len());

@@ -413,8 +413,12 @@ fn first_tile(rule: &Rule, tile: Tile) -> Vec<Tile> {
 /// Each order that is possible, with the states that it can lead to. The end of the turn only if it is wanted: when chance
 /// decides much there, it can lead to millions.
 pub fn orders(engine: &Engine, state: &GameState, with_end: bool) -> Known<BTreeMap<Order, Vec<GameState>>> {
+    orders_by(engine, state, engine.legal_commands(state), with_end)
+}
+/// The same for only some of the commands that are possible. The others aren't worked out.
+pub fn orders_by(engine: &Engine, state: &GameState, commands: Vec<Command>, with_end: bool) -> Known<BTreeMap<Order, Vec<GameState>>> {
     let mut all = BTreeMap::new();
-    for command in engine.legal_commands(state) {
+    for command in commands {
         match command {
             Command::Move { from, to } => {
                 all.insert(Order::Move(on(from), on(to)), results(engine, state, &command));
@@ -460,7 +464,7 @@ fn finish(engine: &Engine, rule: &Rule, state: &GameState, tiles: &[Tile], order
         }
     }
 }
-fn on(at: duelyst_kernel::types::Position) -> Tile {
+pub fn on(at: duelyst_kernel::types::Position) -> Tile {
     tile(at.x, at.y).expect("a tile on the board")
 }
 
