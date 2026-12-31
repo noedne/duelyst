@@ -158,6 +158,9 @@ fn check_line(engine: &Engine, start: &GameState, options: &Options) {
     );
 }
 
+/// How often a win is played that can go in too many ways to try each.
+const TIMES: usize = 5000;
+
 fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) {
     let position = Position::read(engine, start).unwrap_or_else(|why| fail(format!("not a position that the model knows: {why}")));
     let enough = position.most_steps();
@@ -213,6 +216,11 @@ fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) 
             match wins(engine, start, &line) {
                 Ok(true) => println!("The engine agrees."),
                 Ok(false) => println!("{}", if luck == Luck::None { "THE ENGINE SAYS IT DOESN'T WIN" } else { "It needs luck." }),
+                Err(why) if luck == Luck::None && why == TOO_MANY => match wins_each_time(engine, start, &line, TIMES) {
+                    Ok(true) => println!("The engine agrees in {TIMES} games drawn by chance. There are too many ways to try all."),
+                    Ok(false) => println!("THE ENGINE SAYS IT DOESN'T WIN"),
+                    Err(why) => println!("THE ENGINE REFUSES: {why}"),
+                },
                 Err(why) if luck == Luck::Chosen => println!("It needs luck, or the engine refuses it: {why}"),
                 Err(why) => println!("THE ENGINE REFUSES: {why}"),
             }

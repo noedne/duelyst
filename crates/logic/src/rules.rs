@@ -32,6 +32,8 @@ pub struct State {
     /// By unit and tile.
     pub on: Vec<[Lit; TILES]>,
     pub live: Vec<Lit>,
+    /// On the board, but nobody knows where, as chance has decided that. Then it is on none of the tiles.
+    pub adrift: Vec<Lit>,
     pub mine: Vec<Lit>,
     pub hp: Vec<Sum>,
     pub max_hp: Vec<Sum>,
@@ -461,6 +463,7 @@ impl<'a> Game<'a> {
             let picks = self.play(kind, &s, &seen, &mut step, &live, &mut c);
             step.picks.push(picks);
         }
+        self.beware(&s, &step);
         self.ward(&s, &step, &mut c);
         self.leech(&s, &step, &mut c);
         self.avoid(&s, &step, &c);
@@ -609,6 +612,8 @@ impl<'a> Game<'a> {
             let is = m.lit();
             m.any([!is, s.live[a]]);
             m.any([!is, s.live[b]]);
+            m.any([!is, !s.adrift[a]]);
+            m.any([!is, !s.adrift[b]]);
             for q in 0..TILES {
                 if s.on[b][q] != FALSE {
                     m.implies(&[is, s.on[b][q]], around(q).map(|p| s.on[a][p]));
@@ -657,6 +662,31 @@ impl<'a> Game<'a> {
                 m.or(each)
             })
             .collect()
+    }
+
+    /// What isn't done as long as nobody knows where one of the units is: all that could depend on it.
+    fn beware(&mut self, s: &State, step: &Step) {
+        let m = &mut self.model;
+        let unknown = m.or(s.adrift.iter().copied());
+        if unknown == FALSE {
+            return;
+        }
+        for (u, &adrift) in s.adrift.iter().enumerate().filter(|(_, lit)| **lit != FALSE) {
+            m.any([!adrift, !step.target[u]]);
+            for picks in step.picks.iter().flatten().filter(|picks| !picks.is_empty()) {
+                m.any([!adrift, !picks[u]]);
+            }
+            // It could stand next to the attacker.
+            step.attacks.iter().for_each(|&attacks| m.any([!adrift, !s.provokes[u], !attacks]));
+        }
+        step.moves.iter().for_each(|&moves| m.any([!unknown, !moves]));
+        for (u, &attacks) in step.attacks.iter().enumerate() {
+            m.any([!unknown, !attacks, !s.frenzy[u]]);
+            m.any([!unknown, !attacks, !s.blast[u]]);
+        }
+        for (_, &play) in self.position.kinds.iter().zip(&step.plays).filter(|(copies, _)| !copies.rule.needs_no_place()) {
+            m.any([!unknown, !play]);
+        }
     }
 
     fn movement(&mut self, s: &State, seen: &Seen, step: &Step, c: &mut Changes) {
@@ -736,6 +766,7 @@ fn start(position: &Position) -> State {
     State {
         on: units.iter().map(|unit| std::array::from_fn(|p| (unit.at == Some(p)).into())).collect(),
         live: units.iter().map(|unit| unit.at.is_some().into()).collect(),
+        adrift: vec![FALSE; units.len()],
         mine: units.iter().map(|unit| unit.mine.into()).collect(),
         hp: units.iter().map(|unit| unit.hp.into()).collect(),
         max_hp: units.iter().map(|unit| unit.max_hp.into()).collect(),

@@ -3,6 +3,7 @@
 use crate::cards::*;
 use crate::model::{FALSE, Lit};
 use crate::position::*;
+use crate::random::Random;
 use crate::rules::*;
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, GameState, Observer, RandomDraw};
@@ -50,6 +51,33 @@ pub struct Seen {
     /// The enemy's parts of MECHAZ0R.
     pub parts: i64,
 }
+/// In place of the tile of a unit that the model knows to be somewhere.
+const NOWHERE: Tile = TILES;
+impl Seen {
+    fn is_sure(&self) -> bool {
+        self.units.iter().all(|unit| unit.at != NOWHERE)
+    }
+}
+impl Outcome {
+    /// Whether the model knows where everyone is.
+    pub fn is_sure(&self) -> bool {
+        if let Outcome::Goes(seen) = self { seen.is_sure() } else { true }
+    }
+    /// Whether this is what the model says, but for the tiles that it doesn't know.
+    pub fn fits(&self, model: &Outcome) -> bool {
+        let (Outcome::Goes(seen), Outcome::Goes(said)) = (self, model) else { return self == model };
+        if said.is_sure() {
+            return seen == said;
+        }
+        let mut seen = seen.clone();
+        for unit in seen.units.iter_mut().filter(|unit| !said.units.contains(unit)) {
+            unit.at = NOWHERE;
+        }
+        seen.units.sort();
+        seen == *said
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct SeenUnit {
     pub at: Tile,
@@ -211,8 +239,8 @@ impl Game<'_> {
             .map(|(u, unit)| {
                 let mine = is(s.mine[u]);
                 let ready = mine && !is(s.attacked[u]) && !is(s.stunned[u]);
-                let at = s.on[u].iter().position(|&lit| is(lit)).expect("a place");
-                let is_deep = !is(s.silenced[u]) && is_on_half_of(!unit.mine, at);
+                let at = if is(s.adrift[u]) { NOWHERE } else { s.on[u].iter().position(|&lit| is(lit)).expect("a place") };
+                let is_deep = !is(s.silenced[u]) && at != NOWHERE && is_on_half_of(!unit.mine, at);
                 let (moves, attacks) = left_to_do(&unit.traits, is(s.moved[u]), is(s.again[u]), is_deep);
                 SeenUnit {
                     at,
@@ -526,6 +554,9 @@ pub fn orders_of(engine: &Engine, start: &GameState, line: &[Command]) -> Known<
     Ok(all)
 }
 
+/// Why `wins` gives no answer: `wins_each_time` can.
+pub const TOO_MANY: &str = "too many ways that chance can go";
+
 /// Plays a line in the engine. True if it wins whatever is drawn.
 pub fn wins(engine: &Engine, start: &GameState, line: &[Order]) -> Result<bool, String> {
     let mut states = vec![start.clone()];
@@ -542,7 +573,7 @@ pub fn wins(engine: &Engine, start: &GameState, line: &[Order]) -> Result<bool, 
                     }
                     let ways = results(engine, state, command);
                     if ways.len() >= MOST_WAYS {
-                        return Err("too many ways that chance can go".into());
+                        return Err(TOO_MANY.into());
                     }
                     after.extend(ways);
                 }
@@ -552,10 +583,41 @@ pub fn wins(engine: &Engine, start: &GameState, line: &[Order]) -> Result<bool, 
         }
         states = next;
         if states.len() > 1000 {
-            return Err("too many ways that chance can go".into());
+            return Err(TOO_MANY.into());
         }
     }
     Ok(states.iter().all(|state| state.player(start.current).winner))
+}
+
+/// Every draw by chance.
+struct Draws<'a>(&'a mut Random);
+impl Observer for Draws<'_> {
+    fn wants_events(&self) -> bool {
+        false
+    }
+    fn on_draw(&mut self, _: RandomDraw) {}
+    fn choose(&mut self, max: usize) -> Option<usize> {
+        Some(self.0.below(max))
+    }
+}
+/// Plays a line so many times, with what chance gives. For lines that can go in too many ways for `wins`.
+pub fn wins_each_time(engine: &Engine, start: &GameState, line: &[Order], times: usize) -> Result<bool, String> {
+    let mut random = Random::new(1);
+    for _ in 0..times {
+        let mut state = start.clone();
+        for order in line {
+            for command in commands(engine, &state, order).ok_or(format!("{order:?}: the card isn't in hand"))? {
+                if let Some(why) = engine.why_illegal(&state, &command) {
+                    return Err(format!("{command:?}: {why}"));
+                }
+                state = engine.step_legal(&state, &command, Some(&mut Draws(&mut random))).0;
+            }
+        }
+        if !state.player(start.current).winner {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// For people to read.
