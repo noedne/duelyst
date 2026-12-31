@@ -334,6 +334,8 @@ pub struct Traits {
     pub rearmed: bool,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
+    /// The same where it kills an enemy minion, by attacking or by striking back.
+    pub fells: Option<u32>,
     /// Shadow Creep that it makes under itself as its player's turn ends: too late to hurt anyone. `Position::read` checks that it is.
     pub spreads: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
@@ -791,6 +793,9 @@ impl Rule {
                 .any(|does| *does == Does::Exchange || does.can_kill() && (stage.group.is_some() || matches!(does, Does::DamageAround(_))))
         };
         self.holds_back() && (matches!(self.gambit, Some(Gambit::DamageNearby(_) | Gambit::Sacrifice(_))) || self.stages.iter().any(several))
+    }
+    pub fn hurts_nearby(&self) -> bool {
+        matches!(self.gambit, Some(Gambit::DamageNearby(_))) && self.stages.is_empty()
     }
     pub fn sacrifices(&self) -> bool {
         matches!(self.gambit, Some(Gambit::Sacrifice(_)))
@@ -1609,6 +1614,9 @@ impl Traits {
             T::ModifierTransformed => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse.damage == 0 && spec.amt() > 0 => self.curse = Curse::of(spec),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
+            T::ModifierKillWatchSpawnEntity if leaves_one(spec) && self.fells.is_none() && !spec.also_generals && !spec.also_allies => {
+                self.fells = spec.summon;
+            }
             T::ModifierDyingWishSpawnEntity => self.baffle(Baffles { dies: true, ..Baffles::default() })?,
             T::ModifierDyingWishDrawCard => self.wills += i64::from(spec.count.unwrap_or(1)),
             T::ModifierImmuneToSpellsByEnemy => self.aloof = true,

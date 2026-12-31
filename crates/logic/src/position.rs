@@ -364,6 +364,7 @@ fn creep_of(definition: &Definition) -> Option<Creep> {
         match (spec.ty, &spec.aura) {
             (T::ModifierStackingShadows, None) if creep.damage == 0 => creep.damage = spec.amount.unwrap_or(1).into(),
             (T::ModifierStackingShadowsDebuff, _) => {}
+            (T::ModifierStackingShadowsBonusDamageEqualNumberTiles, None) if creep.for_each == 0 => creep.for_each = 1,
             (T::Modifier, Some(aura)) if creep.for_each == 0 && aura.to == Side::Ally && aura.radius >= COLUMNS => {
                 let is_own = aura.kind == Some(Kind::Tile) && aura.only.as_deref() == Some(&[definition.id]) && aura.reaches.is_empty();
                 let [bonus] = &aura.grants[..] else { return None };
@@ -726,6 +727,11 @@ fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
     while next < units.len() {
         let (unit, mine) = (next, units[next].mine);
         next += 1;
+        if let Some(left) = units[unit].traits.fells
+            && !(mine && is_creep(engine.context.definition(left)))
+        {
+            return Err(format!("{}: something other than our Shadow Creep where it kills", units[unit].name));
+        }
         let Some(left) = units[unit].traits.leaves else { continue };
         let card = engine.context.definition(left);
         if card.kind == Kind::Unit {
@@ -914,7 +920,7 @@ impl Position {
         for unit in &mut units {
             unit.traits.later |= unit.traits.spreads.is_some_and(|id| !is_creep(ctx.definition(id)));
         }
-        let left = units.iter().filter_map(|unit| unit.traits.leaves);
+        let left = units.iter().flat_map(|unit| [unit.traits.leaves, unit.traits.fells]).flatten();
         let made = kinds.iter().flat_map(|copies| copies.rule.does()).filter_map(|does| if let Does::Spread(id) = does { Some(*id) } else { None });
         let ids: BTreeSet<u32> = creep.iter().map(|&(_, id)| id).chain(left).chain(made).collect();
         let creeps = ids.into_iter().map(|id| {
@@ -998,10 +1004,12 @@ impl Position {
                 let is_hurt = (!unit.mine || changes) && (b.hurt || b.dies || b.others_hurt || b.general_hurt);
                 unit.traits.sirens > 0 || unit.traits.moons || b.foes_hurt || is_hurt
             });
+        // Ours that hurt their General for each death are still there then, as long as nobody dies of anything but creep.
+        let is_simple = |unit: &Unit| unit.mine && !changes && position.curse == Curse::default();
         position.knows_end = !comes_back
             && !grieves
             && !stung
-            && !position.any_unit(|unit| watches(&unit.traits))
+            && !position.any_unit(|unit| unit.traits.later || unit.traits.laments > 0 || unit.traits.mourns > 0 && !is_simple(unit))
             && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
         position.set_limits();
         if let Err(why) = position.check_mixtures() {
@@ -1048,7 +1056,7 @@ impl Position {
     /// can't say that there is no win.
     pub fn loses_track(&self) -> bool {
         self.any_unit(Unit::baffled_later)
-            || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.sacrifices())
+            || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.holds_several_back())
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
     }

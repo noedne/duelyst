@@ -293,6 +293,9 @@ fn change(before: &Outcome, after: &Outcome) -> String {
             all.push(format!("hand {id}: {more}"));
         }
     }
+    if before.creep != after.creep {
+        all.push(format!("creep {:?}", after.creep));
+    }
     all.push(format!("{} {:?} {:?}", after.mana - before.mana, after.durability, after.theirs));
     all.join("; ")
 }

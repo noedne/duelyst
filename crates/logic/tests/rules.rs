@@ -4362,3 +4362,49 @@ fn what_depends_on_a_tile_by_chance_is_refused() {
     let dancer = [(SHADOWDANCER, 1, 0, 0)];
     assert!(is_untried(&small((8, 4, 1), &[INDOMITABLE_WILL, WIND_SHROUD, PLASMA_STORM], &dancer), FIRST));
 }
+/// The cards as MediumAbyssianChallenge1Changed has them: Abyssal Crawler leaves Shadow Creep where it dies and Abyssal Juggernaut where it
+/// kills, and each Shadow Creep does as much damage as there are of them.
+#[test]
+fn creep_that_does_more_the_more_there_is() {
+    const SHADOW_NOVA: u32 = 20051; // costs 7
+    const VOID_PULSE: u32 = 20052;
+    const CRAWLER: u32 = 308;
+    const JUGGERNAUT: u32 = 309;
+    const DARK_SIREN: u32 = 313; // hurts everyone next to it
+    const SHADOWDANCER: u32 = 318;
+    const CREEP: u32 = 40004;
+    const KOMODO_CHARGER: u32 = 10018; // 1/3
+    const GOLEM: u32 = 10204; // 4/9
+    let puzzle = known("parity/changed-puzzles.json", "MediumAbyssianChallenge1Changed");
+    let cards = &puzzle.cards;
+    let changed =
+        |theirs, hand: &[u32], board: &[(u32, u8, i32, i32)]| Puzzle { cards: cards.clone(), ends_turn: true, ..small(theirs, hand, board) };
+    same_as_the_engine(&puzzle, FIRST);
+    let fight = [(JUGGERNAUT, 1, 3, 2), (CRAWLER, 1, 3, 3), (KOMODO_CHARGER, 2, 4, 2), (GOLEM, 2, 4, 3), (CREEP, 1, 4, 3), (SHADOWDANCER, 1, 1, 0)];
+    same_as_the_engine(&changed((5, 2, 9), &[VOID_PULSE], &fight), FIRST);
+    // The second charger dies of the curse of the first, not of the Juggernaut.
+    let cursed = [(JUGGERNAUT, 1, 3, 2), (KOMODO_CHARGER, 2, 4, 2), (KOMODO_CHARGER, 2, 5, 2), (GOLEM, 2, 5, 3)];
+    same_as_the_engine(&changed((8, 4, 20), &[CURSE_OF_AGONY], &cursed), FIRST);
+    // One of those that it hurts watches for deaths. If it dies along with others, it depends on the tiles which it hears of.
+    let mut siren = changed((8, 4, 20), &[DARK_SIREN], &[(SHADOWDANCER, 1, 2, 1), (CRAWLER, 1, 2, 3), (KOMODO_CHARGER, 2, 3, 3)]);
+    siren.position.board.iter_mut().for_each(|unit| unit.health = Some(1));
+    same_until_unknown(&siren, FIRST);
+    let (engine, start) = set_up(&siren, FIRST);
+    assert!(Position::read(&engine, &start).unwrap().loses_track());
+    if is_missing() {
+        return;
+    }
+    let result = |health, board: &[(u32, u8, i32, i32)]| answer(&changed((8, 4, health), &[SHADOW_NOVA], board), FIRST, 0, Luck::None);
+    // Each of the four does 4 damage, and Shadowdancer 1 more for the charger that dies with it.
+    let near = [(KOMODO_CHARGER, 2, 8, 3), (SHADOWDANCER, 1, 0, 0)];
+    assert_eq!(result(4, &near[..1]), (Status::Solved, true));
+    assert_eq!(result(5, &near[..1]).0, Status::Impossible);
+    assert_eq!(result(5, &near), (Status::Solved, true));
+    assert_eq!(result(6, &near).0, Status::Impossible);
+    // Nobody hears of one that survives.
+    assert_eq!(result(5, &[(GOLEM, 2, 8, 3), (SHADOWDANCER, 1, 0, 0)]).0, Status::Impossible);
+    // The Juggernaut makes a fifth where it kills.
+    let more = [(KOMODO_CHARGER, 2, 5, 2), (JUGGERNAUT, 1, 3, 2)];
+    assert_eq!(result(5, &more), (Status::Solved, true));
+    assert_eq!(result(6, &more).0, Status::Impossible);
+}
