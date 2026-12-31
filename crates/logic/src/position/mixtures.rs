@@ -369,6 +369,10 @@ impl Mixtures<'_> {
             if twice || moves || leaves {
                 return refuse("a unit that comes by chance where, with something else that depends on it");
             }
+            // Sunriser next to where it can be, and an artifact that gives attack to those next to our General.
+            if self.theirs(|t| t.burns > 0) || self.worn.iter().any(|worn| worn.gives.banner != 0) {
+                return refuse("a unit that comes by chance where, with something that happens only to those nearby");
+            }
         }
         let each_blow = self.can_draw_by_blows();
         // Whoever strikes something icy is stunned even if that does nothing.
