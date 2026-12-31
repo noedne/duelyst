@@ -1037,6 +1037,7 @@ impl Position {
     /// can't say that there is no win.
     pub fn loses_track(&self) -> bool {
         self.any_unit(Unit::baffled_later)
+            || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.sacrifices())
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
     }
@@ -1207,8 +1208,16 @@ impl Position {
                     + if unit.mine && !takes { 0 } else { spells * part(&t.by_their_spells) }
                     + if unit.mine || takes { spells * part(&t.by_spells) } else { 0 }
             };
-            unit.most_atk = unit.atk.max(unit.base.atk).max(least) + given.atk + grows(|buff| buff.atk);
-            let grown = given.hp + grows(|buff| buff.hp);
+            // A unit has 8 neighbours at most.
+            let fed = match unit.arrives {
+                Arrives::Played { kind, .. } => match self.kinds[kind].rule.gambit {
+                    Some(Gambit::Sacrifice(buff)) => Buff { atk: 8 * buff.atk, hp: 8 * buff.hp },
+                    _ => Buff::default(),
+                },
+                _ => Buff::default(),
+            };
+            unit.most_atk = unit.atk.max(unit.base.atk).max(least) + given.atk + grows(|buff| buff.atk) + fed.atk;
+            let grown = given.hp + grows(|buff| buff.hp) + fed.hp;
             unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
             unit.most_atk += added * unit.most_hp;
             if t.avenges() || t.by_hits > 0 {

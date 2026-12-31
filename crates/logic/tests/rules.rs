@@ -4205,3 +4205,33 @@ fn what_chance_can_repeat_for_ever_is_listed_soon() {
     assert_eq!(after.len(), MOST_WAYS); // so that it is known that some were left out
     assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
 }
+/// Deepfire Devourer destroys our other minions next to it, and grows for each. Whoever else watches hears of all of them.
+#[test]
+fn neighbours_are_sacrificed() {
+    const DEVOURER: u32 = 312;
+    const SHADOWDANCER: u32 = 318;
+    const WRAITHLING: u32 = 315;
+    const TIGER: u32 = 10012;
+    const YOUNG_SILITHAR: u32 = 412;
+    let far = (8, 4, 20);
+    // Two of ours, one too far away, an enemy, and our General: only the first two die.
+    let board = [(WRAITHLING, 1, 2, 1), (TIGER, 1, 3, 2), (TIGER, 1, 5, 4), (TIGER, 2, 3, 3)];
+    same_as_the_engine(&small(far, &[DEVOURER], &board), FIRST);
+    // With a second one, which the first can be sacrificed to with all that it has gained.
+    same_as_the_engine(&small(far, &[DEVOURER, DEVOURER], &board[..2]), FIRST);
+    // Shadowdancer hurts their General for each that dies, from where it is safe.
+    let away = [(SHADOWDANCER, 1, 0, 0), (WRAITHLING, 1, 2, 1), (WRAITHLING, 1, 2, 3)];
+    same_until_unknown(&small(far, &[DEVOURER], &away), FIRST);
+    if is_missing() {
+        return;
+    }
+    assert_eq!(answer(&small((8, 4, 2), &[DEVOURER], &away), FIRST, 0, Luck::None), (Status::Solved, true));
+    assert_eq!(answer(&small((8, 4, 3), &[DEVOURER], &away), FIRST, 0, Luck::None).0, Status::Impossible);
+    // If it dies as well, it depends on the tiles which deaths it hears of. The model says that it doesn't know.
+    let near = small(far, &[DEVOURER], &[(SHADOWDANCER, 1, 2, 1), (WRAITHLING, 1, 2, 3)]);
+    let (engine, start) = set_up(&near, FIRST);
+    assert!(Position::read(&engine, &start).unwrap().loses_track());
+    same_until_unknown(&near, FIRST);
+    // What a sacrificed minion leaves could watch for deaths too.
+    assert!(is_untried(&small(far, &[DEVOURER], &[(SHADOWDANCER, 1, 0, 0), (YOUNG_SILITHAR, 1, 2, 1)]), FIRST));
+}
