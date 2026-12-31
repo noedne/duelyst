@@ -127,7 +127,8 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
   are written with, and `cpsat.rs` calls the library. `play.rs` turns a solution into commands and back. `compare.rs` and `random.rs` compare the rules
   with the engine, `lines.rs` looks whether whole lines fit in the model, `coverage.rs` counts which abilities took effect, and `check.rs` asks which parts of a line are needed.
 - `.github/workflows` runs `npm test` and `npm run test:rust` on each push, and five minutes of the logic solver's random positions if the branch
-  changes the solver or the engine. Each night it runs themed games and many more of those positions, and each week mutations.
+  changes the solver or the engine. Every six hours it tries many more of those positions, each night it runs themed
+  games, and each week mutations.
 
 - `crates/kernel` is the kernel again, in Rust. Its files and functions have the names they have in `packages/kernel/src`, and the reasons for the
   rules are written only there. **A change to the rules goes into both**, TypeScript first, because only that is compared with the original.
