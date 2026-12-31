@@ -967,7 +967,14 @@ impl Game<'_> {
         for (creep, spread) in position.creeps.iter().zip(&c.spread) {
             comes.push(std::array::from_fn(|p| {
                 let leavers = (0..units).filter(|&u| position.units[u].traits.leaves == Some(creep.id) && s.on[u][p] != FALSE);
-                let left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
+                let mut left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
+                // Only one of ours attacks, and theirs can't do this: see Position::read().
+                for u in (0..units).filter(|&u| position.units[u].traits.fells == Some(creep.id) && step.attacks[u] != FALSE) {
+                    for v in (0..units).filter(|&v| !position.units[v].general && seen.foe[v] != FALSE && s.on[v][p] != FALSE) {
+                        let struck = c.struck.get(v).copied().unwrap_or(FALSE);
+                        left.push(m.and([step.attacks[u], !silenced[u], struck, died[v], s.on[v][p]]));
+                    }
+                }
                 m.or(left.into_iter().chain(spread[p].iter().copied()))
             }));
         }
@@ -1142,6 +1149,14 @@ impl Game<'_> {
             let another = m.or((0..live.len()).filter(|&v| v != u).flat_map(|v| [deaths.died[v], c.stillborn[v]]));
             each.push(m.and([watches, another, !deaths.silenced[u], live[position.enemy], live[position.general]]));
         }
+        // Of several that die of a new minion's own damage each hears of those before it, and which those are depends on the tiles.
+        let mut risks = vec![s.risk];
+        for (_, &play) in position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.hurts_nearby()) {
+            for u in (0..live.len()).filter(|&u| position.units[u].traits.mourns > 0) {
+                let others = m.or((0..live.len()).filter(|&v| v != u).flat_map(|v| [deaths.died[v], c.stillborn[v]]));
+                risks.push(m.and([play, deaths.died[u], others, !s.silenced[u]]));
+            }
+        }
         // If it is only silenced by this very step, it can have done it before.
         let mut baffled = c.baffled.clone();
         if !c.kills.is_empty() {
@@ -1151,7 +1166,6 @@ impl Game<'_> {
             baffled.push(m.and([strikes, dies]));
         }
         let is_plain = position.is_plain();
-        let mut risks = vec![s.risk];
         risks.extend(&c.risks);
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.baffles() != Baffles::default()) {
             let baffles = unit.baffles();

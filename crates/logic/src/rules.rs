@@ -351,6 +351,22 @@ impl<'a> Game<'a> {
             let dies = m.is_at_least(&(hurt[u].clone() - s.hp[u].clone()), 0);
             burst += Sum::from(m.and([dies, near, s.cursed[u], s.live[u], !s.mine[u]])) * position.curse.damage;
         }
+        // Ours that watch for deaths: see `knows_end`.
+        if position.any_unit(|unit| unit.traits.mourns > 0) {
+            let m = &mut self.model;
+            let dead: Vec<Lit> = (0..position.units.len())
+                .filter(|&u| u != enemy && hurt[u] != 0.into())
+                .map(|u| {
+                    let dies = m.is_at_least(&(hurt[u].clone() - s.hp[u].clone()), 0);
+                    m.and([dies, s.live[u], !s.mine[u]])
+                })
+                .collect();
+            let dead = m.named(sum(dead));
+            for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.traits.mourns > 0) {
+                let watches = m.and([s.live[u], !s.silenced[u]]);
+                burst += m.when(watches, &dead) * unit.traits.mourns;
+            }
+        }
         let m = &mut self.model;
         let dies = m.is_at_least(&(hurt[enemy].clone() + burst - s.hp[enemy].clone()), 0);
         m.and([dies, s.live[enemy], !s.immune[enemy]])
