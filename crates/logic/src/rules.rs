@@ -190,6 +190,8 @@ struct Changes {
     grows: Vec<Vec<Lit>>,
     /// Whose attack becomes 1.
     weakened: Vec<Vec<Lit>>,
+    /// Its attack becomes 0.
+    blinded: Vec<Vec<Lit>>,
     /// Whose attack and health change places.
     swapped: Vec<Vec<Lit>>,
     /// How much more of attack than of health whoever watches for spells has given, which comes before that.
@@ -405,6 +407,7 @@ impl<'a> Game<'a> {
             scholar: vec![Vec::new(); units],
             grows: vec![Vec::new(); units],
             weakened: vec![Vec::new(); units],
+            blinded: vec![Vec::new(); units],
             swapped: vec![Vec::new(); units],
             learnt: nothing(),
             learnt_hp: nothing(),

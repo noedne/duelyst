@@ -479,6 +479,9 @@ pub enum Does {
     Rebase(Buff),
     /// Attack for each artifact that our General wears.
     BuffPerArtifact(i64),
+    /// Its attack becomes 0. What others give it still counts, and so does what it gets later. Only for minions: on a General it would
+    /// depend on when an artifact came.
+    Blind,
     Stun,
     /// Double damage to minions, for our General.
     Double,
@@ -587,6 +590,8 @@ pub struct Group {
     pub most_atk: Option<i64>,
     /// Only in the column of the enemy General.
     pub column: bool,
+    /// Only in the row of our General.
+    pub row: bool,
     /// Only those that aren't next to a General, whichever it is.
     pub away: bool,
     /// Only so many of them, by chance which. There have to be that many.
@@ -673,7 +678,7 @@ impl Rule {
                 Pick::Unit { near, into_front, .. } => near.is_none() && !into_front,
                 _ => false,
             };
-            of && stage.group.is_none_or(|group| group.half.is_none() && !group.column && !group.away)
+            of && stage.group.is_none_or(|group| group.half.is_none() && !group.column && !group.row && !group.away)
         };
         !self.is_unit && self.is_plain() && self.stages.iter().all(is_free)
     }
@@ -696,7 +701,7 @@ impl Rule {
                     | Does::ToBehindGeneral
             )
         };
-        let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some() || group.away);
+        let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some() || group.away || group.row);
         self.raids || gambit || self.does().any(around) || self.stages.iter().any(half)
     }
     /// What it summons, and how many times at most.
@@ -1643,7 +1648,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
     let mut in_front = false;
-    let of_one = |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false, away: false, some: None };
+    let of_one =
+        |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false, row: false, away: false, some: None };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
@@ -1651,8 +1657,17 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         Some(Area::Named(NamedArea::OwnGeneral)) => group = Some(of_one(Side::Ally)),
         Some(Area::Named(NamedArea::EnemyGeneral)) => group = Some(of_one(Side::Enemy)),
         Some(Area::Named(NamedArea::EnemiesInGeneralsColumn)) => {
-            group =
-                Some(Group { side: Side::Enemy, generals: true, minions: true, half: None, most_atk: None, column: true, away: false, some: None });
+            group = Some(Group {
+                side: Side::Enemy,
+                generals: true,
+                minions: true,
+                half: None,
+                most_atk: None,
+                column: true,
+                row: false,
+                away: false,
+                some: None,
+            });
         }
         // One after the other, so with more than one effect the first could change what the second does.
         Some(Area::Named(NamedArea::RandomEnemies(2))) if two && effects.iter().filter(|effect| !is_for_later(&effect.does)).count() == 1 => {
@@ -1663,6 +1678,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 half: None,
                 most_atk: None,
                 column: false,
+                row: false,
                 away: false,
                 some: Some(2),
             });
@@ -1678,7 +1694,17 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                     if !is_part =>
                 {
                     let half = half.map(|half| half == Half::Mine);
-                    group = Some(Group { side, generals, minions: true, half, most_atk, column: false, away: *away_from_generals, some: None })
+                    group = Some(Group {
+                        side,
+                        generals,
+                        minions: true,
+                        half,
+                        most_atk,
+                        column: false,
+                        row: false,
+                        away: *away_from_generals,
+                        some: None,
+                    })
                 }
                 _ => return Err(format!("an area of {area:?}")),
             }
@@ -1734,6 +1760,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                             let one = |stat: Stat| spec.buff_of(stat).map(i64::from).ok_or("a stat that is replaced by nothing");
                             Does::Rebase(Buff { atk: one(Stat::Atk)?, hp: one(Stat::MaxHp)? })
                         }
+                        T::Modifier if tribe.is_none() && matches!(pick, Pick::Unit { generals: false, .. }) && blinds(spec) => Does::Blind,
                         T::Modifier => match tribe {
                             None => Does::Buff(buff_of(spec)?),
                             Some((race, others)) => Does::BuffTribe { race, others, buff: buff_of(spec)? },
@@ -1794,6 +1821,11 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Effects::Kill {} if is_unit => Does::Kill,
             Effects::Dispel {} if matches!(pick, Pick::Spot { .. }) => Does::Dispel(Tiles::Chosen),
             Effects::Dispel {} if pick == Pick::Square => Does::Dispel(Tiles::Square),
+            Effects::KillInGeneralsRow {} if group.is_none() && pick == Pick::Anywhere && effects.len() == 1 => {
+                let all = Group { side: Side::Any, generals: false, minions: true, ..of_one(Side::Any) };
+                group = Some(Group { row: true, ..all });
+                Does::Kill
+            }
             Effects::DispelAroundGeneral {} => Does::Dispel(Tiles::AroundOurGeneral),
             Effects::Martyr {} if is_unit => Does::Martyr,
             Effects::Consume { .. } if is_unit => Does::Consume,
@@ -1991,7 +2023,14 @@ fn is_ward(spec: &ModifierSpec) -> bool {
 }
 /// Whether it makes attack 1, and nothing else.
 fn weakens(spec: &ModifierSpec) -> bool {
-    let only = Stat::ALL.into_iter().all(|stat| spec.buff_of(stat) == (stat == Stat::Atk).then_some(1));
+    replaces_attack(spec, 1)
+}
+/// Whether it makes attack 0, and nothing else.
+fn blinds(spec: &ModifierSpec) -> bool {
+    replaces_attack(spec, 0)
+}
+fn replaces_attack(spec: &ModifierSpec, by: i32) -> bool {
+    let only = Stat::ALL.into_iter().all(|stat| spec.buff_of(stat) == (stat == Stat::Atk).then_some(by));
     spec.ty == T::Modifier && only && spec.absolute == [Stat::Atk] && spec.rebased.is_empty() && spec.fixed.is_empty() && spec.aura.is_none()
 }
 /// Attack for our minions next to our General.

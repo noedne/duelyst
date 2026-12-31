@@ -713,14 +713,18 @@ impl Game<'_> {
                 later = m.when(watches, &sum(left.map(|v| c.arrives[v])));
             }
             let given_hp = c.hp[u].clone() + cheered.clone() * traits.by_summons.hp;
+            let blind = m.or(c.blinded[u].iter().copied());
             let given_atk = c.atk[u].clone() + cheered * traits.by_summons.atk;
+            // What it got for the spell itself is gone too.
+            let given_atk = m.when(!blind, &given_atk);
             let swap = m.or(c.swapped[u].iter().copied());
             let before_hp = s.hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.hp[u].clone() + c.learnt[u].clone()));
             let weak = m.or(c.weakened[u].iter().copied());
             let before_max = s.max_hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.max_hp[u].clone() + c.learnt[u].clone()));
             let before_atk = s.atk[u].clone()
                 + m.when(swap, &(s.hp[u].clone() - s.atk[u].clone() - c.learnt[u].clone()))
-                + m.when(weak, &(Sum::from(1) - s.atk[u].clone()));
+                + m.when(weak, &(Sum::from(1) - s.atk[u].clone()))
+                - m.when(blind, &s.atk[u]);
             // Equality Constraint gives all its health back.
             let before_hp = before_hp + m.when(equal, &(seen.atk[u].clone() - s.hp[u].clone()));
             let before_max = before_max + m.when(equal, &(seen.atk[u].clone() - s.max_hp[u].clone()));
