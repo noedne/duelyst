@@ -164,7 +164,10 @@ fn gives_up(position: &Position, line: &[Order], passed: &[Outcome]) -> bool {
     position.gives_up
         && (0..line.len()).any(|step| {
             let known = after_line(position, &line[..step], &passed[..step]);
-            known.is_ok_and(|(all, _)| all.get(&line[step]).is_some_and(|outcomes| outcomes.contains(&Outcome::Unknown)))
+            match known {
+                Ok((all, _)) => all.get(&line[step]).is_some_and(|outcomes| outcomes.contains(&Outcome::Unknown)),
+                Err(why) => why == NO_TIME, // it could be so
+            }
         })
 }
 
