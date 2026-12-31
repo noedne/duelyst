@@ -33,3 +33,40 @@ jobs:
       # What the logic solver's tests compare its rules with the engine by. They fail if it doesn't load.
       - uses: ./.github/actions/ortools
       - run: npm run test:rust
+  # New random positions for the logic solver on each push that changes it or the engine. What differs can also be an older mistake.
+  solver:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        cards: [cards, duelyst2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Look what has changed since main
+        id: changed
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git diff --quiet origin/main...HEAD -- crates packages Cargo.toml Cargo.lock scripts/export-cards.ts; then
+            echo "solver=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.changed.outputs.solver
+        with:
+          node-version: 22
+      - uses: ./.github/actions/ortools
+        if: steps.changed.outputs.solver
+      - name: Build
+        if: steps.changed.outputs.solver
+        run: |
+          node scripts/export-cards.ts && node scripts/export-cards.ts --duelyst2
+          cargo build --release -p duelyst-logic
+      - name: Compare
+        if: steps.changed.outputs.solver
+        run: |
+          options="out/${{ matrix.cards }}.json --threads=$(nproc) --seed=$(( 1000000 + GITHUB_RUN_NUMBER ))" # not one of the nightly run's
+          set -x
+          target/release/logic random $options --seconds=240
+          target/release/logic lines $options --seconds=60

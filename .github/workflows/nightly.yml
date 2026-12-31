@@ -1,7 +1,7 @@
 # 1,500 themed games a night, in about 35 minutes. The seeds come from the date, so no two nights share one.
 # A difference opens an issue, unless one is already open for that theme. So does a crash.
-# The logic solver's rules are compared with the Rust engine as well, on random positions
-# of each list of cards, for ten minutes. So long it also looks whether whole lines and known wins fit in its model.
+# The logic solver's rules are compared with the Rust engine as well, on random positions, for 20 minutes on four machines
+# with Duelyst II's cards and on two with the original's. For ten it also looks whether whole lines and known wins fit in its model.
 name: Nightly themed games
 on:
   schedule:
@@ -46,12 +46,20 @@ jobs:
           label-description: The two engines differ
   logic:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        cards: [cards, duelyst2]
-        what: [random, lines]
+        # Most of Duelyst II's cards are known, and each new one can go wrong with any two others.
+        include:
+          - { what: random, cards: duelyst2, part: 1, seconds: 1200 }
+          - { what: random, cards: duelyst2, part: 2, seconds: 1200 }
+          - { what: random, cards: duelyst2, part: 3, seconds: 1200 }
+          - { what: random, cards: duelyst2, part: 4, seconds: 1200 }
+          - { what: random, cards: cards, part: 1, seconds: 1200 }
+          - { what: random, cards: cards, part: 2, seconds: 1200 }
+          - { what: lines, cards: duelyst2, part: 1, seconds: 600 }
+          - { what: lines, cards: cards, part: 1, seconds: 600 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -62,37 +70,73 @@ jobs:
       - run: cargo build --release -p duelyst-logic
       - name: Compare
         id: compare
-        timeout-minutes: 20 # less than the job's, so that taking too long is reported too
+        timeout-minutes: 35 # less than the job's, so that taking too long is reported too
         shell: bash # stops at a failure anywhere in a pipe, unlike the default
         run: |
-          seed=$(( $(date -u +%s) / 86400 )) # each has room for a million positions
-          command="target/release/logic ${{ matrix.what }} out/${{ matrix.cards }}.json --seconds=600 --threads=$(nproc) --seed=$seed"
+          seed=$(( $(date -u +%s) / 86400 * 10 + ${{ matrix.part }} )) # each has room for a million positions
+          command="target/release/logic ${{ matrix.what }} out/${{ matrix.cards }}.json --seconds=${{ matrix.seconds }} --threads=$(nproc) --seed=$seed"
           echo "command=$command" >> "$GITHUB_OUTPUT"
           $command 2>&1 | tee out/logic.log
       - name: Describe what happened
-        id: issue
+        id: describe
         if: failure() && steps.compare.outcome == 'failure'
         env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMAND: ${{ steps.compare.outputs.command }}
-          CARDS: out/${{ matrix.cards }}.json
+          PART: out/logic-${{ matrix.part }}.md
         run: |
           {
-            echo "The logic solver's rules differ from the engine, or it has no room for a line that is possible, or the comparison crashed, in [the nightly run]($RUN_URL). Until this is fixed, don't trust its proofs that there is no win."
-            echo
-            echo "Below each position is what is wrong. If that is a difference on a line, save the position as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. The same positions again, in the same order. A slower machine needs more seconds to get as far:"
-            echo
             echo '```'
             echo "$COMMAND"
             echo '```'
             echo
             echo '```'
-            # Positions whole, so that they can be used, and the start of what differs.
-            awk '/^refused: /{next} /^[{]"name"/{print; next} {print substr($0, 1, 1000)}' out/logic.log | head -c 50000
+            # Positions whole, so that they can be used, and the start of what differs. An issue has room for 65,536 characters.
+            awk '/^refused: /{next} /^[{]"name"/{print; next} {print substr($0, 1, 1000)}' out/logic.log | head -c 14000
+            echo
             echo '```'
+            echo
+          } > "$PART"
+      - uses: actions/upload-artifact@v7
+        if: failure() && steps.describe.outcome == 'success'
+        with:
+          name: logic-${{ matrix.what }}-${{ matrix.cards }}-${{ matrix.part }}
+          path: out/logic-${{ matrix.part }}.md
+  # One issue for all parts: they end at the same time, so each would find that there is none yet.
+  report:
+    needs: logic
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        cards: [cards, duelyst2]
+        what: [random, lines]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: logic-${{ matrix.what }}-${{ matrix.cards }}-*
+          path: parts
+          merge-multiple: true
+      - name: Put the parts together
+        id: issue
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CARDS: out/${{ matrix.cards }}.json
+        run: |
+          ls parts/*.md 2>/dev/null || exit 0 # nothing went wrong with these
+          mkdir -p out
+          {
+            echo "The logic solver's rules differ from the engine, or it has no room for a line that is possible, or the comparison crashed, in [the nightly run]($RUN_URL). Until this is fixed, don't trust its proofs that there is no win."
+            echo
+            echo "Below each position is what is wrong. If that is a difference on a line, save the position as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. Each command gives the same positions again, in the same order. A slower machine needs more seconds to get as far:"
+            echo
+            cat parts/*.md
           } > out/issue.md
+          echo "found=true" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/issue
-        if: failure() && steps.issue.outcome == 'success'
+        if: steps.issue.outputs.found == 'true'
         with:
           title: "The logic solver differs from the engine: ${{ matrix.what }}, ${{ matrix.cards }}"
           body-file: out/issue.md
