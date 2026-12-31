@@ -362,7 +362,7 @@ impl Observer for Dice {
     }
 }
 /// So many ways that chance can go are too many to look at. The rest is left out.
-const MOST_WAYS: usize = 3000;
+pub const MOST_WAYS: usize = 3000;
 
 /// Every state that a legal command can lead to.
 pub fn results(engine: &Engine, state: &GameState, command: &Command) -> Vec<GameState> {
