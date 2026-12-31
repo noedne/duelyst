@@ -305,6 +305,21 @@ impl Game<'_> {
         }
     }
 
+    /// Whether the damage of the command itself kills the enemy General.
+    fn wins_at_once(&mut self, s: &State, c: &Changes) -> Lit {
+        let enemy = self.position.enemy;
+        let m = &mut self.model;
+        let mut left = s.hp[enemy].clone() + c.hp[enemy].clone() + c.healing[enemy].clone() - c.damage[enemy].clone();
+        for (worn, durability) in self.position.theirs.iter().zip(&s.theirs).filter(|(worn, _)| worn.gives.absorbs > 0) {
+            let works = m.is_at_least(durability, 1);
+            left += Sum::from(m.and([works, s.shield])) * worn.gives.absorbs;
+        }
+        let hush = m.or(c.silenced[enemy].iter().copied());
+        let immune = m.and([s.immune[enemy], !hush]);
+        let stands = m.is_at_least(&left, 1);
+        m.and([!stands, !immune])
+    }
+
     /// Healing for our General that comes after the damage of the same card. Nothing heals it once that has killed it.
     fn mend(&mut self, s: &State, c: &mut Changes) {
         if c.mending == 0.into() {
@@ -330,6 +345,8 @@ impl Game<'_> {
         if healed == 0.into() {
             return;
         }
+        // They do so once the command is done. If that has won the game, nobody hurts our General any more.
+        let is_over = if units.iter().any(|unit| !unit.mine && unit.traits.burns > 0) { self.wins_at_once(s, c) } else { FALSE };
         // Who has died of the card's own damage before that healed.
         let icy = |v: usize| units[v].traits.chills == Some(Chills::WhoeverHurtsIt);
         let dead: Vec<Lit> = (0..units.len())
@@ -348,7 +365,8 @@ impl Game<'_> {
             for v in (0..units.len()).filter(|&v| units[v].mine != units[u].mine) {
                 let near = self.next_to(s, &mut seen.joined.clone(), u, v);
                 let spared = if units[v].general { harmless(&mut self.model, s, c, u) } else { FALSE };
-                let burns = self.model.and([near, live[u], !s.silenced[u], !spared]);
+                let late = if v == self.position.general { is_over } else { FALSE };
+                let burns = self.model.and([near, live[u], !s.silenced[u], !spared, !late]);
                 c.damage[v] += self.model.when(burns, &healed) * units[u].traits.burns;
                 if icy(v) {
                     let hurts = self.model.is_at_least(&healed, 1);
@@ -993,7 +1011,9 @@ impl Game<'_> {
         let m = &mut self.model;
         // Where one dies after the other, it can have seen the first even if it dies too.
         let bursts: Vec<Lit> = (0..live.len()).map(|u| m.and([s.cursed[u], deaths.died[u]])).collect();
-        let in_turn = m.or(bursts.into_iter().chain([c.twice]));
+        // What is hurt because someone was healed dies after those whom the card itself kills.
+        let burnt = if position.any_unit(|unit| unit.traits.burns > 0) { m.is_at_least(&c.healed, 1) } else { FALSE };
+        let in_turn = m.or(bursts.into_iter().chain([c.twice, burnt]));
         let mut each = vec![s.lost];
         each.extend(&c.unknown);
         for u in (0..live.len()).filter(|&u| position.units[u].traits.moons) {

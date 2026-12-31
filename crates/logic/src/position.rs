@@ -1321,6 +1321,10 @@ impl Position {
         if all(|t| t.by_hits > 0) && (several || blast && mine(|t| t.joined) || all(|t| t.burns > 0 || t.joined)) {
             return refuse("attack for each hit, with several at once");
         }
+        // Two of those can hurt our General for one healing.
+        if mine(|t| t.by_wounds > 0) && theirs(|t| t.burns > 0) {
+            return refuse("attack for each hit to our General, with several at once");
+        }
         if theirs(|t| t.by_hits > 0) && self.worn.iter().any(|worn| worn.gives.weakens) {
             return refuse("attack that becomes 1, for a unit that gains some at the same time");
         }
