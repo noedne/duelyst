@@ -604,14 +604,8 @@ impl Game<'_> {
         let hurts = m.or(blow.hurts.iter().copied());
         let forceful = m.is_at_least(&blow.force, 1);
         let brings = m.and([step.attacks[general], works, hurts, forceful, s.waiting[new]]);
-        for p in 0..TILES {
-            let near = m.or(around(p).map(|q| s.on[general][q]));
-            // It can come where the attack has just killed someone.
-            let stays: Vec<Lit> = (0..live.len()).map(|u| m.and([s.on[u][p], live[u]])).collect();
-            let taken = m.or(stays);
-            c.maybe[p] = m.and([brings, near, !taken]);
-        }
-        c.arrives[new] = m.or(c.maybe);
+        // It can come where the attack has just killed someone.
+        self.come_beside(brings, &[new], live, s, c);
     }
 
     /// Who is stunned by hitting something icy next to it.

@@ -4273,3 +4273,78 @@ fn neighbours_are_sacrificed() {
     // What a sacrificed minion leaves could watch for deaths too.
     assert!(is_untried(&small(far, &[DEVOURER], &[(SHADOWDANCER, 1, 0, 0), (YOUNG_SILITHAR, 1, 2, 1)]), FIRST));
 }
+/// Shadowspawn puts two Wraithlings on tiles by chance next to our General. Without luck a win may only rely on what is so in any case.
+#[test]
+fn several_come_by_chance() {
+    const SHADOWSPAWN: u32 = 20180;
+    const WIND_SHROUD: u32 = 20178; // one
+    const DEVOURER: u32 = 312; // destroys our minions next to it
+    const SHADOWDANCER: u32 = 318; // hurts the enemy General for each
+    const SABERSPINE_TIGER: u32 = 10012; // rush
+    const GRUNT: u32 = 10204; // does nothing else
+    let dancer = [(SHADOWDANCER, 1, 0, 0)];
+    let crowd = [(SHADOWDANCER, 1, 0, 0), (GRUNT, 2, 2, 1), (GRUNT, 1, 2, 2), (GRUNT, 2, 2, 3), (GRUNT, 2, 1, 1), (GRUNT, 1, 1, 3)];
+    same_as_the_engine(&small((8, 4, 20), &[SHADOWSPAWN, DEVOURER], &dancer), FIRST);
+    same_as_the_engine(&small((8, 4, 20), &[SHADOWSPAWN, WIND_SHROUD, SHADOWSPAWN], &crowd), FIRST);
+    if is_missing() {
+        return;
+    }
+    let solve = |puzzle: &Puzzle, luck| answer(puzzle, FIRST, 0, luck);
+    // Our General goes away, and Deepfire Devourer to where it was. There both Wraithlings are next to it, wherever they are.
+    let sacrifice = |health| small((8, 4, health), &[SHADOWSPAWN, DEVOURER], &dancer);
+    assert_eq!(solve(&sacrifice(2), Luck::None), (Status::Solved, true));
+    assert_eq!(solve(&sacrifice(3), Luck::None).0, Status::Impossible);
+    // Only from a Wraithling in front of our General does the tiger come far enough.
+    let lucky = small((8, 2, 3), &[SHADOWSPAWN, SABERSPINE_TIGER], &[]);
+    assert_eq!(solve(&lucky, Luck::Chosen).0, Status::Solved);
+    assert_eq!(solve(&lucky, Luck::None).0, Status::Impossible);
+    // The only free tile is that one, so there one comes for sure. Our General can't leave.
+    let around =
+        [(SHIELDMASTER, 2, 0, 2), (GRUNT, 2, 0, 1), (GRUNT, 2, 0, 3), (GRUNT, 2, 1, 1), (GRUNT, 2, 1, 3), (GRUNT, 2, 2, 1), (GRUNT, 2, 2, 3)];
+    assert_eq!(solve(&small((6, 2, 3), &[SHADOWSPAWN, SABERSPINE_TIGER], &around), Luck::None), (Status::Solved, true));
+    assert_eq!(solve(&small((6, 2, 3), &[SABERSPINE_TIGER], &around), Luck::Chosen).0, Status::Impossible);
+    // Of two free tiles it is one, and the tiger can come next to both of them.
+    let shroud = |around: &[(u32, u8, i32, i32)]| small((6, 2, 3), &[WIND_SHROUD, SABERSPINE_TIGER], around);
+    assert_eq!(solve(&shroud(&around[..6]), Luck::None), (Status::Solved, true));
+    // If the other one is at the side of our General, the tiger can't.
+    let mut side = around.to_vec();
+    side.retain(|&(_, _, x, y)| (x, y) != (1, 3));
+    assert_eq!(solve(&shroud(&side), Luck::Chosen).0, Status::Solved);
+    assert_eq!(solve(&shroud(&side), Luck::None).0, Status::Impossible);
+}
+/// What the model may do once some have come by chance, and what it may not, with Deepfire Devourer that destroys our minions next to it, and
+/// Shadowdancer that hurts the enemy General for each.
+#[test]
+fn nothing_relies_on_who_came_by_chance() {
+    const SHADOWSPAWN: u32 = 20180;
+    const DEVOURER: u32 = 312;
+    const SHADOWDANCER: u32 = 318;
+    const DARK_SACRIFICE: u32 = 20059; // destroys one of our minions
+    const GRUNT: u32 = 10204;
+    if is_missing() {
+        return;
+    }
+    let with = |theirs: (i32, i32, i32), hand: &[u32], ours: &[(u32, i32, i32)], blocked: &[(i32, i32)]| {
+        let mut board = vec![(SHADOWDANCER, 1, 0, 0)];
+        board.extend(ours.iter().map(|&(id, x, y)| (id, 1, x, y)));
+        board.extend(blocked.iter().map(|&(x, y)| if (x, y) == (0, 2) { (SHIELDMASTER, 2, x, y) } else { (GRUNT, 2, x, y) }));
+        small(theirs, hand, &board)
+    };
+    let only_by_luck = |puzzle: &Puzzle| {
+        assert_eq!(answer(puzzle, FIRST, 0, Luck::Chosen).0, Status::Solved);
+        assert_eq!(answer(puzzle, FIRST, 0, Luck::None).0, Status::Impossible);
+    };
+    // A Wraithling can only be destroyed by a card if it is known where it is.
+    let sides = [(0, 1), (0, 2), (0, 3), (1, 1), (1, 3), (2, 1), (2, 3)];
+    let hand = [SHADOWSPAWN, DARK_SACRIFICE];
+    assert_eq!(answer(&with((8, 4, 1), &hand, &[], &sides), FIRST, 0, Luck::None), (Status::Solved, true));
+    only_by_luck(&with((8, 4, 1), &hand, &[], &[]));
+    // Our General can't leave, and next to the golem there needn't be any.
+    only_by_luck(&with((8, 4, 3), &[SHADOWSPAWN, DEVOURER], &[(GRUNT, 4, 2)], &[(0, 2)]));
+    // Our General can't go where one may be. It has to hit the enemy General as well.
+    let blocked = [(0, 1), (0, 3), (1, 1), (1, 3), (3, 1), (3, 3)];
+    only_by_luck(&with((3, 2, 4), &[SHADOWSPAWN, DEVOURER], &[], &blocked));
+    // The second time there needn't be room for both.
+    let blocked = [(0, 1), (0, 3), (1, 3), (3, 1), (3, 3), (4, 1), (4, 2), (4, 3)];
+    only_by_luck(&with((8, 4, 4), &[SHADOWSPAWN, SHADOWSPAWN, DEVOURER], &[], &blocked));
+}

@@ -24,6 +24,9 @@ impl Game<'_> {
         if let Some((_, times)) = rule.summons() {
             self.summon(kind, times, s, seen, step, c);
         }
+        if let Some((_, count)) = rule.scatters() {
+            self.scatter(kind, count, s, step, c);
+        }
         if rule.gambit == Some(Gambit::DispelNearby) {
             for p in 0..TILES {
                 let each: Vec<Lit> = around(p).map(|q| step.spot[q]).collect();
@@ -374,8 +377,9 @@ impl Game<'_> {
             }
         }
         if !self.position.kinds[kind].rule.airdrop {
+            let beside_all = self.beside_all(s);
             for p in 0..TILES {
-                m.implies(&[step.plays[kind], step.spot[p]], around(p).map(|q| seen.own_at[q]));
+                self.model.implies(&[step.plays[kind], step.spot[p]], around(p).map(|q| seen.own_at[q]).chain([beside_all[p]]));
             }
         }
         c.spot_used.push(step.plays[kind]);
@@ -395,18 +399,25 @@ impl Game<'_> {
         }
     }
 
-    /// Several of the same: the first next to one of us, and each of the others next to the one before, as long as there is room.
     /// Without luck nothing can depend on where a unit has come by chance: nobody goes where it could be, and nothing is
     /// played for which it matters.
     pub(super) fn avoid(&mut self, s: &State, step: &Step, c: &Changes) {
-        if self.luck == Luck::Chosen || self.position.spawned().is_none() {
+        if self.luck == Luck::Chosen || !self.position.leaves_to_chance() {
             return;
         }
+        let beside_all = self.beside_all(s);
         let m = &mut self.model;
-        let is_there = m.or(s.maybe);
+        let are_unsure = m.or(s.unsure.iter().copied());
         for (copies, &play) in self.position.kinds.iter().zip(&step.plays) {
-            if copies.rule.looks_around() {
-                m.any([!is_there, !play]);
+            // Next to where it arrives there are all that came by chance, or none of them.
+            if copies.rule.sacrifices() {
+                for p in 0..TILES {
+                    for q in around(p) {
+                        m.any([!play, !step.spot[p], !s.maybe[q], beside_all[p]]);
+                    }
+                }
+            } else if copies.rule.looks_around() {
+                m.any([!are_unsure, !play]);
             }
         }
         for p in 0..TILES {
@@ -419,6 +430,63 @@ impl Game<'_> {
         }
     }
 
+    /// By tile, whether all that came by chance are next to it, wherever they are, and there are any.
+    fn beside_all(&mut self, s: &State) -> [Lit; TILES] {
+        if self.luck == Luck::Chosen {
+            return [FALSE; TILES];
+        }
+        let m = &mut self.model;
+        let are_unsure = m.or(s.unsure.iter().copied());
+        std::array::from_fn(|p| m.and((0..TILES).filter(|&q| !around(p).any(|near| near == q)).map(|q| !s.maybe[q]).chain([are_unsure])))
+    }
+
+    /// Some of these units come next to our General, by chance where, as far as there is room. `stays` is whether each unit is still there
+    /// then. If they take all the room it is known where they are.
+    pub(super) fn come_beside(&mut self, happens: Lit, new: &[usize], stays: &[Lit], s: &State, c: &mut Changes) {
+        let general = self.position.general;
+        let m = &mut self.model;
+        let are_unsure = m.or(s.unsure.iter().copied());
+        let mut free = Vec::new();
+        let can: [Lit; TILES] = std::array::from_fn(|p| {
+            let near = m.or(around(p).map(|q| s.on[general][q]));
+            let there: Vec<Lit> = (0..stays.len()).map(|u| m.and([s.on[u][p], stays[u], !s.unsure[u]])).collect();
+            let taken = m.or(there);
+            let can = m.and([happens, near, !taken]);
+            free.push(m.and([can, !s.maybe[p]]));
+            can
+        });
+        // There has to be room for all, wherever those are that came before.
+        m.at_least(&sum(free), new.len() as i64, &[happens, are_unsure]);
+        let room = sum(can);
+        let is_open = if self.luck == Luck::None { m.is_at_least(&room, new.len() as i64 + 1) } else { FALSE };
+        let is_open = m.or([is_open, are_unsure]);
+        for p in 0..TILES {
+            c.beside[p] = m.or([c.beside[p], can[p]]);
+            let maybe = m.and([can[p], is_open]);
+            c.maybe[p] = m.or([c.maybe[p], maybe]);
+        }
+        for (nth, &u) in new.iter().enumerate() {
+            let fits = m.is_at_least(&room, nth as i64 + 1);
+            let comes = m.and([happens, s.waiting[u], fits]);
+            let unsure = m.and([comes, is_open]);
+            c.arrives[u] = m.or([c.arrives[u], comes]);
+            c.unsure[u] = m.or([c.unsure[u], unsure]);
+        }
+    }
+
+    /// A spell brings some next to our General, by chance where.
+    fn scatter(&mut self, kind: usize, count: usize, s: &State, step: &Step, c: &mut Changes) {
+        // Copies of the card are used in order.
+        let units = self.position.kinds[kind].units.clone();
+        let mut before = TRUE;
+        for new in units.chunks(count) {
+            let this = self.model.and([step.plays[kind], s.waiting[new[0]], before]);
+            before = !s.waiting[new[0]];
+            self.come_beside(this, new, &s.live, s, c);
+        }
+    }
+
+    /// Several of the same: the first next to one of us, and each of the others next to the one before, as long as there is room.
     fn summon(&mut self, kind: usize, times: usize, s: &State, seen: &Seen, step: &mut Step, c: &mut Changes) {
         let m = &mut self.model;
         let play = step.plays[kind];
@@ -600,7 +668,6 @@ impl Game<'_> {
                 let mut joined = seen.joined.clone();
                 // Without luck the unit that comes by chance is never chosen, but it may be one that could be. So if nobody else
                 // can be chosen, or it may be the weakest, the card isn't played.
-                let by_chance = position.spawned().filter(|_| self.luck == Luck::None);
                 let can: Vec<Lit> = (0..self.count())
                     .map(|u| {
                         let unit = &position.units[u];
@@ -617,10 +684,16 @@ impl Game<'_> {
                         };
                         let near = match near {
                             None => TRUE,
-                            Some(Beside::Source) if by_chance == Some(u) => self.maybe_near_spot(s, step, play),
-                            Some(Beside::OurGeneral) if by_chance == Some(u) => TRUE,
-                            Some(Beside::Source) => self.near_spot(s, step, play, u),
-                            Some(Beside::OurGeneral) => self.next_to(s, &mut joined, u, position.general),
+                            Some(Beside::Source) => {
+                                let maybe = if s.unsure[u] == FALSE { FALSE } else { self.maybe_near_spot(s, step, play) };
+                                let maybe = self.model.and([maybe, s.unsure[u]]);
+                                let is = self.near_spot(s, step, play, u);
+                                self.model.or([maybe, is])
+                            }
+                            Some(Beside::OurGeneral) => {
+                                let is = self.next_to(s, &mut joined, u, position.general);
+                                self.model.or([s.unsure[u], is])
+                            }
                         };
                         let again: Vec<Lit> = before.iter().filter_map(|picks| picks.get(u)).map(|&lit| !lit).collect();
                         let shoots = if ranged { !s.silenced[u] } else { TRUE };
@@ -639,10 +712,10 @@ impl Game<'_> {
                     })
                     .collect();
                 let m = &mut self.model;
-                let picked: Vec<Lit> =
-                    can.iter().enumerate().map(|(u, &can)| if can == FALSE || by_chance == Some(u) { FALSE } else { m.lit() }).collect();
-                for (&pick, &can) in picked.iter().zip(&can) {
+                let picked: Vec<Lit> = can.iter().map(|&can| if can == FALSE { FALSE } else { m.lit() }).collect();
+                for (u, (&pick, &can)) in picked.iter().zip(&can).enumerate() {
                     m.implies(&[pick], [can]);
+                    m.any([!pick, !s.unsure[u]]);
                 }
                 // If nobody else can be chosen, the card can't be played.
                 for u in (0..picked.len()).filter(|&u| stage.aimed && position.units[u].traits.aloof) {
@@ -1001,8 +1074,8 @@ impl Game<'_> {
                     c.arrives[new] = arrives;
                 }
             }
-            Does::Summon(_) | Does::SummonAgain | Does::Clone => {} // see summon() and clone_unit()
-            Does::Flash | Does::Thrift { .. } | Does::Discount(_) => {} // see flash(), thrift() and discount()
+            Does::Summon(_) | Does::SummonAgain | Does::Clone | Does::Scatter(..) => {} // see summon(), clone_unit() and scatter()
+            Does::Flash | Does::Thrift { .. } | Does::Discount(_) => {}                 // see flash(), thrift() and discount()
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::StealHand | Does::HealOurGeneral(_) => {} // counted in play()
         }
     }
