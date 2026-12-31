@@ -3841,3 +3841,44 @@ fn twin_strike_wins_wherever_they_went() {
     let puzzle = known("parity/changed-puzzles.json", "BeginnerSonghaiChallenge3Changed");
     assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
 }
+
+/// Rasha's Curse takes the enemy General's artifact, and a Dervish comes next to that General if there is room.
+#[test]
+fn rashas_curse_is_the_same() {
+    const RASHAS_CURSE: u32 = 20099;
+    const RASHAS_CURSE_SECOND: u32 = 20451;
+    const TRUE_STRIKE: u32 = 20066;
+    const PHOENIX_FIRE: u32 = 20423;
+    const TIGER: u32 = 225;
+    const BRACERS: (u32, u32) = (30004, 30102);
+    const REGALIA: (u32, u32) = (30018, 30103); // absorbs damage
+    let with = |mut puzzle: Puzzle, worn: &[u32]| {
+        let worn: Vec<_> = worn.iter().map(|id| json!({"id": id, "durability": 2})).collect();
+        puzzle.position.players[1].artifacts = serde_json::from_value(json!(worn)).unwrap();
+        puzzle
+    };
+    // In the corner there is room only once one of these is dead.
+    let crowd = |id: u32| [(id, 2, 7, 4), (id, 2, 7, 3), (id, 2, 8, 3), (id, 1, 6, 3)];
+    let first = |board: &[(u32, u8, i32, i32)], health: i32| small((8, 4, health), &[RASHAS_CURSE, TRUE_STRIKE], board);
+    let second = |board: &[(u32, u8, i32, i32)], health: i32| small2((8, 4, health), &[RASHAS_CURSE_SECOND, PHOENIX_FIRE], board);
+    let twice = small((3, 2, 6), &[RASHAS_CURSE, RASHAS_CURSE], &[(TIGER, 2, 4, 3)]);
+    all_the_same(vec![
+        (first(&crowd(TIGER), 9), FIRST),
+        (with(first(&crowd(TIGER), 9), &[BRACERS.0]), FIRST),
+        (with(twice, &[BRACERS.0]), FIRST),
+        (with(small((2, 3, 9), &[RASHAS_CURSE, TRUE_STRIKE], &[]), &[REGALIA.0]), FIRST),
+        (with(second(&crowd(PLAIN), 9), &[BRACERS.1]), SECOND),
+        (with(small2((2, 3, 9), &[RASHAS_CURSE_SECOND, PHOENIX_FIRE], &[]), &[REGALIA.1]), SECOND),
+    ]);
+    let two = with(small((3, 2, 6), &[RASHAS_CURSE], &[]), &[BRACERS.0, REGALIA.0]);
+    let (engine, start) = set_up(&two, FIRST);
+    assert!(Position::read(&engine, &start).unwrap_err().contains("one of several artifacts"));
+    // The Dervish and our General win only without what absorbs the damage.
+    let wins = with(small((3, 2, 4), &[RASHAS_CURSE], &[]), &[REGALIA.0]);
+    assert_eq!(answer(&wins, FIRST, 0, Luck::None), (Status::Solved, true));
+}
+#[test]
+fn medium_vetruvian_two_is_won() {
+    let puzzle = known("parity/puzzles.json", "MediumVetruvianChallenge2");
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
+}

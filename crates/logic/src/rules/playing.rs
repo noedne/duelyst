@@ -60,7 +60,7 @@ impl Game<'_> {
                 c.given[kind] += self.model.and([play, last]);
             }
         }
-        if rule.gambit == Some(Gambit::RemoveArtifact) {
+        if rule.gambit == Some(Gambit::RemoveArtifact) || rule.raids {
             c.strips = self.model.or([c.strips, play]);
         }
         if rule.gambit == Some(Gambit::RefreshArtifacts) {
@@ -395,16 +395,29 @@ impl Game<'_> {
                 m.at_most(&(seen.taken[p].clone() + step.spot[p]), 1, &[]);
             }
         }
-        c.spot_used.push(play);
-        for p in 0..TILES {
-            m.implies(&[play, step.spot[p]], around(p).map(|q| seen.own_at[q]));
+        let mut first = play;
+        if self.position.kinds[kind].rule.raids {
+            // If there is a free tile next to the enemy General.
+            first = m.lit();
+            m.any([!first, play]);
+            let enemy = &s.on[self.position.enemy];
+            for p in 0..TILES {
+                m.implies(&[first, step.spot[p]], around(p).map(|q| enemy[q]));
+                let taken = m.or([seen.own_at[p], seen.foe_at[p]]);
+                around(p).for_each(|q| m.any([!play, !enemy[q], taken, first]));
+            }
+        } else {
+            for p in 0..TILES {
+                m.implies(&[play, step.spot[p]], around(p).map(|q| seen.own_at[q]));
+            }
         }
+        c.spot_used.push(first);
         while step.next.len() + 1 < times {
             let next = std::array::from_fn(|_| m.lit());
             m.at_most_one(next);
             step.next.push(next);
         }
-        let mut comes = vec![play];
+        let mut comes = vec![first];
         for nth in 1..times {
             let last = if nth == 1 { step.spot } else { step.next[nth - 2] };
             let next = step.next[nth - 1];
