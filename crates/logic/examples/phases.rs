@@ -294,6 +294,9 @@ fn compare_cards(game: &str, seconds: u64, seed: u64, threads: u64, wanted: Opti
         .map(|card| (card["id"].as_u64().unwrap() as u32, !card["atk"].is_null(), card["name"].to_string()))
         .filter(|card| wanted.is_none_or(|wanted| wanted == card.0))
         .collect();
+    if cards.is_empty() {
+        return println!("RESULT 0 positions the same, 0 different, 0 cards tried"); // it does nothing
+    }
     let curse = if second { GRASP_OF_AGONY } else { 20070 };
     let (reacts, plain): (&[u32], u32) = if second { (&[370, 370, 375, 368], 392) } else { (&[318, 318, 311], 10012) };
     let began = Instant::now();

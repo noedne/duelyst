@@ -34,6 +34,8 @@ use std::time::Instant;
 
 /// The same unit without any ability has this added to its id.
 const PLAIN: u32 = 5_000_000;
+/// The enemy General wears an artifact in one of so many positions, also where neither of the two is one.
+const WEARS: usize = 5;
 /// How many of the pairs that hardly met are named.
 const NAMED: usize = 40;
 /// How many positions the engine looks at for one that goes to the model. Few, as most pairs have nothing to do with each other.
@@ -59,6 +61,8 @@ enum Place {
     Hand,
     Ours,
     Theirs,
+    /// By the enemy General.
+    Worn,
 }
 struct Card {
     id: u32,
@@ -127,7 +131,7 @@ fn read_cards(engine: &Engine, cards: &str) -> Cards {
             "in hand" => Some(Place::Hand),
             "on our side" => Some(Place::Ours),
             "on theirs" => Some(Place::Theirs),
-            // An artifact on the enemy General isn't put next to other cards here.
+            "worn by them" => Some(Place::Worn),
             _ => None,
         };
         let places: Vec<Place> = taken.filter_map(|(name, _)| place(name)).collect();
@@ -189,8 +193,8 @@ fn position(random: &mut Random, cards: &Cards, a: usize, b: usize, generals: (u
     };
     let health = |random: &mut Random| *one(random, &[1, 3, 5, 9, 20, 23, 25]);
     let mut me = json!({"general": generals.0, "at": free(random), "health": health(random), "maxHealth": 25, "mana": 9});
-    let enemy = json!({"general": generals.1, "at": free(random), "health": health(random), "maxHealth": 25, "mana": 9});
-    let (mut board, mut hand) = (Vec::new(), Vec::new());
+    let mut enemy = json!({"general": generals.1, "at": free(random), "health": health(random), "maxHealth": 25, "mana": 9});
+    let (mut board, mut hand, mut worn) = (Vec::new(), Vec::new(), Vec::new());
     let mut unit = |random: &mut Random, card: &Card, id: u32, player: u8| {
         // Full health as often as not.
         let health = if random.below(2) == 0 { card.hp } else { 1 + random.below(card.hp.max(1) as usize) as i64 };
@@ -208,6 +212,7 @@ fn position(random: &mut Random, cards: &Cards, a: usize, b: usize, generals: (u
             Place::Hand => hand.push(card.id),
             Place::Ours => unit(random, card, card.id, 1),
             Place::Theirs => unit(random, card, card.id, 2),
+            Place::Worn => worn.push(card.id),
         }
     }
     for (place, of) in missing {
@@ -216,6 +221,7 @@ fn position(random: &mut Random, cards: &Cards, a: usize, b: usize, generals: (u
             Place::Hand => hand.push(card.id),
             Place::Ours => unit(random, card, card.id, 1),
             Place::Theirs => unit(random, card, card.id, 2),
+            Place::Worn => worn.push(card.id),
         }
     }
     let others: Vec<u8> = one(random, &[vec![2], vec![1, 2], vec![2, 2], vec![1, 2, 2]]).clone();
@@ -228,6 +234,11 @@ fn position(random: &mut Random, cards: &Cards, a: usize, b: usize, generals: (u
     if random.below(2) == 0 {
         hand.push(cards.all[another(random, cards, [a, b], Place::Hand)].id);
     }
+    if worn.is_empty() && random.below(WEARS) == 0 && cards.all.iter().any(|card| card.places.contains(&Place::Worn)) {
+        worn.push(cards.all[another(random, cards, [a, b], Place::Worn)].id);
+    }
+    let worn: Vec<Value> = worn.into_iter().map(|id| json!({"id": id, "durability": 1 + random.below(3)})).collect();
+    enemy["artifacts"] = json!(worn);
     let vanilla = cards.all.iter().find(|card| card.is_unit).unwrap().id + PLAIN;
     (me["hand"], me["deck"]) = (json!(hand), json!([vanilla, vanilla]));
     json!({"name": "pair", "position": {"players": [me, enemy], "board": board}})
@@ -249,6 +260,7 @@ fn without(puzzle: &Value, card: &Card) -> Value {
         hand.iter_mut().filter(|id| **id == card.id).for_each(|id| *id = json!(card.id + PLAIN));
     } else {
         hand.retain(|id| *id != card.id);
+        other["position"]["players"][1]["artifacts"].as_array_mut().unwrap().retain(|one| one["id"] != card.id);
     }
     other
 }
