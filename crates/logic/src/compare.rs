@@ -20,6 +20,8 @@ pub struct Tally {
     pub lines: usize,
     /// Positions that were also reached within one model.
     pub reached: usize,
+    /// Those of them where the model didn't know the place of everyone.
+    pub unsure: usize,
     pub positions: usize,
     pub orders: usize,
     pub kinds: BTreeMap<String, usize>,
@@ -33,6 +35,9 @@ pub struct Tally {
     /// Why a line couldn't go on.
     pub refused: BTreeMap<String, usize>,
 }
+
+// Once chance has put a unit somewhere, one model leaves out what could depend on that. It also needs all cards of the start to allow
+// that it goes on at all, while what is left of them can be plain. So then a line may end there: `can_stop`.
 
 /// Plays random lines until there is no time left, or enough positions have been looked at. An error is a fault in the comparison itself.
 pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duration, positions: usize, measure: Measure) -> Result<Tally, String> {
@@ -50,7 +55,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
         let (mut state, mut line, mut passed) = (start.clone(), Vec::new(), Vec::new());
         // Going through the line again takes longer, so each line does that at one place, soon or late.
         let again_at = 1 + pick(LONGEST);
-        let mut is_lost = false;
+        let (mut is_lost, mut can_stop) = (false, false);
         let first = Position::read(engine, start)?;
         while began.elapsed() < time && tally.positions < positions {
             let position = match Position::read(engine, &state) {
@@ -61,11 +66,13 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                 }
             };
             let mut theirs = orders(engine, &state, position.knows_end)?;
-            let ours = after_line(&position, &[], &[])?;
+            let (ours, _) = after_line(&position, &[], &[])?;
             let unknown: BTreeSet<Order> =
                 ours.iter().filter(|(_, outcomes)| outcomes.contains(&Outcome::Unknown)).map(|(order, _)| order.clone()).collect();
+            let unsure: BTreeSet<Order> =
+                ours.iter().filter(|(_, outcomes)| !outcomes.iter().all(Outcome::is_sure)).map(|(order, _)| order.clone()).collect();
             tally.positions += 1;
-            if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
+            if let Some(why) = difference(engine, &ours, &theirs, true, &mut tally) {
                 tally.wrong.push(format!("after {line:?}\n  {why}"));
                 break;
             }
@@ -78,14 +85,20 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                     results.retain(|order, _| !unread.contains(order));
                     results
                 };
-                tally.coverage.look(&position, measure, &only_compared(ours), |other| after_line(other, &[], &[]).map(only_compared));
+                tally
+                    .coverage
+                    .look(&position, measure, &only_compared(ours), |other| after_line(other, &[], &[]).map(|(ours, _)| only_compared(ours)));
             }
             if line.len() == again_at && !is_lost {
                 if !first.knows_end {
                     theirs.remove(&Order::End); // what stood in the way has died since
                 }
                 let why = match after_line(&first, &line, &passed) {
-                    Ok(ours) => difference(engine, &ours, &theirs, &mut tally),
+                    Ok((ours, is_sure)) => {
+                        tally.unsure += usize::from(!is_sure);
+                        difference(engine, &ours, &theirs, is_sure, &mut tally)
+                    }
+                    Err(_) if can_stop => None,
                     Err(why) => Some(why),
                 };
                 tally.reached += 1;
@@ -113,6 +126,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
             *tally.kinds.entry(wanted).or_default() += 1;
             line.push(order.clone());
             is_lost |= unknown.contains(order);
+            can_stop |= unsure.contains(order);
             let next = &theirs[order];
             state = next[pick(next.len())].clone();
             if state.status == Over::Over {
@@ -131,8 +145,8 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
 }
 
 /// Everything that the model allows after a line, and what it says comes of it. Where chance has played a part in the
-/// line, it is the part that led to the last of these states.
-fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result<BTreeMap<Order, Vec<Outcome>>, String> {
+/// line, it is the part that led to the last of these states. Also whether the model knows there where everyone is.
+fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result<(BTreeMap<Order, Vec<Outcome>>, bool), String> {
     let mut game = Game::new(position, line.len() + 1, Luck::Chosen, false);
     for (step, order) in line.iter().enumerate() {
         game.must_do(step, order);
@@ -144,12 +158,13 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
         return Err(format!("{line:?} can't be played in one model: {:?}", answer.status));
     }
     let mut all: BTreeMap<Order, Vec<Outcome>> = BTreeMap::new();
-    let mut is_reached = false;
+    let (mut is_reached, mut is_sure) = (false, true);
     for values in &answer.solutions {
-        if (0..passed.len()).any(|step| game.outcome(values, step + 1) != passed[step]) {
+        if (0..passed.len()).any(|step| !passed[step].fits(&game.outcome(values, step + 1))) {
             continue;
         }
         is_reached = true;
+        is_sure &= game.outcome(values, line.len()).is_sure();
         if let Some(dies) = dies {
             let outcomes = all.entry(Order::End).or_default();
             let outcome = Outcome::Over(true, !dies.value(values));
@@ -169,7 +184,7 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
         return Err(format!("{line:?} leads elsewhere in one model"));
     }
     all.values_mut().for_each(|outcomes| outcomes.sort());
-    Ok(all)
+    Ok((all, is_sure))
 }
 
 /// Compares at each place of one line, and at its end once more in one model if `at_once`, which takes longest. `states` has the start and what came of each order.
@@ -177,24 +192,26 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
 pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: bool) -> Result<Option<String>, String> {
     let mut tally = Tally::default();
     let first = Position::read(engine, &states[0])?;
-    let (mut passed, mut is_lost) = (Vec::new(), false);
+    let (mut passed, mut is_lost, mut can_stop) = (Vec::new(), false, false);
     for (place, state) in states.iter().enumerate() {
         if place > 0 {
             passed.push(outcome_of(engine, state)?);
         }
         let position = Position::read(engine, state)?;
         let mut theirs = orders(engine, state, position.knows_end)?;
-        let ours = after_line(&position, &[], &[])?;
-        if let Some(why) = difference(engine, &ours, &theirs, &mut tally) {
+        let (ours, _) = after_line(&position, &[], &[])?;
+        if let Some(why) = difference(engine, &ours, &theirs, true, &mut tally) {
             return Ok(Some(format!("after {:?}\n  {why}", &line[..place])));
         }
         is_lost |= line.get(place).is_some_and(|order| ours.get(order).is_some_and(|outcomes| outcomes.contains(&Outcome::Unknown)));
+        can_stop |= line.get(place).is_some_and(|order| ours.get(order).is_some_and(|outcomes| !outcomes.iter().all(Outcome::is_sure)));
         if at_once && place > 0 && place == line.len() && !is_lost {
             if !first.knows_end {
                 theirs.remove(&Order::End);
             }
             let why = match after_line(&first, line, &passed) {
-                Ok(ours) => difference(engine, &ours, &theirs, &mut tally),
+                Ok((ours, is_sure)) => difference(engine, &ours, &theirs, is_sure, &mut tally),
+                Err(_) if can_stop => None,
                 Err(why) => Some(why),
             };
             return Ok(why.map(|why| format!("in one model, after {line:?}\n  {why}")));
@@ -203,13 +220,20 @@ pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: boo
     if is_lost { Err("the model doesn't know what comes of an order on the line".into()) } else { Ok(None) }
 }
 
-fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BTreeMap<Order, Vec<GameState>>, tally: &mut Tally) -> Option<String> {
+/// Where the model doesn't know the place of everyone, it leaves out much that can be done. What it does allow has to be right.
+fn difference(
+    engine: &Engine,
+    ours: &BTreeMap<Order, Vec<Outcome>>,
+    theirs: &BTreeMap<Order, Vec<GameState>>,
+    is_sure: bool,
+    tally: &mut Tally,
+) -> Option<String> {
     let extra: Vec<_> = ours.keys().filter(|order| !theirs.contains_key(order)).take(4).collect();
-    let missing: Vec<_> = theirs.keys().filter(|order| !ours.contains_key(order)).take(4).collect();
+    let missing: Vec<_> = theirs.keys().filter(|order| is_sure && !ours.contains_key(order)).take(4).collect();
     if !extra.is_empty() || !missing.is_empty() {
         return Some(format!("ORDERS only in the model {extra:?}, only in the engine {missing:?}"));
     }
-    for (order, states) in theirs {
+    for (order, states) in theirs.iter().filter(|(order, _)| ours.contains_key(order)) {
         let mut wanted = Vec::new();
         for state in states {
             let outcome = if *order == Order::End { Ok(outcome_of_end(state)) } else { outcome_of(engine, state) };
@@ -241,12 +265,19 @@ fn difference(engine: &Engine, ours: &BTreeMap<Order, Vec<Outcome>>, theirs: &BT
             if states.len() >= MOST_WAYS {
                 continue;
             }
-            if let Some(known) = ours[order].iter().find(|outcome| **outcome != Outcome::Unknown && !wanted.contains(outcome)) {
+            if let Some(known) = ours[order].iter().find(|outcome| **outcome != Outcome::Unknown && !wanted.iter().any(|seen| seen.fits(outcome))) {
                 return Some(format!("RESULT of {order:?}, where not all are known\n  model  [{known:?}]\n  engine {wanted:?}"));
             }
             continue;
         }
-        if ours[order] != wanted {
+        let is_same = if ours[order].iter().all(Outcome::is_sure) {
+            ours[order] == wanted
+        } else {
+            let is_said = |seen: &Outcome| ours[order].iter().any(|said| seen.fits(said));
+            let is_seen = |said: &Outcome| states.len() >= MOST_WAYS || wanted.iter().any(|seen| seen.fits(said));
+            wanted.iter().all(is_said) && ours[order].iter().all(is_seen)
+        };
+        if !is_same {
             return Some(format!("RESULT of {order:?}\n  model  {:?}\n  engine {:?}", ours[order], wanted));
         }
     }

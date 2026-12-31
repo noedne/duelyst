@@ -56,8 +56,21 @@ impl Game<'_> {
         self.mend(s, &mut c);
         self.burns(s, seen, &live, &mut c);
         let bursts = self.bursts(s, seen);
-        let on = self.places(s, seen, step, &live, &c);
+        // Whether this has just happened is only known after `deaths`.
+        let can_jump = position.is_plain();
+        let jumps = |unit: &Unit| can_jump && unit.traits.jumps;
+        let adrift: Vec<Lit> = position.units.iter().map(|unit| if jumps(unit) { self.model.lit() } else { FALSE }).collect();
+        let on = self.places(s, seen, step, &live, &adrift, &c);
         let (deaths, Numbers { hp, max_hp, atk }) = self.deaths(s, seen, step, &live, bursts, &dispelled, &mut c);
+        for u in (0..units).filter(|&u| adrift[u] != FALSE) {
+            let m = &mut self.model;
+            let hurt = m.is_at_least(&deaths.damage[u], 1);
+            let jumps = m.and([hurt, !deaths.silenced[u]]);
+            let away = m.or([jumps, s.adrift[u]]);
+            m.any([!adrift[u], away]);
+            m.any([!adrift[u], live[u]]);
+            m.any([adrift[u], !away, !live[u]]);
+        }
         let sides: Vec<Lit> = c.sides.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
         let mine = self.mine(s, &sides);
         let moved = self.spent(&s.moved, &step.moves, s, step, &sides, &deaths.silenced, &c);
@@ -120,6 +133,7 @@ impl Game<'_> {
         State {
             on,
             live,
+            adrift,
             mine,
             hp,
             max_hp,
@@ -398,7 +412,7 @@ impl Game<'_> {
     }
 
     /// Where everybody is.
-    fn places(&mut self, s: &State, seen: &Seen, step: &Step, live: &[Lit], c: &Changes) -> Vec<[Lit; TILES]> {
+    fn places(&mut self, s: &State, seen: &Seen, step: &Step, live: &[Lit], adrift: &[Lit], c: &Changes) -> Vec<[Lit; TILES]> {
         let (position, units) = (self.position, self.count());
         let ways: Vec<Vec<(usize, Lit)>> = (0..units).map(|u| self.makes_way(u, s, c)).collect();
         let m = &mut self.model;
@@ -432,13 +446,15 @@ impl Game<'_> {
                 [FALSE; TILES]
             } else if can_shift || arrives != FALSE {
                 std::array::from_fn(|_| m.lit())
-            } else if let [only] = known[..] {
+            } else if let [only] = known[..]
+                && adrift[u] == FALSE
+            {
                 std::array::from_fn(|p| if p == only { live[u] } else { FALSE })
             } else {
                 std::array::from_fn(|p| if s.on[u][p] == FALSE { FALSE } else { m.lit() })
             };
-            m.exactly_one(place.into_iter().chain([!live[u]]));
-            let shifts: Vec<Lit> = places.iter().chain(&swaps).map(|(_, _, lit)| *lit).chain([goes[u], c.turns]).collect();
+            m.exactly_one(place.into_iter().chain([!live[u], adrift[u]]));
+            let shifts: Vec<Lit> = places.iter().chain(&swaps).map(|(_, _, lit)| *lit).chain([goes[u], c.turns, adrift[u]]).collect();
             for p in 0..TILES {
                 m.implies(&[s.on[u][p], live[u]], shifts.iter().copied().chain([place[p]]));
                 m.implies(&[goes[u], step.to[p], live[u]], [place[p]]);
@@ -541,6 +557,15 @@ impl Game<'_> {
             let times = m.named(sum(heard));
             stung += times.clone() * unit.traits.stings;
             stings += times;
+        }
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.stabs > 0) {
+            // Also if it dies of that. Where someone else could be hit as well, the model doesn't follow it: see `lost`.
+            if unit.traits.stabs_generals && position.is_plain() {
+                let hurt = m.is_at_least(&damage[u], 1);
+                let others = m.or((0..units).filter(|&v| v != position.enemy && !position.units[v].mine).map(|v| s.live[v]));
+                let hits = m.and([hurt, !silenced[u], !others]);
+                damage[position.enemy] += Sum::from(hits) * unit.traits.stabs;
+            }
         }
         // One of the enemy's for a new one of ours, even if that dies as it arrives. What becomes a copy came as something else. The card that brings it does nothing else: see Position::check_mixtures().
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.hurls > 0) {
@@ -1030,6 +1055,7 @@ impl Game<'_> {
             let strikes = m.or(c.kills.iter().copied());
             baffled.push(m.and([strikes, dies]));
         }
+        let is_plain = position.is_plain();
         let mut risks = vec![s.risk];
         risks.extend(&c.risks);
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.baffles() != Baffles::default()) {
@@ -1037,6 +1063,25 @@ impl Game<'_> {
             let mut after = Vec::new();
             if baffles.dies {
                 after.extend([deaths.died[u], c.stillborn[u]]);
+            }
+            let traits = &unit.traits;
+            if is_plain && (traits.jumps || unit.mine && traits.stabs > 0) {
+                let hurt = m.is_at_least(&deaths.damage[u], 1);
+                let unsure = if traits.jumps {
+                    // Anything else can come before or after that.
+                    let kinds = position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.needs_no_place());
+                    let known = m.or(step.attacks.iter().copied().chain(kinds.map(|(_, &play)| play)));
+                    !known
+                } else {
+                    m.or((0..live.len()).filter(|&v| v != position.enemy && !position.units[v].mine).map(|v| s.live[v]))
+                };
+                let after = m.and([hurt, unsure, !s.silenced[u]]);
+                if baffles.risky {
+                    risks.push(after)
+                } else {
+                    baffled.push(after)
+                }
+                continue;
             }
             if baffles.hurt {
                 after.push(m.is_at_least(&deaths.damage[u], 1));

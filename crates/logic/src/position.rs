@@ -903,6 +903,17 @@ impl Position {
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
     }
+    /// Whether the model follows two things that chance decides, as far as they don't matter: where an enemy goes that jumps when it is
+    /// hurt, and whom one of ours hits when it is hurt. Everything here has to be known not to depend on it. Elsewhere it loses track.
+    pub fn is_plain(&self) -> bool {
+        self.units.iter().all(|unit| unit.traits.is_plain() && !(unit.mine && unit.traits.jumps))
+            && self.kinds.iter().all(|copies| copies.rule.is_plain())
+            && [&self.mana_tiles, &self.used_tiles, &self.creep].iter().all(|tiles| tiles.is_empty())
+            && self.worn.is_empty()
+            && self.theirs.is_empty()
+            && self.curse == Curse::default()
+            && self.growth == Buff::default()
+    }
     /// The unit that comes when our General does damage.
     pub fn spawned(&self) -> Option<usize> {
         self.units.iter().position(|unit| unit.arrives == Arrives::Beside)

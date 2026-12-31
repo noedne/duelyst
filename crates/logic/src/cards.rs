@@ -90,6 +90,27 @@ pub struct Baffles {
     pub strikes: bool,
     pub strikes_minions: bool,
 }
+const NOTHING: Baffles = Baffles {
+    risky: false,
+    shield: false,
+    ours: false,
+    moves: false,
+    team_moves: false,
+    team_attacks: false,
+    plays: false,
+    kills: false,
+    foes_hurt: false,
+    attacked: false,
+    dies: false,
+    hurt: false,
+    general_hurt: false,
+    others_hurt: false,
+    strikes: false,
+    strikes_minions: false,
+};
+/// What these two do where the model doesn't follow it: see `Position::is_plain()`.
+const JUMPS: Baffles = Baffles { hurt: true, ..NOTHING };
+const STABS: Baffles = Baffles { hurt: true, attacked: true, risky: true, ..NOTHING };
 /// Abilities that do nothing as long as something doesn't happen: see `Position::check_mixtures()`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Waits {
@@ -227,6 +248,11 @@ pub struct Traits {
     /// Attack whenever its General is hurt, and whenever it is hurt itself.
     pub by_wounds: i64,
     pub by_hits: i64,
+    /// It goes to a tile by chance whenever it is hurt.
+    pub jumps: bool,
+    /// Damage to an enemy minion, by chance which, whenever it is hurt, and whether that can also be the General.
+    pub stabs: i64,
+    pub stabs_generals: bool,
     /// As much attack as its General takes damage.
     pub rages: bool,
     /// Attack while it stands on the other side's half of the board, without the middle.
@@ -526,6 +552,14 @@ pub enum Does {
     },
 }
 impl Does {
+    /// Whether it makes no difference where anyone stands, neither for this nor for what comes of it.
+    fn is_plain(&self) -> bool {
+        let hurts_or_helps = matches!(
+            self,
+            Does::Damage(_) | Does::Heal(_) | Does::HealOurGeneral(_) | Does::Buff(_) | Does::Deadly | Does::Kill | Does::Stun | Does::Draw(_)
+        );
+        hurts_or_helps || matches!(self, Does::Blast | Does::Frenzy | Does::Fly | Does::Provoke | Does::Silence | Does::Ready | Does::PutInHand(_))
+    }
     pub fn changes_sides(&self) -> bool {
         matches!(self, Does::Exchange | Does::Convert)
     }
@@ -624,6 +658,22 @@ pub struct Rule {
     pub wishes: bool,
 }
 impl Rule {
+    /// Whether nothing that it does goes beyond this list: see `Position::is_plain()`.
+    pub fn is_plain(&self) -> bool {
+        self.gambit.is_none() && self.artifact.is_none() && self.does().all(Does::is_plain)
+    }
+    /// Whether it can be played while a unit is on the board of which nobody knows where.
+    pub fn needs_no_place(&self) -> bool {
+        let is_free = |stage: &Stage| {
+            let of = match stage.pick {
+                Pick::Anywhere => true,
+                Pick::Unit { near, into_front, .. } => near.is_none() && !into_front,
+                _ => false,
+            };
+            of && stage.group.is_none_or(|group| group.half.is_none() && !group.column && !group.away)
+        };
+        !self.is_unit && self.is_plain() && self.stages.iter().all(is_free)
+    }
     /// Whether it makes a difference which units are near something, or on which half of the board.
     pub fn looks_around(&self) -> bool {
         let gambit = match self.gambit {
@@ -1018,6 +1068,44 @@ impl Traits {
     pub fn avenges(&self) -> bool {
         self.by_wounds > 0 || self.rages
     }
+    /// Whether none of its abilities depends on where anyone stands, or tells of who is hurt or dies, but for those two that
+    /// `Position::is_plain()` is about.
+    pub fn is_plain(&self) -> bool {
+        let baffles = match (self.jumps, self.stabs > 0) {
+            (true, false) => JUMPS,
+            (false, true) => STABS,
+            _ => NOTHING,
+        };
+        let known = Traits {
+            baffles,
+            jumps: self.jumps,
+            stabs: self.stabs,
+            stabs_generals: self.stabs_generals,
+            provoke: self.provoke,
+            ranged: self.ranged,
+            frenzy: self.frenzy,
+            blast: self.blast,
+            flying: self.flying,
+            rush: self.rush,
+            celerity: self.celerity,
+            slow: self.slow,
+            rooted: self.rooted,
+            deadly: self.deadly,
+            double_to_minions: self.double_to_minions,
+            by_spells: self.by_spells,
+            by_their_spells: self.by_their_spells,
+            forges: self.forges,
+            forges_times: self.forges_times,
+            forges_for: self.forges_for,
+            waits: self.waits,
+            hampers: self.hampers,
+            aims: self.aims,
+            silenced: self.silenced,
+            stunned: self.stunned,
+            ..Traits::default()
+        };
+        !(self.jumps && self.stabs > 0) && known == *self
+    }
     /// It can never move.
     pub fn stays(&self) -> bool {
         self.wall || self.rooted || self.still
@@ -1280,8 +1368,15 @@ impl Traits {
             | T::ModifierDyingWishRespawnBehindGeneral
             | T::ModifierDyingWishDestoryArtifactToRespawnEntity
             | T::ModifierDyingWishApplyModifiers => self.baffle(Baffles { dies: true, ..Baffles::default() })?,
-            T::ModifierTakeDamageWatchRandomTeleport
-            | T::ModifierTakeDamageWatchSpawnRandomToken
+            T::ModifierTakeDamageWatchRandomTeleport => {
+                self.jumps = true;
+                self.baffle(JUMPS)?;
+            }
+            T::ModifierTakeDamageWatchDamageEnemy => {
+                (self.stabs, self.stabs_generals) = (amount, spec.also_generals);
+                self.baffle(STABS)?;
+            }
+            T::ModifierTakeDamageWatchSpawnRandomToken
             | T::ModifierTakeDamageWatchCloneSelf
             | T::ModifierTakeDamageWatchDispel
             | T::ModifierTakeDamageWatchDestroy => self.baffle(Baffles { hurt: true, ..Baffles::default() })?,
@@ -1299,7 +1394,6 @@ impl Traits {
             | T::ModifierTakeDamageWatchDamageEnemyGeneralForSame
             | T::ModifierTakeDamageWatchDamageNearbyEnemiesForSame
             | T::ModifierTakeDamageWatchDamageAllEnemies
-            | T::ModifierTakeDamageWatchDamageEnemy
             | T::ModifierTakeDamageWatchSpawnEntity
             | T::ModifierTakeDamageWatchOpponentDrawCard
             | T::ModifierTakeDamageWatchJuggernaut

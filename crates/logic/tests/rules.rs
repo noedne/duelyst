@@ -9,7 +9,7 @@ use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::lines;
 use duelyst_logic::model::Model;
-use duelyst_logic::play::{Order, orders, results, wins};
+use duelyst_logic::play::{Order, TOO_MANY, orders, results, wins, wins_each_time};
 use duelyst_logic::position::{Position, UNTRIED};
 use duelyst_logic::random::{Accepted, Outcome, Random, compare_one};
 use duelyst_logic::rules::{Game, Luck};
@@ -145,7 +145,13 @@ fn answer(puzzle: &Puzzle, cards: &str, health: i32, luck: Luck) -> (Status, boo
     let answer =
         solve(&game.model.bytes(), Settings { seconds: 400.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual })
             .unwrap();
-    let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &game.line(values)) == Ok(true));
+    let is_won = answer.solutions.first().is_some_and(|values| {
+        let line = game.line(values);
+        match wins(&engine, &start, &line) {
+            Err(why) if why == TOO_MANY => wins_each_time(&engine, &start, &line, 1000) == Ok(true),
+            known => known == Ok(true),
+        }
+    });
     (answer.status, is_won)
 }
 #[test]
@@ -3351,7 +3357,9 @@ fn what_is_not_followed_ends_the_line() {
     };
     let solved = (Status::Solved, true);
     assert_eq!(answer(&blocked(PLAIN), SECOND, 0, Luck::None), solved);
-    for baffling in [VORPAL_REAVER, SARLAC, DIOLTAS, CHAOS_ELEMENTAL, KHYMERA] {
+    // It jumps when it is hurt, but not once it is dead.
+    assert_eq!(answer(&blocked(CHAOS_ELEMENTAL), SECOND, 0, Luck::None), solved);
+    for baffling in [VORPAL_REAVER, SARLAC, DIOLTAS, KHYMERA] {
         assert_eq!(answer(&blocked(baffling), SECOND, 0, Luck::Chosen).0, Status::Impossible, "{baffling}");
     }
     let mut silent = blocked(VORPAL_REAVER);
@@ -3739,4 +3747,97 @@ fn who_dies_of_healing_has_seen_who_died_before() {
     // The model knows that it doesn't know what comes of that.
     let (engine, start) = set_up(&puzzle, SECOND);
     assert!(Position::read(&engine, &start).unwrap().loses_track());
+}
+
+/// As `same_until_unknown`, where the model also goes on after it has lost sight of a unit.
+fn same_without_a_place(puzzle: &Puzzle, cards: &str) {
+    let (engine, start) = set_up(puzzle, cards);
+    assert!(Position::read(&engine, &start).unwrap().is_plain());
+    let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 300, Measure::Nothing).unwrap();
+    assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
+    assert!(tally.positions == 300 && tally.unsure >= 5, "{} {}", tally.positions, tally.unsure);
+}
+/// Chaos Elemental goes to a tile by chance when it is hurt. What doesn't depend on where it is can still be done.
+#[test]
+fn whoever_jumps_can_still_be_hit() {
+    if is_missing() {
+        return;
+    }
+    const CHAOS: u32 = 10962;
+    const TWIN_STRIKE: u32 = 20082;
+    const TRUE_STRIKE: u32 = 20066;
+    const PHOENIX_FIRE: u32 = 20081;
+    const MANTIS: u32 = 19040; // Frenzy
+    const PYROMANCER: u32 = 213; // Blast
+    const FIRE_SPITTER: u32 = 10017; // Ranged
+    const TREANT: u32 = 516; // Provoke
+    const TIGER: u32 = 225;
+    let first = |hand: &[u32], board: &[(u32, u8, i32, i32)]| (small((5, 2, 9), hand, board), FIRST);
+    let second = |hand: &[u32], board: &[(u32, u8, i32, i32)]| (small2((5, 2, 9), hand, board), SECOND);
+    let puzzles = [
+        first(&[TWIN_STRIKE, PHOENIX_FIRE], &[(CHAOS, 2, 4, 2), (CHAOS, 2, 4, 3), (FIRE_SPITTER, 1, 3, 2)]),
+        first(&[TWIN_STRIKE, TRUE_STRIKE], &[(CHAOS, 2, 4, 2), (MANTIS, 1, 3, 3), (FIRE_SPITTER, 1, 0, 2), (TIGER, 2, 4, 3)]),
+        first(&[TRUE_STRIKE, PHOENIX_FIRE], &[(CHAOS, 2, 4, 2), (PYROMANCER, 1, 3, 2), (FIRE_SPITTER, 1, 0, 0), (TREANT, 2, 4, 1)]),
+        second(&[20412, 20423], &[(11227, 2, 4, 2), (11227, 2, 4, 3), (11234, 1, 3, 2), (11206, 1, 3, 3)]),
+    ];
+    std::thread::scope(|scope| {
+        for (puzzle, cards) in puzzles {
+            scope.spawn(move || same_without_a_place(&puzzle, cards));
+        }
+    });
+    // Our General hits it, and then something else is done.
+    let at = |x: usize, y: usize| x * 5 + y;
+    let then = |ours: u32, order: Order| {
+        let puzzle = small((8, 4, 9), &[], &[(CHAOS, 2, 2, 3), (ours, 1, 3, 1), (TIGER, 2, 4, 1)]);
+        let (engine, start) = set_up(&puzzle, FIRST);
+        let position = Position::read(&engine, &start).unwrap();
+        let mut game = Game::new(&position, 2, Luck::Chosen, false);
+        game.must_do(0, &Order::Attack(at(1, 2), at(2, 3)));
+        game.must_do(1, &order);
+        let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: false, preparation: Preparation::Usual };
+        solve(&game.model.bytes(), settings).unwrap().status
+    };
+    let hit = || Order::Attack(at(3, 1), at(4, 1));
+    assert_eq!(then(FIRE_SPITTER, hit()), Status::Solved);
+    assert_eq!(then(MANTIS, hit()), Status::Impossible, "it could stand next to the attacker");
+    assert_eq!(then(PYROMANCER, hit()), Status::Impossible, "it could stand in the line");
+    assert_eq!(then(FIRE_SPITTER, Order::Move(at(3, 1), at(3, 0))), Status::Impossible, "it could stand there");
+}
+/// Jade Ogre, changed so that it can hit the General: it surely does if there is nobody else, also as it dies.
+#[test]
+fn whoever_is_alone_is_surely_hit() {
+    const TIGER: u32 = 225;
+    let changed = known("parity/changed-puzzles.json", "BeginnerSonghaiChallenge3Changed");
+    let with = |theirs: &[(i32, i32)], ogre: i32, health: i32| {
+        let mut puzzle = small((5, 2, health), &[20081], &[(114, 1, 4, 2), (114, 1, 4, 1)]);
+        puzzle.cards = changed.cards.clone();
+        puzzle.position.board.iter_mut().for_each(|unit| unit.health = Some(ogre));
+        let more = small((5, 2, health), &[], &theirs.iter().map(|&(x, y)| (TIGER, 2, x, y)).collect::<Vec<_>>());
+        puzzle.position.board.extend(more.position.board);
+        puzzle
+    };
+    let mut puzzles = Vec::new();
+    for ogre in [1, 2, 3] {
+        for health in [1, 4, 5, 6, 9] {
+            puzzles.push((with(&[], ogre, health), FIRST));
+        }
+        puzzles.push((with(&[(5, 3)], ogre, 9), FIRST));
+    }
+    std::thread::scope(|scope| {
+        for (puzzle, cards) in puzzles {
+            scope.spawn(move || {
+                let (engine, start) = set_up(&puzzle, cards);
+                let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 60, Measure::Nothing).unwrap();
+                assert!(tally.wrong.is_empty(), "{}", tally.wrong.join("\n"));
+            });
+        }
+    });
+    // 4 of its attack and 1 for being struck back, but not if someone else can be hit for that.
+    assert_eq!(answer(&with(&[], 3, 13), FIRST, 0, Luck::None), (Status::Solved, true));
+    assert_eq!(answer(&with(&[(7, 4)], 3, 13), FIRST, 0, Luck::None).0, Status::Impossible);
+}
+#[test]
+fn twin_strike_wins_wherever_they_went() {
+    let puzzle = known("parity/changed-puzzles.json", "BeginnerSonghaiChallenge3Changed");
+    assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
 }
