@@ -335,6 +335,10 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
 }
 
 /// A mana tile that hasn't been used.
+/// All that this player can still spend in this turn, with the tiles on the board.
+pub fn most_mana_now(state: &GameState, player: Player) -> i64 {
+    i64::from(available_mana(state, player)) + state.board_cards().filter(|(_, card)| has_mana(card)).count() as i64
+}
 fn has_mana(card: &Card) -> bool {
     card.kind == Kind::Tile && matches!(&card.modifiers[..], [m] if m.ty == T::ModifierCollectableBonusMana)
 }
@@ -438,12 +442,11 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     // A unit on the board can leave another that isn't printed on its card.
     let left = units.iter().filter(|unit| unit.mine).filter_map(|unit| unit.traits.leaves);
     fresh_bodies.extend(left.filter(|&left| ctx.definition(left).kind == Kind::Unit));
-    let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| has_mana(card)).count() as i64;
+    let mana = most_mana_now(state, me);
     // Those that there is no mana for, unless something can make minions cheaper.
     let discount = units.iter().filter(|unit| unit.mine).map(|unit| unit.traits.discount).sum::<i64>();
     // Those that wait to make cards cheaper are refused with such a card, also with one that comes back to the hand later.
-    let helps = |t: &Traits| t.cheapens || t.forges_for_minions() || t.waits.wishes || t.waits.dear_minions;
-    let mut cheap = discount > 0 || units.iter().any(|unit| unit.traits.flash || helps(&unit.traits));
+    let mut cheap = discount > 0 || units.iter().any(|unit| unit.traits.flash || unit.traits.makes_cheaper());
     let mut too_dear = Vec::new();
     for card in state.hand_of(me) {
         let card = state.card(card);
@@ -538,8 +541,8 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
                 back.extend(std::iter::repeat_n(id, returners));
             }
         }
-        cheap |=
-            rule.is_unit && helps(&traits_of(ctx.definition(rule.id))?) || rule.does().any(|does| matches!(does, Does::Flash | Does::Discount(_)));
+        cheap |= rule.is_unit && traits_of(ctx.definition(rule.id))?.makes_cheaper()
+            || rule.does().any(|does| matches!(does, Does::Flash | Does::Discount(_)));
         for id in back {
             let kind = place_of(&mut kinds, id)?;
             let cost = kinds[kind].rule.cost;
@@ -976,8 +979,14 @@ impl Position {
             let mut traits = Traits::default();
             ctx.definition(id).abilities.iter().any(|spec| traits.learn(spec).is_ok() && watches(&traits))
         });
-        // Only creep kills units then, but one of these can hurt our General or heal theirs.
-        let grieves = !position.creeps.is_empty() && position.any_unit(|unit| unit.traits.sirens > 0);
+        // Only creep hurts and kills units then, always the enemy's. Whatever comes of that can hurt our General or save theirs.
+        let changes = position.has(Does::changes_sides);
+        let grieves = !position.creeps.is_empty()
+            && position.any_unit(|unit| {
+                let b = unit.baffles();
+                let is_hurt = (!unit.mine || changes) && (b.hurt || b.dies || b.others_hurt || b.general_hurt);
+                unit.traits.sirens > 0 || unit.traits.moons || b.foes_hurt || is_hurt
+            });
         position.knows_end = !comes_back
             && !grieves
             && !stung
@@ -1014,6 +1023,12 @@ impl Position {
     /// How many cards can bring a unit back to the hand.
     pub fn returners(&self) -> i64 {
         self.does().filter(|(_, does)| **does == Does::ReturnToHand).map(|(copies, _)| copies.most).sum()
+    }
+    /// Whether a card can come to cost less than now.
+    pub fn can_make_cheaper(&self) -> bool {
+        self.any_unit(|unit| unit.traits.makes_cheaper() || unit.traits.flash || unit.traits.discount > 0)
+            || self.has(|does| matches!(does, Does::Flash | Does::Discount(_)))
+            || self.can_thrift()
     }
     fn returns_to_hand(&self) -> bool {
         self.has(|does| *does == Does::ReturnToHand)

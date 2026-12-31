@@ -83,6 +83,8 @@ pub struct Baffles {
     pub attacked: bool,
     pub dies: bool,
     pub hurt: bool,
+    /// Then it silences whoever did that.
+    pub silences: bool,
     pub general_hurt: bool,
     /// Another minion of its side is hurt.
     pub others_hurt: bool,
@@ -103,6 +105,7 @@ const NOTHING: Baffles = Baffles {
     attacked: false,
     dies: false,
     hurt: false,
+    silences: false,
     general_hurt: false,
     others_hurt: false,
     strikes: false,
@@ -1139,6 +1142,7 @@ impl Traits {
         let each = [
             (&mut b.risky, more.risky),
             (&mut b.shield, more.shield),
+            (&mut b.silences, more.silences),
             (&mut b.moves, more.moves),
             (&mut b.team_moves, more.team_moves),
             (&mut b.team_attacks, more.team_attacks),
@@ -1155,6 +1159,10 @@ impl Traits {
         ];
         each.into_iter().for_each(|(has, gets)| *has |= gets);
         Ok(())
+    }
+    /// Whether other cards cost less because of it, or would if the model followed that.
+    pub fn makes_cheaper(&self) -> bool {
+        self.cheapens || self.forges_for_minions() || self.waits.wishes || self.waits.dear_minions
     }
     /// Something can happen after which the model doesn't know how it goes on, whoever's it is. See `Unit::baffled_later`.
     pub fn baffled_later(&self) -> bool {
@@ -1478,10 +1486,11 @@ impl Traits {
                 (self.stabs, self.stabs_generals) = (amount, spec.also_generals);
                 self.baffle(STABS)?;
             }
-            T::ModifierTakeDamageWatchSpawnRandomToken
-            | T::ModifierTakeDamageWatchCloneSelf
-            | T::ModifierTakeDamageWatchDispel
-            | T::ModifierTakeDamageWatchDestroy => self.baffle(Baffles { hurt: true, ..Baffles::default() })?,
+            T::ModifierTakeDamageWatchSpawnRandomToken | T::ModifierTakeDamageWatchCloneSelf | T::ModifierTakeDamageWatchDestroy => {
+                self.baffle(Baffles { hurt: true, ..Baffles::default() })?
+            }
+            // Who hits several one after the other can lose attack before it is their General's turn.
+            T::ModifierTakeDamageWatchDispel => self.baffle(Baffles { hurt: true, silences: true, risky: true, ..Baffles::default() })?,
             T::ModifierMyGeneralDamagedWatchDamageNearby => self.baffle(Baffles { general_hurt: true, ..Baffles::default() })?,
             T::ModifierMyOtherMinionsDamagedWatchDamagedMinionGrows => self.baffle(Baffles { others_hurt: true, ..Baffles::default() })?,
             T::ModifierStealCardsOnDamage | T::ModifierDealDamageWatchSpawnEntityOnTarget | T::ModifierHealSelfWhenDealingDamage => {

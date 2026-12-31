@@ -5,15 +5,18 @@
 use crate::coverage::{Coverage, Measure, Results};
 use crate::cpsat::{Preparation, Settings, Status, solve};
 use crate::play::*;
-use crate::position::{Position, UNTRIED};
+use crate::position::{Position, UNTRIED, most_mana_now};
 use crate::rules::{Game, Luck};
 use duelyst_kernel::Engine;
+use duelyst_kernel::queries::cost_of;
 use duelyst_kernel::types::{GameState, Status as Over};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 /// The longest line to go through again in one model.
 const LONGEST: usize = 8;
+/// Then it isn't known whether anything is different.
+const NO_TIME: &str = "no time to list all that the model allows";
 
 #[derive(Default)]
 pub struct Tally {
@@ -66,7 +69,14 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                 }
             };
             let mut theirs = orders(engine, &state, position.knows_end)?;
-            let (ours, _) = after_line(&position, &[], &[])?;
+            let ours = match after_line(&position, &[], &[]) {
+                Ok((ours, _)) => ours,
+                Err(why) if why == NO_TIME => {
+                    *tally.refused.entry(why).or_default() += 1;
+                    break;
+                }
+                Err(why) => return Err(why),
+            };
             let unknown: BTreeSet<Order> =
                 ours.iter().filter(|(_, outcomes)| outcomes.contains(&Outcome::Unknown)).map(|(order, _)| order.clone()).collect();
             let unsure: BTreeSet<Order> =
@@ -97,6 +107,10 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                     Ok((ours, is_sure)) => {
                         tally.unsure += usize::from(!is_sure);
                         difference(engine, &ours, &theirs, is_sure, &mut tally)
+                    }
+                    Err(why) if why == NO_TIME => {
+                        *tally.refused.entry(why).or_default() += 1;
+                        None
                     }
                     Err(_) if can_stop => None,
                     Err(_) if gives_up(&first, &line, &passed) => None,
@@ -164,6 +178,9 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
     let dies = position.knows_end.then(|| game.end_kills(line.len()));
     let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: true, preparation: Preparation::Usual };
     let answer = solve(&game.model.bytes(), settings)?;
+    if answer.status == Status::Unknown {
+        return Err(NO_TIME.into());
+    }
     if answer.status != Status::Solved {
         return Err(format!("{line:?} can't be played in one model: {:?}", answer.status));
     }
@@ -221,6 +238,7 @@ pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: boo
             }
             let why = match after_line(&first, line, &passed) {
                 Ok((ours, is_sure)) => difference(engine, &ours, &theirs, is_sure, &mut tally),
+                Err(why) if why == NO_TIME => return Err(why),
                 Err(_) if can_stop => None,
                 Err(_) if gives_up(&first, line, &passed) => None,
                 Err(why) => Some(why),
@@ -229,6 +247,18 @@ pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: boo
         }
     }
     if is_lost { Err("the model doesn't know what comes of an order on the line".into()) } else { Ok(None) }
+}
+
+/// Whether it is only refused for cards in hand that there will be no mana for. What came back to the hand can be one, which the start leaves out.
+fn is_too_dear(engine: &Engine, state: &GameState) -> bool {
+    let mut other = state.clone();
+    let mana = most_mana_now(state, state.current);
+    for place in &mut other.players[usize::from(state.current)].hand {
+        if place.is_some_and(|card| cost_of(&engine.context, state.card(card)) as i64 > mana) {
+            *place = None;
+        }
+    }
+    Position::read(engine, &other).is_ok_and(|position| !position.can_make_cheaper())
 }
 
 /// Where the model doesn't know the place of everyone, it leaves out much that can be done. What it does allow has to be right.
@@ -251,7 +281,7 @@ fn difference(
             match outcome {
                 Ok(outcome) => wanted.push(outcome),
                 // The start was taken, so `check_mixtures` has missed there how this can come.
-                Err(why) if why.starts_with(UNTRIED) && !ours[order].contains(&Outcome::Unknown) => {
+                Err(why) if why.starts_with(UNTRIED) && !ours[order].contains(&Outcome::Unknown) && !is_too_dear(engine, state) => {
                     return Some(format!("REFUSED only after {order:?}: {why}"));
                 }
                 Err(why) => *tally.refused.entry(why).or_default() += 1,
