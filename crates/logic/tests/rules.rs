@@ -3684,3 +3684,58 @@ fn beginner_vanar_one_is_won() {
         assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true), "{}", puzzle.name);
     }
 }
+
+/// Two enemy Sunrisers hurt our General twice for one healing, and each time Sworn Avenger gains attack.
+#[test]
+fn attack_for_several_hits_to_our_general_is_refused() {
+    const SUNRISER: u32 = 22;
+    const SWORN_AVENGER: u32 = 10954;
+    const SUNDROP_ELIXIR: u32 = 20043;
+    let with = |ours: u32| small((8, 4, 20), &[SUNDROP_ELIXIR], &[(ours, 1, 0, 0), (SUNRISER, 2, 2, 2), (SUNRISER, 2, 2, 3)]);
+    assert!(is_untried(&with(SWORN_AVENGER), FIRST));
+    same_as_the_engine(&with(225), FIRST);
+}
+
+/// A card that heals our General wins, and only after that their Sunrisers would hurt ours for it.
+#[test]
+fn nobody_is_hurt_for_healing_after_a_win() {
+    const SUNRISER: u32 = 74;
+    const VOID_PULSE: u32 = 20461;
+    for health in [1, 2] {
+        let mut puzzle = small2((8, 4, health), &[VOID_PULSE], &[(SUNRISER, 2, 2, 2), (SUNRISER, 2, 2, 3)]);
+        for ours in [1, 3] {
+            puzzle.position.players[0].health = Some(ours);
+            same_as_the_engine(&puzzle, SECOND);
+        }
+    }
+    const SUNRISER_FIRST: u32 = 22;
+    const VOID_PULSE_FIRST: u32 = 20052;
+    for health in [2, 3] {
+        let mut puzzle = small((8, 4, health), &[VOID_PULSE_FIRST], &[(SUNRISER_FIRST, 2, 2, 2), (SUNRISER_FIRST, 2, 2, 3)]);
+        puzzle.position.players[0].health = Some(1);
+        same_as_the_engine(&puzzle, FIRST);
+    }
+    // This one heals first.
+    const HOLY_IMMOLATION: u32 = 20067;
+    for health in [4, 5] {
+        let board = [(225, 1, 3, 2), (SUNRISER_FIRST, 2, 2, 1), (SUNRISER_FIRST, 2, 1, 1), (SUNRISER_FIRST, 2, 2, 3)];
+        let mut puzzle = small((4, 2, health), &[HOLY_IMMOLATION], &board);
+        puzzle.position.board[0].health = Some(1);
+        puzzle.position.players[0].health = Some(1);
+        same_as_the_engine(&puzzle, FIRST);
+    }
+}
+
+/// Martyrdom destroys a minion and heals, for which two Sunrisers kill our Bloodmoon Priestess. She has seen the first death.
+#[test]
+fn who_dies_of_healing_has_seen_who_died_before() {
+    const SUNRISER: u32 = 74;
+    const MARTYRDOM: u32 = 20409;
+    const BLOODMOON_PRIESTESS: u32 = 367;
+    let board = [(BLOODMOON_PRIESTESS, 1, 5, 2), (SUNRISER, 2, 6, 1), (SUNRISER, 2, 6, 3), (PLAIN, 2, 6, 2)];
+    let puzzle = small2((8, 4, 3), &[MARTYRDOM], &board);
+    same_as_the_engine(&puzzle, SECOND);
+    // The model knows that it doesn't know what comes of that.
+    let (engine, start) = set_up(&puzzle, SECOND);
+    assert!(Position::read(&engine, &start).unwrap().loses_track());
+}
