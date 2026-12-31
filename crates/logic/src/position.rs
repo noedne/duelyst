@@ -1257,8 +1257,9 @@ impl Position {
         }
         // Those die tile by tile.
         let both_sirens = mine(|t| t.sirens > 0 || t.laments > 0) && theirs(|t| t.sirens > 0 || t.laments > 0);
-        if both_sirens && self.has(|does| matches!(does, Does::Rotate(_))) {
-            return refuse("healing and damage for our General at once, with units that turn before they are hurt");
+        let by_row = self.kinds.iter().flat_map(|copies| &copies.rule.stages).any(|stage| stage.group.is_some_and(|group| group.row));
+        if both_sirens && (by_row || self.has(|does| matches!(does, Does::Rotate(_)))) {
+            return refuse("healing and damage for our General at once, with a card that kills tile by tile");
         }
         if all(|t| t.burns > 0) {
             if all(|t| t.mourns > 0 || t.teleports) || self.can_grow_by_deaths() || all(|t| t.laments > 0) || mine(|t| t.sirens > 0) {

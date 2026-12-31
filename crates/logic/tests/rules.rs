@@ -1302,13 +1302,14 @@ fn a_unit_that_is_left_goes_to_the_hand() {
     puzzle.position.board[0].dying_wish = Some(TIGER);
     all_the_same(vec![(puzzle, FIRST)]);
 }
-/// Frostbone Naga and Firewhirl kill tile by tile, not in the order in which units came to the board.
+/// Frostbone Naga, Firewhirl and Entropic Decay kill tile by tile, not in the order in which units came to the board.
 #[test]
 fn several_that_die_tile_by_tile_are_refused() {
     const FROSTBONE_NAGA: u32 = 11207;
     const FIREWHIRL: u32 = 20557;
+    const ENTROPIC_DECAY: u32 = 20445;
     const BLOOD_SIREN: u32 = 370;
-    for card in [FROSTBONE_NAGA, FIREWHIRL] {
+    for card in [FROSTBONE_NAGA, FIREWHIRL, ENTROPIC_DECAY] {
         let both = small2((8, 2, 2), &[card], &[(BLOOD_SIREN, 2, 3, 3), (BLOOD_SIREN, 1, 3, 2)]);
         let (engine, start) = set_up(&both, SECOND);
         assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)), "{card}");
