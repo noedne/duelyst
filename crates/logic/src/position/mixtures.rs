@@ -42,8 +42,8 @@ impl Position {
     /// Whether everything that can meet here has been compared with the engine.
     pub(super) fn check_mixtures(&self) -> Known<()> {
         let mixtures = Mixtures::of(self);
-        mixtures.deaths()?;
         mixtures.curses()?;
+        mixtures.deaths()?;
         mixtures.damage()?;
         mixtures.healing()?;
         mixtures.unfollowed()?;
