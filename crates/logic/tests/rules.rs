@@ -9,7 +9,7 @@ use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::lines;
 use duelyst_logic::model::Model;
-use duelyst_logic::play::{Order, Outcome as Seen, TOO_MANY, orders, orders_of, outcome_of_end, results, wins, wins_each_time};
+use duelyst_logic::play::{MOST_WAYS, Order, Outcome as Seen, TOO_MANY, orders, orders_of, outcome_of_end, results, wins, wins_each_time};
 use duelyst_logic::position::{Position, UNTRIED};
 use duelyst_logic::random::{Accepted, Outcome, Random, compare_one};
 use duelyst_logic::rules::{Game, Luck};
@@ -4192,4 +4192,16 @@ fn trample_after_another_has_struck_back_isnt_followed() {
     same_until_unknown(&small2((8, 4, 20), &[], &board), SECOND);
     // Alone it is followed.
     same_as_the_engine(&small2((8, 4, 20), &[], &board[..2]), SECOND);
+}
+/// Gambler can shoot again and again at a minion that it doesn't hurt. That has no end, but listing what can happen has.
+#[test]
+fn what_chance_can_repeat_for_ever_is_listed_soon() {
+    const GAMBLER: u32 = 11122;
+    const GAUJ: u32 = 11081;
+    let (engine, start) = set_up(&small((8, 4, 20), &[], &[(GAMBLER, 1, 2, 2), (GAUJ, 2, 4, 2)]), FIRST);
+    let at = |x| duelyst_kernel::types::Position { x, y: 2 };
+    let began = std::time::Instant::now();
+    let after = results(&engine, &start, &Command::Attack { from: at(2), to: at(4) });
+    assert_eq!(after.len(), MOST_WAYS); // so that it is known that some were left out
+    assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
 }
