@@ -7,7 +7,7 @@ use crate::random::Random;
 use crate::rules::*;
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, GameState, Observer, RandomDraw};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 /// One step: what a player does until the next free choice.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -400,23 +400,31 @@ impl Observer for Dice {
 /// So many ways that chance can go are too many to look at. The rest is left out.
 pub const MOST_WAYS: usize = 3000;
 
-/// Every state that a legal command can lead to.
+/// Every state that a legal command can lead to. Those that take the fewest turns of luck come first until there are too many, as an attack
+/// that can be repeated by chance has no end if it hurts nobody. The order is that of the draws.
 pub fn results(engine: &Engine, state: &GameState, command: &Command) -> Vec<GameState> {
-    let mut all = Vec::new();
-    let mut wanted = Vec::new();
-    loop {
+    let mut all: Vec<(Vec<_>, GameState)> = Vec::new();
+    let mut waiting = VecDeque::from([Vec::new()]);
+    while let Some(wanted) = waiting.pop_front() {
+        let given = wanted.len();
         let mut dice = Dice { wanted, draws: Vec::new() };
-        all.push(engine.step_legal(state, command, Some(&mut dice)).0);
-        while dice.draws.last().is_some_and(|(pick, max)| pick + 1 >= *max) {
-            dice.draws.pop();
+        let after = engine.step_legal(state, command, Some(&mut dice)).0;
+        let picks: Vec<_> = dice.draws.iter().map(|draw| draw.0).collect();
+        // What wasn't asked for was the first of its kind. The others are still to come.
+        for (place, &(_, max)) in dice.draws.iter().enumerate().skip(given) {
+            for pick in 1..max {
+                if all.len() + waiting.len() < MOST_WAYS {
+                    waiting.push_back([&picks[..place], &[pick]].concat());
+                }
+            }
         }
+        all.push((picks, after));
         if all.len() >= MOST_WAYS {
-            return all;
+            break;
         }
-        let Some(last) = dice.draws.last_mut() else { return all };
-        last.0 += 1;
-        wanted = dice.draws.iter().map(|draw| draw.0).collect();
     }
+    all.sort_by(|one, other| one.0.cmp(&other.0));
+    all.into_iter().map(|(_, state)| state).collect()
 }
 
 /// Whether our General lives after the end of our turn, and theirs.
