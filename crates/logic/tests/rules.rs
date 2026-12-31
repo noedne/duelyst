@@ -4348,3 +4348,17 @@ fn nothing_relies_on_who_came_by_chance() {
     let blocked = [(0, 1), (0, 3), (1, 3), (3, 1), (3, 3), (4, 1), (4, 2), (4, 3)];
     only_by_luck(&with((8, 4, 4), &[SHADOWSPAWN, SHADOWSPAWN, DEVOURER], &[], &blocked));
 }
+/// Where a unit has come by chance decides whom Sunriser hurts when someone is healed, and who has more attack next to our General. The
+/// model would take the tile that suits it.
+#[test]
+fn what_depends_on_a_tile_by_chance_is_refused() {
+    const SHADOWSPAWN: u32 = 20180;
+    const WIND_SHROUD: u32 = 20178;
+    const SUNRISER: u32 = 22; // hurts the enemies next to it whenever anyone is healed
+    const INDOMITABLE_WILL: u32 = 30001; // attack for the minions next to our General
+    const PLASMA_STORM: u32 = 20122; // kills whoever has at most 3 attack
+    const SHADOWDANCER: u32 = 318;
+    assert!(is_untried(&small((8, 4, 20), &[SHADOWSPAWN], &[(SUNRISER, 2, 3, 2)]), FIRST));
+    let dancer = [(SHADOWDANCER, 1, 0, 0)];
+    assert!(is_untried(&small((8, 4, 1), &[INDOMITABLE_WILL, WIND_SHROUD, PLASMA_STORM], &dancer), FIRST));
+}
