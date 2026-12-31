@@ -442,6 +442,8 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     // A unit on the board can leave another that isn't printed on its card.
     let left = units.iter().filter(|unit| unit.mine).filter_map(|unit| unit.traits.leaves);
     fresh_bodies.extend(left.filter(|&left| ctx.definition(left).kind == Kind::Unit));
+    // An artifact that we wear can bring one too.
+    fresh_bodies.extend(worn_by(state, me)?.iter().filter_map(|worn| worn.gives.spawns));
     let mana = most_mana_now(state, me);
     // Those that there is no mana for, unless something can make minions cheaper.
     let discount = units.iter().filter(|unit| unit.mine).map(|unit| unit.traits.discount).sum::<i64>();
@@ -524,6 +526,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         if rule.is_unit {
             fresh_bodies.push(rule.id);
         }
+        fresh_bodies.extend(rule.artifact.as_ref().and_then(|gives| gives.spawns));
         let returns =
             rule.stages.iter().any(|stage| stage.does.contains(&Does::ReturnToHand) && !matches!(stage.pick, Pick::Unit { side: Side::Enemy, .. }));
         let mut back = Vec::new();

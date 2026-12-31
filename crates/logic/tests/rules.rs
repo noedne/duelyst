@@ -1365,6 +1365,28 @@ fn a_unit_that_comes_by_chance_is_the_same() {
     (cornered.position.players[0].at.x, cornered.position.players[0].at.y) = (0, 0);
     all_the_same(vec![(small((8, 4, 20), &[HORN_OF_THE_FORSAKEN, TIGER_CUB], &board), FIRST), (cornered, FIRST)]);
 }
+/// The Wraithling of an artifact can go back to the hand like any other minion, and be played again.
+#[test]
+fn a_unit_of_an_artifact_comes_back_to_the_hand() {
+    const ICE_CAGE: u32 = 20160;
+    const BOREAN_BEAR: u32 = 512; // hears of whoever is summoned
+    const FLASH_REINCARNATION: u32 = 20112;
+    let puzzle = small((2, 1, 20), &[HORN_OF_THE_FORSAKEN, ICE_CAGE], &[]);
+    let worn = json!([{"id": HORN_OF_THE_FORSAKEN, "durability": 3}]);
+    let mut wears = small((2, 1, 20), &[ICE_CAGE], &[]);
+    wears.position.players[0].artifacts = serde_json::from_value(worn).unwrap();
+    for puzzle in [&puzzle, &wears] {
+        same_as_the_engine(puzzle, FIRST);
+        if is_missing() {
+            return;
+        }
+        let (engine, start) = set_up(puzzle, FIRST);
+        assert!(!Position::read(&engine, &start).unwrap().loses_track());
+    }
+    // It would die as it arrives. That is seen from the start.
+    let hand = [HORN_OF_THE_FORSAKEN, ICE_CAGE, FLASH_REINCARNATION];
+    assert!(is_untried(&small((2, 1, 20), &hand, &[(BOREAN_BEAR, 1, 0, 3)]), FIRST));
+}
 /// Our General can't get away from who provokes it. A Tiger Cub reaches the enemy only from next to a Wraithling on the
 /// right side of our General, so that isn't a win.
 #[test]
@@ -1755,6 +1777,22 @@ fn a_harmless_minion_with_a_curse_spares_our_general() {
     let mut puzzle = small2((8, 4, 20), &[TIGER2, GRASP_OF_AGONY], &[(VINDICATOR, 1, 2, 2), (TUSK_BOAR, 2, 3, 2)]);
     puzzle.position.players[0].health = Some(3);
     same_as_the_engine(&puzzle, SECOND);
+}
+/// Aymara Healer hurts the enemy General as it dies, but not if it does no damage to Generals. Whoever is destroyed by a card with two
+/// parts has lost that by the time it is told of its death, so then it does.
+#[test]
+fn a_harmless_unit_that_dies_of_a_card_with_two_parts_hurts_the_general() {
+    const AYMARA_HEALER: u32 = 277;
+    const ASSASSINATION_PROTOCOL: u32 = 20429;
+    const RITUAL_BANISHING: u32 = 20466;
+    const SOUL_SCYTHE: u32 = 383;
+    const PHOENIX_FIRE: u32 = 20423;
+    let board = [(AYMARA_HEALER, 1, 2, 2), (PLAIN, 2, 5, 2)];
+    for kills in [RITUAL_BANISHING, SOUL_SCYTHE, PHOENIX_FIRE] {
+        let mut puzzle = small2((8, 4, 20), &[ASSASSINATION_PROTOCOL, kills], &board);
+        puzzle.position.board[0].health = Some(3);
+        same_as_the_engine(&puzzle, SECOND);
+    }
 }
 /// Ice Barrier stuns Sunriser, which hurts the enemies next to it whenever anyone is healed.
 #[test]
