@@ -222,6 +222,8 @@ pub struct Traits {
     pub jealous: bool,
     /// Damage to the other General for each unit that its player summons.
     pub stings: i64,
+    /// Damage to an enemy minion, by chance which, for each that comes to its side and is of `waits.summons_of`.
+    pub hurls: i64,
     /// Attack whenever its General is hurt, and whenever it is hurt itself.
     pub by_wounds: i64,
     pub by_hits: i64,
@@ -1138,7 +1140,7 @@ impl Traits {
             | T::ModifierSummonWatchFromActionBarSpawnEntity
             | T::ModifierSpiritScribe => self.waits.summons = true,
             T::ModifierSummonWatchByRaceDamageEnemyMinion if self.waits.summons_of.is_none() && spec.race.is_some() => {
-                self.waits.summons_of = spec.race;
+                (self.waits.summons_of, self.hurls) = (spec.race, amount);
             }
             T::ModifierSummonWatchMechsShareKeywordsD2 if self.waits.tribe.is_none() => self.waits.tribe = Some(MECH),
             T::ModifierSpellWatchSpawnEntity | T::ModifierSpellWatchDamagePattern | T::ModifierBandingSpellWatchInstantReplay => {

@@ -1127,6 +1127,37 @@ impl Position {
                 let counts = summons || summons_of.is_some() && other.race == summons_of;
                 v != u && other.mine == unit.mine && other.arrives != Arrives::Already && counts
             };
+            // Only a card of ours that brings one of the tribe wakes it.
+            if unit.mine && unit.traits.hurls > 0 && !summons && !exchange {
+                let brings = |copies: &&Copies| {
+                    let of_tribe = |id: u32| self.units.iter().any(|other| other.id == id && other.race == summons_of);
+                    copies.rule.is_unit && copies.rule.race == summons_of || copies.rule.summons().is_some_and(|(id, _)| of_tribe(id))
+                };
+                let does_more = |copies: &Copies| {
+                    let rule = &copies.rule;
+                    rule.gambit.is_some() || if rule.is_unit { !rule.stages.is_empty() } else { rule.does().count() > 1 }
+                };
+                if self.any_unit(|other| !other.mine && other.traits.jealous) {
+                    return refuse("damage to an enemy for each new minion, with one that grows for it");
+                }
+                let given = |does: &Does| matches!(does, Does::Deadly | Does::Scholar);
+                let watched = self.any_unit(|other| other.traits.baffles.foes_hurt);
+                if self.has(given) || unit.traits.deadly || unit.traits.scholar > 0 || watched {
+                    return refuse("damage to an enemy for each new minion, with something that comes of a unit's damage");
+                }
+                // There can be several of them if one is played again.
+                let several = self.units.iter().filter(|other| other.mine && other.traits.hurls > 0).count() > 1;
+                let counts = |t: &Traits| t.by_hits > 0 && several || t.chills == Some(Chills::WhoeverHurtsIt);
+                if self.any_unit(|other| !other.mine && counts(&other.traits)) {
+                    return refuse("damage to an enemy for each new minion, with one that does something for each hit");
+                }
+                let is_left =
+                    |other: &Unit| other.mine && other.race == summons_of && matches!(other.arrives, Arrives::LeftBy { .. } | Arrives::Taken);
+                if self.kinds.iter().any(|copies| copies.rule.clones()) || self.kinds.iter().filter(brings).any(does_more) || self.any_unit(is_left) {
+                    return refuse("damage to an enemy for each new minion, with one that brings more than itself");
+                }
+                continue;
+            }
             if (summons || summons_of.is_some()) && (exchange || self.units.iter().enumerate().any(is_new)) {
                 return refuse("a unit that waits for new minions on its side, with one of those");
             }

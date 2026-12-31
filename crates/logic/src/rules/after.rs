@@ -524,6 +524,39 @@ impl Game<'_> {
             stung += times.clone() * unit.traits.stings;
             stings += times;
         }
+        // One of the enemy's for a new one of ours. The card that brings it does nothing else: see Position::check_mixtures().
+        for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.hurls > 0) {
+            let is_heard = |v: usize| {
+                let other = &position.units[v];
+                v != u && other.race == unit.traits.waits.summons_of && !matches!(other.arrives, Arrives::LeftBy { .. } | Arrives::Becomes)
+            };
+            let new = m.or((0..units).filter(|&v| is_heard(v)).map(|v| c.arrives[v]));
+            let hurls = m.and([seen.own[u], live[u], !silenced[u], new]);
+            if hurls == FALSE {
+                continue;
+            }
+            // One after the other, each at somebody who is still alive.
+            let theirs: Vec<(usize, Lit)> = (0..units)
+                .filter(|&v| !position.units[v].general && seen.foe[v] != FALSE)
+                .map(|v| {
+                    let stands = if damage[v] == 0.into() { TRUE } else { m.is_at_least(&(s.hp[v].clone() - damage[v].clone()), 1) };
+                    (v, m.and([seen.foe[v], stands]))
+                })
+                .collect();
+            let all = sum(theirs.iter().map(|&(_, there)| there));
+            if self.luck == Luck::None {
+                m.at_least(&(Sum::from(1) - all), 0, &[hurls]);
+            }
+            let some = m.or(theirs.iter().map(|&(_, there)| there));
+            let is_hit = m.and([hurls, some]);
+            let hit: Vec<Lit> = theirs.iter().map(|_| m.lit()).collect();
+            m.exactly_one(hit.iter().copied().chain([!is_hit]));
+            for (&(v, there), &hit) in theirs.iter().zip(&hit) {
+                m.any([!hit, there]);
+                let hurt = m.and([hit, !immune[v]]);
+                damage[v] += Sum::from(hurt) * unit.traits.hurls;
+            }
+        }
         // How often each is hurt by the command itself.
         let mut blows: Vec<Sum> = vec![Sum::default(); units];
         for (u, unit) in position.units.iter().enumerate() {
