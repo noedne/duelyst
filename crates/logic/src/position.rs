@@ -1312,7 +1312,7 @@ impl Position {
         {
             return refuse("a unit that nothing hurts, with something else that comes of damage");
         }
-        if self.theirs.len() > 1 && self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::RemoveArtifact)) {
+        if self.theirs.len() > 1 && self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::RemoveArtifact) || copies.rule.raids) {
             return refuse("one of several artifacts, by chance which");
         }
         // Each hit wears their artifacts down by itself.

@@ -656,6 +656,9 @@ pub struct Rule {
     pub seems_to_open: bool,
     /// Whether it has a Dying Wish, also one that it would only get on the other half of the board.
     pub wishes: bool,
+    /// The enemy General loses an artifact, by chance which, and what this summons comes next to it. Without a free tile there nobody
+    /// comes.
+    pub raids: bool,
 }
 impl Rule {
     /// Whether nothing that it does goes beyond this list: see `Position::is_plain()`.
@@ -694,7 +697,7 @@ impl Rule {
             )
         };
         let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some() || group.away);
-        gambit || self.does().any(around) || self.stages.iter().any(half)
+        self.raids || gambit || self.does().any(around) || self.stages.iter().any(half)
     }
     /// What it summons, and how many times at most.
     pub fn summons(&self) -> Option<(u32, usize)> {
@@ -1852,6 +1855,7 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
         other => return Err(format!("a card of kind {other:?} in hand")),
     };
     let (mut stages, mut gambit) = (Vec::new(), None);
+    let raid = raid_of(card);
     if is_unit {
         for spec in &card.abilities {
             let one = match spec.ty {
@@ -1895,12 +1899,18 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
         }
     } else {
         let targets = card.targets.as_ref().ok_or("a spell without targets")?;
-        stages.push(Stage { aimed: card.direct, ..stage(targets, card.area.as_ref(), &card.effects)? });
+        let first = match raid {
+            Some(card) => {
+                Stage { pick: Pick::Place { first: true }, group: None, does: vec![Does::Summon(card)], only: vec![Side::Any], aimed: false }
+            }
+            None => Stage { aimed: card.direct, ..stage(targets, card.area.as_ref(), &card.effects)? },
+        };
+        stages.push(first);
         if !card.abilities.iter().all(|spec| spec.ty == T::ModifierFading) {
             return Err("a spell with abilities".into());
         }
     }
-    let mut next = card.follow_up.as_ref();
+    let mut next = card.follow_up.as_ref().filter(|_| raid.is_none());
     while let Some(follow_up) = next {
         // Two copies, each next to the one that was chosen.
         let is_plain_choice =
@@ -1945,7 +1955,34 @@ fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     // Every ability that the engine takes for a Dying Wish.
     let is_wish = |ty: T| ty.as_str().contains("DyingWish") || matches!(ty, T::ModifierInfiltrate | T::ModifierUnseven | T::ModifierInkhornGaze);
     let wishes = card.abilities.iter().any(|spec| is_wish(spec.ty));
-    Ok(Rule { id, name, is_unit, airdrop, artifact: None, cost, race, stages, gambit, opens, seems_to_open, wishes })
+    Ok(Rule { id, name, is_unit, airdrop, artifact: None, cost, race, stages, gambit, opens, seems_to_open, wishes, raids: raid.is_some() })
+}
+/// Rasha's Curse: an artifact of the enemy General goes in any case, by the choice of a tile next to it or else at once. The card that
+/// comes there.
+fn raid_of(card: &Definition) -> Option<u32> {
+    let of_general = matches!(card.targets, Some(Targets::Anywhere)) && matches!(card.area, Some(Area::Named(NamedArea::EnemyGeneral)));
+    let next = card.follow_up.as_ref()?;
+    let is_alone = next.needs.is_none() && next.times == 1 && !next.same_source && next.then.is_none() && next.area.is_none();
+    // Naming every field makes the compiler ask about a new one.
+    let beside = |target: &TileTarget| {
+        let TileTarget { any_tile, not_chosen, empty, near, within, from, on, behind_enemies, if_fallen, moves_source } = target;
+        let is_more =
+            *any_tile || *not_chosen || within.is_some() || from.is_some() || on.is_some() || *behind_enemies || *if_fallen || *moves_source;
+        *empty && *near == Some(Near::EnemyGeneral) && !is_more
+    };
+    if !of_general || !is_alone || !matches!(&next.targets, Targets::Tile(target) if beside(target)) {
+        return None;
+    }
+    match (&card.effects[..], &next.effects[..]) {
+        (
+            [Effect { when: None, does: Effects::RemoveRandomArtifact { if_crowded: true } }],
+            [
+                Effect { when: None, does: Effects::RemoveRandomArtifact { if_crowded: false } },
+                Effect { when: None, does: Effects::Summon { card, with, neutral: false, .. } },
+            ],
+        ) if with.is_empty() => Some(*card),
+        _ => None,
+    }
 }
 /// Whether nobody on the board is hurt by spells from now on.
 fn is_ward(spec: &ModifierSpec) -> bool {
@@ -2040,6 +2077,7 @@ fn read_artifact(card: &Definition) -> Known<Rule> {
         opens: false,
         seems_to_open: false,
         wishes: false,
+        raids: false,
     })
 }
 

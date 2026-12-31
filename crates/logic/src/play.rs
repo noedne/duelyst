@@ -431,7 +431,7 @@ pub fn outcome_of(engine: &Engine, state: &GameState) -> Known<Outcome> {
 
 /// Whether it makes no difference where it is played.
 fn is_free(rule: &Rule) -> bool {
-    rule.artifact.is_some() || matches!(rule.stages.first(), Some(Stage { pick: Pick::Anywhere, .. }))
+    rule.artifact.is_some() || rule.raids || matches!(rule.stages.first(), Some(Stage { pick: Pick::Anywhere, .. }))
 }
 /// The tile that it is played on, if that matters.
 fn first_tile(rule: &Rule, tile: Tile) -> Vec<Tile> {
@@ -514,7 +514,9 @@ pub fn commands(engine: &Engine, state: &GameState, order: &Order) -> Option<Vec
                 _ => false,
             };
             let mut tiles = tiles.iter().copied();
-            let first = match tiles.next() {
+            // Its first tile is already that of the choice.
+            let raids = rule_of(&engine.context, *id).is_ok_and(|rule| rule.raids);
+            let first = match if raids { None } else { tiles.next() } {
                 Some(tile) => match hand {
                     Some(hand) => Command::Play { hand, at: at(tile) },
                     None => Command::Spell { at: at(tile) },
