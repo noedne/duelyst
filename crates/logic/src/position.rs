@@ -859,12 +859,16 @@ impl Position {
         // Whoever Consuming Rebirth brings back as the turn ends can do something then too. It doesn't matter if it has an
         // ability that is only known on the board: it was there.
         let pending = [me, 1 - me].into_iter().flat_map(|player| &state.general(player).modifiers);
-        let mut pending = pending.filter(|m| m.active && m.ty == T::PlayerModifierEndTurnRespawnEntityWithBuff).filter_map(|m| m.summon);
-        let comes_back = pending.any(|id| {
+        let pending = pending.filter(|m| m.active && m.ty == T::PlayerModifierEndTurnRespawnEntityWithBuff).filter_map(|m| m.summon);
+        let pending: Vec<u32> = pending.collect();
+        // It is a new minion as well, for which others can hurt a General.
+        let stung = (!pending.is_empty() || position.has(|does| *does == Does::Consume)) && position.any_unit(|unit| unit.traits.stings > 0);
+        let comes_back = pending.into_iter().any(|id| {
             let mut traits = Traits::default();
             ctx.definition(id).abilities.iter().any(|spec| traits.learn(spec).is_ok() && watches(&traits))
         });
         position.knows_end = !comes_back
+            && !stung
             && !position.any_unit(|unit| watches(&unit.traits))
             && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
         position.set_limits();
@@ -1612,6 +1616,10 @@ impl Position {
             if both_ways || copies || exchange && all(|t| t.leeches > 0) {
                 return refuse("a unit that watches for spells, with copies or units that change sides");
             }
+        }
+        // If the spell destroys it, it does its damage after all.
+        if mine(|t| t.leeches > 0) && self.can_be_harmless() {
+            return refuse("damage for each spell, from a unit that may do none to Generals");
         }
         if mine(|t| t.leeches > 0) && (counted || all(|t| t.burns > 0) || theirs(|t| t.mourns > 0 || t.sirens > 0 || t.laments > 0)) {
             return refuse("damage and healing for each spell, with something else that comes of it");

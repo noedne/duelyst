@@ -3564,3 +3564,30 @@ fn a_reaction_that_the_model_does_not_follow_can_stop_the_last_blow() {
         assert_eq!(answer(&strikes(baffling, 1), SECOND, 0, Luck::None).0, Status::Impossible, "{baffling}");
     }
 }
+
+/// Four Winds Magus hurts the enemy General for a spell, even if it may not, once that spell has destroyed it.
+#[test]
+fn damage_for_a_spell_from_a_unit_that_may_do_none_is_refused() {
+    const FOUR_WINDS_MAGUS: u32 = 170;
+    const ASSASSINATION_PROTOCOL: u32 = 20429;
+    const RITUAL_BANISHING: u32 = 20466;
+    let with = |hand: &[u32], unit: u32| small2((8, 4, 20), hand, &[(unit, 1, 2, 2), (PLAIN, 2, 3, 2)]);
+    assert!(is_untried(&with(&[ASSASSINATION_PROTOCOL, RITUAL_BANISHING], FOUR_WINDS_MAGUS), SECOND));
+    all_the_same(vec![(with(&[RITUAL_BANISHING], FOUR_WINDS_MAGUS), SECOND), (with(&[ASSASSINATION_PROTOCOL, RITUAL_BANISHING], PLAIN), SECOND)]);
+}
+
+/// What Consuming Rebirth brings back as the turn ends is a new minion, for which Venom Toth hurts the other General.
+#[test]
+fn a_minion_that_comes_back_can_hurt_a_general() {
+    const CONSUMING_REBIRTH: u32 = 20473;
+    const VENOM_TOTH: u32 = 11225;
+    let knows_end = |hand: &[u32], unit: u32, player: u8| {
+        let (engine, start) = set_up(&small2((8, 4, 20), hand, &[(PLAIN, 1, 2, 2), (unit, player, 2, 3)]), SECOND);
+        Position::read(&engine, &start).unwrap().knows_end
+    };
+    for player in [1, 2] {
+        assert!(!knows_end(&[CONSUMING_REBIRTH], VENOM_TOTH, player));
+        assert!(knows_end(&[], VENOM_TOTH, player));
+        assert!(knows_end(&[CONSUMING_REBIRTH], PLAIN, player));
+    }
+}
