@@ -859,7 +859,12 @@ impl Game<'_> {
                 abilities: std::mem::take(&mut abilities[u]),
                 silenced: hush,
                 immune: immune[u],
-                harmless: harmless(m, s, c, u),
+                // Whoever dies of a card with more than one part is told of it once the card is done, and by then has lost this.
+                harmless: {
+                    let is = harmless(m, s, c, u);
+                    let is_told_late = m.and([c.ends, died]);
+                    m.and([is, !is_told_late])
+                },
                 around: bursts.iter().filter(|burst| burst.0 == u).map(|&(_, v, near)| (v, near)).collect(),
                 alive: stands,
                 died,
