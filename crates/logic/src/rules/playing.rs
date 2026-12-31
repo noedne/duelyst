@@ -303,6 +303,15 @@ impl Game<'_> {
                 } else {
                     there
                 };
+                let there = if group.row {
+                    let mut in_row = |u: usize, y: i32| m.or((0..TILES).filter(|&p| xy(p).1 == y).map(|p| s.on[u][p]));
+                    let each: Vec<[Lit; 2]> = (0..ROWS).map(|y| [in_row(u, y), in_row(self.position.general, y)]).collect();
+                    let each: Vec<Lit> = each.into_iter().map(|both| m.and(both)).collect();
+                    let same = m.or(each);
+                    m.and([there, same])
+                } else {
+                    there
+                };
                 m.and([play, on(group.side), on(only), there])
             })
             .collect::<Vec<Lit>>()
@@ -743,6 +752,7 @@ impl Game<'_> {
                     c.atk[u] += self.model.when(is, &(sum(worn.iter().copied()) * atk));
                 }
             }
+            Does::Blind => targets.iter().for_each(|&(u, is)| c.blinded[u].push(is)),
             Does::Stun => targets.iter().for_each(|&(u, is)| c.stunned[u].push(is)),
             Does::Double => targets.iter().for_each(|&(u, is)| c.doubles[u].push(is)),
             Does::Harmless => targets.iter().for_each(|&(u, is)| c.harmless[u].push(is)),

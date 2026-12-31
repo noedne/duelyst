@@ -1463,7 +1463,7 @@ impl Position {
         }
         if all(|t| t.company.is_some()) {
             let changes = |does: &Does| matches!(does, Does::HealthBecomesAttack | Does::AddHealthToAttack | Does::SwapStats | Does::Rotate(_));
-            let weakens = self.worn.iter().any(|worn| worn.gives.weakens);
+            let weakens = self.worn.iter().any(|worn| worn.gives.weakens) || self.has(|does| *does == Does::Blind);
             if exchange || copies || weakens || self.spawned().is_some() || self.has(changes) {
                 return refuse("attack for others on its side, with something that hasn't been tried");
             }
@@ -1722,6 +1722,12 @@ impl Position {
             // Which of the two counts would depend on what came first.
             if self.worn.iter().any(|worn| worn.gives.weakens_generals) && self.theirs.iter().any(|worn| worn.gives.atk != 0) {
                 return refuse("attack that becomes 1, for a General with an artifact that gives some");
+            }
+        }
+        if self.has(|does| *does == Does::Blind) {
+            let from_health = all(|t| t.bonded) || self.has(|does| matches!(does, Does::AttackFollowsHealth | Does::HealthBecomesAttack));
+            if from_health || exchange || copies || all(|t| t.infiltrates > 0 || t.infiltrates_twice) {
+                return refuse("attack that becomes 0, with something else that changes it");
             }
         }
         if self.worn.iter().any(|worn| worn.gives.reshuffles) {

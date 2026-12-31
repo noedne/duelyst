@@ -92,7 +92,7 @@ impl Game<'_> {
         self.special_blows(s, seen, step, &reach, &hit, &blow, c);
         let weaker = self.weaken(s, seen, step, &blow, c);
         let seen = weaker.as_ref().unwrap_or(seen);
-        let answers = self.answers(s, step, &hit, &behind);
+        let answers = self.answers(s, seen, step, &hit, &behind);
         let strikes = self.strike_back(s, seen, step, &reach, &hit, &blow, &answers, &behind, c);
         self.spawn(s, step, &blow, live, c);
         self.chill(s, step, &hit, c);
@@ -468,7 +468,7 @@ impl Game<'_> {
     }
 
     /// Who strikes back. A silenced unit has no abilities to strike back with.
-    fn answers(&mut self, s: &State, step: &Step, hit: &Hit, behind: &Behind) -> Answers {
+    fn answers(&mut self, s: &State, seen: &Seen, step: &Step, hit: &Hit, behind: &Behind) -> Answers {
         let (position, units) = (self.position, self.count());
         let traits = |u: usize| &position.units[u].traits;
         let Hit { far, close, .. } = hit;
@@ -484,7 +484,9 @@ impl Game<'_> {
                 let dares = if position.units[v].general { !behind.fearless } else { TRUE };
                 // Those hit by a Blast strike back as well as the target.
                 let struck = m.or([step.target[v], hit.in_blast[v]]);
-                m.and([struck, reaches, dares, !behind.stab[v], !immune])
+                // Whoever has no attack doesn't strike back at all, whatever else its blows do.
+                let armed = if struck == FALSE { FALSE } else { m.is_at_least(&seen.atk[v], 1) };
+                m.and([struck, reaches, dares, !behind.stab[v], !immune, armed])
             })
             .collect();
         Answers { by: answers, minion }
@@ -514,10 +516,9 @@ impl Game<'_> {
             let lost = m.min(&[blow.dealt[v].clone(), s.hp[v].clone()]);
             back_atk[v] = seen.atk[v].clone() - m.when(s.bonded[v], &lost);
         }
-        // What it gains by the blow is there already. Whoever has no attack doesn't strike back at all.
+        // What it gains by the blow is there already.
         for v in (0..units).filter(|&v| traits(v).by_hits > 0 && answers[v] != FALSE) {
-            let strikes = m.is_at_least(&seen.atk[v], 1);
-            let gains = m.and([blow.hurts[v], strikes, !s.silenced[v]]);
+            let gains = m.and([blow.hurts[v], !s.silenced[v]]);
             back_atk[v] += Sum::from(gains) * traits(v).by_hits;
         }
         c.enemy_answers = answers[position.enemy];

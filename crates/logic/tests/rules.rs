@@ -3882,3 +3882,41 @@ fn medium_vetruvian_two_is_won() {
     let puzzle = known("parity/puzzles.json", "MediumVetruvianChallenge2");
     assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
 }
+
+/// Blindscorch makes attack 0, on either side. What others give still counts, but not what the unit got for this very spell.
+#[test]
+fn blindscorch_is_the_same() {
+    const BLINDSCORCH: (u32, u32) = (20075, 20442);
+    const CHAKRI_AVATAR: (u32, u32) = (115, 169); // grows with each of our spells
+    const MIZUCHI: u32 = 143;
+    const GORE_HORN: u32 = 166;
+    const FIRST_SWORD_OF_AKRANE: u32 = 11248; // attack for all others on its side
+    const TIGER: u32 = 225;
+    const PYROMANCER: u32 = 213;
+    const SUNSTONE_TEMPLAR: u32 = 10; // silences whoever it hits
+    let first = |board: &[(u32, u8, i32, i32)]| small((4, 3, 9), &[BLINDSCORCH.0, BLINDSCORCH.0], board);
+    let second = |board: &[(u32, u8, i32, i32)]| small2((4, 3, 9), &[BLINDSCORCH.1], board);
+    all_the_same(vec![
+        (first(&[(CHAKRI_AVATAR.0, 1, 3, 2), (MIZUCHI, 2, 4, 2)]), FIRST),
+        (first(&[(TIGER, 1, 5, 2), (MIZUCHI, 2, 4, 2)]), FIRST),
+        // Whoever has no attack doesn't strike back: not from behind either, and it silences nobody that way.
+        (first(&[(PYROMANCER, 1, 5, 2), (SUNSTONE_TEMPLAR, 2, 4, 2)]), FIRST),
+        (second(&[(CHAKRI_AVATAR.1, 1, 5, 2), (GORE_HORN, 2, 4, 2)]), SECOND),
+        (second(&[(GORE_HORN, 1, 3, 2), (FIRST_SWORD_OF_AKRANE, 2, 4, 2), (GORE_HORN, 2, 3, 3)]), SECOND),
+    ]);
+}
+/// Duelyst II's Entropic Decay destroys all minions in our General's row, on both sides, and hurts no General.
+#[test]
+fn entropic_decay_is_the_same() {
+    const ENTROPIC_DECAY: u32 = 20445;
+    let board = [(PLAIN, 1, 3, 2), (PLAIN, 2, 4, 2), (PLAIN, 2, 3, 3), (PLAIN, 1, 1, 0), (PLAIN, 2, 7, 2)];
+    all_the_same(vec![
+        (small2((2, 1, 9), &[ENTROPIC_DECAY, ENTROPIC_DECAY], &board), SECOND),
+        (small2((8, 2, 9), &[ENTROPIC_DECAY], &board), SECOND),
+    ]);
+}
+#[test]
+fn advanced_vetruvian_two_is_won() {
+    let puzzle = known("duelyst2/puzzles.json", "AdvancedVetruvianChallenge2");
+    assert_eq!(answer(&puzzle, SECOND, 0, Luck::None), (Status::Solved, true));
+}
