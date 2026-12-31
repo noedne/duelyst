@@ -1148,7 +1148,7 @@ impl Game<'_> {
                 }
             }
             if baffles.general_hurt && !unit.mine {
-                after.push(deaths.hits_shield);
+                after.push(m.and([deaths.hits_shield, there]));
             }
             if baffles.attacked {
                 after.push(step.target[u]);

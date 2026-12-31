@@ -320,7 +320,7 @@ impl<'a> Game<'a> {
         let mut burst = Sum::default();
         for u in 0..self.count() {
             let m = &mut self.model;
-            let is_foe = m.and([s.live[u], !s.mine[u]]);
+            let is_foe = m.and([s.live[u], !s.mine[u], !s.immune[u]]); // what lasts for this turn still works then
             let mut by_creep = Sum::default();
             for (creep, there) in position.creeps.iter().zip(&s.creep) {
                 let each: Vec<Lit> = (0..TILES).map(|p| m.and([s.on[u][p], there[p]])).collect();
@@ -342,7 +342,7 @@ impl<'a> Game<'a> {
         }
         let m = &mut self.model;
         let dies = m.is_at_least(&(hurt[enemy].clone() + burst - s.hp[enemy].clone()), 0);
-        m.and([dies, s.live[enemy]])
+        m.and([dies, s.live[enemy], !s.immune[enemy]])
     }
     fn stop_after_the_win(&mut self) {
         let enemy = self.position.enemy;

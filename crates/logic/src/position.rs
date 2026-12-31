@@ -435,7 +435,9 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     let mana = i64::from(available_mana(state, me)) + state.board_cards().filter(|(_, card)| has_mana(card)).count() as i64;
     // Those that there is no mana for, unless something can make minions cheaper.
     let discount = units.iter().filter(|unit| unit.mine).map(|unit| unit.traits.discount).sum::<i64>();
-    let mut cheap = discount > 0 || units.iter().any(|unit| unit.traits.cheapens || unit.traits.flash || unit.traits.forges_for_minions());
+    // Those that wait to make cards cheaper are refused with such a card, also with one that comes back to the hand later.
+    let helps = |t: &Traits| t.cheapens || t.forges_for_minions() || t.waits.wishes || t.waits.dear_minions;
+    let mut cheap = discount > 0 || units.iter().any(|unit| unit.traits.flash || helps(&unit.traits));
     let mut too_dear = Vec::new();
     for card in state.hand_of(me) {
         let card = state.card(card);
@@ -530,9 +532,8 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
                 back.extend(std::iter::repeat_n(id, returners));
             }
         }
-        let helps = |t: Traits| t.cheapens || t.forges_for_minions();
         cheap |=
-            rule.is_unit && helps(traits_of(ctx.definition(rule.id))?) || rule.does().any(|does| matches!(does, Does::Flash | Does::Discount(_)));
+            rule.is_unit && helps(&traits_of(ctx.definition(rule.id))?) || rule.does().any(|does| matches!(does, Does::Flash | Does::Discount(_)));
         for id in back {
             let kind = place_of(&mut kinds, id)?;
             let cost = kinds[kind].rule.cost;
