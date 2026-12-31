@@ -141,8 +141,9 @@ fn answer(puzzle: &Puzzle, cards: &str, health: i32, luck: Luck) -> (Status, boo
     } else {
         game.must_win();
     }
+    // It stops as soon as it knows. The most is for GitHub's machine, where a puzzle can take ten times as long as alone on a fast one.
     let answer =
-        solve(&game.model.bytes(), Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual })
+        solve(&game.model.bytes(), Settings { seconds: 400.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual })
             .unwrap();
     let is_won = answer.solutions.first().is_some_and(|values| wins(&engine, &start, &game.line(values)) == Ok(true));
     (answer.status, is_won)
@@ -1097,7 +1098,7 @@ fn puzzles_two_rules_away_are_won() {
         ("duelyst2", "MediumSonghaiChallenge1", SECOND),
     ];
     for (file, name, cards) in puzzles {
-        assert_eq!(answer(&known(&format!("{file}/puzzles.json"), name), cards, 0, Luck::None), (Status::Solved, true), "{name}");
+        assert_eq!(answer(&known(&format!("{file}/puzzles.json"), name), cards, 0, Luck::None), (Status::Solved, true), "{file} {name}");
     }
 }
 /// Their artifact gives attack, heals for each kill and wears down, but still works for the hit that breaks it.
