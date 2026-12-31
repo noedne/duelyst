@@ -4005,3 +4005,35 @@ fn the_known_win_of_advanced_abyssian_one_is_a_win() {
     let settings = Settings { seconds: 100.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
     assert_eq!(solve(&game.model.bytes(), settings).unwrap().status, Status::Solved);
 }
+/// Creep hurts as the turn ends, when an enemy that is immune for this turn still is.
+#[test]
+fn creep_under_an_immune_enemy_is_the_same() {
+    const BOUNDLESS_COURAGE: u32 = 20498;
+    const BY_TWO: u32 = 40019;
+    all_the_same(vec![(small2((8, 4, 1), &[BOUNDLESS_COURAGE], &[(PLAIN, 1, 7, 4), (BY_TWO, 1, 8, 4)]), SECOND)]);
+}
+/// It costs too much to play once it is back in the hand, unless one waits there that makes it cheaper.
+#[test]
+fn a_dying_wish_that_comes_back_cheaper_is_refused() {
+    const CARRION_COLLECTOR: u32 = 270310;
+    const MALICIOUS_WISP: u32 = 270312;
+    const HAILSTONE_PRISON: u32 = 20505;
+    let with = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let mut puzzle = small2((8, 4, 20), hand, board);
+        puzzle.position.players[0].mana = 2;
+        puzzle
+    };
+    let wisp = [(MALICIOUS_WISP, 1, 5, 4)];
+    assert!(is_untried(&with(&[CARRION_COLLECTOR, HAILSTONE_PRISON], &wisp), SECOND));
+    assert!(is_untried(&with(&[HAILSTONE_PRISON], &[wisp[0], (CARRION_COLLECTOR, 1, 2, 2)]), SECOND));
+    assert!(!is_untried(&with(&[HAILSTONE_PRISON], &wisp), SECOND));
+}
+/// The model doesn't follow Red Synja when its General is hurt, but once it is something else that doesn't matter.
+#[test]
+fn absorbed_damage_after_red_synja_is_gone_is_the_same() {
+    const RED_SYNJA: u32 = 11221;
+    const ONYX_BEAR_SEAL: u32 = 20430;
+    const ARCLYTE_REGALIA: u32 = 30103;
+    let puzzle = small2((8, 4, 20), &[ONYX_BEAR_SEAL], &[(RED_SYNJA, 2, 5, 0), (PLAIN, 1, 7, 4)]);
+    same_until_unknown(&with_theirs(puzzle, ARCLYTE_REGALIA), SECOND);
+}
