@@ -254,7 +254,10 @@ impl Game<'_> {
                 Pick::Spot { near_source: true, .. } => m.implies(&[play, step.aim[p]], around(p).map(|q| step.spot[q])),
                 Pick::Spot { occupied: true, .. } => {
                     let mana = self.position.mana_tiles.iter().zip(&s.tiles).filter(|(tile, _)| **tile == p).map(|(_, &there)| there);
-                    m.implies(&[play, step.aim[p]], [seen.own_at[p], seen.foe_at[p], s.creep[p], s.used[p]].into_iter().chain(mana));
+                    m.implies(
+                        &[play, step.aim[p]],
+                        [seen.own_at[p], seen.foe_at[p], s.used[p]].into_iter().chain(s.creep.iter().map(|creep| creep[p])).chain(mana),
+                    );
                 }
                 Pick::Square if xy(p).0 == COLUMNS - 1 || xy(p).1 == ROWS - 1 => m.any([!play, !step.aim[p]]),
                 _ => {}
@@ -760,11 +763,13 @@ impl Game<'_> {
             Does::Dispel(Tiles::Chosen) => (0..TILES).for_each(|p| c.dispelled[p].push(self.model.and([play, step.aim[p]]))),
             Does::Dispel(Tiles::Square) => {
                 for p in 0..TILES {
-                    let (x, y) = xy(p);
-                    let from = [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().filter_map(|(dx, dy)| tile(x - dx, y - dy));
-                    let each: Vec<Lit> = from.map(|q| step.aim[q]).collect();
-                    let is = self.model.or(each);
-                    c.dispelled[p].push(self.model.and([play, is]));
+                    c.dispelled[p].push(self.in_square(step, play, p));
+                }
+            }
+            Does::Spread(id) => {
+                let kind = self.position.creeps.iter().position(|creep| creep.id == id).expect("a kind for all creep");
+                for p in 0..TILES {
+                    c.spread[kind][p].push(self.in_square(step, play, p));
                 }
             }
             Does::Dispel(Tiles::AroundOurGeneral) => {
@@ -969,8 +974,17 @@ impl Game<'_> {
                 }
             }
             Does::Summon(_) | Does::SummonAgain | Does::Clone => {} // see summon() and clone_unit()
-            Does::Flash | Does::Thrift { .. } => {}                 // see flash() and thrift()
+            Does::Flash | Does::Thrift { .. } | Does::Discount(_) => {} // see flash(), thrift() and discount()
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::StealHand | Does::HealOurGeneral(_) => {} // counted in play()
         }
+    }
+
+    /// Whether a tile is one of the four that a card is played on.
+    fn in_square(&mut self, step: &Step, play: Lit, p: Tile) -> Lit {
+        let (x, y) = xy(p);
+        let from = [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().filter_map(|(dx, dy)| tile(x - dx, y - dy));
+        let each: Vec<Lit> = from.map(|q| step.aim[q]).collect();
+        let is = self.model.or(each);
+        self.model.and([play, is])
     }
 }

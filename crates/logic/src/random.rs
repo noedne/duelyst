@@ -48,7 +48,16 @@ pub struct Accepted {
 /// Whether a card changes how much can be done: it makes others cheaper, brings cards back, or lets units act again.
 fn is_busy(engine: &Engine, id: u32) -> bool {
     let acts = |t: Traits| {
-        t.forges || t.forges_times > 0 || t.cheapens || t.flash || t.thrift || t.celerity || t.infiltrates_twice || t.spurs || t.returns.is_some()
+        t.forges
+            || t.forges_times > 0
+            || t.cheapens
+            || t.flash
+            || t.thrift
+            || t.discount > 0
+            || t.celerity
+            || t.infiltrates_twice
+            || t.spurs
+            || t.returns.is_some()
     };
     let does = |does: &Does| {
         matches!(
@@ -57,6 +66,7 @@ fn is_busy(engine: &Engine, id: u32) -> bool {
                 | Does::ReturnToHand
                 | Does::Flash
                 | Does::Thrift { .. }
+                | Does::Discount(_)
                 | Does::Exchange
                 | Does::Convert
                 | Does::Fetch(..)
@@ -284,13 +294,12 @@ impl Accepted {
             general["maxHealth"] = json!(*random.one(&[25, health, 40]));
         }
         if has_creep {
-            let id = *random.one(&self.creep);
             let mut tiles: BTreeSet<Tile> = (0..1 + random.below(4)).map(|_| *random.one(&around)).collect();
             if random.below(2) == 0 {
                 tiles.insert(home);
             }
             // The enemy's is only there to be aimed at.
-            board.extend(tiles.into_iter().map(|tile| unit(id, if random.below(6) == 0 { 2 } else { 1 }, tile)));
+            board.extend(tiles.into_iter().map(|tile| unit(*random.one(&self.creep), if random.below(6) == 0 { 2 } else { 1 }, tile)));
         }
         let mut hand: Vec<u32> = (0..2 + random.below(3)).map(|_| card(random, 2, &self.in_hand)).collect();
         for &id in hand.iter().filter_map(|id| self.aims.get(id)) {

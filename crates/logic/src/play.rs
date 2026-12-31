@@ -35,7 +35,7 @@ pub struct Seen {
     pub hand: Vec<(u32, i64)>,
     pub mana: i64,
     pub tiles: Vec<Tile>,
-    pub creep: Vec<Tile>,
+    pub creep: Vec<(Tile, u32)>,
     pub durability: Vec<i64>,
     pub theirs: Vec<i64>,
     /// Whether an artifact can still absorb damage to the enemy General.
@@ -44,6 +44,8 @@ pub struct Seen {
     pub flash: bool,
     /// Whether our next spell is.
     pub thrift: bool,
+    /// By how much our next minion is, without being hurt.
+    pub discount: i64,
     /// How often new minions of ours get something.
     pub blessed: i64,
     /// The spell that was cast last.
@@ -283,12 +285,17 @@ impl Game<'_> {
             hand: sorted(hand.filter(|(_, held)| *held > 0)),
             mana: s.mana.value(values),
             tiles: sorted(tiles),
-            creep: (0..TILES).filter(|&p| is(s.creep[p])).collect(),
+            creep: sorted(
+                (0..TILES).flat_map(|p| {
+                    self.position.creeps.iter().zip(&s.creep).filter(move |(_, there)| is(there[p])).map(move |(creep, _)| (p, creep.id))
+                }),
+            ),
             durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
             theirs: sorted(s.theirs.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
             shield: is(s.shield) && self.position.theirs.iter().zip(&s.theirs).any(|(worn, left)| worn.gives.absorbs > 0 && left.value(values) > 0),
             flash: is(s.flash),
             thrift: is(s.thrift),
+            discount: s.discount.value(values),
             blessed: s.blessed.value(values),
             last: self.last_spell(values, after),
             parts: s.parts.value(values) % PARTS,
@@ -357,12 +364,13 @@ impl Position {
             hand: sorted(self.kinds.iter().filter(|copies| copies.in_hand > 0).map(|copies| (copies.rule.id, copies.in_hand))),
             mana: self.mana,
             tiles: sorted(self.mana_tiles.iter().copied()),
-            creep: sorted(self.creep.iter().copied()),
+            creep: sorted(self.creep.iter().map(|&(tile, kind)| (tile, self.creeps[kind].id))),
             durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
             theirs: sorted(self.theirs.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
             shield: self.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used),
             flash: self.units[self.general].traits.flash,
             thrift: self.units[self.general].traits.thrift,
+            discount: self.units[self.general].traits.discount,
             blessed: self.units[self.general].traits.blessed,
             last: self.last_spell,
             parts: self.parts,
