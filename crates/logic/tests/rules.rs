@@ -3017,6 +3017,15 @@ fn more_who_watch_for_new_minions_are_the_same() {
     const FROSTBONE_NAGA: u32 = 11207;
     let board = [(CRIMSON_OCULUS, 2, 3, 2), (VENOM_TOTH, 2, 2, 3), (CRIMSON_OCULUS, 1, 1, 3), (PLAIN, 1, 2, 2)];
     same_as_the_engine(&small2((8, 2, 20), &[LIGHTBENDER, FROSTBONE_NAGA, BLOODTEAR_ALCHEMIST], &board), SECOND);
+    // It kills their General first, or not quite, and then ours dies.
+    for health in [2, 3] {
+        let mut last = small2((3, 3, health), &[FROSTBONE_NAGA, BLOODTEAR_ALCHEMIST], &[(VENOM_TOTH, 2, 6, 2), (VENOM_TOTH, 2, 6, 3)]);
+        (last.position.players[0].at.x, last.position.players[0].at.y) = (3, 1);
+        for ours in [2, 4] {
+            last.position.players[0].health = Some(ours);
+            same_as_the_engine(&last, SECOND);
+        }
+    }
     // Each of them costs an artifact of ours one hit.
     let mut worn = small2((8, 2, 20), &[SILVERGUARD_SQUIRE, FOX_RAVAGER], &[(VENOM_TOTH, 2, 3, 2), (VENOM_TOTH, 2, 2, 3)]);
     worn.position.players[0].artifacts = serde_json::from_value(json!([{"id": 30101, "durability": 3}])).unwrap();
