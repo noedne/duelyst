@@ -4749,3 +4749,20 @@ fn a_unit_that_counts_creep_and_less_attack_are_the_same() {
     };
     assert_eq!((crawls(true), crawls(false)), (Status::Solved, Status::Impossible));
 }
+/// With Mind Steal in hand the model doesn't follow an enemy that jumps, but it does once that card is played. That it doesn't know
+/// from the start how such a line goes on is no mistake.
+#[test]
+fn a_line_can_be_followed_only_after_a_card_is_played() {
+    if is_missing() {
+        return;
+    }
+    const MIND_STEAL: u32 = 20488;
+    const CHAOS_ELEMENTAL: u32 = 11227; // has 4 health
+    const ZEN_RUI: u32 = 11258; // has 4 attack
+    let puzzle = small2((3, 3, 5), &[MIND_STEAL], &[(ZEN_RUI, 1, 2, 1), (CHAOS_ELEMENTAL, 2, 4, 2)]);
+    let (engine, start) = set_up(&puzzle, SECOND);
+    let line = orders_of(&engine, &start, &read_line("play 0 2,2; move 2,1 4,1; attack 4,1 4,2").unwrap()).unwrap();
+    let states = states_of(&engine, start, &line).unwrap();
+    assert!(!Position::read(&engine, &states[0]).unwrap().is_plain() && Position::read(&engine, &states[1]).unwrap().is_plain());
+    assert_eq!(along(&engine, &line, &states, true), Ok(None));
+}
