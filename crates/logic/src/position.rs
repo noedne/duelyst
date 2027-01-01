@@ -167,6 +167,8 @@ pub struct Position {
     pub most_mana: i64,
     /// How much more there can be: what hatches gives mana even then.
     pub extra_mana: i64,
+    /// The most that can still be gained from what hatches.
+    pub hatching: i64,
     /// The card that an egg is here.
     pub egg: u32,
     pub mana_tiles: Vec<Tile>,
@@ -412,8 +414,14 @@ fn for_hatching(engine: &Engine, state: &GameState) -> i64 {
     let gives = |rule: &Rule| rule.does().find_map(|does| if let Does::Egg { mana } = does { Some(*mana) } else { None }).unwrap_or(0);
     let cast = state.spells_cast.last().copied();
     let held = us.hand.iter().flatten().chain(&us.deck).filter_map(|&card| rule_of(ctx, state.card(card).id).ok());
-    let held: Vec<Rule> = held.collect();
-    let before = cast.and_then(|card| rule_of(ctx, state.card(card).id).ok()).map_or(0, |rule| gives(&rule));
+    let mut held: Vec<Rule> = held.collect();
+    let before = cast.and_then(|card| rule_of(ctx, state.card(card).id).ok());
+    // A card that takes the enemy's hand brings what is in there.
+    if held.iter().chain(&before).any(|rule| rule.does().any(|does| *does == Does::StealHand)) {
+        let theirs = state.player(1 - state.current).hand.iter().flatten();
+        held.extend(theirs.filter_map(|&card| rule_of(ctx, state.card(card).id).ok()));
+    }
+    let before = before.map_or(0, |rule| gives(&rule));
     let each = held.iter().map(gives).max().unwrap_or(0).max(before);
     let back = held.iter().filter(|rule| rule.gambit == Some(Gambit::RetrieveSpell)).count();
     let cards = held.iter().filter(|rule| gives(rule) > 0).count() + back;
@@ -1104,7 +1112,13 @@ impl Position {
         let could_replace = (has_deck || artifacts.iter().any(|worn| worn.gives.reshuffles))
             && (more_replaces || us.replaces_made < replaces_allowed(ctx, state, me));
         let (mana, most_mana): (i64, i64) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
-        let extra_mana = (mana - most_mana).max(0) + for_hatching(engine, state);
+        let hatching = for_hatching(engine, state);
+        // Their hand is counted once.
+        let steals: i64 = kinds.iter().filter(|copies| copies.rule.does().any(|does| *does == Does::StealHand)).map(|copies| copies.most).sum();
+        if steals > 1 && kinds.iter().any(|copies| copies.rule.does().any(|does| matches!(does, Does::Egg { mana } if *mana > 0))) {
+            return Err("mana for what hatches, with a hand that can be taken twice".into());
+        }
+        let extra_mana = (mana - most_mana).max(0) + hatching;
         // After a choice that was taken back it isn't known.
         let hits = state.damage_this_turn.iter().map(|record| record.total.map(|total| i64::from(total > 0)));
         let hits = hits.sum::<Option<i64>>();
@@ -1117,6 +1131,7 @@ impl Position {
             mana,
             most_mana,
             extra_mana,
+            hatching,
             egg: if ctx.cards.contains_key(&D2_EGG) { D2_EGG } else { EGG },
             mana_tiles,
             used_tiles,
@@ -1531,7 +1546,7 @@ impl Position {
         let flashes = flashes + i64::from(self.units[self.general].traits.flash);
         let thrifts: i64 = self.does().filter(|(_, does)| matches!(does, Does::Thrift { .. })).map(|(copies, _)| copies.most).sum();
         let thrifts = thrifts + i64::from(self.units[self.general].traits.thrift);
-        let mut mana = self.mana + self.mana_tiles.len() as i64 + once + flashes * FLASH + thrifts + self.most_discount();
+        let mut mana = self.mana + self.hatching + self.mana_tiles.len() as i64 + once + flashes * FLASH + thrifts + self.most_discount();
         let cards = costs.into_iter().take_while(|cost| {
             mana -= cost;
             mana >= 0

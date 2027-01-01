@@ -1813,6 +1813,17 @@ fn a_unit_in_an_egg_of_duelyst2_is_the_same() {
     let mut silenced = small2((6, 2, 20), &[SIPHON_ENERGY, ZEN_RUI, KAGE_LIGHTNING], &[board[0], (STORM_KAGE, 2, 3, 2), (TIGER2, 2, 4, 2)]);
     silenced.cards = serde_json::from_value(json!({"172": {"atk": 2}})).unwrap();
     same_as_the_engine(&silenced, SECOND);
+    // Three cards that cost 3 each, with 7 mana: what hatches gives the rest.
+    let cheaper = serde_json::from_value::<serde_json::Map<_, _>>(json!({"20489": {"cost": 3}})).unwrap();
+    let mut paid = small2((6, 2, 20), &[EGG_MORPH, EGG_MORPH, ALCUIN_LOREMASTER], &[(SCARLET_VIPER, 1, 2, 2)]);
+    (paid.cards, paid.position.players[0].mana) = (cheaper.clone(), 7);
+    let (engine, start) = set_up(&paid, SECOND);
+    assert!(Position::read(&engine, &start).unwrap().most_cards() >= 3);
+    // Mind Steal brings the second one from their hand.
+    const MIND_STEAL: u32 = 20488;
+    let mut stolen = small2((6, 2, 20), &[EGG_MORPH, MIND_STEAL], &[(SCARLET_VIPER, 1, 2, 2)]);
+    (stolen.cards, stolen.position.players[1].hand) = (cheaper, vec![EGG_MORPH, TIGER2]);
+    all_the_same(vec![(paid, SECOND), (stolen, SECOND)]);
     // Silence would leave a taken unit with what Zen'Rui gave it, and not with what is on its card once it has hatched.
     let board = [board[0], board[1], board[3]];
     let (engine, start) = set_up(&small2((6, 2, 20), &[EGG_MORPH, ZEN_RUI, ALCUIN_LOREMASTER, SIPHON_ENERGY], &board), SECOND);
