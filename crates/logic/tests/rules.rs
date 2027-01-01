@@ -1714,6 +1714,8 @@ fn a_unit_in_an_egg_is_the_same() {
     const SUN_BLOOM: u32 = 20064; // silences
     const SUNSTONE_TEMPLAR: u32 = 10; // silences whatever it hits
     const ROCK_PULVERIZER: u32 = 19026; // provokes
+    const VIGILATOR: u32 = 46; // a structure, which has no attack whatever it is given
+    const FIRST_SWORD: u32 = 10984; // gives others attack
     const VINE_ENTANGLER: u32 = 19025; // provokes too, without attack
     const OWLBEAST: u32 = 10305;
     const MANAFORGER: u32 = 10302; // of its tribe, and the model doesn't follow it once it has hatched
@@ -1752,6 +1754,10 @@ fn a_unit_in_an_egg_is_the_same() {
     };
     assert!(!loses_track(&[EGG_MORPH], MANAFORGER) && loses_track(&[EGG_MORPH, EGG_MORPH], MANAFORGER));
     assert!(!loses_track(&[EGG_MORPH, EGG_MORPH], SCARLET_VIPER));
+
+    // In an egg a structure can be given attack.
+    let (engine, start) = set_up(&small((8, 4, 20), &[EGG_MORPH], &[(VIGILATOR, 2, 2, 2), (FIRST_SWORD, 2, 5, 4)]), FIRST);
+    assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
 }
 /// Some units do something when the other player draws a card. We always draw as our turn ends.
 #[test]

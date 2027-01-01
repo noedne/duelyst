@@ -659,6 +659,7 @@ impl Mixtures<'_> {
                 || self.all(|t| t.wall)
                 || self.any_unit(comes_as_egg)
                 // Silence doesn't take these away, but an egg does.
+                || self.all(|t| t.still)
                 || self.can_be_harmless()
                 || self.any_unit(|unit| !unit.general && unit.traits.doubles)
             {
