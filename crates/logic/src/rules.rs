@@ -628,6 +628,19 @@ impl<'a> Game<'a> {
         for u in (0..units).filter(|&u| self.position.units[u].traits.still) {
             seen.atk[u] = 0.into();
         }
+        // It can't do less than none, but what was taken away beyond that still counts against whatever it gets.
+        if self.position.lessens() {
+            for atk in &mut seen.atk {
+                let (least, most) = self.model.range(atk);
+                if least < 0 {
+                    let armed = self.model.is_at_least(atk, 0);
+                    let now = self.model.int(0, most.max(0));
+                    self.model.equal(now.clone(), atk.clone(), &[armed]);
+                    self.model.equal(now.clone(), 0, &[!armed]);
+                    *atk = now;
+                }
+            }
+        }
         seen
     }
 

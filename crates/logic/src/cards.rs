@@ -336,7 +336,9 @@ pub struct Traits {
     pub leaves: Option<u32>,
     /// The same where it kills an enemy minion, by attacking or by striking back.
     pub fells: Option<u32>,
-    /// Shadow Creep that it makes under itself as its player's turn ends: too late to hurt anyone. `Position::read` checks that it is.
+    /// It has 1 more attack and health for each Shadow Creep of this kind on its side.
+    pub shades: Option<u32>,
+    /// Shadow Creep that it makes under itself or next to it as its player's turn ends: too late to hurt anyone. `Position::read` checks that it is.
     pub spreads: Option<u32>,
     /// The unit that it leaves there. `Position::read` tells the two apart.
     pub leaves_unit: Option<u32>,
@@ -835,6 +837,11 @@ impl Rule {
 }
 
 fn buff_of(spec: &ModifierSpec) -> Known<Buff> {
+    is_not_negative(spec)?;
+    change_of(spec)
+}
+/// The same, where it can also take attack away.
+fn change_of(spec: &ModifierSpec) -> Known<Buff> {
     let refuse = |why: &str| Err(format!("{:?} with {why}", spec.ty));
     if !spec.rebased.is_empty() || !spec.absolute.is_empty() || !spec.fixed.is_empty() {
         return refuse("a stat that is replaced");
@@ -842,7 +849,6 @@ fn buff_of(spec: &ModifierSpec) -> Known<Buff> {
     if spec.aura.is_some() || !spec.gives.is_empty() {
         return refuse("more than stats");
     }
-    is_not_negative(spec)?;
     let mut buff = Buff::default();
     for stat in Stat::ALL {
         match (stat, spec.buff_of(stat)) {
@@ -1451,9 +1457,7 @@ impl Traits {
             T::ModifierBandingDealDamageWatchDrawCard if draws_by_zeal(spec) => self.scholar += 1,
             T::PlayerModifierManaModifierSingleUse if thrift_of(spec).is_some() => self.thrift = true,
             T::PlayerModifierManaModifierSingleUse if next_minion_less(spec).is_some() => self.discount += next_minion_less(spec).unwrap_or(0),
-            T::ModifierEndTurnWatchSpawnTile
-                if self.spreads.is_none() && spec.summon.is_some() && matches!(spec.tiles[..], [here] if (here.x, here.y) == (0, 0)) =>
-            {
+            T::ModifierEndTurnWatchSpawnTile if self.spreads.is_none() && spec.summon.is_some() && matches!(spec.tiles[..], [] | [_]) => {
                 self.spreads = spec.summon;
             }
             T::ModifierSpellWatchApplyModifiers => match spec.affects[..] {
@@ -1594,7 +1598,6 @@ impl Traits {
                 if spec.aura.is_some() || !spec.gives.is_empty() {
                     return Err("an ability that gives others something".into());
                 }
-                is_not_negative(spec)?;
             }
             // Given by neighbours, and worked out from them.
             T::ModifierProvoked | T::ModifierRangedProvoked | T::ModifierBanded => {}
@@ -1614,6 +1617,9 @@ impl Traits {
             T::ModifierTransformed => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse.damage == 0 && spec.amt() > 0 => self.curse = Curse::of(spec),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
+            T::ModifierDynamicCountModifySelfByShadowTilesOnBoard if self.shades.is_none() && buffs_given(spec) == Ok(Buff { atk: 1, hp: 1 }) => {
+                self.shades = spec.card;
+            }
             T::ModifierKillWatchSpawnEntity if leaves_one(spec) && self.fells.is_none() && !spec.also_generals && !spec.also_allies => {
                 self.fells = spec.summon;
             }
@@ -1895,8 +1901,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         }
                         T::Modifier if tribe.is_none() && matches!(pick, Pick::Unit { generals: false, .. }) && blinds(spec) => Does::Blind,
                         T::Modifier => match tribe {
-                            None => Does::Buff(buff_of(spec)?),
-                            Some((race, others)) => Does::BuffTribe { race, others, buff: buff_of(spec)? },
+                            None => Does::Buff(change_of(spec)?),
+                            Some((race, others)) => Does::BuffTribe { race, others, buff: change_of(spec)? },
                         },
                         other if tribe.is_some() => return Err(format!("giving {other:?} to a tribe")),
                         T::ModifierWraithlingFury => Does::Buff(buff_of(spec)?),

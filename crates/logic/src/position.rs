@@ -158,6 +158,8 @@ pub struct Position {
     pub mana_tiles: Vec<Tile>,
     /// Where one was, or where the enemy's Shadow Creep is. Something can still be aimed at them.
     pub used_tiles: Vec<Tile>,
+    /// Some of them are the enemy's Shadow Creep.
+    pub their_creep: bool,
     /// Our Shadow Creep, with its place in `creeps`.
     pub creep: Vec<(Tile, usize)>,
     /// Every kind of it that there is or can be on our side.
@@ -292,6 +294,17 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         let replaced = card.modifiers.iter().filter(|_| card.general).filter(for_good).filter_map(|m| m.buff_of(stat)).next_back();
         replaced.unwrap_or(or).into()
     };
+    // The engine keeps count of attack below 0, and so does the model. See `State::atk`.
+    let lessens = |m: &&duelyst_kernel::types::Modifier| m.active && m.buff_of(Stat::Atk).is_some_and(|by| by < 0);
+    let below = if !traits.still && card.modifiers.iter().any(|m| lessens(&m)) {
+        if traits.rearmed || card.modifiers.iter().filter(lessens).any(|m| m.from_aura) {
+            return Err(format!("{}: less attack, in a way that isn't known", definition.name));
+        }
+        let all = card.modifiers.iter().filter(|m| m.active).filter_map(|m| m.buff_of(Stat::Atk));
+        (definition.atk + all.sum::<i32>()).min(0)
+    } else {
+        0
+    };
     let ready = !card.exhausted && mine && state.current == me;
     // A move counts as an attack given up, unless it is the first, and an attack as a move. So there are two rounds.
     // For a unit that can only do so on their half this says how often it has moved and attacked, wherever it stands.
@@ -320,8 +333,15 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         atk: if traits.still {
             0
         } else {
-            (stats.atk - banded - worn - backed - from_auras - company - infiltrating - if traits.bonded { stats.hp - definition.atk } else { 0 })
-                .into()
+            (stats.atk + below
+                - banded
+                - worn
+                - backed
+                - from_auras
+                - company
+                - infiltrating
+                - if traits.bonded { stats.hp - definition.atk } else { 0 })
+            .into()
         },
         hp: stats.hp.into(),
         max_hp: stats.max_hp.into(),
@@ -860,6 +880,7 @@ impl Position {
             return Err("a choice that is still open".into());
         }
         let us = state.player(me);
+        let mut their_creep = false;
         let (mut units, mut mana_tiles, mut used_tiles, mut creep) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (ix, card) in state.board_cards() {
             match card.kind {
@@ -868,7 +889,12 @@ impl Position {
                 Kind::Tile if has_mana(card) => mana_tiles.push(tile_at(card.at)),
                 Kind::Tile if is_creep(ctx.definition(card.id)) && is_as_printed(ctx.definition(card.id), card) => {
                     // The enemy's hurts nobody in our turn. All that it does is that something can be aimed at it.
-                    if card.owner == Some(me) { creep.push((tile_at(card.at), card.id)) } else { used_tiles.push(tile_at(card.at)) }
+                    if card.owner == Some(me) {
+                        creep.push((tile_at(card.at), card.id));
+                    } else {
+                        used_tiles.push(tile_at(card.at));
+                        their_creep = true;
+                    }
                 }
                 _ => return Err(format!("{} on the board", ctx.definition(card.id).name)),
             }
@@ -920,7 +946,7 @@ impl Position {
         for unit in &mut units {
             unit.traits.later |= unit.traits.spreads.is_some_and(|id| !is_creep(ctx.definition(id)));
         }
-        let left = units.iter().flat_map(|unit| [unit.traits.leaves, unit.traits.fells]).flatten();
+        let left = units.iter().flat_map(|unit| [unit.traits.leaves, unit.traits.fells, unit.traits.shades]).flatten();
         let made = kinds.iter().flat_map(|copies| copies.rule.does()).filter_map(|does| if let Does::Spread(id) = does { Some(*id) } else { None });
         let ids: BTreeSet<u32> = creep.iter().map(|&(_, id)| id).chain(left).chain(made).collect();
         let creeps = ids.into_iter().map(|id| {
@@ -955,6 +981,7 @@ impl Position {
             most_mana,
             mana_tiles,
             used_tiles,
+            their_creep,
             creep,
             creeps,
             knows_end: false,
@@ -1159,6 +1186,10 @@ impl Position {
         self.has(|does| *does == Does::Silence) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
     }
     /// Whether all that is on some tiles can be, whoever it belongs to.
+    /// Whether a unit can have less attack than its card says.
+    pub fn lessens(&self) -> bool {
+        self.has(|does| matches!(does, Does::Buff(buff) | Does::BuffTribe { buff, .. } if buff.atk < 0)) || self.any_unit(|unit| unit.atk < 0)
+    }
     fn dispels(&self) -> bool {
         self.has(|does| matches!(does, Does::Dispel(_))) || self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::DispelNearby))
     }
@@ -1172,6 +1203,10 @@ impl Position {
 
     /// How large a unit can get, whatever happens. The model relies on this, so it must never be too little.
     fn set_limits(&mut self) {
+        // Shadow Nova makes four, and who leaves one where it dies or kills one for each.
+        let novas: i64 = self.does().filter(|(_, does)| matches!(does, Does::Spread(_))).map(|(copies, _)| copies.most).sum();
+        let makes = self.any_unit(|unit| unit.traits.leaves.is_some() || unit.traits.fells.is_some());
+        let most_creep = (self.creep.len() as i64 + 4 * novas + if makes { self.units.len() as i64 } else { 0 }).min(TILES as i64);
         const MOST_WOUNDS: i64 = 100;
         let mut given = Buff::default();
         for (copies, does) in self.does() {
@@ -1241,8 +1276,9 @@ impl Position {
                 },
                 _ => Buff::default(),
             };
-            unit.most_atk = unit.atk.max(unit.base.atk).max(least) + given.atk + grows(|buff| buff.atk) + fed.atk;
-            let grown = given.hp + grows(|buff| buff.hp) + fed.hp;
+            let shades = if t.shades.is_some() { most_creep } else { 0 };
+            unit.most_atk = unit.atk.max(unit.base.atk).max(least) + shades + given.atk + grows(|buff| buff.atk) + fed.atk;
+            let grown = given.hp + shades + grows(|buff| buff.hp) + fed.hp;
             unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
             unit.most_atk += added * unit.most_hp;
             if t.avenges() || t.by_hits > 0 {
