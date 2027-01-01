@@ -350,6 +350,25 @@ impl Game<'_> {
                 } else {
                     there
                 };
+                let there = if group.near_tiles {
+                    let near = |p: Tile| {
+                        around(p).flat_map(|q| {
+                            let fresh = self.position.mana_tiles.iter().zip(&s.tiles).filter(move |(tile, _)| **tile == q).map(|(_, &there)| there);
+                            fresh.chain([s.used[q]])
+                        })
+                    };
+                    let each: Vec<Lit> = (0..TILES)
+                        .filter(|&p| s.on[u][p] != FALSE)
+                        .map(|p| {
+                            let tile = m.or(near(p));
+                            m.and([tile, s.on[u][p]])
+                        })
+                        .collect();
+                    let near = m.or(each);
+                    m.and([there, near])
+                } else {
+                    there
+                };
                 m.and([play, on(group.side), on(only), there])
             })
             .collect::<Vec<Lit>>()
@@ -826,7 +845,12 @@ impl Game<'_> {
         let position = self.position;
         let targets: Vec<(usize, Lit)> = picked.iter().copied().enumerate().filter(|(_, lit)| *lit != FALSE).collect();
         match *does {
-            Does::Damage(amount) => targets.iter().for_each(|&(u, is)| c.damage[u] += Sum::from(is) * amount),
+            Does::Damage(amount) => {
+                if rule.is_spell() {
+                    c.spell_hits.extend(targets.iter().copied());
+                }
+                targets.iter().for_each(|&(u, is)| c.damage[u] += Sum::from(is) * amount);
+            }
             Does::Buff(buff) => {
                 for (u, is) in targets {
                     c.atk[u] += Sum::from(is) * buff.atk;
@@ -982,6 +1006,9 @@ impl Game<'_> {
                     let any = self.model.or(each);
                     let hurt = self.model.and([any, seen.foe[v]]);
                     c.damage[v] += Sum::from(hurt) * amount;
+                    if rule.is_spell() {
+                        c.spell_hits.push((v, hurt));
+                    }
                 }
             }
             Does::Convert => targets.iter().for_each(|&(u, is)| c.sides[u].push(is)),

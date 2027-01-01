@@ -297,8 +297,8 @@ pub struct Traits {
     pub sirens: i64,
     /// When it dies: damage to the other General, and as much healing for its own.
     pub laments: i64,
-    /// A card for each spell of its player that does damage. Only known for theirs, whose spells are for another turn.
-    pub collects: bool,
+    /// A card for its player's hand for each of its player's spells that does damage.
+    pub collects: Option<u32>,
     /// Attack for all others on its side, wherever they are, or only for those of a tribe, and whether that includes the General.
     pub rallies: i64,
     pub rallies_race: Option<u32>,
@@ -625,6 +625,10 @@ impl Does {
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::Discount(_) | Does::StealHand | Does::Thrift { .. } => none,
         }
     }
+    /// Whether whoever it reaches is hurt by the card itself.
+    pub fn hurts(&self) -> bool {
+        matches!(self, Does::Damage(_) | Does::DamageAround(_) | Does::Rotate(_) | Does::Martyr)
+    }
     pub fn changes_sides(&self) -> bool {
         self.nature().changes_sides
     }
@@ -648,6 +652,7 @@ pub struct Nature {
     pub changes_sides: bool,
 }
 pub const FLASH: i64 = 2;
+const MANA_TILE: u32 = 40001;
 
 /// All of the units that something happens to, without a choice.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -665,6 +670,8 @@ pub struct Group {
     pub row: bool,
     /// Only those that aren't next to a General, whichever it is.
     pub away: bool,
+    /// Only those next to a mana tile, also to one whose mana is gone.
+    pub near_tiles: bool,
     /// Only so many of them, by chance which. There have to be that many.
     pub some: Option<i64>,
 }
@@ -1616,7 +1623,7 @@ impl Traits {
             T::PlayerModifierManaModifier if dearer_by(spec).is_some() => {}
             // Position::read() refuses it for our General.
             T::PlayerModifierManaModifier | T::PlayerModifierManaModifierSingleUse if is_burden(spec) => self.hampers = true,
-            T::ModifierSpellDamageWatchPutCardInHand => self.collects = true,
+            T::ModifierSpellDamageWatchPutCardInHand => self.collects = Some(spec.summons()),
             T::PlayerModifierManaModifierOncePerTurn | T::PlayerModifierManaModifierXPerTurn if discount_of(spec).is_some() => {}
             // On every General. It does nothing without a Battle Pet, and those are refused.
             T::PlayerModifierBattlePetManager | T::PlayerModifierCardDrawModifier => {}
@@ -1770,6 +1777,10 @@ fn tile_pick(target: &TileTarget) -> Known<Pick> {
     Ok(Pick::Tile { within: *within })
 }
 
+fn is_any_minion(when: &When) -> bool {
+    matches!(when, When { side: None, minion: true, general: false, race: None, not_race: None, carrying: None, zeal: false })
+}
+
 fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<Stage> {
     let is_for_eggs = matches!(targets, Targets::Unit(_, target) if target.not_spent_eggs);
     if is_for_eggs && !matches!(effects, [Effect { does: Effects::Egg {}, .. }]) {
@@ -1793,8 +1804,19 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
     };
     let (mut does, mut only, mut group) = (Vec::new(), Vec::new(), None);
     let (mut in_front, mut scattered) = (false, None);
-    let of_one =
-        |side: Side| Group { side, generals: true, minions: false, half: None, most_atk: None, column: false, row: false, away: false, some: None };
+    let mut only_minions = false;
+    let of_one = |side: Side| Group {
+        side,
+        generals: true,
+        minions: false,
+        half: None,
+        most_atk: None,
+        column: false,
+        row: false,
+        away: false,
+        near_tiles: false,
+        some: None,
+    };
     match area {
         None | Some(Area::Named(NamedArea::Nowhere)) => {}
         Some(Area::Named(NamedArea::Square)) if pick == Pick::Square => {}
@@ -1812,6 +1834,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 column: true,
                 row: false,
                 away: false,
+                near_tiles: false,
                 some: None,
             });
         }
@@ -1826,8 +1849,14 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 column: false,
                 row: false,
                 away: false,
+                near_tiles: false,
                 some: Some(2),
             });
+        }
+        Some(Area::Named(NamedArea::NextToTiles(MANA_TILE))) if pick == Pick::Anywhere => {
+            only_minions = effects.iter().all(|effect| effect.when.as_ref().is_some_and(is_any_minion));
+            let all = Group { minions: true, generals: !only_minions, near_tiles: true, ..of_one(Side::Any) };
+            group = Some(all);
         }
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(of_one(Side::Any)),
         Some(Area::Units(area)) => {
@@ -1849,6 +1878,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         column: false,
                         row: false,
                         away: *away_from_generals,
+                        near_tiles: false,
                         some: None,
                     })
                 }
@@ -1882,7 +1912,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 return Err(format!("{:?} for a tribe", effect.does));
             }
         }
-        if let Some(when) = effect.when.as_ref().filter(|when| tribe.is_none() && !is_sure(when)) {
+        if let Some(when) = effect.when.as_ref().filter(|when| tribe.is_none() && !is_sure(when) && !only_minions) {
             let When { side: wanted, minion, general, race, not_race, carrying, zeal } = when;
             let has_more = *minion || *general || race.is_some() || not_race.is_some() || carrying.is_some() || *zeal;
             side = wanted

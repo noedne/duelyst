@@ -195,6 +195,10 @@ pub struct Position {
     pub built: Option<usize>,
     /// The enemy's hand, by kind, if it can come to ours.
     pub their_hand: Vec<usize>,
+    /// How many of ours there can be that give a card for each spell that does damage. Others aren't counted.
+    pub collectors: usize,
+    /// More such cards can come than the model has.
+    pub endless: bool,
     /// What a unit is given for each death by a card that does that.
     pub growth: Buff,
     /// The spell that was cast last, whoever did it.
@@ -441,11 +445,17 @@ struct ToCome {
     bloodbound: Option<usize>,
     built: Option<usize>,
     their_hand: Vec<usize>,
+    collectors: usize,
+    endless: bool,
 }
 
 /// How many parts of MECHAZ0R a player has. Each that was built has used up five.
 fn parts_of(state: &GameState, player: Player) -> i64 {
     mechaz0r_progress(state.general(player), false).into()
+}
+
+fn makes_cheaper_cards(traits: &Traits) -> bool {
+    traits.makes_cheaper() || traits.forges || traits.forges_times > 0
 }
 
 /// Every kind of card that can come to hand, those that are drawn, and which kind is the Bloodbound Spell.
@@ -541,6 +551,17 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         coming.push(deck[drawn]);
         drawn += 1;
     }
+    // Ours that give a card for each spell that does damage, also those that are played or taken by then.
+    let of_hand = kinds.iter().filter(|copies| copies.rule.is_unit).map(|copies| ctx.definition(copies.rule.id));
+    let of_hand: Vec<u32> = of_hand.filter_map(|card| traits_of(card).ok()?.collects).collect();
+    let takes = kinds.iter().any(|copies| copies.rule.does().any(Does::changes_sides));
+    let hatches = kinds.iter().any(|copies| copies.rule.does().any(|does| *does == Does::Egg));
+    let hatched = |unit: &Unit| traits_of(ctx.definition(unit.inside.filter(|_| hatches)?)).ok()?.collects;
+    let of_board = units.iter().filter(|unit| unit.mine || takes);
+    let mut gifts: Vec<u32> = of_board.filter_map(|unit| unit.traits.collects.or_else(|| hatched(unit))).collect();
+    gifts.extend(of_hand);
+    let gifts = gifts.into_iter().map(|id| place_of(&mut kinds, id)).collect::<Known<Vec<usize>>>()?;
+    let (mut given_by_gifts, mut endless) = (0, false);
     // Ours that come back to the hand when they die, and those that they come back as.
     let returning: Vec<u32> = units.iter().filter(|unit| unit.mine).filter_map(|unit| unit.traits.returns).collect();
     gained += returning.len() as i64;
@@ -649,6 +670,24 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
             stolen = Some(cards.count() as i64);
         }
         let mut added = i64::from(returns) + rule.draws() + fetched + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
+        if rule.is_spell() && rule.does().any(Does::hurts) {
+            // What is given is such a spell too, and gives the next one. So its mana is the limit, or if that isn't one then this is, and the
+            // model doesn't know what comes after that.
+            const MOST_GIFTS: i64 = 16;
+            let goes_on = if gifts.contains(&kind) {
+                let is_cheaper = |unit: &Unit| makes_cheaper_cards(&unit.traits) || unit.fresh > 0;
+                let can_be_free = cheap || thrift > 0 || rule.cost == 0 || units.iter().any(is_cheaper);
+                endless |= can_be_free;
+                given_by_gifts += 1;
+                given_by_gifts <= if can_be_free { MOST_GIFTS } else { mana / rule.cost }
+            } else {
+                true
+            };
+            if goes_on {
+                coming.extend(&gifts);
+            }
+            added += gifts.len() as i64;
+        }
         for (id, count) in rule.gives() {
             let kind = place_of(&mut kinds, id)?;
             coming.extend(std::iter::repeat_n(kind, count as usize));
@@ -671,7 +710,13 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     if largest_hand > ctx.rules.hand_size as i64 {
         return Err("a hand that can get too full".into());
     }
-    Ok(ToCome { kinds, deck: deck[..drawn].to_vec(), bloodbound, built, their_hand })
+    // Found only after those were counted.
+    let is_cheaper = |rule: &Rule| {
+        let by_unit = rule.is_unit && traits_of(ctx.definition(rule.id)).is_ok_and(|traits| makes_cheaper_cards(&traits));
+        by_unit || rule.does().any(|does| matches!(does, Does::Thrift { .. }))
+    };
+    endless |= given_by_gifts > 0 && kinds.iter().any(|copies| is_cheaper(&copies.rule));
+    Ok(ToCome { kinds, deck: deck[..drawn].to_vec(), bloodbound, built, their_hand, collectors: gifts.len(), endless })
 }
 
 /// The units that the cards can bring, and their artifacts.
@@ -958,7 +1003,7 @@ impl Position {
 
         let mut artifacts = worn_by(state, me)?;
         let mut theirs = worn_by(state, 1 - me)?;
-        let ToCome { mut kinds, deck, bloodbound, built, their_hand } = cards_to_come(engine, state, &units)?;
+        let ToCome { mut kinds, deck, bloodbound, built, their_hand, collectors, endless } = cards_to_come(engine, state, &units)?;
         if kinds.iter().any(|copies| copies.most > 0 && copies.rule.does().any(|does| *does == Does::Egg)) {
             units.iter_mut().for_each(|unit| look_inside(engine, unit));
         }
@@ -1051,6 +1096,8 @@ impl Position {
             our_parts: parts_of(state, me),
             built,
             their_hand,
+            collectors,
+            endless,
             full_durability: rules.artifact_durability.into(),
             could_replace,
             growth: Buff::default(),
@@ -1144,6 +1191,7 @@ impl Position {
     pub fn loses_track(&self) -> bool {
         self.any_unit(Unit::baffled_later)
             || self.can_hatch_unknown()
+            || self.endless
             || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.holds_several_back())
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())

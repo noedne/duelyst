@@ -1369,6 +1369,7 @@ const HORN_OF_THE_FORSAKEN: u32 = 30005;
 const SHIELDMASTER: u32 = 19027; // provokes
 const TIGER_CUB: u32 = 11113; // can act at once
 const TIGER: u32 = 10012;
+const ROCK: u32 = 19026; // provokes, 1/4
 /// A Wraithling comes next to our General when that does damage, also where the attack has just killed someone.
 #[test]
 fn a_unit_that_comes_by_chance_is_the_same() {
@@ -1773,6 +1774,63 @@ fn whoever_waits_for_a_draw_is_known_as_long_as_nobody_draws() {
     assert!(read(&[], &[(VINDICATOR, 2, 3, 2)]).unwrap().knows_end && !read(&[], &[(DECIMUS, 2, 3, 2)]).unwrap().knows_end);
     assert!(read(&[FIRST_WISH], &[(VINDICATOR, 1, 3, 2)]).is_ok());
     assert!(read(&[FIRST_WISH], &[(VINDICATOR, 2, 3, 2)]).is_err_and(|why| why.starts_with(UNTRIED)));
+}
+/// Storm Kage brings a card for each spell that does damage, and that card is such a spell too.
+#[test]
+fn a_card_for_each_spell_that_does_damage_is_the_same() {
+    const STORM_KAGE: u32 = 118;
+    const KAGE_LIGHTNING: u32 = 20141;
+    const CHROMATIC_COLD: u32 = 20134; // silences, and hurts an enemy
+    const GRAVITY_WELL: u32 = 523; // a wall
+    const SUN_BLOOM: u32 = 20064; // silences
+    const EGG_MORPH: u32 = 20157;
+    const ZEN_RUI: u32 = 10994;
+    const MANAFORGER: u32 = 10302;
+    let board = [(STORM_KAGE, 1, 2, 2), (ROCK, 2, 4, 2), (STORM_KAGE, 2, 5, 4)];
+    let chain = small((3, 3, 20), &[KAGE_LIGHTNING, CHROMATIC_COLD, SUN_BLOOM], &board);
+    let taken = small((8, 4, 20), &[EGG_MORPH, ZEN_RUI, KAGE_LIGHTNING], &[(STORM_KAGE, 2, 3, 2), (MANAFORGER, 1, 0, 0), (ROCK, 2, 6, 3)]);
+    // Silence takes a wall away, and then there is nobody to hurt.
+    let wall = small((8, 4, 20), &[CHROMATIC_COLD], &[(STORM_KAGE, 1, 2, 2), (GRAVITY_WELL, 2, 4, 2), (ROCK, 2, 4, 3)]);
+    all_the_same([chain, taken, wall].into_iter().map(|puzzle| (puzzle, FIRST)).collect());
+
+    // Each costs 2 of 9 mana. With Manaforger some may be free, and then the model has no end of them.
+    let read = |board: &[(u32, u8, i32, i32)]| {
+        let (engine, start) = set_up(&small((8, 4, 20), &[KAGE_LIGHTNING], board), FIRST);
+        Position::read(&engine, &start).unwrap()
+    };
+    let most = |position: &Position| position.kinds[position.kind_of(KAGE_LIGHTNING).unwrap()].most;
+    let (paid, free) = (read(&board), read(&[board[0], board[1], (MANAFORGER, 1, 0, 0)]));
+    assert!(!paid.loses_track() && most(&paid) == 5 && free.loses_track() && most(&free) == 17, "{} {}", most(&paid), most(&free));
+}
+/// Mana Burn of a changed puzzle hurts each minion next to a mana tile, also next to one without its mana, but not on it.
+#[test]
+fn damage_next_to_mana_tiles_is_the_same() {
+    const MANA_BURN: u32 = 20044;
+    const STORM_KAGE: u32 = 118;
+    const MANA_TILE: u32 = 40001;
+    let board = [(STORM_KAGE, 1, 2, 2), (ROCK, 2, 4, 2), (ROCK, 2, 5, 2), (ROCK, 1, 4, 4), (MANA_TILE, 0, 3, 2), (MANA_TILE, 0, 6, 2)];
+    let mut puzzle = small((6, 3, 20), &[MANA_BURN, MANA_BURN], &board);
+    puzzle.position.board[5].spent = Some(true);
+    puzzle.cards = known("parity/changed-puzzles.json", "AdvancedMagmarChallenge1Changed").cards;
+    same_as_the_engine(&puzzle, FIRST);
+}
+/// Venom Toth hurts us for each new minion, also for one that dies as it arrives, but not for the one that takes it.
+#[test]
+fn damage_for_new_minions_is_the_same_where_they_die_or_take_it() {
+    const VENOM_TOTH: u32 = 10960;
+    const KUJATA: u32 = 409;
+    const ALCUIN_LOREMASTER: u32 = 10304;
+    const ZEN_RUI: u32 = 10994;
+    const EGG_MORPH: u32 = 20157;
+    const MAGE_OF_FOUR_WINDS: u32 = 116; // heals with each spell
+    const SCARLET_VIPER: u32 = 111; // flies
+    let mut dies = small((8, 4, 20), &[ALCUIN_LOREMASTER, EGG_MORPH], &[(KUJATA, 1, 0, 0), (VENOM_TOTH, 2, 4, 2), (MAGE_OF_FOUR_WINDS, 1, 2, 3)]);
+    dies.position.players[0].health = Some(2);
+    let taken = small((8, 4, 20), &[EGG_MORPH, ZEN_RUI], &[(KUJATA, 1, 0, 0), (KUJATA, 1, 0, 1), (VENOM_TOTH, 2, 3, 2), (SCARLET_VIPER, 2, 4, 3)]);
+    // With less attack it can be taken without an egg, and would hear of the minion that takes it.
+    let mut weak = small((8, 4, 20), &[ZEN_RUI], &[(KUJATA, 1, 0, 0), (VENOM_TOTH, 2, 3, 2), (VENOM_TOTH, 2, 6, 2)]);
+    weak.cards = serde_json::from_value(json!({"10960": {"atk": 2}})).unwrap();
+    all_the_same([dies, taken, weak].into_iter().map(|puzzle| (puzzle, FIRST)).collect());
 }
 /// Another card takes the place of a unit, as tired as that was and on the same side. Nobody dies, and nobody is summoned.
 #[test]
@@ -3179,13 +3237,13 @@ fn more_who_watch_for_new_minions_are_the_same() {
     same_as_the_engine(&worn, SECOND);
     const BLOODMOON_PRIESTESS: u32 = 367;
     assert!(is_untried(&small2((8, 2, 20), &[], &[(VENOM_TOTH, 1, 3, 2), (BLOODMOON_PRIESTESS, 2, 2, 3)]), SECOND));
-    // A unit that damage brings, and a minion that dies as it arrives.
+    // A unit that damage brings.
     const VENOM_TOTH_FIRST: u32 = 10960;
     const NIGHTFALL_MECHANYST: u32 = 218;
     assert!(is_untried(&small((8, 2, 20), &[NIGHTFALL_MECHANYST], &[(VENOM_TOTH_FIRST, 2, 3, 2)]), FIRST));
     assert!(is_untried(&small((8, 2, 20), &[HORN_OF_THE_FORSAKEN], &[(VENOM_TOTH_FIRST, 2, 3, 2)]), FIRST));
     const FLASH_REINCARNATION: u32 = 20112;
-    assert!(is_untried(&small((8, 2, 20), &[FLASH_REINCARNATION, 11022], &[(VENOM_TOTH_FIRST, 2, 3, 2)]), FIRST));
+    same_as_the_engine(&small((8, 2, 20), &[FLASH_REINCARNATION, 11022], &[(VENOM_TOTH_FIRST, 2, 3, 2)]), FIRST);
 }
 /// Attack for each time that their General is hurt, by a blow or by what a new minion brings, or that they are hurt themselves.
 #[test]
