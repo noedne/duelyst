@@ -373,7 +373,7 @@ impl<'a> Game<'a> {
                 .collect();
             let dead = m.named(sum(dead));
             for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.traits.mourns > 0) {
-                let watches = m.and([s.live[u], !s.silenced[u]]);
+                let watches = m.and([s.live[u], !s.silenced[u], !s.harmless[u]]);
                 burst += m.when(watches, &dead) * unit.traits.mourns;
             }
         }

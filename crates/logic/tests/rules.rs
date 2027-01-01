@@ -1852,6 +1852,23 @@ fn a_harmless_attack_uses_up_what_an_artifact_absorbs() {
         (with(&[ASSASSINATION_PROTOCOL], &[(TIGER2, 1, 2, 2), (TIGER2, 1, 2, 3)]), SECOND),
     ]);
 }
+/// Nor does Shadowdancer then hurt their General for whoever dies of Shadow Creep as the turn ends.
+#[test]
+fn a_harmless_minion_does_nothing_for_deaths_as_the_turn_ends() {
+    const SHADOWDANCER: u32 = 375;
+    const ASSASSINATION_PROTOCOL: u32 = 20429;
+    const MIRAGE_MASTER: u32 = 276; // has 1 health
+    const SHADOW_CREEP: u32 = 40019; // 2 damage
+    let board = [(SHADOWDANCER, 1, 2, 2), (MIRAGE_MASTER, 2, 5, 1), (SHADOW_CREEP, 1, 5, 1), (SHADOW_CREEP, 1, 6, 3)];
+    let puzzle = small2((6, 3, 3), &[ASSASSINATION_PROTOCOL], &board);
+    same_as_the_engine(&puzzle, SECOND);
+    if !is_missing() {
+        let (engine, start) = set_up(&puzzle, SECOND);
+        let line = orders_of(&engine, &start, &read_line("play 0 2,2").unwrap()).unwrap();
+        let states = states_of(&engine, start, &line).unwrap();
+        assert_eq!(along(&engine, &line, &states, true), Ok(None));
+    }
+}
 /// The curse of such a minion is its own damage, so it doesn't hurt our General either, but it does hurt our minions.
 #[test]
 fn a_harmless_minion_with_a_curse_spares_our_general() {
