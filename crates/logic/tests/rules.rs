@@ -4779,6 +4779,19 @@ fn what_goes_by_a_silence_is_not_hurt() {
         (puzzle, SECOND)
     };
     all_the_same((1..=4).map(at_health).collect());
+
+    // An egg goes back to 1 health, whoever is in it.
+    const EGG_MORPH: u32 = 20489;
+    const GREATER_FORTITUDE: u32 = 20480; // gives 2 health
+    const EMERALD_REJUVENATOR: u32 = 11259; // has 4 health
+    if !is_missing() {
+        let hand = [EGG_MORPH, GREATER_FORTITUDE, CHROMATIC_COLD];
+        let puzzle = small2((8, 2, 20), &hand, &[(STORM_KAGE, 1, 2, 4), (EMERALD_REJUVENATOR, 2, 2, 2)]);
+        let (engine, start) = set_up(&puzzle, SECOND);
+        let line = orders_of(&engine, &start, &read_line("play 0 2,2; play 1 2,2; attack 1,2 2,2; play 2 2,2").unwrap()).unwrap();
+        let states = states_of(&engine, start, &line).unwrap();
+        assert_eq!(along(&engine, &line, &states, true), Ok(None));
+    }
 }
 /// Storm Kage that comes back to the hand where another one is, and one that changes sides by a spell that Alcuin brings back.
 #[test]

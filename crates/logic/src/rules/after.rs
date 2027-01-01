@@ -1451,7 +1451,9 @@ impl Game<'_> {
         if hush == FALSE || unit.general || c.damage[u] == 0.into() {
             return;
         }
-        let spent = if unit.traits.wall { TRUE } else { m.is_at_least(&(s.max_hp[u].clone() - s.hp[u].clone()), unit.base.hp) };
+        // An egg goes back to 1 health.
+        let lost = s.max_hp[u].clone() - s.hp[u].clone() + Sum::from(s.eggs[u]) * (unit.base.hp - 1);
+        let spent = if unit.traits.wall { TRUE } else { m.is_at_least(&lost, unit.base.hp) };
         let gone = m.and([hush, s.live[u], spent]);
         c.damage[u] = m.when(!gone, &c.damage[u]);
         for (_, hit) in c.spell_hits.iter_mut().filter(|(v, _)| *v == u) {
