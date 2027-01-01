@@ -250,7 +250,8 @@ impl Game<'_> {
             learns(u, theirs, unit.traits.by_their_spells);
             if unit.traits.tutors_race.is_some() {
                 for v in (0..position.units.len()).filter(|&v| v != u && position.units[v].race == unit.traits.tutors_race) {
-                    let is = m.and([ours, s.live[v], s.mine[v]]);
+                    // An egg has no tribe.
+                    let is = m.and([ours, s.live[v], s.mine[v], !s.eggs[v]]);
                     learns(v, is, unit.traits.tutors);
                 }
             }
@@ -684,6 +685,10 @@ impl Game<'_> {
                         if only.is_some_and(|only| unit.id != only) {
                             return FALSE;
                         }
+                        // An egg with nothing in it.
+                        if stage.does.contains(&Does::Egg) && unit.id == EGG && !unit.full {
+                            return FALSE;
+                        }
                         if unit.general && !generals || race.is_some_and(|race| unit.race != Some(race)) || ranged && !unit.traits.ranged {
                             return FALSE;
                         }
@@ -718,7 +723,8 @@ impl Game<'_> {
                             }
                             _ => TRUE,
                         };
-                        self.model.and(again.into_iter().chain([play, there, near, shoots, is_weak, is_hurt]))
+                        let is_spent = if stage.does.contains(&Does::Egg) { s.duds[u] } else { FALSE };
+                        self.model.and(again.into_iter().chain([play, there, near, shoots, is_weak, is_hurt, !is_spent]))
                     })
                     .collect();
                 let m = &mut self.model;
@@ -944,6 +950,7 @@ impl Game<'_> {
                     c.killed[u].push(is);
                 }
             }
+            Does::Egg => targets.iter().for_each(|&(u, is)| c.eggs[u].push(is)),
             Does::Take(_) => {
                 for (u, is) in targets {
                     c.taken[u].push(is);

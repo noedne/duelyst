@@ -135,6 +135,8 @@ pub struct Waits {
     pub wishes: bool,
     /// A minion that costs 4 or more, likewise.
     pub dear_minions: bool,
+    /// The other player draws a card from the deck.
+    pub draws: bool,
     /// Something that only happens in its player's turn, or only matters then. That is nothing to us if it is theirs.
     pub ours: bool,
 }
@@ -521,6 +523,8 @@ pub enum Does {
     SwapStats,
     /// This card takes its place, on the same side and as tired. That isn't a death.
     Transform(u32),
+    /// An egg takes its place, or what is in it if it is one.
+    Egg,
     /// It goes back to its owner's hand. That isn't a death.
     ReturnToHand,
     /// It dies, and another of the same card comes there on our side, with this attack and health for good.
@@ -616,7 +620,7 @@ impl Does {
             | Does::Silence
             | Does::Dispel(_) => none,
             Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
-            Does::Transform(_) | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => none,
+            Does::Transform(_) | Does::Egg | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => none,
             Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Spread(_) | Does::Scatter(..) => none,
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::Discount(_) | Does::StealHand | Does::Thrift { .. } => none,
         }
@@ -1363,6 +1367,9 @@ impl Traits {
                 self.waits.spells = true;
             }
             T::ModifierGiveStatsOnPlayArtifactSingleUse => self.waits.artifacts = true,
+            T::ModifierOpponentDrawCardWatchBuffSelf | T::ModifierOpponentDrawCardWatchGainKeyword => self.waits.draws = true,
+            // We draw as our turn ends.
+            T::ModifierOpponentDrawCardWatchDamageEnemyGeneral => (self.waits.draws, self.later) = (true, true),
             // By moving on its own, or by being moved.
             // What it does in our turn isn't followed. In theirs it is nothing to us, and an enemy that can be moved is refused.
             T::ModifierMyMoveWatchAnyReasonDamageNearbyEnemyMinions
@@ -1617,6 +1624,8 @@ impl Traits {
             T::ModifierStrikeback => {}
             // How tired it was when it took another's place. That is over.
             T::ModifierTransformed => {}
+            // It was ready at once when it hatched, and that is over.
+            T::ModifierSpawnedFromEgg => {}
             T::ModifierDyingWishDamageNearbyAllies if self.curse.damage == 0 && spec.amt() > 0 => self.curse = Curse::of(spec),
             T::ModifierDyingWishSpawnEntity if leaves_one(spec) && self.leaves.is_none() => self.leaves = spec.summon,
             T::ModifierDynamicCountModifySelfByShadowTilesOnBoard if self.shades.is_none() && buffs_given(spec) == Ok(Buff { atk: 1, hp: 1 }) => {
@@ -1716,7 +1725,8 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
     }
     let UnitTarget { into_front_of_general, near, pair, weakest, not_spent_eggs, away_from_generals, on, .. } = target;
     let UnitTarget { if_tile_free, attacked_last_turn, behind_general, spent, again, pair_of_side, not_spent_d2_eggs, side_of_source, .. } = target;
-    let has_more = *not_spent_eggs || *away_from_generals || on.is_some() || if_tile_free.is_some() || *attacked_last_turn;
+    let _ = not_spent_eggs; // only with Does::Egg, which knows which those are: see stage()
+    let has_more = *away_from_generals || on.is_some() || if_tile_free.is_some() || *attacked_last_turn;
     if has_more || *behind_general || *spent || *again || *not_spent_d2_eggs {
         return Err(format!("a target of {target:?}"));
     }
@@ -1761,6 +1771,10 @@ fn tile_pick(target: &TileTarget) -> Known<Pick> {
 }
 
 fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<Stage> {
+    let is_for_eggs = matches!(targets, Targets::Unit(_, target) if target.not_spent_eggs);
+    if is_for_eggs && !matches!(effects, [Effect { does: Effects::Egg {}, .. }]) {
+        return Err("a choice without spent eggs for something else".into());
+    }
     // As many as there have to be. The tile itself makes no difference.
     let of_two = |filter: &UnitFilter| {
         let any_enemy = UnitFilter { side: Side::Enemy, ..UnitFilter::default() };
@@ -1951,6 +1965,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                     && (*just_as_tired || matches!(pick, Pick::Unit { side: Side::Enemy, .. })) =>
             {
                 Does::Transform(*card)
+            }
+            Effects::Egg {} if matches!(pick, Pick::Unit { generals: false, .. }) && effects.len() == 1 && group.is_none() && is_for_eggs => {
+                Does::Egg
             }
             Effects::ReturnToHand { with } if is_unit && with.is_empty() && group.is_none() && effects.len() == 1 => Does::ReturnToHand,
             Effects::ComeBackAsMine { with } if matches!(pick, Pick::Unit { side: Side::Enemy, generals: false, .. }) && effects.len() == 1 => {

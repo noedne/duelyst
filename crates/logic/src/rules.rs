@@ -50,6 +50,10 @@ pub struct State {
     pub unafraid: Vec<Lit>,
     pub immune: Vec<Lit>,
     pub silenced: Vec<Lit>,
+    /// It is in an egg. Then it is silenced as well, so that it has no abilities.
+    pub eggs: Vec<Lit>,
+    /// That was silenced, so nothing hatches from it any more, and it can't be chosen for that.
+    pub duds: Vec<Lit>,
     /// How many cards it draws for each blow next to its General.
     pub scholar: Vec<Sum>,
     /// It has been given `Position::growth`.
@@ -209,6 +213,12 @@ struct Changes {
     learnt_hp: Vec<Sum>,
     /// Who is transformed.
     becomes: Vec<Vec<Lit>>,
+    /// Who is put in an egg, or hatches if it is in one. Then which of the two it is.
+    eggs: Vec<Vec<Lit>>,
+    lays: Vec<Lit>,
+    hatches: Vec<Lit>,
+    /// Which egg is silenced.
+    hushes_eggs: Vec<Lit>,
     /// Who dies and comes back on our side.
     taken: Vec<Vec<Lit>>,
     /// Who is gone without having died.
@@ -452,6 +462,10 @@ impl<'a> Game<'a> {
             learnt: nothing(),
             learnt_hp: nothing(),
             becomes: vec![Vec::new(); units],
+            eggs: vec![Vec::new(); units],
+            lays: vec![FALSE; units],
+            hatches: vec![FALSE; units],
+            hushes_eggs: vec![FALSE; units],
             taken: vec![Vec::new(); units],
             leaves: vec![Vec::new(); units],
             unknown: Vec::new(),
@@ -816,11 +830,12 @@ impl<'a> Game<'a> {
 fn start(position: &Position) -> State {
     let units = &position.units;
     // A copy has it if the other one does at that time.
-    let printed =
-        |has: fn(&Traits) -> bool| -> Vec<Lit> { units.iter().map(|unit| (has(&unit.traits) && unit.arrives.like().is_none()).into()).collect() };
+    let printed = |has: fn(&Traits) -> bool| -> Vec<Lit> {
+        units.iter().map(|unit| (has(&unit.traits) && !unit.egg && unit.arrives.like().is_none()).into()).collect()
+    };
     // Whoever is a copy of an enemy has this from the start. An enemy that has lost it is refused: see Position::check_mixtures().
     let known = |has: fn(&Traits) -> bool| -> Vec<Lit> {
-        units.iter().map(|unit| (has(&unit.traits) && !matches!(unit.arrives, Arrives::CloneOf { .. })).into()).collect()
+        units.iter().map(|unit| (has(&unit.traits) && !unit.egg && !matches!(unit.arrives, Arrives::CloneOf { .. })).into()).collect()
     };
     State {
         on: units.iter().map(|unit| std::array::from_fn(|p| (unit.at == Some(p)).into())).collect(),
@@ -844,7 +859,9 @@ fn start(position: &Position) -> State {
         risk: FALSE,
         maybe: [FALSE; TILES],
         unsure: vec![FALSE; position.units.len()],
-        silenced: units.iter().map(|unit| unit.traits.silenced.into()).collect(),
+        silenced: units.iter().map(|unit| (unit.traits.silenced || unit.egg).into()).collect(),
+        eggs: units.iter().map(|unit| unit.egg.into()).collect(),
+        duds: vec![FALSE; units.len()],
         scholar: units.iter().map(|unit| unit.traits.scholar.into()).collect(),
         grows: units.iter().map(|unit| (unit.traits.growth != Buff::default()).into()).collect(),
         cursed: units.iter().map(|unit| (unit.traits.curse.damage > 0).into()).collect(),
