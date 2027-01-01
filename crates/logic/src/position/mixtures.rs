@@ -595,6 +595,34 @@ impl Mixtures<'_> {
         if self.takes && (self.theirs(watches) || self.has(grows)) {
             return refuse("an enemy that comes back on our side and watches for deaths or new minions");
         }
+        let shades = |t: &Traits| t.shades.is_some();
+        if self.all(shades) {
+            // All that it counts could become less, and then it could die of that.
+            if self.dispels() || self.creeps.len() > 1 {
+                return refuse("a unit that counts Shadow Creep, where that can go");
+            }
+            if self.theirs(shades) && self.their_creep {
+                return refuse("an enemy that counts its Shadow Creep");
+            }
+            let changes = |does: &Does| does.nature().converts || matches!(does, Does::Rebase(_) | Does::Blind | Does::Consume | Does::Take(_));
+            if self.exchange
+                || self.copies
+                || self.has(changes)
+                || self.curses > 0
+                || self.any_unit(|unit| {
+                    shades(&unit.traits) && (unit.traits.rearmed || !matches!(unit.arrives, Arrives::Already | Arrives::Played { .. }))
+                })
+            {
+                return refuse("a unit that counts Shadow Creep, with something that hasn't been tried");
+            }
+        }
+        if self.lessens() {
+            let changes = |does: &Does| does.nature().converts || matches!(does, Does::Rebase(_) | Does::Blind | Does::Take(_));
+            let counts = |t: &Traits| t.bonded || t.rearmed && !t.still;
+            if self.exchange || self.copies || self.has(changes) || self.all(counts) || self.worn.iter().any(|worn| worn.gives.weakens) {
+                return refuse("less attack, with something else that changes it");
+            }
+        }
         let transforms = self.has(|does| matches!(does, Does::Transform(_)));
         if transforms && self.copies {
             return refuse("a unit that is transformed, with something that hasn't been tried");
@@ -827,7 +855,9 @@ impl Mixtures<'_> {
             let does_more = |unit: &Unit| {
                 let t = &unit.traits;
                 let swaps = self.kinds.iter().any(|copies| copies.rule.id == unit.id && copies.rule.does().any(|does| *does == Does::SwapWithSource));
+                // One that counts creep has grown by then, and may live.
                 t.leaves.is_some()
+                    || t.shades.is_some()
                     || t.leaves_unit.is_some()
                     || t.curse.damage > 0
                     || t.wills > 0

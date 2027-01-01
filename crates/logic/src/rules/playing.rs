@@ -37,6 +37,16 @@ impl Game<'_> {
         if rule.is_unit {
             self.spur(kind, s, seen, step, live, c);
         }
+        // It has all that at once, before anything can hurt it.
+        for &new in &copies.units {
+            let Some(id) = position.units[new].traits.shades else { continue };
+            let kind = position.creeps.iter().position(|creep| creep.id == id).expect("a kind for all creep");
+            let count = self.model.named(sum(s.creep[kind].iter().copied()));
+            let count = self.model.when(c.arrives[new], &count);
+            c.atk[new] += count.clone();
+            c.hp[new] += count.clone();
+            c.fed[new] += count;
+        }
         if rule.gambit == Some(Gambit::Ward) {
             for u in 0..self.count() {
                 let there = self.model.or([s.live[u], c.arrives[u]]);

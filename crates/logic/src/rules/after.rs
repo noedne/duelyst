@@ -920,50 +920,7 @@ impl Game<'_> {
             let watches = m.and([live[u], !silenced[u], end.alive[general]]);
             laters[u][0] += m.when(watches, &gains);
         }
-        let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
-        for (u, unit) in position.units.iter().enumerate() {
-            let is = end.alive[u];
-            m.any([!is, live[u]]);
-            // Whoever is left by another comes too late if the game is over by then, which makes no difference any more.
-            let late = if is_left(u) { end.over } else { FALSE };
-            m.any([is, !live[u], late]);
-            let [more_atk, more_hp] = end.grown[u].clone();
-            let [later_atk, later_hp] = laters[u].clone();
-            let last = end.hp[u].clone() + later_hp.clone();
-            hp.push(if last == s.hp[u] && live[u] == s.live[u] && direct[u].is_none() {
-                last
-            } else if live[u] == FALSE {
-                0.into()
-            } else {
-                let now = m.int(0, unit.most_hp);
-                if let Some((arrives, arriving)) = direct[u].take() {
-                    m.equal(now.clone(), last, &[live[u], !arrives]);
-                    m.equal(now.clone(), arriving, &[arrives]);
-                } else {
-                    m.equal(now.clone(), last, &[live[u]]);
-                }
-                m.equal(now.clone(), 0, &[!live[u]]);
-                m.at_least(&now, 1, &[live[u]]);
-                now
-            });
-            let mut grow = |before: &Sum, more: Sum, most: i64| {
-                let all = before.clone() + more;
-                let (least, more) = m.range(&all);
-                if all.terms_are_few() {
-                    return all;
-                }
-                // Whoever dies of losing health can have less than none.
-                let now = m.int(least.min(0), most.min(more).max(least));
-                m.equal(now.clone(), all, &[]);
-                now
-            };
-            max_hp.push(grow(&max_hps[u], more_hp + later_hp, unit.most_hp));
-            atk.push(grow(&atks[u], more_atk + later_atk, unit.most_atk));
-        }
-        // What else comes of deaths.
-        let died = end.died;
-        let late = fell.map(|(general, fell)| m.and([died[general], !fell]));
-        let late = m.or(late);
+        let died = end.died.clone();
         let mut comes: Vec<[Lit; TILES]> = Vec::new();
         for (creep, spread) in position.creeps.iter().zip(&c.spread) {
             comes.push(std::array::from_fn(|p| {
@@ -989,7 +946,63 @@ impl Game<'_> {
                 m.or([comes[kind][p], kept])
             })
         });
-        let creep = creep.collect();
+        let creep: Vec<[Lit; TILES]> = creep.collect();
+        // Nothing takes any of it away then: see Position::check_mixtures().
+        for (u, unit) in position.units.iter().enumerate() {
+            let Some(kind) = unit.traits.shades.and_then(|id| position.creeps.iter().position(|creep| creep.id == id)).filter(|_| unit.mine) else {
+                continue;
+            };
+            let count = |tiles: &[Lit; TILES]| sum(tiles.iter().copied());
+            let [was, is] = [m.named(count(&s.creep[kind])), m.named(count(&creep[kind]))];
+            // What was there as it came has counted from the start: see play().
+            let counts = m.and([live[u], !silenced[u]]);
+            let more = m.when(counts, &(is - was));
+            laters[u][0] += more.clone();
+            laters[u][1] += more;
+        }
+        let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
+        for (u, unit) in position.units.iter().enumerate() {
+            let is = end.alive[u];
+            m.any([!is, live[u]]);
+            // Whoever is left by another comes too late if the game is over by then, which makes no difference any more.
+            let late = if is_left(u) { end.over } else { FALSE };
+            m.any([is, !live[u], late]);
+            let [more_atk, more_hp] = end.grown[u].clone();
+            let [later_atk, later_hp] = laters[u].clone();
+            let last = end.hp[u].clone() + later_hp.clone();
+            hp.push(if last == s.hp[u] && live[u] == s.live[u] && direct[u].is_none() {
+                last
+            } else if live[u] == FALSE {
+                0.into()
+            } else {
+                let now = m.int(0, unit.most_hp);
+                if let Some((arrives, arriving)) = direct[u].take() {
+                    m.equal(now.clone(), last, &[live[u], !arrives]);
+                    m.equal(now.clone(), arriving + later_hp.clone(), &[arrives]);
+                } else {
+                    m.equal(now.clone(), last, &[live[u]]);
+                }
+                m.equal(now.clone(), 0, &[!live[u]]);
+                m.at_least(&now, 1, &[live[u]]);
+                now
+            });
+            let mut grow = |before: &Sum, more: Sum, most: i64| {
+                let all = before.clone() + more;
+                let (least, more) = m.range(&all);
+                if all.terms_are_few() {
+                    return all;
+                }
+                // Whoever dies of losing health can have less than none.
+                let now = m.int(least.min(0), most.min(more).max(least));
+                m.equal(now.clone(), all, &[]);
+                now
+            };
+            max_hp.push(grow(&max_hps[u], more_hp + later_hp, unit.most_hp));
+            atk.push(grow(&atks[u], more_atk + later_atk, unit.most_atk));
+        }
+        // What else comes of deaths.
+        let late = fell.map(|(general, fell)| m.and([died[general], !fell]));
+        let late = m.or(late);
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| unit.mine && unit.traits.wills > 0) {
             c.draws += Sum::from(m.and([died[u], !silenced[u]])) * unit.traits.wills;
         }

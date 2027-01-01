@@ -504,8 +504,7 @@ fn whoever_has_rush_acts_after_changing_sides() {
 }
 #[test]
 fn cards_that_would_be_wrong_are_refused() {
-    const REFUSED: [(u32, &str, &str); 4] =
-        [(267, SECOND, "gives others"), (18, FIRST, "gives others"), (11316, SECOND, "gives others"), (20534, SECOND, "takes attack")];
+    const REFUSED: [(u32, &str, &str); 3] = [(267, SECOND, "gives others"), (18, FIRST, "gives others"), (11316, SECOND, "gives others")];
     for (id, cards, reason) in REFUSED {
         let mut puzzle = small((8, 4, 20), &[id], &[]);
         if cards == SECOND {
@@ -4423,4 +4422,65 @@ fn creep_that_does_more_the_more_there_is() {
     let more = [(KOMODO_CHARGER, 2, 5, 2), (JUGGERNAUT, 1, 3, 2)];
     assert_eq!(result(5, &more), (Status::Solved, true));
     assert_eq!(result(6, &more).0, Status::Impossible);
+}
+/// The cards as printed: Abyssal Juggernaut grows with our Shadow Creep, Dark Siren takes attack away for the turn, and Abyssal Crawler
+/// makes creep next to itself as the turn ends, which is too late to hurt anyone.
+#[test]
+fn a_unit_that_counts_creep_and_less_attack_are_the_same() {
+    const SHADOW_NOVA: u32 = 20051;
+    const FLASH_REINCARNATION: u32 = 20112; // the next minion costs less and is hurt by 2
+    const CRAWLER: u32 = 308;
+    const JUGGERNAUT: u32 = 309; // 3/3
+    const DARK_SIREN: u32 = 313;
+    const CREEP: u32 = 40004;
+    const KOMODO_CHARGER: u32 = 10018; // 1/3
+    const SILVERGUARD_KNIGHT: u32 = 11; // 1/5, and 2 more attack next to its General
+    const CREEP_2: u32 = 40019;
+    const JUGGERNAUT_2: u32 = 366; // 1/1
+    const HORRIFIC_VISAGE: u32 = 20340; // 4 less attack for all enemies
+    const NATURAL_SELECTION: u32 = 20125;
+    const DRAIN_MORALE: u32 = 20534; // 1 less attack for everyone
+    const SILVERGUARD_SQUIRE: u32 = 61; // 1/4
+    const KUJATA: u32 = 467; // our minions cost 1 less and are hurt by 1 as they arrive
+    const LIGHTBENDER: u32 = 10306;
+    let puzzle = known("parity/unsolved-puzzles.json", "MediumAbyssianChallenge1");
+    // As it arrives, with creep there already and some that comes later, and hurt or silenced.
+    let grows = [(JUGGERNAUT, 1, 3, 2), (KOMODO_CHARGER, 2, 4, 2), (CREEP, 1, 6, 0), (CREEP, 1, 6, 1), (10, 2, 3, 3)];
+    let less = [(JUGGERNAUT, 1, 4, 1), (SILVERGUARD_KNIGHT, 2, 4, 2), (KOMODO_CHARGER, 2, 3, 3)];
+    let weak = [(CREEP_2, 1, 7, 0), (CREEP_2, 1, 7, 1), (SILVERGUARD_SQUIRE, 2, 5, 2)];
+    // One that is hurt as it arrives has grown by then.
+    let flash = [(CREEP, 1, 6, 0), (CREEP, 1, 6, 1), (KOMODO_CHARGER, 2, 4, 2)];
+    all_the_same(vec![
+        (puzzle, FIRST),
+        (small((8, 4, 20), &[SHADOW_NOVA, JUGGERNAUT], &grows), FIRST),
+        (small((5, 2, 20), &[DARK_SIREN, DARK_SIREN], &less), FIRST),
+        (small2((8, 4, 20), &[JUGGERNAUT_2, DRAIN_MORALE], &weak), SECOND),
+        // Attack below 0 is as little as 0 for a card that asks for the weakest.
+        (small((8, 4, 20), &[HORRIFIC_VISAGE, NATURAL_SELECTION], &[(KOMODO_CHARGER, 2, 5, 2), (21, 2, 5, 3), (10205, 1, 2, 2)]), FIRST),
+        (small((8, 4, 20), &[FLASH_REINCARNATION, JUGGERNAUT], &flash), FIRST),
+    ]);
+    // One of them could die if there is less creep. That isn't known.
+    assert!(is_untried(&small((8, 4, 20), &[LIGHTBENDER], &grows), FIRST));
+    assert!(is_untried(&small2((8, 4, 20), &[JUGGERNAUT_2], &[(KUJATA, 1, 2, 2), (CREEP_2, 1, 7, 0)]), SECOND));
+    if is_missing() {
+        return;
+    }
+    // 3 attack, 4 more for the creep, and 2 for that which is there.
+    let result = |health, hand: &[u32]| {
+        let board = [(JUGGERNAUT, 1, 6, 4), (CREEP, 1, 0, 0), (CREEP, 1, 0, 1)];
+        answer(&small((8, 4, health), hand, &board), FIRST, 0, Luck::None)
+    };
+    assert_eq!(result(9, &[SHADOW_NOVA]), (Status::Solved, true));
+    assert_eq!(result(10, &[SHADOW_NOVA]).0, Status::Impossible);
+    assert_eq!(result(5, &[]), (Status::Solved, true));
+    assert_eq!(result(6, &[]).0, Status::Impossible);
+    // What Crawler makes as the turn ends comes too late.
+    let crawls = |creep: bool| {
+        // Too far away to attack.
+        let board = [(CRAWLER, 1, 4, 2), (CREEP, 1, 8, 4)];
+        let mut puzzle = small((8, 4, 1), &[], &board[..if creep { 2 } else { 1 }]);
+        puzzle.ends_turn = true;
+        answer(&puzzle, FIRST, 0, Luck::Chosen).0
+    };
+    assert_eq!((crawls(true), crawls(false)), (Status::Solved, Status::Impossible));
 }
