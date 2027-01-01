@@ -51,6 +51,7 @@ impl Game<'_> {
             let each: Vec<Lit> = (0..TILES).map(|p| self.model.and([s.on[u][p], dispelled[p]])).collect();
             c.silenced[u].extend(each.into_iter().filter(|&lit| lit != FALSE));
         }
+        self.eggs(s, &mut c);
         self.transformed(s, &mut c);
         self.those_left(s, &live, &mut c);
         self.summoned_generals(s, &live, &mut c);
@@ -109,7 +110,21 @@ impl Game<'_> {
         let silenced = (0..units)
             .map(|u| {
                 let from = copied(&mut self.model, self.position, &c, u, &deaths.silenced);
-                self.model.or([deaths.silenced[u], from])
+                let is = self.model.or([deaths.silenced[u], from]);
+                self.model.and([is, !c.hatches[u]])
+            })
+            .collect();
+        // Before this step adds to those that are in one.
+        let duds = (0..units)
+            .map(|u| {
+                let hush = self.model.and([deaths.silenced[u], c.hushes_eggs[u]]);
+                self.model.or([s.duds[u], hush])
+            })
+            .collect();
+        let eggs = (0..units)
+            .map(|u| {
+                let is = self.model.or([s.eggs[u], c.lays[u]]);
+                self.model.and([is, !c.hatches[u]])
             })
             .collect();
         let waiting = (0..units).map(|u| self.model.and([s.waiting[u], !c.arrives[u], !c.stillborn[u]])).collect();
@@ -170,6 +185,8 @@ impl Game<'_> {
             unafraid,
             immune,
             silenced,
+            eggs,
+            duds,
             scholar,
             grows,
             cursed,
@@ -321,6 +338,32 @@ impl Game<'_> {
             _ => (u, m.and([lit, if units[new].mine { s.mine[u] } else { !s.mine[u] }])),
         });
         each.filter(|(_, lit)| *lit != FALSE).collect()
+    }
+
+    /// Whoever is put in an egg loses all that it has, and so does an egg that hatches. What hatches is as its card says, and ready.
+    fn eggs(&mut self, s: &State, c: &mut Changes) {
+        for (u, unit) in self.position.units.iter().enumerate() {
+            let m = &mut self.model;
+            if c.eggs[u].is_empty() {
+                continue;
+            }
+            let is = m.or(c.eggs[u].iter().copied());
+            (c.lays[u], c.hatches[u]) = (m.and([is, !s.eggs[u]]), m.and([is, s.eggs[u]]));
+            c.silenced[u].push(is);
+            let hatches = c.hatches[u];
+            if !unit.hatches || unit.id == EGG {
+                c.unknown.push(if unit.id == EGG { is } else { hatches });
+            }
+            let t = &unit.traits;
+            let gets = [
+                (t.provoke, &mut c.provokes[u]),
+                (t.frenzy, &mut c.frenzy[u]),
+                (t.blast, &mut c.blast[u]),
+                (t.flying, &mut c.flying[u]),
+                (t.warded, &mut c.warded[u]),
+            ];
+            gets.into_iter().filter(|(has, _)| *has).for_each(|(_, given)| given.push(hatches));
+        }
     }
 
     /// Whoever is transformed goes, and another is there. So it is for those that come back on our side.
@@ -773,11 +816,14 @@ impl Game<'_> {
                 let watches = m.and([s.live[u], live[u], !silenced[u]]);
                 later = m.when(watches, &sum(left.map(|v| c.arrives[v])));
             }
+            let egg = m.or([c.lays[u], c.hatches[u]]);
             let given_hp = c.hp[u].clone() + cheered.clone() * traits.by_summons.hp;
+            let given_hp = m.when(!egg, &given_hp);
             let blind = m.or(c.blinded[u].iter().copied());
             let given_atk = c.atk[u].clone() + cheered * traits.by_summons.atk;
             // What it got for the spell itself is gone too.
             let given_atk = m.when(!blind, &given_atk);
+            let given_atk = m.when(!egg, &given_atk);
             let swap = m.or(c.swapped[u].iter().copied());
             let before_hp = s.hp[u].clone() + m.when(swap, &(s.atk[u].clone() - s.hp[u].clone() + c.learnt[u].clone()));
             let weak = m.or(c.weakened[u].iter().copied());
@@ -789,10 +835,25 @@ impl Game<'_> {
             // Equality Constraint gives all its health back.
             let before_hp = before_hp + m.when(equal, &(seen.atk[u].clone() - s.hp[u].clone()));
             let before_max = before_max + m.when(equal, &(seen.atk[u].clone() - s.max_hp[u].clone()));
+            // An egg has 1 health and no attack.
+            let (lays, hatches) = (Sum::from(c.lays[u]), Sum::from(c.hatches[u]));
+            let hatched = lays + hatches.clone() * unit.base.hp;
+            let before_atk = before_atk - m.when(egg, &s.atk[u]) + hatches * unit.base.atk;
+            let before_hp = before_hp - m.when(egg, &s.hp[u]) + hatched.clone();
+            let before_max = before_max - m.when(egg, &s.max_hp[u]) + hatched;
+            let hush = m.and([hush, !egg]);
+            // An egg that is silenced goes back to that too.
+            let dud = m.and([hush, s.eggs[u]]);
+            c.hushes_eggs[u] = dud;
             let before = phases::Stats { atk: before_atk, hp: before_hp, max_hp: before_max };
             let does =
                 phases::Command { gives_atk: given_atk, gives_hp: given_hp, silences: hush, heals: c.healing[u].clone(), hurts: damage[u].clone() };
-            let now = phases::command(m, &before, [unit.base.atk, unit.base.hp], &does);
+            let mut now = phases::command(m, &before, [unit.base.atk, unit.base.hp], &does);
+            if dud != FALSE {
+                now.atk += Sum::from(dud) * -unit.base.atk;
+                now.hp += Sum::from(dud) * (1 - unit.base.hp);
+                now.max_hp += Sum::from(dud) * (1 - unit.base.hp);
+            }
             let left = now.hp;
 
             // A silenced wall is taken away, which is no death, unless it only lived by the health that it was given.
@@ -1070,7 +1131,8 @@ impl Game<'_> {
                 let rushes = if position.units[u].traits.rush { m.and([sides[u], !silenced[u]]) } else { FALSE };
                 let ready = m.or(c.ready[u].iter().copied().chain([rushes]));
                 let renewed = m.and([step.attacks[u], s.again[u]]);
-                m.and([spent, !ready, !renewed])
+                let spent = m.and([spent, !ready, !renewed, !c.hatches[u]]);
+                m.or([spent, c.lays[u]])
             })
             .collect()
     }

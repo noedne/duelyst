@@ -246,7 +246,7 @@ impl Game<'_> {
                 let (moves, attacks) = left_to_do(&unit.traits, is(s.moved[u]), is(s.again[u]), is_deep);
                 SeenUnit {
                     at,
-                    id: unit.id,
+                    id: if is(s.eggs[u]) { EGG } else { unit.id },
                     mine,
                     atk: if unit.traits.still { 0 } else { s.atk[u].value(values) },
                     hp: s.hp[u].value(values),
@@ -324,6 +324,11 @@ impl Position {
         let units = self.units.iter().filter_map(|unit| {
             let is_deep = is_on_half_of(!unit.mine, unit.at?);
             let (moves, attacks) = left_to_do(&unit.traits, unit.moved, unit.again, is_deep);
+            if unit.egg {
+                let (at, id, mine, atk, hp, max_hp) = (unit.at?, EGG, unit.mine, unit.atk, unit.hp, unit.max_hp);
+                let (can_move, can_attack, fresh, scholar, given) = (false, false, 0, 0, [false; 17]);
+                return Some(SeenUnit { at, id, mine, atk, hp, max_hp, can_move, can_attack, fresh, scholar, given });
+            }
             Some(SeenUnit {
                 at: unit.at?,
                 id: unit.id,

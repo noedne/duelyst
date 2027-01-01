@@ -119,7 +119,7 @@ impl Game<'_> {
                 s.silenced[v] = m.or([s.silenced[v], hush]);
                 continue;
             }
-            let mut plain = Sum::from(position.units[v].base.atk) + seen.rally[v].clone() + seen.led[v].clone();
+            let mut plain = m.when(!s.eggs[v], &position.units[v].base.atk.into()) + seen.rally[v].clone() + seen.led[v].clone();
             if v == position.enemy {
                 for (worn, left) in position.theirs.iter().zip(&s.theirs) {
                     plain += Sum::from(m.is_at_least(left, 1)) * worn.gives.atk;

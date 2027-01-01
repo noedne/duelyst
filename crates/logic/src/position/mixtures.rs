@@ -134,6 +134,15 @@ impl Position {
             }
         }
         let holds = |wanted: fn(&Rule) -> bool| self.kinds.iter().any(|copies| wanted(&copies.rule));
+        if any(|waits| waits.draws) {
+            let by_cards = holds(|rule| rule.draws() > 0 || rule.fetches().is_some() || rule.gambit == Some(Gambit::DrawArtifact));
+            let we_draw = by_cards || self.can_draw_by_blows() || self.any_unit(|unit| (unit.mine || exchange) && unit.traits.wills > 0);
+            let they_draw = self.any_unit(|unit| (!unit.mine || exchange) && unit.traits.wills > 0);
+            let hears = |unit: &Unit| (!unit.mine || exchange) && we_draw || (unit.mine || exchange) && they_draw;
+            if self.any_unit(|unit| unit.traits.waits.draws && hears(unit)) {
+                return refuse("a unit that waits for the other player to draw, with something that does");
+            }
+        }
         if mine(|waits| waits.spells) && holds(Rule::is_spell) {
             return refuse("a unit that waits for a spell, with a spell");
         }
@@ -521,7 +530,9 @@ impl Mixtures<'_> {
             }
         }
         if self.copies && self.all(|t| t.sirens > 0 || t.laments > 0)
-            || (self.exchange || self.copies) && self.all(|t| t.burns > 0 || t.emboldens.is_some() || t.rooted)
+            || (self.exchange || self.copies) && self.all(|t| t.burns > 0 || t.emboldens.is_some())
+            // An egg has nothing else, and can change sides.
+            || (self.exchange || self.copies) && self.any_unit(|unit| unit.traits.rooted && (self.copies || unit.id != EGG && !unit.egg))
         {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
@@ -626,6 +637,33 @@ impl Mixtures<'_> {
         let transforms = self.has(|does| matches!(does, Does::Transform(_)));
         if transforms && self.copies {
             return refuse("a unit that is transformed, with something that hasn't been tried");
+        }
+        if self.lays_eggs() {
+            // What is in an egg still has its tribe and its card here.
+            let by_tribe = |t: &Traits| t.rallies_race.is_some() || t.emboldens.is_some() || t.company.is_some() || t.waits.tribe.is_some();
+            let picks_tribe = |stage: &Stage| matches!(stage.pick, Pick::Unit { race, only, .. } if race.is_some() || only.is_some());
+            let picks_tribe = self.kinds.iter().any(|copies| copies.rule.stages.iter().any(picks_tribe));
+            let others = |does: &Does| {
+                matches!(
+                    does,
+                    Does::Ready | Does::Fly | Does::BuffTribe { .. } | Does::ReturnToHand | Does::Consume | Does::Curse(_) | Does::Transform(_)
+                )
+            };
+            let comes_as_egg = |unit: &Unit| unit.id == EGG && unit.arrives != Arrives::Already;
+            if self.copies
+                || self.takes
+                || self.curses > 0
+                || picks_tribe
+                || self.has(others)
+                || self.all(by_tribe)
+                || self.all(|t| t.wall)
+                || self.any_unit(comes_as_egg)
+                // Silence doesn't take these away, but an egg does.
+                || self.can_be_harmless()
+                || self.any_unit(|unit| !unit.general && unit.traits.doubles)
+            {
+                return refuse("an egg, with something that hasn't been tried");
+            }
         }
         let forges = self.copies_theirs && self.all(|t| t.forges_times > 0);
         let celerity = |t: &Traits| t.celerity;

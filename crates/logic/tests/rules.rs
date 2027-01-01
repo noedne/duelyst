@@ -1704,6 +1704,70 @@ fn dearer_spells_are_the_same() {
     let silenced = small((8, 4, 20), &[SUN_BLOOM, PHOENIX_FIRE, MANA_VORTEX_1], &[(TIGER, 2, 2, 3)]);
     all_the_same(vec![(dearer(small2((8, 4, 20), &hand, &board), 2), SECOND), (back, SECOND), (dearer(silenced, 1), FIRST)]);
 }
+/// Egg Morph puts a minion in an egg, and hatches one: as its card says, ready, and on the side that the egg is on by then.
+#[test]
+fn a_unit_in_an_egg_is_the_same() {
+    const EGG_MORPH: u32 = 20157;
+    const ZEN_RUI: u32 = 10994;
+    const SCARLET_VIPER: u32 = 111; // flies
+    const HEARTSEEKER: u32 = 108; // ranged
+    const SUN_BLOOM: u32 = 20064; // silences
+    const SUNSTONE_TEMPLAR: u32 = 10; // silences whatever it hits
+    const ROCK_PULVERIZER: u32 = 19026; // provokes
+    const VINE_ENTANGLER: u32 = 19025; // provokes too, without attack
+    const OWLBEAST: u32 = 10305;
+    const MANAFORGER: u32 = 10302; // of its tribe, and the model doesn't follow it once it has hatched
+    let mut given =
+        small((6, 2, 20), &[EGG_MORPH, EGG_MORPH, TIGER], &[(HEARTSEEKER, 1, 2, 2), (SCARLET_VIPER, 2, 3, 2), (ROCK_PULVERIZER, 1, 4, 3)]);
+    given.position.board[0].buffs = serde_json::from_value(json!({"atk": 2, "health": 3})).unwrap();
+    (given.position.board[1].health, given.position.board[2].provoke) = (Some(2), Some(true));
+    let taken = small((8, 4, 20), &[EGG_MORPH, ZEN_RUI, EGG_MORPH], &[(HEARTSEEKER, 2, 3, 2), (VINE_ENTANGLER, 2, 4, 2)]);
+    let silenced = small((8, 4, 20), &[EGG_MORPH, EGG_MORPH, SUN_BLOOM], &[(SUNSTONE_TEMPLAR, 1, 2, 2), (TIGER, 2, 3, 2), (HEARTSEEKER, 2, 3, 3)]);
+    let of_a_tribe = small((8, 4, 20), &[EGG_MORPH, EGG_MORPH], &[(OWLBEAST, 1, 2, 2), (MANAFORGER, 1, 3, 3), (TIGER, 2, 4, 3)]);
+    // Manaforger leaves enough mana for a second one after the egg was silenced.
+    let spent = small((8, 4, 20), &[EGG_MORPH, SUN_BLOOM, EGG_MORPH], &[(MANAFORGER, 1, 0, 0), (ROCK_PULVERIZER, 2, 3, 2)]);
+    let provokes = small((5, 2, 20), &[EGG_MORPH, EGG_MORPH], &[(ROCK_PULVERIZER, 2, 3, 2), (TIGER, 1, 2, 1)]);
+    all_the_same([given, taken, silenced, of_a_tribe, spent.clone(), provokes].into_iter().map(|puzzle| (puzzle, FIRST)).collect());
+
+    // In one model for all steps: nothing hatches from an egg that was silenced, but what wasn't hatches with all that it had.
+    if !is_missing() {
+        let shoots = small((8, 4, 20), &[EGG_MORPH, EGG_MORPH], &[(HEARTSEEKER, 1, 2, 2), (ROCK_PULVERIZER, 2, 6, 3)]);
+        let lines = [
+            (&spent, "play 0 3,2; play 1 3,2"),
+            (&spent, "play 0 3,2; play 2 3,2"),
+            (&shoots, "attack 2,2 6,3; play 0 2,2; play 1 2,2; attack 2,2 6,3"),
+        ];
+        for (puzzle, line) in lines {
+            let (engine, start) = set_up(puzzle, FIRST);
+            let line = orders_of(&engine, &start, &read_line(line).unwrap()).unwrap();
+            let states = states_of(&engine, start, &line).unwrap();
+            assert_eq!(along(&engine, &line, &states, true), Ok(None), "{line:?}");
+        }
+    }
+
+    // With only one card nothing hatches. With two the model stops at what it doesn't follow, and then it can't say that there is no win.
+    let loses_track = |hand: &[u32], id: u32| {
+        let (engine, start) = set_up(&small((8, 4, 20), hand, &[(id, 2, 3, 2)]), FIRST);
+        Position::read(&engine, &start).unwrap().loses_track()
+    };
+    assert!(!loses_track(&[EGG_MORPH], MANAFORGER) && loses_track(&[EGG_MORPH, EGG_MORPH], MANAFORGER));
+    assert!(!loses_track(&[EGG_MORPH, EGG_MORPH], SCARLET_VIPER));
+}
+/// Some units do something when the other player draws a card. We always draw as our turn ends.
+#[test]
+fn whoever_waits_for_a_draw_is_known_as_long_as_nobody_draws() {
+    const VINDICATOR: u32 = 417; // grows
+    const DECIMUS: u32 = 11086; // hurts the General of whoever draws
+    const FIRST_WISH: u32 = 20095; // draws a card
+    same_as_the_engine(&small((3, 2, 9), &[TIGER], &[(VINDICATOR, 1, 2, 2), (DECIMUS, 2, 3, 3), (VINDICATOR, 2, 3, 1)]), FIRST);
+    let read = |hand: &[u32], board: &[(u32, u8, i32, i32)]| {
+        let (engine, start) = set_up(&small((8, 4, 20), hand, board), FIRST);
+        Position::read(&engine, &start)
+    };
+    assert!(read(&[], &[(VINDICATOR, 2, 3, 2)]).unwrap().knows_end && !read(&[], &[(DECIMUS, 2, 3, 2)]).unwrap().knows_end);
+    assert!(read(&[FIRST_WISH], &[(VINDICATOR, 1, 3, 2)]).is_ok());
+    assert!(read(&[FIRST_WISH], &[(VINDICATOR, 2, 3, 2)]).is_err_and(|why| why.starts_with(UNTRIED)));
+}
 /// Another card takes the place of a unit, as tired as that was and on the same side. Nobody dies, and nobody is summoned.
 #[test]
 fn transforming_a_unit_is_the_same() {

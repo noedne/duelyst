@@ -224,7 +224,15 @@ pub fn states_of(engine: &Engine, start: GameState, line: &[Order]) -> Option<Ve
     let mut states = vec![start];
     for order in line {
         let state = states.last().expect("a start");
-        let [next] = <[_; 1]>::try_from(orders(engine, state, false).ok()?.remove(order)?).ok()?;
+        let mut all = orders(engine, state, false).ok()?.remove(order)?;
+        let next = all.pop()?;
+        // Of two that are the same card, either can be played.
+        if !all.is_empty() {
+            let seen = outcome_of(engine, &next).ok()?;
+            if !all.iter().all(|other| outcome_of(engine, other).is_ok_and(|other| other == seen)) {
+                return None;
+            }
+        }
         if next.status == duelyst_kernel::types::Status::Over {
             return None;
         }

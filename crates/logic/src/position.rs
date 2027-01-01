@@ -8,6 +8,7 @@ use duelyst_kernel::names::ModifierType as T;
 use duelyst_kernel::queries::{
     available_mana, cost_of, is_behind, mana_limit, mechaz0r_progress, replaces_allowed, replaces_from, stats_of, worn_artifacts,
 };
+pub use duelyst_kernel::rules::EGG;
 use duelyst_kernel::rules::MECHAZ0R_PARTS;
 use duelyst_kernel::types::{Card, Definition, GameState, Ix, Kind, Player, Side, Stat};
 use std::collections::BTreeSet;
@@ -101,6 +102,14 @@ pub struct Unit {
     pub fresh: i64,
     /// It came this turn. If it has Rush, it is tired once it is silenced.
     pub new: bool,
+    /// What hatches from it, if it is an egg with nothing else to it.
+    pub inside: Option<u32>,
+    /// Something hatches from it, also if the model doesn't know what.
+    pub full: bool,
+    /// It is in an egg at the start: all else says what it will be. See `State::eggs`.
+    pub egg: bool,
+    /// The model knows all that it can do once it has hatched.
+    pub hatches: bool,
     /// The most that these can become.
     pub most_atk: i64,
     pub most_hp: i64,
@@ -219,6 +228,10 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         again: traits.celerity || traits.infiltrates_twice,
         fresh: traits.forges_times,
         new: true,
+        inside: None,
+        full: false,
+        egg: false,
+        hatches: false,
         most_atk: 0,
         most_hp: 0,
     })
@@ -352,6 +365,10 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         again,
         fresh,
         new: card.arrived == Some(state.turn),
+        inside: card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierEgg && m.summon_with.is_empty()).find_map(|m| m.summon),
+        full: card.modifiers.iter().any(|m| m.active && m.ty == T::ModifierEgg),
+        egg: false,
+        hatches: false,
         most_atk: 0,
         most_hp: 0,
     })
@@ -773,6 +790,39 @@ fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
     Ok(())
 }
 
+/// An egg with a unit in it is that unit, as long as nothing else has been given to the egg.
+fn look_inside(engine: &Engine, unit: &mut Unit) {
+    let Some(card) = unit.inside.map(|id| engine.context.definition(id)) else { return };
+    if unit.traits != (Traits { later: true, rooted: true, ..Traits::default() }) {
+        return;
+    }
+    if let Ok(new) = newcomer(card, unit.arrives) {
+        // Whatever the model doesn't follow once it has hatched is left out.
+        let traits = if can_hatch(engine, &new) { new.traits } else { Traits::default() };
+        let traits = Traits { later: true, ..traits };
+        *unit = Unit {
+            id: new.id,
+            name: new.name,
+            race: new.race,
+            base: new.base,
+            traits,
+            egg: true,
+            again: new.again,
+            fresh: new.fresh,
+            ..unit.clone()
+        };
+    }
+}
+/// Whether the model knows all that a unit can do once it has hatched: it comes to the board then, after all others, and has nothing
+/// but what its card says. So it is left out whether anything depends on the order.
+fn can_hatch(engine: &Engine, unit: &Unit) -> bool {
+    let card = engine.context.definition(unit.id);
+    let Ok(printed) = traits_of(card) else { return false };
+    let Traits { provoke, ranged, frenzy, blast, flying, warded, backstab, hampers, waits, collects, later, .. } = printed;
+    let known = Traits { provoke, ranged, frenzy, blast, flying, warded, backstab, hampers, waits, collects, later, ..Traits::default() };
+    printed == known && Traits { later, ..unit.traits } == printed && unit.base == Buff { atk: card.atk.into(), hp: card.hp.into() }
+}
+
 /// The units that cards bring in the place of others: for each copy of a card one on each side, where any can be chosen.
 fn add_transformed(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
     let does = kinds.iter().filter(|copies| copies.most > 0).flat_map(|copies| copies.rule.stages.iter().map(move |stage| (copies.most, stage)));
@@ -909,6 +959,9 @@ impl Position {
         let mut artifacts = worn_by(state, me)?;
         let mut theirs = worn_by(state, 1 - me)?;
         let ToCome { mut kinds, deck, bloodbound, built, their_hand } = cards_to_come(engine, state, &units)?;
+        if kinds.iter().any(|copies| copies.most > 0 && copies.rule.does().any(|does| *does == Does::Egg)) {
+            units.iter_mut().for_each(|unit| look_inside(engine, unit));
+        }
         add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
         let spawns: Vec<u32> = artifacts.iter().filter_map(|worn| worn.gives.spawns).collect();
         if let [id, ref more @ ..] = spawns[..] {
@@ -942,6 +995,9 @@ impl Position {
             if worn.gives != known {
                 return Err("an artifact on the enemy General that does something else in our turn".into());
             }
+        }
+        for unit in units.iter_mut().filter(|unit| !unit.general) {
+            unit.hatches = can_hatch(engine, unit);
         }
         // Whatever else one makes as the turn ends isn't known.
         for unit in &mut units {
@@ -1037,6 +1093,7 @@ impl Position {
         let consumes = position.has(|does| *does == Does::Consume);
         let is_simple = |unit: &Unit| unit.mine && !changes && !consumes && position.curse == Curse::default();
         position.knows_end = !comes_back
+            && !position.lays_eggs()
             && !grieves
             && !stung
             && !position.any_unit(|unit| unit.traits.later || unit.traits.laments > 0 || unit.traits.mourns > 0 && !is_simple(unit))
@@ -1086,9 +1143,17 @@ impl Position {
     /// can't say that there is no win.
     pub fn loses_track(&self) -> bool {
         self.any_unit(Unit::baffled_later)
+            || self.can_hatch_unknown()
             || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.holds_several_back())
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
+    }
+    /// Whether something can hatch that the model doesn't follow. Only an egg that is there already needs no second card.
+    fn can_hatch_unknown(&self) -> bool {
+        let cards: i64 = self.does().filter(|(_, does)| **does == Does::Egg).map(|(copies, _)| copies.most).sum();
+        let is_full = |unit: &Unit| unit.egg || unit.full;
+        let can = |unit: &Unit| !unit.general && (is_full(unit) || cards > 1 && unit.id != EGG);
+        cards > 0 && self.any_unit(|unit| can(unit) && !unit.hatches)
     }
     /// Whether the model follows two things that chance decides, as far as they don't matter: where an enemy goes that jumps when it is
     /// hurt, and whom one of ours hits when it is hurt. Everything here has to be known not to depend on it. Elsewhere it loses track.
@@ -1178,13 +1243,17 @@ impl Position {
     pub fn thrift_for_bloodbound(&self) -> bool {
         self.thrift_reaches || self.has(|does| *does == Does::Thrift { bloodbound: true })
     }
+    /// Whether a unit can be put in an egg, or hatch.
+    pub fn lays_eggs(&self) -> bool {
+        self.has(|does| *does == Does::Egg)
+    }
     /// Whether the last spell can come back to the hand.
     pub fn retrieves(&self) -> bool {
         self.kinds.iter().any(|copies| copies.most > 0 && copies.rule.gambit == Some(Gambit::RetrieveSpell))
     }
     /// Whether a unit can be silenced.
     fn silences(&self) -> bool {
-        self.has(|does| *does == Does::Silence) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
+        self.has(|does| matches!(does, Does::Silence | Does::Egg)) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
     }
     /// Whether all that is on some tiles can be, whoever it belongs to.
     /// Whether a unit can have less attack than its card says.
@@ -1388,7 +1457,8 @@ impl Position {
         let exchanges = self.does().filter(|(_, does)| does.changes_sides()).map(|(copies, _)| copies.most as usize).sum::<usize>();
         let readies = readies + 2 * rushing * exchanges;
         // A wall that is transformed can move.
-        let transforms = self.does().filter(|(_, does)| matches!(does, Does::Transform(_))).map(|(copies, _)| copies.most as usize).sum::<usize>();
+        let transforms =
+            self.does().filter(|(_, does)| matches!(does, Does::Transform(_) | Does::Egg)).map(|(copies, _)| copies.most as usize).sum::<usize>();
         readies
             + 2 * transforms
             + 2 * rounds * self.units.iter().filter(|unit| unit.mine && unit.traits.spurs).count()
