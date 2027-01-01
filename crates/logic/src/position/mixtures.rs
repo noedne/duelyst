@@ -309,6 +309,8 @@ impl Mixtures<'_> {
             && (self.all(|t| t.laments > 0)
                 || (others || self.exchange || self.copies) && self.all(mourns)
                 || self.theirs(mourns)
+                // One hurts our General and the other heals it, so it can be dead in between.
+                || self.all(mourns) && self.theirs(|t| t.sirens > 0)
                 || self.both_sirens
                 || self.curses > 0
                 || (grows_by_deaths || self.all(mourns)) && self.all(|t| t.leaves_unit.is_some()))
