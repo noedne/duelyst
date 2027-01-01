@@ -591,12 +591,14 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         drawn += 1;
     }
     // Ours that give a card for each spell that does damage, also those that are played or taken by then.
-    let of_hand = kinds.iter().filter(|copies| copies.rule.is_unit).map(|copies| ctx.definition(copies.rule.id));
+    let each = |copies: &Copies| std::iter::repeat_n(copies.rule.id, copies.in_hand.max(1) as usize);
+    let of_hand = kinds.iter().filter(|copies| copies.rule.is_unit).flat_map(each).map(|id| ctx.definition(id));
     let of_hand: Vec<u32> = of_hand.filter_map(|card| traits_of(card).ok()?.collects).collect();
-    let takes = kinds.iter().any(|copies| copies.rule.does().any(|does| does.changes_sides() || matches!(does, Does::Take(_))));
     // Also with a spell that only comes back.
     let last = state.spells_cast.last().and_then(|&card| rule_of(ctx, state.card(card).id).ok());
-    let hatches = kinds.iter().map(|copies| &*copies.rule).chain(&last).any(|rule| rule.does().any(|does| matches!(does, Does::Egg { .. })));
+    let can = |wanted: fn(&Does) -> bool| kinds.iter().map(|copies| &*copies.rule).chain(&last).any(|rule| rule.does().any(wanted));
+    let takes = can(|does| does.changes_sides() || matches!(does, Does::Take(_)));
+    let hatches = can(|does| matches!(does, Does::Egg { .. }));
     let hatched = |unit: &Unit| traits_of(ctx.definition(unit.inside.filter(|_| hatches)?)).ok()?.collects;
     let of_board = units.iter().filter(|unit| unit.mine || takes);
     // Whoever is taken comes back as its card says, also if it was silenced.

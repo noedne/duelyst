@@ -4766,3 +4766,40 @@ fn a_line_can_be_followed_only_after_a_card_is_played() {
     assert!(!Position::read(&engine, &states[0]).unwrap().is_plain() && Position::read(&engine, &states[1]).unwrap().is_plain());
     assert_eq!(along(&engine, &line, &states, true), Ok(None));
 }
+/// A minion that only lives by the health that it was given goes by the silence of Chromatic Cold, before that can hurt it. So
+/// Storm Kage gives no card for it.
+#[test]
+fn what_goes_by_a_silence_is_not_hurt() {
+    const STORM_KAGE: u32 = 172;
+    const CHROMATIC_COLD: u32 = 20494;
+    let at_health = |health: i32| {
+        let mut puzzle = small2((8, 2, 20), &[CHROMATIC_COLD], &[(STORM_KAGE, 1, 2, 2)]);
+        let given = json!({"id": TIGER2, "player": 2, "at": {"x": 4, "y": 2}, "health": health, "buffs": {"atk": 0, "health": 2}});
+        puzzle.position.board.push(serde_json::from_value(given).unwrap());
+        (puzzle, SECOND)
+    };
+    all_the_same((1..=4).map(at_health).collect());
+}
+/// Storm Kage that comes back to the hand where another one is, and one that changes sides by a spell that Alcuin brings back.
+#[test]
+fn each_storm_kage_that_can_come_is_counted() {
+    const STORM_KAGE: u32 = 172;
+    const ALCUIN_LOREMASTER: u32 = 10304;
+    const HAILSTONE_PRISON: u32 = 20505;
+    const SYNAPTIC_ARBITRAGE: u32 = 20544;
+    let back = small2((8, 2, 20), &[STORM_KAGE, HAILSTONE_PRISON], &[(STORM_KAGE, 1, 2, 2), (TIGER2, 2, 4, 2)]);
+    let board = [(TIGER2, 1, 2, 2), (TIGER2, 2, 4, 2), (STORM_KAGE, 2, 5, 3)];
+    let swapped = small2((8, 2, 20), &[SYNAPTIC_ARBITRAGE, ALCUIN_LOREMASTER], &board);
+    all_the_same(vec![(back, SECOND), (swapped, SECOND)]);
+}
+/// Frostbone Naga kills one after the other. An enemy Blood Siren hurts our General then, and Shadowdancer heals it, so it can be dead
+/// before the last one dies.
+#[test]
+fn a_general_can_die_between_two_deaths() {
+    const SHADOWDANCER: u32 = 375;
+    const BLOOD_SIREN: u32 = 370;
+    const FROSTBONE_NAGA: u32 = 11207;
+    let with = |siren: u8| small2((8, 2, 3), &[FROSTBONE_NAGA], &[(SHADOWDANCER, 1, 2, 2), (BLOOD_SIREN, siren, 5, 1), (TIGER2, 2, 5, 2)]);
+    assert!(is_untried(&with(2), SECOND));
+    same_as_the_engine(&with(1), SECOND);
+}

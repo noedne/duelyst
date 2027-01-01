@@ -49,6 +49,7 @@ impl Game<'_> {
         let dispelled: Vec<Lit> = c.dispelled.iter().map(|lits| self.model.or(lits.iter().copied())).collect();
         for u in 0..units {
             let each: Vec<Lit> = (0..TILES).map(|p| self.model.and([s.on[u][p], dispelled[p]])).collect();
+            self.goes_by_silence(s, u, &each, &mut c);
             c.silenced[u].extend(each.into_iter().filter(|&lit| lit != FALSE));
         }
         self.eggs(s, &mut c);
@@ -1443,20 +1444,26 @@ impl Game<'_> {
         durability.collect()
     }
 
+    /// A silenced wall is gone before the same card can hurt it, and so is whoever only lived by the health that it was given.
+    fn goes_by_silence(&mut self, s: &State, u: usize, silenced: &[Lit], c: &mut Changes) {
+        let (unit, m) = (&self.position.units[u], &mut self.model);
+        let hush = m.or(silenced.iter().copied());
+        if hush == FALSE || unit.general || c.damage[u] == 0.into() {
+            return;
+        }
+        let spent = if unit.traits.wall { TRUE } else { m.is_at_least(&(s.max_hp[u].clone() - s.hp[u].clone()), unit.base.hp) };
+        let gone = m.and([hush, s.live[u], spent]);
+        c.damage[u] = m.when(!gone, &c.damage[u]);
+        for (_, hit) in c.spell_hits.iter_mut().filter(|(v, _)| *v == u) {
+            *hit = m.and([*hit, !gone]);
+        }
+    }
+
     /// A card for each spell that hurts someone, for each of ours that gives one. Nobody has died of it yet by then.
     fn collect(&mut self, s: &State, c: &mut Changes) {
         let position = self.position;
         let m = &mut self.model;
-        let hits: Vec<Lit> = c
-            .spell_hits
-            .iter()
-            .map(|&(v, hit)| {
-                // A wall that it silences is gone before it can be hurt.
-                let gone = if position.units[v].traits.wall { m.or(c.silenced[v].iter().copied()) } else { FALSE };
-                m.and([hit, !gone])
-            })
-            .collect();
-        let hurts = m.or(hits);
+        let hurts = m.or(c.spell_hits.iter().map(|&(_, hit)| hit));
         for (u, unit) in position.units.iter().enumerate() {
             let Some(id) = unit.traits.collects.filter(|_| hurts != FALSE && s.mine[u] != FALSE) else { continue };
             let kind = position.kind_of(id).expect("a kind for each card given");
