@@ -332,6 +332,8 @@ pub struct Traits {
     pub resized: bool,
     /// So was its attack. Then attack that follows health changes nothing, or it depends on what came first.
     pub rearmed: bool,
+    /// Something has taken attack away from it, even if it has some left.
+    pub lessened: bool,
     /// The tile that it leaves where it dies. `Position::read` checks that this is Shadow Creep.
     pub leaves: Option<u32>,
     /// The same where it kills an enemy minion, by attacking or by striking back.
