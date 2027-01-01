@@ -83,7 +83,7 @@ that there is no win. README.md, under "Solving with logic", says how to get OR-
 5. Add a test to `tests/rules.rs` with a small position for each case. Random positions seldom show rare ones.
 6. Plant mistakes in the new rule, one at a time, and see that a test fails for each. Take them out again.
 7. `logic random <cards>` for both `out/cards.json` and `out/duelyst2.json`, with `--with=<card>` and without, and with several values of `--seed`.
-   One seed isn't enough: another has found older mistakes several times. A difference is printed as a puzzle for `logic compare`.
+   One seed isn't enough: another has found older mistakes several times. A difference is printed as a puzzle for `logic compare`, with a `--line` for it if random lines would hardly find it again.
 8. `logic lines <cards>` for both, in the same way, above all if the card lets a player do more in a turn. Those comparisons don't show whether
    `most_steps()` and the number of copies of each card are high enough. This does.
 9. `cargo run --release -p duelyst-logic --example pairs <1|2> <seconds> <seed> <threads> <card>` for both games: it puts the card next to

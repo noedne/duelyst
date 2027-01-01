@@ -4,7 +4,7 @@
 use crate::cards::*;
 use crate::cpsat::{Settings, Status, race};
 use crate::model::Sum;
-use crate::play::{Order, results, wins};
+use crate::play::{Order, commands, results, wins};
 use crate::position::*;
 use crate::rules::*;
 use duelyst_kernel::Engine;
@@ -62,6 +62,25 @@ pub fn read_line(line: &str) -> Known<Vec<Command>> {
     };
     let commands = line.split(';').map(str::trim).filter(|command| !command.is_empty());
     commands.map(|command| read(command).ok_or(format!("not a command: {command}"))).collect()
+}
+
+/// Writes a line so that `read_line` can read it. `states` has the start and what came of each order.
+pub fn write_line(engine: &Engine, line: &[Order], states: &[GameState]) -> Option<String> {
+    let at = |tile: &At| format!("{},{}", tile.x, tile.y);
+    let mut all = Vec::new();
+    for (order, state) in line.iter().zip(states) {
+        for command in commands(engine, state, order)? {
+            all.push(match &command {
+                Command::Play { hand, at: to } => format!("play {hand} {}", at(to)),
+                Command::Spell { at: to } => format!("spell {}", at(to)),
+                Command::Followup { at: to } => format!("choose {}", at(to)),
+                Command::Move { from, to } => format!("move {} {}", at(from), at(to)),
+                Command::Attack { from, to } => format!("attack {} {}", at(from), at(to)),
+                _ => return None,
+            });
+        }
+    }
+    Some(all.join("; "))
 }
 
 fn sort_at(engine: &Engine, start: &GameState, state: &GameState, tile: At) -> Option<Sort> {

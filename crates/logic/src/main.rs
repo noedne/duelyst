@@ -7,6 +7,7 @@
 //!     whether each thing that the line does is needed, or a win without it; --seconds is for each
 //! `logic compare <puzzle.json> <cards.json>`   random lines, to see whether the rules are the engine's
 //!     --seconds=40 --threads=10 --seed=1
+//!     --line="move 0,2 4,2"                   only along this line, written as for `check`, and at the end of the turn after it
 //! `logic random <cards.json>`                  the same, on random positions of all the cards that it accepts
 //!     --seconds=40 --threads=10 --seed=1
 //!     --with=20381                            with this card in each of them, after a change to its rule
@@ -22,7 +23,7 @@
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{GameState, Kind};
 use duelyst_logic::check::{End, Verdict, check, name_of, parts_of, read_line};
-use duelyst_logic::compare::{Tally, random_lines};
+use duelyst_logic::compare::{Tally, along, random_lines, states_of};
 use duelyst_logic::coverage::{Count, Coverage, Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, free_memory, race_with_shorter, threads_that_fit};
 use duelyst_logic::lines;
@@ -228,12 +229,32 @@ fn find(engine: &Engine, start: &GameState, options: &Options, ends_turn: bool) 
     }
 }
 
+fn compare_line(engine: &Engine, start: &GameState, line: &str) {
+    let line = read_line(line).unwrap_or_else(|why| fail(why));
+    if let (_, End::Stops(why)) = parts_of(engine, start, &line).unwrap_or_else(|why| fail(why)) {
+        fail(format!("the engine refuses the line: {why}"));
+    }
+    let line = orders_of(engine, start, &line).unwrap_or_else(|why| fail(why));
+    let states = states_of(engine, start.clone(), &line).unwrap_or_else(|| fail("a line that ends the game or depends on chance"));
+    match along(engine, &line, &states, true) {
+        Ok(None) => println!("RESULT 0 differences"),
+        Ok(Some(why)) => {
+            println!("{why}\n\nRESULT 1 differences");
+            process::exit(1);
+        }
+        Err(why) => fail(format!("can't be compared: {why}")),
+    }
+}
+
 fn compare(engine: &Engine, start: &GameState, options: &Options) {
     let time = Duration::from_secs(options.number("seconds").unwrap_or(40) as u64);
     let threads = options.number("threads").unwrap_or(10) as u64;
     let seed = options.number("seed").unwrap_or(1) as u64;
     if let Err(why) = Position::read(engine, start) {
         fail(format!("not a position that the model knows: {why}"));
+    }
+    if let Some(line) = options.text("line") {
+        return compare_line(engine, start, line);
     }
     let tallies: Vec<Tally> = thread::scope(|scope| {
         let each: Vec<_> =

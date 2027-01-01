@@ -103,7 +103,7 @@ jobs:
           {
             echo "The logic solver's rules differ from the engine, or it has no room for a line that is possible, or the comparison crashed, in [this run]($RUN_URL). Until this is fixed, don't trust its proofs that there is no win."
             echo
-            echo "Below each position is what is wrong. If that is a difference on a line, save the position as a file, and look at it with \`target/release/logic compare <file> $CARDS\`. Each command gives the same positions again, in the same order. A slower machine needs more seconds to get as far:"
+            echo "Below each position is what is wrong. If that is a difference on a line, save the position as a file, and look at it with \`target/release/logic compare <file> $CARDS\`, and with the \`--line\` below the position if there is one. Each command gives the same positions again, in the same order. A slower machine needs more seconds to get as far:"
             echo
             cat parts/*.md
           } > out/issue.md

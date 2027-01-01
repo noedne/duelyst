@@ -3,8 +3,8 @@
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, GameState, Kind};
-use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line};
-use duelyst_logic::compare::random_lines;
+use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line, write_line};
+use duelyst_logic::compare::{along, random_lines, states_of};
 use duelyst_logic::coverage::{Measure, abilities_of};
 use duelyst_logic::cpsat::{Preparation, Settings, Status, solve};
 use duelyst_logic::lines;
@@ -217,6 +217,21 @@ fn random_positions_are_the_same() {
             });
         }
     });
+}
+/// A difference at the end of a turn is printed with its line.
+#[test]
+fn a_line_is_read_as_it_was_written() {
+    if is_missing() {
+        return;
+    }
+    const GOLEM: u32 = 11;
+    let (engine, start) = set_up(&small((8, 4, 20), &[CONSUMING_REBIRTH, GOLEM], &[(GOLEM, 1, 2, 2), (GOLEM, 2, 4, 2)]), FIRST);
+    let text = "move 2,2 3,2; attack 3,2 4,2; play 0 3,2";
+    let line = orders_of(&engine, &start, &read_line(text).unwrap()).unwrap();
+    let states = states_of(&engine, start, &line).unwrap();
+    assert_eq!((line.len(), states.len()), (3, 4));
+    assert_eq!(write_line(&engine, &line, &states).unwrap(), text);
+    assert_eq!(along(&engine, &line, &states, true), Ok(None));
 }
 /// Whole lines, long ones and wins that the usual solver finds: the model has to have room for them, or it could say that there is no
 /// win where there is one. `logic lines` looks at more.
