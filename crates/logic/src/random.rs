@@ -2,9 +2,10 @@
 //! the cards that somebody thought of, and rules can be wrong for the rest.
 
 use crate::cards::{Does, Gambit, Pick, Traits, rule_of, traits_of};
-use crate::compare::{Tally, along, random_lines};
+use crate::check::write_line;
+use crate::compare::{Tally, along, random_lines, states_of};
 use crate::coverage::Measure;
-use crate::play::{Order, orders, orders_by, results};
+use crate::play::{Order, orders_by, results};
 use crate::position::{Position, TILES, Tile, xy};
 use duelyst_kernel::Engine;
 use duelyst_kernel::queries::{creep_damage, stats_of};
@@ -464,13 +465,15 @@ pub fn compare_one(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, se
 fn compare_edge(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, random: &mut Random) -> Option<Outcome> {
     const TRIES: usize = 60;
     const MUCH: i64 = 60;
+    /// So that healing does as much at any health.
+    const MOST: i64 = 200;
     /// One of so many with plain damage is compared too.
     const PLAIN: usize = 50;
     for _ in 0..TRIES {
         let mut puzzle = accepted.position_at_the_end(random, wanted);
         let health = |puzzle: &mut Value, player: usize, health: i64| {
             let general = &mut puzzle["position"]["players"][player];
-            (general["health"], general["maxHealth"]) = (json!(health), json!(health.max(general["maxHealth"].as_i64().unwrap_or(0))));
+            (general["health"], general["maxHealth"]) = (json!(health), json!(MOST));
         };
         for player in [0, 1] {
             health(&mut puzzle, player, MUCH);
@@ -483,35 +486,49 @@ fn compare_edge(engine: &Engine, accepted: &Accepted, wanted: Option<u32>, rando
         let last = states.last().expect("a start");
         let ended = results(engine, last, &Command::EndTurn);
         let [ended] = &ended[..] else { continue };
-        let left = |state: &GameState, player: Player| i64::from(engine_health(engine, state, player));
+        let left = |state: &GameState, player: Player| i64::from(stats_of(&engine.context, state.general(player)).hp);
         let (me, enemy) = (last.current, 1 - last.current);
         let lost = [me, enemy].map(|player| left(last, player) - left(ended, player));
-        let is_plain = lost[0] == 0 && lost[1] == plain_damage(last, enemy);
-        if is_plain && random.below(PLAIN) > 0 || lost[1] <= 0 && lost[0] <= 0 {
+        let plain = plain_damage(last, enemy);
+        if lost == [0, plain] && random.below(PLAIN) > 0 {
             continue;
         }
-        // What the line itself does to them stays the same.
-        let before = [me, enemy].map(|player| MUCH - left(last, player));
-        health(&mut puzzle, 1, (before[1] + lost[1] + random.below(2) as i64).max(1));
-        if random.below(2) == 0 {
-            health(&mut puzzle, 0, (before[0] + lost[0] + random.below(2) as i64).max(1));
+        // Creep can kill it before it is healed, so that is an edge too.
+        let edges: Vec<i64> = [lost[1], plain].into_iter().filter(|&edge| edge > 0).collect();
+        if edges.is_empty() && lost[0] <= 0 {
+            continue;
+        }
+        // What is left of each as the turn ends. What the line itself does to them stays the same.
+        let mut wanted = [None, None];
+        if !edges.is_empty() {
+            wanted[1] = Some(*random.one(&edges) + random.below(2) as i64);
+        }
+        if lost[0] > 0 && (edges.is_empty() || random.below(2) == 0) {
+            wanted[0] = Some(lost[0] + random.below(2) as i64);
+        }
+        for (player, wanted) in wanted.iter().enumerate() {
+            if let Some(wanted) = wanted {
+                health(&mut puzzle, player, (MUCH - left(last, [me, enemy][player]) + wanted).max(1));
+            }
         }
         let Ok(start) = puzzle_start(engine, &puzzle) else { continue };
-        let Some(states) = again(engine, start, &line) else { continue };
+        let Some(states) = states_of(engine, start, &line) else { continue };
+        // Something can depend on the health itself.
+        let last = states.last().expect("a start");
+        if [me, enemy].iter().zip(wanted).any(|(&player, wanted)| wanted.is_some_and(|wanted| left(last, player) != wanted)) {
+            continue;
+        }
         return Some(match along(engine, &line, &states, true) {
-            Ok(None) => {
-                let mut tally = Tally { positions: states.len(), ..Tally::default() };
-                tally.ends = 1;
-                Outcome::Same(tally)
+            Ok(None) => Outcome::Same(Tally { positions: states.len(), ends: 1, ..Tally::default() }),
+            // Random lines would hardly find that again.
+            Ok(Some(why)) => {
+                let line = write_line(engine, &line, &states).map_or(String::new(), |line| format!("for logic compare: --line=\"{line}\"\n"));
+                Outcome::Different(puzzle, line + &why)
             }
-            Ok(Some(why)) => Outcome::Different(puzzle, why),
             Err(why) => Outcome::Refused(why),
         });
     }
     None
-}
-fn engine_health(engine: &Engine, state: &GameState, player: Player) -> i32 {
-    stats_of(&engine.context, state.general(player)).hp
 }
 /// What our creep under a General does to it.
 fn plain_damage(state: &GameState, enemy: Player) -> i64 {
@@ -549,19 +566,6 @@ fn line_to_the_end(engine: &Engine, random: &mut Random, start: GameState) -> Op
         states.push(next);
     }
     Some((line, states))
-}
-/// The same line from another start, if it goes on to the end.
-fn again(engine: &Engine, start: GameState, line: &[Order]) -> Option<Vec<GameState>> {
-    let mut states = vec![start];
-    for order in line {
-        let state = states.last().expect("a start");
-        let [next] = <[_; 1]>::try_from(orders(engine, state, false).ok()?.remove(order)?).ok()?;
-        if next.status == Status::Over {
-            return None;
-        }
-        states.push(next);
-    }
-    Some(states)
 }
 
 fn compare_puzzle(engine: &Engine, puzzle: Value, seed: u64, measure: Measure) -> Outcome {

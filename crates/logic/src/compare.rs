@@ -219,8 +219,23 @@ fn after_line(position: &Position, line: &[Order], passed: &[Outcome]) -> Result
     Ok((all, is_sure))
 }
 
+/// What comes of each order of a line, after the start. `None` if one isn't possible, can go in several ways, or ends the game.
+pub fn states_of(engine: &Engine, start: GameState, line: &[Order]) -> Option<Vec<GameState>> {
+    let mut states = vec![start];
+    for order in line {
+        let state = states.last().expect("a start");
+        let [next] = <[_; 1]>::try_from(orders(engine, state, false).ok()?.remove(order)?).ok()?;
+        if next.status == duelyst_kernel::types::Status::Over {
+            return None;
+        }
+        states.push(next);
+    }
+    Some(states)
+}
+
 /// Compares at each place of one line, and at its end once more in one model if `at_once`, which takes longest. `states` has the start and what came of each order.
-/// `Ok(None)` if nothing is different, and an error if something there can't be compared.
+/// `Ok(None)` if nothing is different, and an error if something there can't be compared. That the model has no answer for a position that it
+/// takes is a difference too.
 pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: bool) -> Result<Option<String>, String> {
     let mut tally = Tally::default();
     let first = Position::read(engine, &states[0])?;
@@ -231,7 +246,11 @@ pub fn along(engine: &Engine, line: &[Order], states: &[GameState], at_once: boo
         }
         let position = Position::read(engine, state)?;
         let mut theirs = orders(engine, state, position.knows_end)?;
-        let (ours, _) = after_line(&position, &[], &[])?;
+        let ours = match after_line(&position, &[], &[]) {
+            Ok((ours, _)) => ours,
+            Err(why) if why == NO_TIME => return Err(why),
+            Err(why) => return Ok(Some(format!("after {:?}\n  {why}", &line[..place]))),
+        };
         if let Some(why) = difference(engine, &ours, &theirs, true, &mut tally) {
             return Ok(Some(format!("after {:?}\n  {why}", &line[..place])));
         }
