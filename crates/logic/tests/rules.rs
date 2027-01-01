@@ -4385,6 +4385,17 @@ fn creep_that_does_more_the_more_there_is() {
     // The second charger dies of the curse of the first, not of the Juggernaut.
     let cursed = [(JUGGERNAUT, 1, 3, 2), (KOMODO_CHARGER, 2, 4, 2), (KOMODO_CHARGER, 2, 5, 2), (GOLEM, 2, 5, 3)];
     same_as_the_engine(&changed((8, 4, 20), &[CURSE_OF_AGONY], &cursed), FIRST);
+    // The golem survives the Juggernaut's blow, and then dies of the charger's curse.
+    const DIRETIDE_FRENZY: u32 = 20113;
+    let mut swept = changed((8, 4, 20), &[DIRETIDE_FRENZY, CURSE_OF_AGONY], &[(JUGGERNAUT, 1, 3, 2), (KOMODO_CHARGER, 2, 4, 2), (GOLEM, 2, 4, 3)]);
+    swept.position.board[2].health = Some(5);
+    same_as_the_engine(&swept, FIRST);
+    // Shadowdancer comes back as the turn ends, and still hears of the deaths by creep.
+    let knows_end = |hand: &[u32]| {
+        let (engine, start) = set_up(&small((8, 4, 1), hand, &[(SHADOWDANCER, 1, 2, 2), (KOMODO_CHARGER, 2, 5, 2), (CREEP, 1, 5, 2)]), FIRST);
+        Position::read(&engine, &start).unwrap().knows_end
+    };
+    assert!(knows_end(&[]) && !knows_end(&[CONSUMING_REBIRTH]));
     // One of those that it hurts watches for deaths. If it dies along with others, it depends on the tiles which it hears of.
     let mut siren = changed((8, 4, 20), &[DARK_SIREN], &[(SHADOWDANCER, 1, 2, 1), (CRAWLER, 1, 2, 3), (KOMODO_CHARGER, 2, 3, 3)]);
     siren.position.board.iter_mut().for_each(|unit| unit.health = Some(1));
@@ -4394,6 +4405,11 @@ fn creep_that_does_more_the_more_there_is() {
     if is_missing() {
         return;
     }
+    // The enemy General dies along with Shadowdancer, so it doesn't matter what that hears of.
+    let mut last = changed((0, 0, 1), &[DARK_SIREN], &[(SHADOWDANCER, 1, 1, 0), (11, 2, 2, 1)]);
+    last.position.players[0].at = serde_json::from_value(json!({"x": 8, "y": 4})).unwrap();
+    last.position.board[0].health = Some(1);
+    assert_eq!(answer(&last, FIRST, 0, Luck::None), (Status::Solved, true));
     let result = |health, board: &[(u32, u8, i32, i32)]| answer(&changed((8, 4, health), &[SHADOW_NOVA], board), FIRST, 0, Luck::None);
     // Each of the four does 4 damage, and Shadowdancer 1 more for the charger that dies with it.
     let near = [(KOMODO_CHARGER, 2, 8, 3), (SHADOWDANCER, 1, 0, 0)];

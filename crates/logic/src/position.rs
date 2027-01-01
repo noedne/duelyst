@@ -1004,8 +1004,10 @@ impl Position {
                 let is_hurt = (!unit.mine || changes) && (b.hurt || b.dies || b.others_hurt || b.general_hurt);
                 unit.traits.sirens > 0 || unit.traits.moons || b.foes_hurt || is_hurt
             });
-        // Ours that hurt their General for each death are still there then, as long as nobody dies of anything but creep.
-        let is_simple = |unit: &Unit| unit.mine && !changes && position.curse == Curse::default();
+        // Ours that hurt their General for each death are still there then, as long as nobody dies of anything but creep
+        // and none of them is brought back by then.
+        let consumes = position.has(|does| *does == Does::Consume);
+        let is_simple = |unit: &Unit| unit.mine && !changes && !consumes && position.curse == Curse::default();
         position.knows_end = !comes_back
             && !grieves
             && !stung

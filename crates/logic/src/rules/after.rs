@@ -897,6 +897,7 @@ impl Game<'_> {
         let two = position.kinds.iter().any(|copies| copies.rule.kills_twice());
         let matters = two || all.iter().flat_map(|unit| &unit.abilities).any(|ability| ability.when == When::Dies);
         let [held, ends] = [c.held, c.ends].map(|is| if matters { is } else { FALSE });
+        let at_once: Vec<Lit> = all.iter().map(|unit| unit.died).collect();
         let fell = [position.general, position.enemy].map(|general| (general, all[general].died));
         let end = phases::play(m, Start { units: all, order, before: Some(before), kills, held, two, ends, rounds: 1 + curses });
 
@@ -968,11 +969,12 @@ impl Game<'_> {
             comes.push(std::array::from_fn(|p| {
                 let leavers = (0..units).filter(|&u| position.units[u].traits.leaves == Some(creep.id) && s.on[u][p] != FALSE);
                 let mut left: Vec<Lit> = leavers.map(|u| m.and([died[u], s.on[u][p], !silenced[u]])).collect();
-                // Only one of ours attacks, and theirs can't do this: see Position::read().
+                // Only one of ours attacks, and theirs can't do this: see Position::read(). Whoever survives the blow and then dies of
+                // another death wasn't killed by it.
                 for u in (0..units).filter(|&u| position.units[u].traits.fells == Some(creep.id) && step.attacks[u] != FALSE) {
                     for v in (0..units).filter(|&v| !position.units[v].general && seen.foe[v] != FALSE && s.on[v][p] != FALSE) {
                         let struck = c.struck.get(v).copied().unwrap_or(FALSE);
-                        left.push(m.and([step.attacks[u], !silenced[u], struck, died[v], s.on[v][p]]));
+                        left.push(m.and([step.attacks[u], !silenced[u], struck, at_once[v], s.on[v][p]]));
                     }
                 }
                 m.or(left.into_iter().chain(spread[p].iter().copied()))
@@ -1150,11 +1152,12 @@ impl Game<'_> {
             each.push(m.and([watches, another, !deaths.silenced[u], live[position.enemy], live[position.general]]));
         }
         // Of several that die of a new minion's own damage each hears of those before it, and which those are depends on the tiles.
+        // All it does is to hurt the enemy General, so it doesn't matter if that is dead anyway.
         let mut risks = vec![s.risk];
         for (_, &play) in position.kinds.iter().zip(&step.plays).filter(|(copies, _)| copies.rule.hurts_nearby()) {
             for u in (0..live.len()).filter(|&u| position.units[u].traits.mourns > 0) {
                 let others = m.or((0..live.len()).filter(|&v| v != u).flat_map(|v| [deaths.died[v], c.stillborn[v]]));
-                risks.push(m.and([play, deaths.died[u], others, !s.silenced[u]]));
+                risks.push(m.and([play, deaths.died[u], others, !s.silenced[u], live[position.enemy]]));
             }
         }
         // If it is only silenced by this very step, it can have done it before.
