@@ -30,6 +30,8 @@ pub struct Tally {
     pub kinds: BTreeMap<String, usize>,
     /// Orders with more than one result.
     pub random: usize,
+    /// Whether this was about what happens to the Generals as the turn ends.
+    pub ends: usize,
     /// Orders after which the model doesn't know how it goes on.
     pub unknown: usize,
     /// Only if that is asked for.

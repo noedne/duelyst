@@ -438,12 +438,13 @@ fn compare_random(cards: &str, options: &Options) {
     let mut coverage = Coverage::default();
     let time = Duration::from_secs(options.number("seconds").unwrap_or(40) as u64);
     let outcomes = random_positions(&engine, &accepted, wanted, measure, options, time);
-    let (mut same, mut places, mut orders, mut different) = (0, 0, 0, 0);
+    let (mut same, mut places, mut orders, mut different, mut ends) = (0, 0, 0, 0, 0);
     let mut refused: BTreeMap<String, usize> = BTreeMap::new();
     for outcome in outcomes {
         match outcome {
             Outcome::Same(tally) => {
                 same += 1;
+                ends += tally.ends;
                 places += tally.positions;
                 orders += tally.orders;
                 coverage.add(tally.coverage);
@@ -462,6 +463,7 @@ fn compare_random(cards: &str, options: &Options) {
         coverage.print();
     }
     println!("{same} random positions are the same, at {places} places on their lines, {orders} orders compared");
+    println!("{ends} of them are about what happens as the turn ends");
     println!("RESULT {different} differences");
     if different > 0 {
         process::exit(1);
