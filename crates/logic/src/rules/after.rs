@@ -131,6 +131,7 @@ impl Game<'_> {
         let durability = self.durability(s, step, &deaths, &c);
         let theirs = self.wear(s, &deaths, c.strips);
         let (lost, risk) = self.lost(s, step, &on, &live, &deaths, &c);
+        self.collect(s, &mut c);
         let (hand, drawn) = self.hand(s, step, &c);
         let (cost, fresh) = self.cost(s, seen, step);
         let (tiles, mana) = self.mana(s, step, cost, &on, &mine, &dispelled, &c);
@@ -632,11 +633,15 @@ impl Game<'_> {
         };
         for (u, unit) in position.units.iter().enumerate().filter(|(_, unit)| !unit.mine && unit.traits.stings > 0) {
             let is_summoned = |v: &usize| !matches!(position.units[*v].arrives, Arrives::LeftBy { .. } | Arrives::Becomes);
+            // A minion that takes it has it on our side before it hears of that minion.
+            let taken = m.or(c.sides[u].iter().copied());
             let heard: Vec<Lit> = (0..units)
                 .filter(is_summoned)
                 .map(|v| {
                     let acts = if let Arrives::Played { kind, .. } = position.units[v].arrives { acts[kind][u] } else { live[u] };
-                    m.and([seen.foe[u], acts, !silenced[u], c.arrives[v], !is_won])
+                    // Also of one that dies as it arrives.
+                    let comes = m.or([c.arrives[v], c.stillborn[v]]);
+                    m.and([seen.foe[u], !taken, acts, !silenced[u], comes, !is_won])
                 })
                 .collect();
             let times = m.named(sum(heard));
@@ -1410,6 +1415,27 @@ impl Game<'_> {
             if worn == FALSE { left.clone() } else { m.named(left.clone() - worn) }
         });
         durability.collect()
+    }
+
+    /// A card for each spell that hurts someone, for each of ours that gives one. Nobody has died of it yet by then.
+    fn collect(&mut self, s: &State, c: &mut Changes) {
+        let position = self.position;
+        let m = &mut self.model;
+        let hits: Vec<Lit> = c
+            .spell_hits
+            .iter()
+            .map(|&(v, hit)| {
+                // A wall that it silences is gone before it can be hurt.
+                let gone = if position.units[v].traits.wall { m.or(c.silenced[v].iter().copied()) } else { FALSE };
+                m.and([hit, !gone])
+            })
+            .collect();
+        let hurts = m.or(hits);
+        for (u, unit) in position.units.iter().enumerate() {
+            let Some(id) = unit.traits.collects.filter(|_| hurts != FALSE && s.mine[u] != FALSE) else { continue };
+            let kind = position.kind_of(id).expect("a kind for each card given");
+            c.given[kind] += m.and([hurts, s.live[u], s.mine[u], !s.silenced[u]]);
+        }
     }
 
     /// The cards in hand, and which of the deck have been drawn.

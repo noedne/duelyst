@@ -405,8 +405,9 @@ impl Mixtures<'_> {
         if self.mine(|t| t.by_wounds > 0) && self.theirs(|t| t.burns > 0) {
             return refuse("attack for each hit to our General, with several at once");
         }
-        let watches = |t: &Traits| t.avenges() || t.by_hits > 0 || t.stings > 0 || t.jealous;
-        if self.all(watches) && (self.exchange || self.copies) {
+        let watches = |t: &Traits| t.avenges() || t.by_hits > 0 || t.jealous;
+        let stings = self.all(|t| t.stings > 0) && (self.both_ways || self.copies);
+        if self.all(watches) && (self.exchange || self.copies) || stings {
             return refuse("a unit that watches for damage or the other player's minions, with copies or units that change sides");
         }
         if self.all(|t| t.avenges() || t.by_hits > 0 || t.stings > 0) && self.can_be_immune() {
@@ -570,7 +571,10 @@ impl Mixtures<'_> {
         {
             return refuse("a copy of a unit with an ability that hasn't been tried on our side");
         }
-        if self.exchange && self.has(|does| matches!(does, Does::Martyr | Does::Fly | Does::Unafraid)) || self.changes(|t| t.unafraid || t.flying) {
+        if self.exchange && self.has(|does| matches!(does, Does::Martyr | Does::Fly | Does::Unafraid))
+            || self.changes(|t| t.unafraid)
+            || self.both_ways && self.all(|t| t.flying)
+        {
             return refuse("an ability that hasn't been tried with units that change sides");
         }
         let infiltrates = |t: &Traits| t.infiltrates > 0 || t.infiltrates_twice || t.returns.is_some();
@@ -813,8 +817,11 @@ impl Mixtures<'_> {
             return refuse("attack for each hit, with minions that are hurt as they arrive");
         }
         if self.theirs(|t| t.stings > 0) {
-            let heals = |t: &Traits| t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.leeches > 0 || t.drains || t.leaves_unit.is_some();
-            let heals = self.all(heals) || self.worn.iter().any(|worn| worn.gives.heals > 0);
+            let heals = |t: &Traits| t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.drains || t.leaves_unit.is_some();
+            // That comes only with spells.
+            let brought = |unit: &Unit| !matches!(unit.arrives, Arrives::Already | Arrives::Played { .. });
+            let leeches = self.all(|t| t.leeches > 0) && self.any_unit(brought);
+            let heals = leeches || self.all(heals) || self.worn.iter().any(|worn| worn.gives.heals > 0);
             if heals || self.curses > 0 || self.leaves_to_chance() {
                 return refuse("damage for each new minion, with something else that hasn't been tried");
             }
@@ -853,7 +860,7 @@ impl Mixtures<'_> {
             return refuse("a unit that makes the next minion ready, with minions that don't come from the hand");
         }
         let cheapening = self.cheapening();
-        if self.all(|t| t.cheapens) && (self.exchange || self.copies_theirs) {
+        if self.changes(|t| t.cheapens) || self.copies_theirs && self.all(|t| t.cheapens) {
             return refuse("cheaper minions, with something that hasn't been tried");
         }
         let hushes = |copies: &Copies| {
@@ -917,7 +924,7 @@ impl Mixtures<'_> {
             if self.can_flash() && !self.mana_tiles.is_empty() && self.any_unit(is_unsure) {
                 return refuse("a minion that dies as it arrives, with mana tiles that it may take first");
             }
-            let watches = |t: &Traits| t.mourns > 0 || t.burns > 0 || t.stings > 0 || t.by_summons != Buff::default();
+            let watches = |t: &Traits| t.mourns > 0 || t.burns > 0 || t.by_summons != Buff::default();
             let mut frail = self.units.iter().filter(is_frail).peekable();
             if frail.peek().is_some() && (self.all(watches) || self.can_grow_by_deaths()) || frail.any(does_more) {
                 return refuse("a minion that dies as it arrives, with something that hasn't been tried");
@@ -967,7 +974,7 @@ impl Mixtures<'_> {
             if self.has(looks) || self.kinds.iter().any(|copies| copies.rule.stages.iter().any(by_attack)) {
                 return refuse("a unit that grows with each spell, with a spell that looks at that");
             }
-            if self.both_ways || self.copies || self.exchange && self.all(|t| t.leeches > 0) {
+            if self.both_ways || self.copies || self.changes(|t| t.leeches > 0) {
                 return refuse("a unit that watches for spells, with copies or units that change sides");
             }
         }
@@ -1001,8 +1008,15 @@ impl Mixtures<'_> {
         if self.retrieves() && self.bloodbound.is_some() {
             return refuse("a spell that comes back, with a Bloodbound Spell");
         }
-        if self.mine(|t| t.collects) || (self.exchange || self.copies) && self.all(|t| t.collects) {
-            return refuse("a card for each spell that does damage");
+        let collectors = self.units.iter().filter(|unit| (unit.mine || self.exchange) && unit.traits.collects.is_some()).count();
+        let untried = |does: &Does| matches!(does, Does::Rotate(_) | Does::Martyr | Does::StealHand);
+        let is_spell_with = |wanted: fn(&Does) -> bool| self.kinds.iter().any(|copies| copies.rule.is_spell() && copies.rule.does().any(wanted));
+        if self.copies && self.all(|t| t.collects.is_some()) || collectors > 0 && is_spell_with(untried) || collectors > self.collectors {
+            return refuse("a card for each spell that does damage, with something that hasn't been tried");
+        }
+        let near_tiles = |stage: &Stage| stage.group.is_some_and(|group| group.near_tiles);
+        if self.kinds.iter().any(|copies| copies.rule.stages.iter().any(near_tiles)) && (self.leaves_to_chance() || self.their_creep) {
+            return refuse("damage next to mana tiles, with units that come by chance or Shadow Creep of the enemy");
         }
         if self.returns_to_hand() && (self.copies || self.has(|does| *does == Does::StealHand) || self.all(|t| t.returns.is_some())) {
             return refuse("a unit that goes back to the hand, with something that hasn't been tried");

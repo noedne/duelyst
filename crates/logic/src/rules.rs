@@ -219,6 +219,8 @@ struct Changes {
     hatches: Vec<Lit>,
     /// Which egg is silenced.
     hushes_eggs: Vec<Lit>,
+    /// Whom a spell hurts by itself.
+    spell_hits: Vec<(usize, Lit)>,
     /// Who dies and comes back on our side.
     taken: Vec<Vec<Lit>>,
     /// Who is gone without having died.
@@ -466,6 +468,7 @@ impl<'a> Game<'a> {
             lays: vec![FALSE; units],
             hatches: vec![FALSE; units],
             hushes_eggs: vec![FALSE; units],
+            spell_hits: Vec::new(),
             taken: vec![Vec::new(); units],
             leaves: vec![Vec::new(); units],
             unknown: Vec::new(),
