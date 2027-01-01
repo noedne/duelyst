@@ -524,7 +524,10 @@ pub enum Does {
     /// This card takes its place, on the same side and as tired. That isn't a death.
     Transform(u32),
     /// An egg takes its place, or what is in it if it is one.
-    Egg,
+    /// Puts a minion in an egg, or hatches what is in one. Then it gives this much mana.
+    Egg {
+        mana: i64,
+    },
     /// It goes back to its owner's hand. That isn't a death.
     ReturnToHand,
     /// It dies, and another of the same card comes there on our side, with this attack and health for good.
@@ -620,7 +623,9 @@ impl Does {
             | Does::Silence
             | Does::Dispel(_) => none,
             Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
-            Does::Transform(_) | Does::Egg | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => none,
+            Does::Transform(_) | Does::Egg { .. } | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => {
+                none
+            }
             Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Spread(_) | Does::Scatter(..) => none,
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::Discount(_) | Does::StealHand | Does::Thrift { .. } => none,
         }
@@ -672,6 +677,8 @@ pub struct Group {
     pub away: bool,
     /// Only those next to a mana tile, also to one whose mana is gone.
     pub near_tiles: bool,
+    /// Only those on the nine tiles around the one that was chosen.
+    pub block: bool,
     /// Only so many of them, by chance which. There have to be that many.
     pub some: Option<i64>,
 }
@@ -746,7 +753,9 @@ pub struct Rule {
 impl Rule {
     /// Whether those that it kills can die tile by tile, not all together.
     pub fn goes_by_tile(&self) -> bool {
-        self.stages.iter().any(|stage| stage.group.is_some_and(|group| group.row) || stage.does.iter().any(|does| does.nature().by_tile))
+        self.stages
+            .iter()
+            .any(|stage| stage.group.is_some_and(|group| group.row || group.block) || stage.does.iter().any(|does| does.nature().by_tile))
     }
     /// Whether nothing that it does goes beyond this list: see `Position::is_plain()`.
     pub fn is_plain(&self) -> bool {
@@ -760,7 +769,7 @@ impl Rule {
                 Pick::Unit { near, into_front, .. } => near.is_none() && !into_front,
                 _ => false,
             };
-            of && stage.group.is_none_or(|group| group.half.is_none() && !group.column && !group.row && !group.away)
+            of && stage.group.is_none_or(|group| group.half.is_none() && !group.column && !group.row && !group.away && !group.block)
         };
         !self.is_unit && self.is_plain() && self.stages.iter().all(is_free)
     }
@@ -783,7 +792,7 @@ impl Rule {
                     | Does::ToBehindGeneral
             )
         };
-        let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some() || group.away || group.row);
+        let half = |stage: &Stage| stage.group.is_some_and(|group| group.half.is_some() || group.away || group.row || group.block);
         self.raids || gambit || self.does().any(around) || self.stages.iter().any(half)
     }
     /// What it summons, and how many times at most.
@@ -1732,9 +1741,9 @@ fn unit_pick(filter: &UnitFilter, target: &UnitTarget) -> Known<Pick> {
     }
     let UnitTarget { into_front_of_general, near, pair, weakest, not_spent_eggs, away_from_generals, on, .. } = target;
     let UnitTarget { if_tile_free, attacked_last_turn, behind_general, spent, again, pair_of_side, not_spent_d2_eggs, side_of_source, .. } = target;
-    let _ = not_spent_eggs; // only with Does::Egg, which knows which those are: see stage()
+    let _ = (not_spent_eggs, not_spent_d2_eggs); // only with Does::Egg, which knows which those are: see stage()
     let has_more = *away_from_generals || on.is_some() || if_tile_free.is_some() || *attacked_last_turn;
-    if has_more || *behind_general || *spent || *again || *not_spent_d2_eggs {
+    if has_more || *behind_general || *spent || *again {
         return Err(format!("a target of {target:?}"));
     }
     let near = match near {
@@ -1777,13 +1786,14 @@ fn tile_pick(target: &TileTarget) -> Known<Pick> {
     Ok(Pick::Tile { within: *within })
 }
 
+/// On either side, or only on one.
 fn is_any_minion(when: &When) -> bool {
-    matches!(when, When { side: None, minion: true, general: false, race: None, not_race: None, carrying: None, zeal: false })
+    matches!(when, When { side: _, minion: true, general: false, race: None, not_race: None, carrying: None, zeal: false })
 }
 
 fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<Stage> {
-    let is_for_eggs = matches!(targets, Targets::Unit(_, target) if target.not_spent_eggs);
-    if is_for_eggs && !matches!(effects, [Effect { does: Effects::Egg {}, .. }]) {
+    let is_for_eggs = matches!(targets, Targets::Unit(_, target) if target.not_spent_eggs || target.not_spent_d2_eggs);
+    if is_for_eggs && !matches!(effects, [Effect { does: Effects::Egg {} | Effects::EggOrHatch { .. }, .. }]) {
         return Err("a choice without spent eggs for something else".into());
     }
     // As many as there have to be. The tile itself makes no difference.
@@ -1815,6 +1825,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
         row: false,
         away: false,
         near_tiles: false,
+        block: false,
         some: None,
     };
     match area {
@@ -1835,6 +1846,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 row: false,
                 away: false,
                 near_tiles: false,
+                block: false,
                 some: None,
             });
         }
@@ -1850,20 +1862,23 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 row: false,
                 away: false,
                 near_tiles: false,
+                block: false,
                 some: Some(2),
             });
         }
-        Some(Area::Named(NamedArea::NextToTiles(MANA_TILE))) if pick == Pick::Anywhere => {
+        Some(Area::Named(area @ (NamedArea::NextToTiles(MANA_TILE) | NamedArea::Middle)))
+            if pick == if matches!(area, NamedArea::Middle) { Pick::Middle } else { Pick::Anywhere } =>
+        {
             only_minions = effects.iter().all(|effect| effect.when.as_ref().is_some_and(is_any_minion));
-            let all = Group { minions: true, generals: !only_minions, near_tiles: true, ..of_one(Side::Any) };
-            group = Some(all);
+            let block = pick == Pick::Middle;
+            group = Some(Group { minions: true, generals: !only_minions, near_tiles: !block, block, ..of_one(Side::Any) });
         }
         Some(Area::Named(NamedArea::BothGenerals)) => group = Some(of_one(Side::Any)),
         Some(Area::Units(area)) => {
             let UnitsArea { units, square, column, block, half, away_from_generals, by_tile, around_general, alone } = area;
             // Who dies first makes no difference if they all die at once.
             let by_tile = *by_tile && !matches!(effects, [Effect { when: None, does: Effects::Kill {} }]);
-            let is_part = *square || *column || *block || by_tile || *around_general || *alone;
+            let is_part = *square || *column || *block && pick != Pick::Middle || by_tile || *around_general || *alone;
             match unit_pick(units, &UnitTarget::default())? {
                 Pick::Unit { side, generals, race: None, only: None, most_atk, ranged: false, near: None, weakest: false, damaged: None, .. }
                     if !is_part =>
@@ -1879,6 +1894,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                         row: false,
                         away: *away_from_generals,
                         near_tiles: false,
+                        block: false,
                         some: None,
                     })
                 }
@@ -1912,7 +1928,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 return Err(format!("{:?} for a tribe", effect.does));
             }
         }
-        if let Some(when) = effect.when.as_ref().filter(|when| tribe.is_none() && !is_sure(when) && !only_minions) {
+        if only_minions {
+            side = effect.when.as_ref().and_then(|when| when.side).unwrap_or(Side::Any);
+        } else if let Some(when) = effect.when.as_ref().filter(|when| tribe.is_none() && !is_sure(when)) {
             let When { side: wanted, minion, general, race, not_race, carrying, zeal } = when;
             let has_more = *minion || *general || race.is_some() || not_race.is_some() || carrying.is_some() || *zeal;
             side = wanted
@@ -1996,8 +2014,10 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             {
                 Does::Transform(*card)
             }
-            Effects::Egg {} if matches!(pick, Pick::Unit { generals: false, .. }) && effects.len() == 1 && group.is_none() && is_for_eggs => {
-                Does::Egg
+            Effects::Egg {} | Effects::EggOrHatch { .. }
+                if matches!(pick, Pick::Unit { generals: false, .. }) && effects.len() == 1 && group.is_none() && is_for_eggs =>
+            {
+                Does::Egg { mana: if let Effects::EggOrHatch { mana } = effect.does { mana.into() } else { 0 } }
             }
             Effects::ReturnToHand { with } if is_unit && with.is_empty() && group.is_none() && effects.len() == 1 => Does::ReturnToHand,
             Effects::ComeBackAsMine { with } if matches!(pick, Pick::Unit { side: Side::Enemy, generals: false, .. }) && effects.len() == 1 => {
@@ -2058,7 +2078,8 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
             Does::DamageAround(_) => of_their_general,
             _ => false,
         };
-        if pick != Pick::Anywhere || !does.iter().all(is_simple) {
+        let is_block = group.is_some_and(|group| group.block);
+        if !(pick == Pick::Anywhere || pick == Pick::Middle && is_block) || !does.iter().all(is_simple) {
             return Err(format!("{does:?} for a whole group"));
         }
     }

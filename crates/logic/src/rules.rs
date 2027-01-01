@@ -219,6 +219,8 @@ struct Changes {
     hatches: Vec<Lit>,
     /// Which egg is silenced.
     hushes_eggs: Vec<Lit>,
+    /// Who comes on our side as an egg, because it was in one before.
+    comes_in_egg: Vec<Lit>,
     /// Whom a spell hurts by itself.
     spell_hits: Vec<(usize, Lit)>,
     /// Who dies and comes back on our side.
@@ -468,6 +470,7 @@ impl<'a> Game<'a> {
             lays: vec![FALSE; units],
             hatches: vec![FALSE; units],
             hushes_eggs: vec![FALSE; units],
+            comes_in_egg: vec![FALSE; units],
             spell_hits: Vec::new(),
             taken: vec![Vec::new(); units],
             leaves: vec![Vec::new(); units],
@@ -819,7 +822,7 @@ impl<'a> Game<'a> {
                 // None of our units provokes: see Position::check_mixtures().
                 let held = m.or(around(q).map(|r| provokers[r]));
                 let held = m.and([held, seen.own[u]]);
-                let held = m.or([held, s.stunned[u]]);
+                let held = m.or([held, s.stunned[u], s.eggs[u]]);
                 each.push(m.and([leads, s.on[general][p], s.on[u][q], !held]));
             }
             let follows = m.or(each);

@@ -246,12 +246,12 @@ impl Game<'_> {
                 let (moves, attacks) = left_to_do(&unit.traits, is(s.moved[u]), is(s.again[u]), is_deep);
                 SeenUnit {
                     at,
-                    id: if is(s.eggs[u]) { EGG } else { unit.id },
+                    id: if is(s.eggs[u]) { self.position.egg } else { unit.id },
                     mine,
                     atk: if unit.traits.still { 0 } else { s.atk[u].value(values) },
                     hp: s.hp[u].value(values),
                     max_hp: s.max_hp[u].value(values),
-                    can_move: ready && !unit.traits.stays() && moves,
+                    can_move: ready && !unit.traits.stays() && moves && !is(s.eggs[u]),
                     can_attack: ready && attacks,
                     fresh: if mine && !is(s.silenced[u]) { s.fresh[u].value(values) } else { 0 },
                     scholar: s.scholar[u].value(values),
@@ -325,8 +325,9 @@ impl Position {
             let is_deep = is_on_half_of(!unit.mine, unit.at?);
             let (moves, attacks) = left_to_do(&unit.traits, unit.moved, unit.again, is_deep);
             if unit.egg {
-                let (at, id, mine, atk, hp, max_hp) = (unit.at?, EGG, unit.mine, unit.atk, unit.hp, unit.max_hp);
-                let (can_move, can_attack, fresh, scholar, given) = (false, false, 0, 0, [false; 17]);
+                let (at, id, mine, atk, hp, max_hp) = (unit.at?, self.egg, unit.mine, unit.atk, unit.hp, unit.max_hp);
+                let can_attack = unit.mine && !unit.attacked; // only if something made it ready
+                let (can_move, fresh, scholar, given) = (false, 0, 0, [false; 17]);
                 return Some(SeenUnit { at, id, mine, atk, hp, max_hp, can_move, can_attack, fresh, scholar, given });
             }
             Some(SeenUnit {

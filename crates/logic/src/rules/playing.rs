@@ -167,7 +167,7 @@ impl Game<'_> {
                 }
             }
             for (does, &only) in stage.does.iter().zip(&stage.only) {
-                let group = stage.group.map(|group| self.members(group, only, play, s, seen));
+                let group = stage.group.map(|group| self.members(group, only, play, s, seen, &step.centre));
                 let there = matches!(stage.pick, Pick::Spot { .. }).then(|| self.on_side(&picked, only, seen));
                 self.effect(does, play, group.or(there).as_ref().unwrap_or(&picked), picks.last().unwrap_or(&nobody), &rule, s, seen, step, live, c);
             }
@@ -309,9 +309,11 @@ impl Game<'_> {
     }
 
     /// The units that something happens to without a choice.
-    fn members(&mut self, group: Group, only: Side, play: Lit, s: &State, seen: &Seen) -> Vec<Lit> {
+    fn members(&mut self, group: Group, only: Side, play: Lit, s: &State, seen: &Seen, centre: &[Lit; TILES]) -> Vec<Lit> {
         let units = self.position.units.iter().enumerate();
         let m = &mut self.model;
+        let in_block: Option<[Lit; TILES]> =
+            group.block.then(|| std::array::from_fn(|p| m.or((0..TILES).filter(|&q| q == p || is_adjacent(p, q)).map(|q| centre[q]))));
         let members = units
             .map(|(u, unit)| {
                 if if unit.general { !group.generals } else { !group.minions } {
@@ -366,6 +368,13 @@ impl Game<'_> {
                         .collect();
                     let near = m.or(each);
                     m.and([there, near])
+                } else {
+                    there
+                };
+                let there = if let Some(tiles) = &in_block {
+                    let each: Vec<Lit> = (0..TILES).filter(|&p| s.on[u][p] != FALSE).map(|p| m.and([tiles[p], s.on[u][p]])).collect();
+                    let is = m.or(each);
+                    m.and([there, is])
                 } else {
                     there
                 };
@@ -696,6 +705,7 @@ impl Game<'_> {
             }
             &Pick::Unit { side, generals, race, only, near, weakest, most_atk, ranged, side_of_source, other, damaged, into_front } => {
                 let mut joined = seen.joined.clone();
+                let is_for_eggs = stage.does.iter().any(|does| matches!(does, Does::Egg { .. }));
                 // Without luck the unit that comes by chance is never chosen, but it may be one that could be. So if nobody else
                 // can be chosen, or it may be the weakest, the card isn't played.
                 let can: Vec<Lit> = (0..self.count())
@@ -705,7 +715,7 @@ impl Game<'_> {
                             return FALSE;
                         }
                         // An egg with nothing in it.
-                        if stage.does.contains(&Does::Egg) && unit.id == EGG && !unit.full {
+                        if is_for_eggs && is_egg(unit.id) && !unit.full {
                             return FALSE;
                         }
                         if unit.general && !generals || race.is_some_and(|race| unit.race != Some(race)) || ranged && !unit.traits.ranged {
@@ -742,7 +752,7 @@ impl Game<'_> {
                             }
                             _ => TRUE,
                         };
-                        let is_spent = if stage.does.contains(&Does::Egg) { s.duds[u] } else { FALSE };
+                        let is_spent = if is_for_eggs { s.duds[u] } else { FALSE };
                         self.model.and(again.into_iter().chain([play, there, near, shoots, is_weak, is_hurt, !is_spent]))
                     })
                     .collect();
@@ -974,7 +984,7 @@ impl Game<'_> {
                     c.killed[u].push(is);
                 }
             }
-            Does::Egg => targets.iter().for_each(|&(u, is)| c.eggs[u].push(is)),
+            Does::Egg { .. } => targets.iter().for_each(|&(u, is)| c.eggs[u].push(is)),
             Does::Take(_) => {
                 for (u, is) in targets {
                     c.taken[u].push(is);
