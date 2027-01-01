@@ -345,6 +345,10 @@ impl Mixtures<'_> {
         if self.curses > 0 && self.has(|does| matches!(does, Does::Rotate(_))) {
             return refuse("a curse, with units that turn before they are hurt");
         }
+        let on_block = |stage: &Stage| stage.group.is_some_and(|group| group.block);
+        if self.curses > 0 && self.kinds.iter().any(|copies| copies.rule.stages.iter().any(on_block)) {
+            return refuse("a curse, with a card that kills tile by tile");
+        }
         // The model looks for the neighbours before the minion is there.
         let can_be_ours = self.can_curse_ours();
         // It would draw a card for each neighbour that its curse hurts.
@@ -533,7 +537,7 @@ impl Mixtures<'_> {
         if self.copies && self.all(|t| t.sirens > 0 || t.laments > 0)
             || (self.exchange || self.copies) && self.all(|t| t.burns > 0 || t.emboldens.is_some())
             // An egg has nothing else, and can change sides.
-            || (self.exchange || self.copies) && self.any_unit(|unit| unit.traits.rooted && (self.copies || unit.id != EGG && !unit.egg))
+            || (self.exchange || self.copies) && self.any_unit(|unit| unit.traits.rooted && (self.copies || !is_egg(unit.id) && !unit.egg))
         {
             return refuse("an ability that hasn't been tried with copies or units that change sides");
         }
@@ -605,7 +609,6 @@ impl Mixtures<'_> {
                 || t.growth != Buff::default()
                 || t.avenges()
                 || t.by_hits > 0
-                || t.stings > 0
         };
         if self.takes && (self.theirs(watches) || self.has(grows)) {
             return refuse("an enemy that comes back on our side and watches for deaths or new minions");
@@ -653,9 +656,11 @@ impl Mixtures<'_> {
                     Does::Ready | Does::Fly | Does::BuffTribe { .. } | Does::ReturnToHand | Does::Consume | Does::Curse(_) | Does::Transform(_)
                 )
             };
-            let comes_as_egg = |unit: &Unit| unit.id == EGG && unit.arrives != Arrives::Already;
+            let comes_as_egg = |unit: &Unit| is_egg(unit.id) && unit.arrives != Arrives::Already;
+            // What has other stats than printed for good has the printed ones once it has hatched, and silence would leave it with those.
+            let hushes = self.has(|does| *does == Does::Silence) || self.dispels() || self.any_unit(|unit| unit.traits.hushes);
             if self.copies
-                || self.takes
+                || hushes && (self.takes || self.any_unit(|unit| unit.egg && unit.base != unit.printed))
                 || self.curses > 0
                 || picks_tribe
                 || self.has(others)
@@ -664,7 +669,6 @@ impl Mixtures<'_> {
                 || self.any_unit(comes_as_egg)
                 // Silence doesn't take these away, but an egg does.
                 || self.all(|t| t.still)
-                || self.can_be_harmless()
                 || self.any_unit(|unit| !unit.general && unit.traits.doubles)
             {
                 return refuse("an egg, with something that hasn't been tried");
@@ -796,8 +800,8 @@ impl Mixtures<'_> {
         if self.all(|t| t.chills.is_some()) && (self.curses > 0 || self.all(|t| t.joined)) {
             return refuse("a unit that stuns, with something that hasn't been tried");
         }
-        let can_be_deadly = self.has(|does| *does == Does::Deadly) || self.all(|t| t.deadly);
-        if can_be_deadly && self.all(|t| t.burns > 0 || t.cheapens) {
+        let given = self.has(|does| *does == Does::Deadly);
+        if given && self.all(|t| t.burns > 0 || t.cheapens) || self.all(|t| t.deadly && (t.burns > 0 || t.cheapens)) {
             return refuse("damage by an ability, from a unit whose damage kills");
         }
         // Given later than its own abilities, it kills after those have acted: whoever it hits has already swapped places with it.
@@ -818,8 +822,8 @@ impl Mixtures<'_> {
         }
         if self.theirs(|t| t.stings > 0) {
             let heals = |t: &Traits| t.mourns > 0 || t.sirens > 0 || t.laments > 0 || t.drains || t.leaves_unit.is_some();
-            // That comes only with spells.
-            let brought = |unit: &Unit| !matches!(unit.arrives, Arrives::Already | Arrives::Played { .. });
+            // That comes only with spells, and a minion brings those that are taken.
+            let brought = |unit: &Unit| !matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Taken);
             let leeches = self.all(|t| t.leeches > 0) && self.any_unit(brought);
             let heals = leeches || self.all(heals) || self.worn.iter().any(|worn| worn.gives.heals > 0);
             if heals || self.curses > 0 || self.leaves_to_chance() {
@@ -855,7 +859,7 @@ impl Mixtures<'_> {
         if self.has(|does| matches!(does, Does::SummonInFrontOfEnemies(_))) && self.any_unit(new_enemy) {
             return refuse("units in front of enemies, with enemies that come later");
         }
-        let from_hand = |unit: &Unit| matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Becomes);
+        let from_hand = |unit: &Unit| matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Becomes | Arrives::Taken);
         if self.all(|t| t.spurs) && (self.exchange || self.copies || self.units.iter().any(|unit| !from_hand(unit))) {
             return refuse("a unit that makes the next minion ready, with minions that don't come from the hand");
         }
@@ -979,7 +983,11 @@ impl Mixtures<'_> {
             }
         }
         // If the spell destroys it, it does its damage after all.
-        if self.mine(|t| t.leeches > 0) && self.can_be_harmless() {
+        let leeches = |unit: &Unit| unit.mine && unit.traits.leeches > 0;
+        // Vindicator only does that to those that come.
+        let comes = self.all(|t| t.spurs) && self.any_unit(|unit| leeches(unit) && unit.arrives != Arrives::Already);
+        let given = self.any_unit(leeches) && self.has(|does| *does == Does::Harmless);
+        if comes || given || self.any_unit(|unit| leeches(unit) && unit.traits.harmless) {
             return refuse("damage for each spell, from a unit that may do none to Generals");
         }
         if self.mine(|t| t.leeches > 0)

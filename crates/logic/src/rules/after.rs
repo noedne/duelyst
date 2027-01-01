@@ -107,6 +107,8 @@ impl Game<'_> {
         let doubles = kept(&s.doubles, &c.doubles);
         let harmless = kept(&s.harmless, &c.harmless);
         let cursed = if position.curse.stays { kept(&s.cursed, &c.cursed) } else { removable };
+        // But an egg, and what hatches from one, is another card.
+        let harmless = harmless.into_iter().enumerate().map(|(u, is)| self.model.and([is, !c.lays[u], !c.hatches[u]])).collect();
         let silenced = (0..units)
             .map(|u| {
                 let from = copied(&mut self.model, self.position, &c, u, &deaths.silenced);
@@ -123,7 +125,7 @@ impl Game<'_> {
             .collect();
         let eggs = (0..units)
             .map(|u| {
-                let is = self.model.or([s.eggs[u], c.lays[u]]);
+                let is = self.model.or([s.eggs[u], c.lays[u], c.comes_in_egg[u]]);
                 self.model.and([is, !c.hatches[u]])
             })
             .collect();
@@ -352,8 +354,8 @@ impl Game<'_> {
             (c.lays[u], c.hatches[u]) = (m.and([is, !s.eggs[u]]), m.and([is, s.eggs[u]]));
             c.silenced[u].push(is);
             let hatches = c.hatches[u];
-            if !unit.hatches || unit.id == EGG {
-                c.unknown.push(if unit.id == EGG { is } else { hatches });
+            if !unit.hatches || is_egg(unit.id) {
+                c.unknown.push(if is_egg(unit.id) { is } else { hatches });
             }
             let t = &unit.traits;
             let gets = [
@@ -377,6 +379,30 @@ impl Game<'_> {
             let before = (0..new).rev().find(|&other| is_same(other, new)).map_or(TRUE, |other| !s.waiting[other]);
             let comes = self.model.or(comes);
             c.arrives[new] = self.model.and([comes, s.waiting[new], before]);
+        }
+        // An egg that is taken is still one, with the same in it.
+        for new in (0..units.len()).filter(|&u| units[u].arrives == Arrives::Taken) {
+            let from: Vec<Lit> = self.makes_way(new, s, c).into_iter().map(|(u, lit)| self.model.and([lit, s.eggs[u]])).collect();
+            let from = self.model.or(from);
+            c.comes_in_egg[new] = self.model.and([from, c.arrives[new]]);
+            c.silenced[new].push(c.comes_in_egg[new]);
+            self.spur_taken(new, s, c);
+        }
+    }
+
+    /// A unit that comes back on our side is also made ready by one of ours next to it: see `spur`. The minion that brings it is there first.
+    fn spur_taken(&mut self, new: usize, s: &State, c: &mut Changes) {
+        for v in (0..self.count()).filter(|&v| s.spurs[v] != FALSE && self.position.units[v].mine) {
+            for (from, lit) in self.makes_way(new, s, c) {
+                let near = self.next_to(s, &mut HashMap::new(), from, v);
+                let m = &mut self.model;
+                let used = m.or(c.spurred[v].iter().copied());
+                let ready = m.and([lit, near, c.arrives[new], s.live[v], s.mine[v], s.spurs[v], !used]);
+                c.spurred[v].push(ready);
+                c.ready[new].push(ready);
+                c.hasty[new].push(ready);
+                c.harmless[new].push(ready);
+            }
         }
     }
 
@@ -842,8 +868,8 @@ impl Game<'_> {
             let before_max = before_max + m.when(equal, &(seen.atk[u].clone() - s.max_hp[u].clone()));
             // An egg has 1 health and no attack.
             let (lays, hatches) = (Sum::from(c.lays[u]), Sum::from(c.hatches[u]));
-            let hatched = lays + hatches.clone() * unit.base.hp;
-            let before_atk = before_atk - m.when(egg, &s.atk[u]) + hatches * unit.base.atk;
+            let hatched = lays + hatches.clone() * unit.printed.hp;
+            let before_atk = before_atk - m.when(egg, &s.atk[u]) + hatches * unit.printed.atk;
             let before_hp = before_hp - m.when(egg, &s.hp[u]) + hatched.clone();
             let before_max = before_max - m.when(egg, &s.max_hp[u]) + hatched;
             let hush = m.and([hush, !egg]);
@@ -1585,7 +1611,19 @@ impl Game<'_> {
         }
         // The cost is paid before a tile is collected.
         let mut mana = s.mana.clone() - cost;
-        if found != 0.into() {
+        if position.extra_mana > 0 {
+            // What hatches can give more than there is otherwise. A tile never gives more than that, and takes away what is above it.
+            let hatched = (0..units).fold(Sum::default(), |all, u| all + Sum::from(c.hatches[u]) * position.mana_for_hatching());
+            let most = position.most_mana + position.extra_mana;
+            let now = m.int(0, most);
+            let finds = m.is_at_least(&found, 1);
+            m.equal(now.clone(), mana.clone() + hatched, &[!finds]);
+            if finds != FALSE {
+                let limited = m.min(&[mana + found, position.most_mana.into()]);
+                m.equal(now.clone(), limited, &[finds]);
+            }
+            mana = now;
+        } else if found != 0.into() {
             mana = m.min(&[mana + found, position.most_mana.into()]);
         } else if mana != s.mana {
             let now = m.int(0, position.most_mana);

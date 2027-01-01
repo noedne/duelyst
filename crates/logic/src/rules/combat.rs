@@ -152,6 +152,7 @@ impl Game<'_> {
             m.implies(&[step.attacks[u]], [seen.own[u]]);
             m.implies(&[step.attacks[u]], [!s.attacked[u]]);
             m.implies(&[step.attacks[u]], [!s.stunned[u]]);
+            m.any([!step.moves[u], !s.eggs[u]]);
             m.implies(&[step.target[u]], [seen.foe[u]]);
             // Whom it can choose, and who can be chosen.
             let foes = |general: bool| (0..units).filter(move |&v| position.units[v].general == general);

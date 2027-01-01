@@ -8,8 +8,8 @@ use duelyst_kernel::names::ModifierType as T;
 use duelyst_kernel::queries::{
     available_mana, cost_of, is_behind, mana_limit, mechaz0r_progress, replaces_allowed, replaces_from, stats_of, worn_artifacts,
 };
-pub use duelyst_kernel::rules::EGG;
 use duelyst_kernel::rules::MECHAZ0R_PARTS;
+use duelyst_kernel::rules::{D2_EGG, EGG};
 use duelyst_kernel::types::{Card, Definition, GameState, Ix, Kind, Player, Side, Stat};
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -83,8 +83,9 @@ pub struct Unit {
     pub general: bool,
     pub race: Option<u32>,
     pub traits: Traits,
-    /// What is printed on it.
+    /// What silence leaves it with: what is printed on it, or what replaced that for good.
     pub base: Buff,
+    pub printed: Buff,
     pub arrives: Arrives,
     pub at: Option<Tile>,
     pub mine: bool,
@@ -164,6 +165,10 @@ pub struct Position {
     pub mana: i64,
     /// Mana tiles don't bring it above this.
     pub most_mana: i64,
+    /// How much more there can be: what hatches gives mana even then.
+    pub extra_mana: i64,
+    /// The card that an egg is here.
+    pub egg: u32,
     pub mana_tiles: Vec<Tile>,
     /// Where one was, or where the enemy's Shadow Creep is. Something can still be aimed at them.
     pub used_tiles: Vec<Tile>,
@@ -220,6 +225,7 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         race: card.race,
         traits,
         base,
+        printed: base,
         arrives,
         at: None,
         mine: true,
@@ -239,6 +245,14 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         most_atk: 0,
         most_hp: 0,
     })
+}
+
+/// An egg of either game, also one with nothing in it.
+pub fn is_egg(id: u32) -> bool {
+    id == EGG || id == D2_EGG
+}
+fn is_egg_with_something(ty: T) -> bool {
+    matches!(ty, T::ModifierEgg | T::ModifierD2Egg)
 }
 
 fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Unit> {
@@ -343,6 +357,7 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         race: definition.race,
         traits,
         // A puzzle can give a General other health than its card does, which silence leaves as it is.
+        printed: Buff { atk: definition.atk.into(), hp: definition.hp.into() },
         base: Buff { atk: printed(Stat::Atk, definition.atk), hp: printed(Stat::MaxHp, card.base_hp.unwrap_or(definition.hp)) },
         arrives: Arrives::Already,
         at: Some(tile_at(card.at)),
@@ -369,8 +384,8 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         again,
         fresh,
         new: card.arrived == Some(state.turn),
-        inside: card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierEgg && m.summon_with.is_empty()).find_map(|m| m.summon),
-        full: card.modifiers.iter().any(|m| m.active && m.ty == T::ModifierEgg),
+        inside: card.modifiers.iter().filter(|m| m.active && is_egg_with_something(m.ty) && m.summon_with.is_empty()).find_map(|m| m.summon),
+        full: card.modifiers.iter().any(|m| m.active && is_egg_with_something(m.ty)),
         egg: false,
         hatches: false,
         most_atk: 0,
@@ -389,6 +404,22 @@ fn has_mana(card: &Card) -> bool {
 /// A mana tile without its mana: it stays on the board.
 fn is_used_up(definition: &Definition, tile: &Card) -> bool {
     matches!(&definition.abilities[..], [one] if one.ty == T::ModifierCollectableBonusMana) && tile.modifiers.is_empty()
+}
+
+/// What can still be gained in this turn from what hatches: once for each card that does it, also for those that bring it back.
+fn for_hatching(engine: &Engine, state: &GameState) -> i64 {
+    let (ctx, us) = (&engine.context, state.player(state.current));
+    let gives = |rule: &Rule| rule.does().find_map(|does| if let Does::Egg { mana } = does { Some(*mana) } else { None }).unwrap_or(0);
+    let cast = state.spells_cast.last().copied();
+    let held = us.hand.iter().flatten().chain(&us.deck).filter_map(|&card| rule_of(ctx, state.card(card).id).ok());
+    let held: Vec<Rule> = held.collect();
+    let before = cast.and_then(|card| rule_of(ctx, state.card(card).id).ok()).map_or(0, |rule| gives(&rule));
+    let each = held.iter().map(gives).max().unwrap_or(0).max(before);
+    let back = held.iter().filter(|rule| rule.gambit == Some(Gambit::RetrieveSpell)).count();
+    let cards = held.iter().filter(|rule| gives(rule) > 0).count() + back;
+    // The first of them has to put something in an egg, if nobody is in one.
+    let is_full = state.board_cards().any(|(_, card)| card.modifiers.iter().any(|m| m.active && is_egg_with_something(m.ty)));
+    each * (cards as i64 - i64::from(!is_full)).max(0)
 }
 
 /// A kind of Shadow Creep. As our turn ends, it hurts an enemy that stands on it.
@@ -495,7 +526,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     fresh_bodies.extend(left.filter(|&left| ctx.definition(left).kind == Kind::Unit));
     // An artifact that we wear can bring one too.
     fresh_bodies.extend(worn_by(state, me)?.iter().filter_map(|worn| worn.gives.spawns));
-    let mana = most_mana_now(state, me);
+    let mana = most_mana_now(state, me) + for_hatching(engine, state);
     // Those that there is no mana for, unless something can make minions cheaper.
     let discount = units.iter().filter(|unit| unit.mine).map(|unit| unit.traits.discount).sum::<i64>();
     // Those that wait to make cards cheaper are refused with such a card, also with one that comes back to the hand later.
@@ -554,11 +585,15 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     // Ours that give a card for each spell that does damage, also those that are played or taken by then.
     let of_hand = kinds.iter().filter(|copies| copies.rule.is_unit).map(|copies| ctx.definition(copies.rule.id));
     let of_hand: Vec<u32> = of_hand.filter_map(|card| traits_of(card).ok()?.collects).collect();
-    let takes = kinds.iter().any(|copies| copies.rule.does().any(Does::changes_sides));
-    let hatches = kinds.iter().any(|copies| copies.rule.does().any(|does| *does == Does::Egg));
+    let takes = kinds.iter().any(|copies| copies.rule.does().any(|does| does.changes_sides() || matches!(does, Does::Take(_))));
+    // Also with a spell that only comes back.
+    let last = state.spells_cast.last().and_then(|&card| rule_of(ctx, state.card(card).id).ok());
+    let hatches = kinds.iter().map(|copies| &*copies.rule).chain(&last).any(|rule| rule.does().any(|does| matches!(does, Does::Egg { .. })));
     let hatched = |unit: &Unit| traits_of(ctx.definition(unit.inside.filter(|_| hatches)?)).ok()?.collects;
     let of_board = units.iter().filter(|unit| unit.mine || takes);
-    let mut gifts: Vec<u32> = of_board.filter_map(|unit| unit.traits.collects.or_else(|| hatched(unit))).collect();
+    // Whoever is taken comes back as its card says, also if it was silenced.
+    let again = |unit: &Unit| if takes && !unit.mine { traits_of(ctx.definition(unit.id)).ok()?.collects } else { None };
+    let mut gifts: Vec<u32> = of_board.filter_map(|unit| unit.traits.collects.or_else(|| hatched(unit)).or_else(|| again(unit))).collect();
     gifts.extend(of_hand);
     let gifts = gifts.into_iter().map(|id| place_of(&mut kinds, id)).collect::<Known<Vec<usize>>>()?;
     let (mut given_by_gifts, mut endless) = (0, false);
@@ -835,10 +870,10 @@ fn add_those_left(engine: &Engine, units: &mut Vec<Unit>) -> Known<()> {
     Ok(())
 }
 
-/// An egg with a unit in it is that unit, as long as nothing else has been given to the egg.
+/// An egg with a unit in it is that unit, as long as nothing else has been given to the egg, other than its stats when it was taken.
 fn look_inside(engine: &Engine, unit: &mut Unit) {
     let Some(card) = unit.inside.map(|id| engine.context.definition(id)) else { return };
-    if unit.traits != (Traits { later: true, rooted: true, ..Traits::default() }) {
+    if unit.traits != (Traits { later: true, rooted: true, rearmed: unit.traits.rearmed, ..Traits::default() }) {
         return;
     }
     if let Ok(new) = newcomer(card, unit.arrives) {
@@ -849,7 +884,9 @@ fn look_inside(engine: &Engine, unit: &mut Unit) {
             id: new.id,
             name: new.name,
             race: new.race,
-            base: new.base,
+            // What it was given when it was taken is there for good.
+            base: if unit.traits.rearmed { unit.base } else { new.base },
+            printed: new.printed,
             traits,
             egg: true,
             again: new.again,
@@ -865,7 +902,7 @@ fn can_hatch(engine: &Engine, unit: &Unit) -> bool {
     let Ok(printed) = traits_of(card) else { return false };
     let Traits { provoke, ranged, frenzy, blast, flying, warded, backstab, hampers, waits, collects, later, .. } = printed;
     let known = Traits { provoke, ranged, frenzy, blast, flying, warded, backstab, hampers, waits, collects, later, ..Traits::default() };
-    printed == known && Traits { later, ..unit.traits } == printed && unit.base == Buff { atk: card.atk.into(), hp: card.hp.into() }
+    printed == known && Traits { later, ..unit.traits } == printed && (unit.base == unit.printed || unit.egg || unit.arrives == Arrives::Taken)
 }
 
 /// The units that cards bring in the place of others: for each copy of a card one on each side, where any can be chosen.
@@ -1004,7 +1041,7 @@ impl Position {
         let mut artifacts = worn_by(state, me)?;
         let mut theirs = worn_by(state, 1 - me)?;
         let ToCome { mut kinds, deck, bloodbound, built, their_hand, collectors, endless } = cards_to_come(engine, state, &units)?;
-        if kinds.iter().any(|copies| copies.most > 0 && copies.rule.does().any(|does| *does == Does::Egg)) {
+        if kinds.iter().any(|copies| copies.most > 0 && copies.rule.does().any(|does| matches!(does, Does::Egg { .. }))) {
             units.iter_mut().for_each(|unit| look_inside(engine, unit));
         }
         add_newcomers(engine, &mut units, &mut kinds, &mut artifacts)?;
@@ -1066,10 +1103,8 @@ impl Position {
         let has_deck = !us.deck.is_empty() || theirs_too && (theirs_fills || !state.player(1 - me).deck.is_empty());
         let could_replace = (has_deck || artifacts.iter().any(|worn| worn.gives.reshuffles))
             && (more_replaces || us.replaces_made < replaces_allowed(ctx, state, me));
-        let (mana, most_mana) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
-        if mana > most_mana {
-            return Err("more mana than there can be".into());
-        }
+        let (mana, most_mana): (i64, i64) = (available_mana(state, me).into(), mana_limit(ctx, state, me).into());
+        let extra_mana = (mana - most_mana).max(0) + for_hatching(engine, state);
         // After a choice that was taken back it isn't known.
         let hits = state.damage_this_turn.iter().map(|record| record.total.map(|total| i64::from(total > 0)));
         let hits = hits.sum::<Option<i64>>();
@@ -1081,6 +1116,8 @@ impl Position {
             deck,
             mana,
             most_mana,
+            extra_mana,
+            egg: if ctx.cards.contains_key(&D2_EGG) { D2_EGG } else { EGG },
             mana_tiles,
             used_tiles,
             their_creep,
@@ -1198,9 +1235,9 @@ impl Position {
     }
     /// Whether something can hatch that the model doesn't follow. Only an egg that is there already needs no second card.
     fn can_hatch_unknown(&self) -> bool {
-        let cards: i64 = self.does().filter(|(_, does)| **does == Does::Egg).map(|(copies, _)| copies.most).sum();
+        let cards: i64 = self.does().filter(|(_, does)| matches!(does, Does::Egg { .. })).map(|(copies, _)| copies.most).sum();
         let is_full = |unit: &Unit| unit.egg || unit.full;
-        let can = |unit: &Unit| !unit.general && (is_full(unit) || cards > 1 && unit.id != EGG);
+        let can = |unit: &Unit| !unit.general && (is_full(unit) || cards > 1 && !is_egg(unit.id));
         cards > 0 && self.any_unit(|unit| can(unit) && !unit.hatches)
     }
     /// Whether the model follows two things that chance decides, as far as they don't matter: where an enemy goes that jumps when it is
@@ -1291,9 +1328,13 @@ impl Position {
     pub fn thrift_for_bloodbound(&self) -> bool {
         self.thrift_reaches || self.has(|does| *does == Does::Thrift { bloodbound: true })
     }
+    /// What we get for each that hatches.
+    pub fn mana_for_hatching(&self) -> i64 {
+        self.does().find_map(|(_, does)| if let Does::Egg { mana } = does { Some(*mana) } else { None }).unwrap_or(0)
+    }
     /// Whether a unit can be put in an egg, or hatch.
     pub fn lays_eggs(&self) -> bool {
-        self.has(|does| *does == Does::Egg)
+        self.has(|does| matches!(does, Does::Egg { .. }))
     }
     /// Whether the last spell can come back to the hand.
     pub fn retrieves(&self) -> bool {
@@ -1301,7 +1342,7 @@ impl Position {
     }
     /// Whether a unit can be silenced.
     fn silences(&self) -> bool {
-        self.has(|does| matches!(does, Does::Silence | Does::Egg)) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
+        self.has(|does| matches!(does, Does::Silence | Does::Egg { .. })) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
     }
     /// Whether all that is on some tiles can be, whoever it belongs to.
     /// Whether a unit can have less attack than its card says.
@@ -1376,6 +1417,7 @@ impl Position {
         }
         // Whoever changes sides hears of the other spells from then on.
         let takes = self.has(Does::changes_sides);
+        let lays = self.lays_eggs();
         for unit in &mut self.units {
             let t = &unit.traits;
             let grows = |part: fn(&Buff) -> i64| {
@@ -1395,9 +1437,13 @@ impl Position {
                 _ => Buff::default(),
             };
             let shades = if t.shades.is_some() { most_creep } else { 0 };
-            unit.most_atk = unit.atk.max(unit.base.atk).max(least) + shades + given.atk + grows(|buff| buff.atk) + fed.atk;
+            unit.most_atk = unit.atk.max(unit.base.atk).max(if lays { unit.printed.atk } else { 0 }).max(least)
+                + shades
+                + given.atk
+                + grows(|buff| buff.atk)
+                + fed.atk;
             let grown = given.hp + shades + grows(|buff| buff.hp) + fed.hp;
-            unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp) + grown;
+            unit.most_hp = unit.max_hp.max(unit.hp).max(unit.base.hp).max(if lays { unit.printed.hp } else { 0 }) + grown;
             unit.most_atk += added * unit.most_hp;
             if t.avenges() || t.by_hits > 0 {
                 // Each blow takes at least 1 of someone's health. More attack than this makes no difference.
@@ -1405,7 +1451,10 @@ impl Position {
             }
             if swaps {
                 // Either can be where the other was.
-                let (atk, hp) = (unit.atk.max(unit.base.atk), unit.max_hp.max(unit.hp).max(unit.base.hp));
+                let (atk, hp) = (
+                    unit.atk.max(unit.base.atk).max(if lays { unit.printed.atk } else { 0 }),
+                    unit.max_hp.max(unit.hp).max(unit.base.hp).max(if lays { unit.printed.hp } else { 0 }),
+                );
                 let top = atk.max(hp) + (unit.most_atk - atk) + (unit.most_hp - hp);
                 (unit.most_atk, unit.most_hp) = (top, top);
             }
@@ -1505,8 +1554,11 @@ impl Position {
         let exchanges = self.does().filter(|(_, does)| does.changes_sides()).map(|(copies, _)| copies.most as usize).sum::<usize>();
         let readies = readies + 2 * rushing * exchanges;
         // A wall that is transformed can move.
-        let transforms =
-            self.does().filter(|(_, does)| matches!(does, Does::Transform(_) | Does::Egg)).map(|(copies, _)| copies.most as usize).sum::<usize>();
+        let transforms = self
+            .does()
+            .filter(|(_, does)| matches!(does, Does::Transform(_) | Does::Egg { .. }))
+            .map(|(copies, _)| copies.most as usize)
+            .sum::<usize>();
         readies
             + 2 * transforms
             + 2 * rounds * self.units.iter().filter(|unit| unit.mine && unit.traits.spurs).count()

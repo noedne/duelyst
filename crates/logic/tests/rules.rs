@@ -1760,6 +1760,86 @@ fn a_unit_in_an_egg_is_the_same() {
     let (engine, start) = set_up(&small((8, 4, 20), &[EGG_MORPH], &[(VIGILATOR, 2, 2, 2), (FIRST_SWORD, 2, 5, 4)]), FIRST);
     assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
 }
+/// Duelyst II's Egg Morph gives mana for what hatches, and an egg that Zen'Rui takes is still one.
+#[test]
+fn a_unit_in_an_egg_of_duelyst2_is_the_same() {
+    const EGG_MORPH: u32 = 20489;
+    const ZEN_RUI: u32 = 11258;
+    const ALCUIN_LOREMASTER: u32 = 11179; // brings a spell back
+    const STORM_KAGE: u32 = 172;
+    const SCARLET_VIPER: u32 = 165; // flies
+    const HEARTSEEKER: u32 = 162; // ranged
+    const KUJATA: u32 = 467;
+    const MANAFORGER: u32 = 260000;
+    const VENOM_TOTH: u32 = 11225;
+    const VINDICATOR: u32 = 475;
+    const PHOENIX_FIRE: u32 = 20423;
+    const FOUR_WINDS_MAGUS: u32 = 170; // heals with each spell
+    const CELESTIAL_PHANTOM: u32 = 171; // kills whatever it damages
+    const MANA_TILE: u32 = 40001;
+    let board = [(MANAFORGER, 1, 0, 0), (MANAFORGER, 1, 0, 1), (KUJATA, 1, 0, 3), (SCARLET_VIPER, 1, 4, 3), (HEARTSEEKER, 2, 4, 2)];
+    let hatches = small2((6, 2, 20), &[EGG_MORPH, EGG_MORPH, ALCUIN_LOREMASTER], &board);
+    let board = [(MANAFORGER, 1, 0, 0), (KUJATA, 1, 0, 3), (STORM_KAGE, 2, 3, 2), (HEARTSEEKER, 2, 4, 2)];
+    let mut taken = small2((6, 2, 20), &[EGG_MORPH, ZEN_RUI, EGG_MORPH, PHOENIX_FIRE], &board);
+    // Free to cast, and what hatches has the stats on its card, not those that Zen'Rui gives.
+    taken.cards = serde_json::from_value(json!({"20489": {"cost": 2}})).unwrap();
+    // A tile takes away what is more than 9 mana.
+    let mut more = small2((6, 2, 20), &[EGG_MORPH, EGG_MORPH, TIGER2], &[board[0], board[0], (SCARLET_VIPER, 1, 2, 3), (MANA_TILE, 0, 3, 3)]);
+    (more.position.board[1].at.y, more.position.players[0].mana) = (1, 9);
+    let heard = [board[0], board[1], (VENOM_TOTH, 2, 3, 2), (VENOM_TOTH, 2, 4, 3), (FOUR_WINDS_MAGUS, 1, 3, 3), (CELESTIAL_PHANTOM, 2, 3, 1)];
+    let heard = small2((6, 2, 20), &[EGG_MORPH, ZEN_RUI], &heard);
+    // Vindicator makes the egg ready, which can attack then, but not move.
+    let board = [board[0], board[1], (VINDICATOR, 1, 2, 3), (HEARTSEEKER, 2, 3, 2), (TIGER2, 2, 4, 2)];
+    let spurs = small2((3, 1, 20), &[EGG_MORPH, ZEN_RUI, EGG_MORPH], &board);
+    // Alcuin Loremaster brings the spell back, and Storm Kage is in the egg by then.
+    let back = small2((6, 2, 20), &[EGG_MORPH, ALCUIN_LOREMASTER, PHOENIX_FIRE], &[board[0], board[1], (STORM_KAGE, 1, 3, 2), (TIGER2, 2, 4, 2)]);
+    // Whoever stands behind our General follows it with Mask of Dominion, but not an egg.
+    const MASK_OF_DOMINION: u32 = 30136;
+    let follows = small2((6, 2, 20), &[EGG_MORPH, MASK_OF_DOMINION], &[(MANAFORGER, 1, 0, 2), (TIGER2, 2, 2, 1)]);
+    all_the_same([hatches, taken.clone(), more, heard, spurs.clone(), back, follows].into_iter().map(|puzzle| (puzzle, SECOND)).collect());
+    if is_missing() {
+        return;
+    }
+    // In one model for all steps.
+    for (puzzle, line) in [(&spurs, "play 0 3,2; play 1 2,1; choose 3,2"), (&taken, "play 0 3,2; play 1 2,1; choose 3,2; play 2 3,2")] {
+        let (engine, start) = set_up(puzzle, SECOND);
+        let line = orders_of(&engine, &start, &read_line(line).unwrap()).unwrap();
+        let states = states_of(&engine, start, &line).unwrap();
+        assert_eq!(along(&engine, &line, &states, true), Ok(None), "{line:?}");
+    }
+    const SIPHON_ENERGY: u32 = 20440;
+    // Storm Kage comes back without the silence.
+    const KAGE_LIGHTNING: u32 = 20424;
+    let mut silenced = small2((6, 2, 20), &[SIPHON_ENERGY, ZEN_RUI, KAGE_LIGHTNING], &[board[0], (STORM_KAGE, 2, 3, 2), (TIGER2, 2, 4, 2)]);
+    silenced.cards = serde_json::from_value(json!({"172": {"atk": 2}})).unwrap();
+    same_as_the_engine(&silenced, SECOND);
+    // Silence would leave a taken unit with what Zen'Rui gave it, and not with what is on its card once it has hatched.
+    let board = [board[0], board[1], board[3]];
+    let (engine, start) = set_up(&small2((6, 2, 20), &[EGG_MORPH, ZEN_RUI, ALCUIN_LOREMASTER, SIPHON_ENERGY], &board), SECOND);
+    assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
+    let line = orders_of(&engine, &start, &read_line("play 0 3,2; play 1 2,1; choose 3,2").unwrap()).unwrap();
+    let after = states_of(&engine, start, &line).unwrap().pop().unwrap();
+    assert!(Position::read(&engine, &after).is_err_and(|why| why.starts_with(UNTRIED)));
+}
+/// Kinetic Equilibrium hurts all minions on nine tiles, and ours among them get attack.
+#[test]
+fn damage_on_nine_tiles_is_the_same() {
+    const KINETIC_EQUILIBRIUM: u32 = 20162;
+    const KINETIC_EQUILIBRIUM_2: u32 = 20490;
+    const STORM_KAGE: u32 = 118;
+    const ALCUIN_LOREMASTER: u32 = 11179;
+    let board = [(ROCK, 1, 3, 2), (ROCK, 2, 4, 2), (ROCK, 2, 5, 3), (ROCK, 1, 6, 2), (STORM_KAGE, 1, 2, 3)];
+    let first = small((5, 2, 20), &[KINETIC_EQUILIBRIUM, KINETIC_EQUILIBRIUM], &board);
+    let board = [(TIGER2, 1, 3, 2), (ALCUIN_LOREMASTER, 2, 4, 2), (TIGER2, 2, 5, 3), (ALCUIN_LOREMASTER, 1, 2, 1)];
+    let second = small2((5, 2, 20), &[KINETIC_EQUILIBRIUM_2, KINETIC_EQUILIBRIUM_2], &board);
+    all_the_same(vec![(first, FIRST), (second, SECOND)]);
+    // It goes from tile to tile, so the order of deaths matters.
+    const BLOOD_SIREN: u32 = 370;
+    let sirens = [(BLOOD_SIREN, 1, 4, 2), (BLOOD_SIREN, 2, 5, 2)];
+    assert!(is_untried(&small2((8, 2, 20), &[KINETIC_EQUILIBRIUM_2], &sirens), SECOND));
+    const GRASP_OF_AGONY: u32 = 20469;
+    assert!(is_untried(&small2((8, 2, 20), &[KINETIC_EQUILIBRIUM_2, GRASP_OF_AGONY], &[(TIGER2, 1, 4, 2)]), SECOND));
+}
 /// Some units do something when the other player draws a card. We always draw as our turn ends.
 #[test]
 fn whoever_waits_for_a_draw_is_known_as_long_as_nobody_draws() {
