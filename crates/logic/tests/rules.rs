@@ -1813,6 +1813,11 @@ fn damage_next_to_mana_tiles_is_the_same() {
     puzzle.position.board[5].spent = Some(true);
     puzzle.cards = known("parity/changed-puzzles.json", "AdvancedMagmarChallenge1Changed").cards;
     same_as_the_engine(&puzzle, FIRST);
+    // Shadow Creep takes the place of a mana tile.
+    const SHADOW_NOVA: u32 = 20051;
+    puzzle.position.players[0].hand.push(SHADOW_NOVA);
+    let (engine, start) = set_up(&puzzle, FIRST);
+    assert!(Position::read(&engine, &start).is_err_and(|why| why.starts_with(UNTRIED)));
 }
 /// Venom Toth hurts us for each new minion, also for one that dies as it arrives, but not for the one that takes it.
 #[test]

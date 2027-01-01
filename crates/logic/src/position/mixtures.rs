@@ -1014,9 +1014,12 @@ impl Mixtures<'_> {
         if self.copies && self.all(|t| t.collects.is_some()) || collectors > 0 && is_spell_with(untried) || collectors > self.collectors {
             return refuse("a card for each spell that does damage, with something that hasn't been tried");
         }
+        // Creep takes the place of a mana tile.
         let near_tiles = |stage: &Stage| stage.group.is_some_and(|group| group.near_tiles);
-        if self.kinds.iter().any(|copies| copies.rule.stages.iter().any(near_tiles)) && (self.leaves_to_chance() || self.their_creep) {
-            return refuse("damage next to mana tiles, with units that come by chance or Shadow Creep of the enemy");
+        if self.kinds.iter().any(|copies| copies.rule.stages.iter().any(near_tiles))
+            && (self.leaves_to_chance() || self.their_creep || !self.creeps.is_empty())
+        {
+            return refuse("damage next to mana tiles, with units that come by chance or Shadow Creep");
         }
         if self.returns_to_hand() && (self.copies || self.has(|does| *does == Does::StealHand) || self.all(|t| t.returns.is_some())) {
             return refuse("a unit that goes back to the hand, with something that hasn't been tried");
