@@ -4462,6 +4462,15 @@ fn a_unit_that_counts_creep_and_less_attack_are_the_same() {
     // One of them could die if there is less creep. That isn't known.
     assert!(is_untried(&small((8, 4, 20), &[LIGHTBENDER], &grows), FIRST));
     assert!(is_untried(&small2((8, 4, 20), &[JUGGERNAUT_2], &[(KUJATA, 1, 2, 2), (CREEP_2, 1, 7, 0)]), SECOND));
+    // Nor is attack that follows health, for one that has lost some before.
+    const DIVINE_BOND: u32 = 20416;
+    const HEARTH_SISTER: u32 = 583; // 3/2
+    let bond = |by: i32| {
+        let mut puzzle = small2((8, 4, 20), &[DIVINE_BOND], &[(HEARTH_SISTER, 2, 2, 2)]);
+        puzzle.position.board[0].buffs = serde_json::from_value(json!({"atk": by})).unwrap();
+        is_untried(&puzzle, SECOND)
+    };
+    assert!(bond(-1) && !bond(1));
     if is_missing() {
         return;
     }

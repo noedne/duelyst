@@ -296,7 +296,8 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
     };
     // The engine keeps count of attack below 0, and so does the model. See `State::atk`.
     let lessens = |m: &&duelyst_kernel::types::Modifier| m.active && m.buff_of(Stat::Atk).is_some_and(|by| by < 0);
-    let below = if !traits.still && card.modifiers.iter().any(|m| lessens(&m)) {
+    traits.lessened = !traits.still && card.modifiers.iter().any(|m| lessens(&m));
+    let below = if traits.lessened {
         if traits.rearmed || card.modifiers.iter().filter(lessens).any(|m| m.from_aura) {
             return Err(format!("{}: less attack, in a way that isn't known", definition.name));
         }
@@ -1188,7 +1189,7 @@ impl Position {
     /// Whether all that is on some tiles can be, whoever it belongs to.
     /// Whether a unit can have less attack than its card says.
     pub fn lessens(&self) -> bool {
-        self.has(|does| matches!(does, Does::Buff(buff) | Does::BuffTribe { buff, .. } if buff.atk < 0)) || self.any_unit(|unit| unit.atk < 0)
+        self.has(|does| matches!(does, Does::Buff(buff) | Does::BuffTribe { buff, .. } if buff.atk < 0)) || self.any_unit(|unit| unit.traits.lessened)
     }
     fn dispels(&self) -> bool {
         self.has(|does| matches!(does, Does::Dispel(_))) || self.kinds.iter().any(|copies| copies.rule.gambit == Some(Gambit::DispelNearby))
