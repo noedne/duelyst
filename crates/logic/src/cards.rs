@@ -855,7 +855,12 @@ impl Rule {
                 .iter()
                 .any(|does| *does == Does::Exchange || does.can_kill() && (stage.group.is_some() || matches!(does, Does::DamageAround(_))))
         };
-        self.holds_back() && (matches!(self.gambit, Some(Gambit::DamageNearby(_) | Gambit::Sacrifice(_))) || self.stages.iter().any(several))
+        let by_gambit = matches!(self.gambit, Some(Gambit::DamageNearby(_) | Gambit::Sacrifice(_) | Gambit::DispelNearby));
+        self.holds_back() && (by_gambit || self.stages.iter().any(several))
+    }
+    /// Whether those can do something as they die, or hear of each other. Nobody does who dies of being silenced.
+    pub fn holds_hearers_back(&self) -> bool {
+        self.holds_several_back() && self.gambit != Some(Gambit::DispelNearby)
     }
     pub fn hurts_nearby(&self) -> bool {
         matches!(self.gambit, Some(Gambit::DamageNearby(_))) && self.stages.is_empty()

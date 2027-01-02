@@ -300,10 +300,10 @@ impl Mixtures<'_> {
             return refuse("units on both sides that heal or hurt as they die, with damage that kills");
         }
         // They kill tile by tile and hold those deaths back, which is only known for one on each side.
-        let several = self.kinds.iter().any(|copies| copies.rule.holds_several_back());
+        let several = self.kinds.iter().any(|copies| copies.rule.holds_hearers_back());
         let grows_by_deaths = self.can_grow_by_deaths();
         // Of ours that watch for deaths and die themselves the model says that it doesn't know.
-        let others = self.kinds.iter().any(|copies| copies.rule.holds_several_back() && !copies.rule.hurts_nearby() && !copies.rule.sacrifices());
+        let others = self.kinds.iter().any(|copies| copies.rule.holds_hearers_back() && !copies.rule.hurts_nearby() && !copies.rule.sacrifices());
         let mourns = |t: &Traits| t.mourns > 0;
         if several
             && (self.all(|t| t.laments > 0)
@@ -316,6 +316,10 @@ impl Mixtures<'_> {
                 || (grows_by_deaths || self.all(mourns)) && self.all(|t| t.leaves_unit.is_some()))
         {
             return refuse("a minion that can kill several as it arrives, with something else that comes of a death");
+        }
+        // Silence doesn't take this curse away.
+        if self.curse.stays && self.curses > 0 && self.kinds.iter().any(|copies| copies.rule.holds_several_back()) {
+            return refuse("a curse, with a minion that can kill several as it arrives");
         }
         let leaves = |t: &Traits| t.leaves.is_some() || t.fells.is_some() || t.leaves_unit.is_some();
         if self.exchange && self.all(leaves) || self.copied(leaves) {

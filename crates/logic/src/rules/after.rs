@@ -800,6 +800,11 @@ impl Game<'_> {
                 after.extend([deaths.died[u], c.stillborn[u]]);
             }
             let traits = &unit.traits;
+            if baffles.kills && (traits.cheapens || traits.burns > 0 || traits.hurls > 0) {
+                // Whoever dies can have been killed by what it does to others without striking.
+                let minions = (0..live.len()).filter(|&v| !position.units[v].general);
+                after.extend(minions.flat_map(|v| [deaths.died[v], c.stillborn[v]]));
+            }
             if is_plain && (traits.jumps || unit.mine && traits.stabs > 0) {
                 let hurt = m.is_at_least(&deaths.damage[u], 1);
                 let unsure = if traits.jumps {
