@@ -921,7 +921,7 @@ impl Mixtures<'_> {
             let is_frail = |unit: &&Unit| matches!(unit.arrives, Arrives::Played { .. }) && unit.base.hp <= toll;
             let does_more = |unit: &Unit| {
                 let t = &unit.traits;
-                let swaps = self.kinds.iter().any(|copies| copies.rule.id == unit.id && copies.rule.does().any(|does| *does == Does::SwapWithSource));
+                let swaps = |rule: &Rule| rule.does().any(|does| *does == Does::SwapWithSource);
                 // One that counts creep has grown by then, and may live.
                 t.leaves.is_some()
                     || t.shades.is_some()
@@ -932,8 +932,7 @@ impl Mixtures<'_> {
                     || t.laments > 0
                     || t.teleports
                     || t.returns.is_some()
-                    || swaps
-                    || matches!(unit.arrives, Arrives::Played { kind, .. } if self.kinds[kind].rule.sacrifices())
+                    || matches!(unit.arrives, Arrives::Played { kind, .. } if swaps(&self.kinds[kind].rule) || self.kinds[kind].rule.sacrifices())
             };
             // Whether it has the time to take a mana tile depends on what else happens before it dies. Only one of the two ways leaves it that
             // for sure, and an Opening Gambit if that finds something to do. For a spell that comes back this is known.

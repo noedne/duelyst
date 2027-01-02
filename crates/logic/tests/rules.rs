@@ -4417,6 +4417,27 @@ fn a_copy_in_the_hand_that_comes_back_stops_the_model() {
     let states = states_of(&engine, start, &[Order::Play(KEEPER_OF_THE_VALE, vec![17, 22])]).expect("a line that can be played");
     assert!(Position::read(&engine, states.last().unwrap()).is_err());
 }
+/// The check of a line knows a copy in the hand from the usual card.
+#[test]
+fn it_tells_that_a_copy_in_the_hand_is_needed() {
+    if is_missing() {
+        return;
+    }
+    let mut puzzle = small2((8, 2, 1), &[KEEPER_OF_THE_VALE], &[(TUSK_BOAR2, 1, 5, 2)]);
+    puzzle.position.board.iter_mut().find(|unit| unit.id == TUSK_BOAR2).unwrap().exhausted = Some(true);
+    puzzle.position.players[0].mana = 5;
+    let line = "play 0 1,1; choose 5,2; play 0 6,2; move 6,2 7,2; attack 7,2 8,2";
+    assert!(is_needed(&puzzle, line, |part| matches!(part, Part::Play(id) if *id != KEEPER_OF_THE_VALE)));
+}
+/// A copy in the hand has 1 health, so Kujata kills it as it arrives. One that also swaps places is refused, as the usual one is.
+#[test]
+fn a_copy_in_the_hand_that_dies_as_it_swaps_is_refused() {
+    const KUJATA: u32 = 467;
+    const HEARTH_SISTER: u32 = 583;
+    let board = [(KUJATA, 1, 2, 3), (HEARTH_SISTER, 1, 2, 1)];
+    assert!(is_untried(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE], &board), SECOND));
+    assert!(!is_untried(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE], &board[..1]), SECOND));
+}
 /// A copy of a unit that was silenced has lost the same, in the original too.
 #[test]
 fn a_copy_of_a_silenced_fighter_is_the_same() {
