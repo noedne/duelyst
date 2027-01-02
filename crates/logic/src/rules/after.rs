@@ -56,6 +56,7 @@ impl Game<'_> {
             c.silenced[u].extend(each.into_iter().filter(|&lit| lit != FALSE));
         }
         self.eggs(s, &mut c);
+        self.renew(&mut c);
         self.transformed(s, &mut c);
         self.those_left(s, &live, &mut c);
         self.summoned_generals(s, &live, &mut c);
@@ -112,12 +113,12 @@ impl Game<'_> {
         let harmless = kept(&s.harmless, &c.harmless);
         let cursed = if position.curse.stays { kept(&s.cursed, &c.cursed) } else { removable };
         // But an egg, and what hatches from one, is another card.
-        let harmless = harmless.into_iter().enumerate().map(|(u, is)| self.model.and([is, !c.lays[u], !c.hatches[u]])).collect();
+        let harmless = harmless.into_iter().enumerate().map(|(u, is)| self.model.and([is, !c.lays[u], !c.hatches[u], !c.renews[u]])).collect();
         let silenced = (0..units)
             .map(|u| {
                 let from = copied(&mut self.model, self.position, &c, u, &deaths.silenced);
                 let is = self.model.or([deaths.silenced[u], from]);
-                self.model.and([is, !c.hatches[u]])
+                self.model.and([is, !c.hatches[u], !c.renews[u]])
             })
             .collect();
         // Before this step adds to those that are in one.
@@ -371,6 +372,30 @@ impl Game<'_> {
                 (t.warded, &mut c.warded[u]),
             ];
             gets.into_iter().filter(|(has, _)| *has).for_each(|(_, given)| given.push(hatches));
+        }
+    }
+
+    /// Whoever is renewed loses all that it has and isn't silenced any more. What its card says is given to it once more.
+    fn renew(&mut self, c: &mut Changes) {
+        for (u, unit) in self.position.units.iter().enumerate() {
+            let is = self.model.or(c.renewed[u].iter().copied());
+            if is == FALSE {
+                continue;
+            }
+            c.renews[u] = is;
+            c.silenced[u].push(is);
+            let Some(Renewed { provoke, frenzy, blast, flying, warded }) = unit.renewed else {
+                c.unknown.push(is);
+                continue;
+            };
+            let gets = [
+                (provoke, &mut c.provokes[u]),
+                (frenzy, &mut c.frenzy[u]),
+                (blast, &mut c.blast[u]),
+                (flying, &mut c.flying[u]),
+                (warded, &mut c.warded[u]),
+            ];
+            gets.into_iter().filter(|(has, _)| *has).for_each(|(_, given)| given.push(is));
         }
     }
 
@@ -860,7 +885,8 @@ impl Game<'_> {
                 let watches = m.and([s.live[u], live[u], !silenced[u]]);
                 later = m.when(watches, &sum(left.map(|v| c.arrives[v])));
             }
-            let egg = m.or([c.lays[u], c.hatches[u]]);
+            // Or who is renewed: nothing of what it had is left either.
+            let egg = m.or([c.lays[u], c.hatches[u], c.renews[u]]);
             let given_hp = c.hp[u].clone() + cheered.clone() * traits.by_summons.hp;
             let given_hp = m.when(!egg, &given_hp);
             let blind = m.or(c.blinded[u].iter().copied());
@@ -880,7 +906,7 @@ impl Game<'_> {
             let before_hp = before_hp + m.when(equal, &(seen.atk[u].clone() - s.hp[u].clone()));
             let before_max = before_max + m.when(equal, &(seen.atk[u].clone() - s.max_hp[u].clone()));
             // An egg has 1 health and no attack.
-            let (lays, hatches) = (Sum::from(c.lays[u]), Sum::from(c.hatches[u]));
+            let (lays, hatches) = (Sum::from(c.lays[u]), Sum::from(c.hatches[u]) + c.renews[u]);
             let hatched = lays + hatches.clone() * unit.printed.hp;
             let before_atk = before_atk - m.when(egg, &s.atk[u]) + hatches * unit.printed.atk;
             let before_hp = before_hp - m.when(egg, &s.hp[u]) + hatched.clone();
@@ -1185,8 +1211,8 @@ impl Game<'_> {
                 };
                 // Rush is lost only once: whoever is made ready after that stays ready.
                 let hush = m.or(c.silenced[u].iter().copied());
-                let calms = if position.units[u].traits.rush && position.units[u].new { m.and([hush, !s.silenced[u]]) } else { FALSE };
-                let slows = m.and([hush, s.hasty[u]]);
+                let calms = if position.units[u].traits.rush && position.units[u].new { m.and([hush, !s.silenced[u], !c.renews[u]]) } else { FALSE };
+                let slows = m.and([hush, s.hasty[u], !c.renews[u]]);
                 let spent = m.or([before[u], now[u], sides[u], tired, calms, slows]);
                 // Rush also works for whoever has just changed sides. Silence isn't mixed with that.
                 let rushes = if position.units[u].traits.rush { m.and([sides[u], !silenced[u]]) } else { FALSE };

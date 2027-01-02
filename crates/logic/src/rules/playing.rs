@@ -985,6 +985,7 @@ impl Game<'_> {
                 }
             }
             Does::Egg { .. } => targets.iter().for_each(|&(u, is)| c.eggs[u].push(is)),
+            Does::Renew => targets.iter().for_each(|&(u, is)| c.renewed[u].push(is)),
             Does::Take(_) => {
                 for (u, is) in targets {
                     c.taken[u].push(is);

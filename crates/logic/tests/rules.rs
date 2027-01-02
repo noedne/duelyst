@@ -4252,6 +4252,95 @@ fn same_if_cheap(puzzle: &Puzzle, cards: &str, cheap: &[u32]) {
     let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150, Measure::Nothing).unwrap();
     assert!(tally.wrong.is_empty() && tally.refused.is_empty() && tally.positions == 150, "{} {:?}", tally.wrong.join("\n"), tally.refused);
 }
+const FOUNTAIN_OF_YOUTH: u32 = 20455;
+const MAKANTOR: u32 = 463; // Rush and Frenzy
+/// Duelyst II's Fountain of Youth makes a minion as its card says, on either side and as tired as it was: whatever it was given or has
+/// lost is gone, and so are damage, a silence, and the stats that it had for good.
+#[test]
+fn a_renewed_unit_is_the_same() {
+    const DOMINATE_WILL: u32 = 20439;
+    const BLINDSCORCH: u32 = 20442;
+    const ZENRUI: u32 = 11258;
+    const INNER_FOCUS: u32 = 20553; // ready again
+    const LIFE: u32 = FOUNTAIN_OF_YOUTH;
+    let cheap = [DOMINATE_WILL, ZENRUI, KEEPER_OF_THE_VALE, MAKANTOR];
+    let near = |mut puzzle: Puzzle| {
+        puzzle.position.players[0].at.x = 3;
+        for unit in puzzle.position.board.iter_mut().filter(|unit| unit.id == MAKANTOR) {
+            unit.health = Some(2);
+            unit.buffs = serde_json::from_value(json!({"atk": 2, "health": 1})).unwrap();
+        }
+        puzzle
+    };
+    let board = [(MAKANTOR, 1, 3, 3), (TIGER2, 2, 4, 2), (MAKANTOR, 2, 4, 3)];
+    let held: [&[u32]; 6] = [
+        &[LIFE, LIFE],
+        &[LIFE, BLINDSCORCH, BLINDSCORCH],
+        &[LIFE, INNER_FOCUS, MAKANTOR],
+        &[LIFE, KEEPER_OF_THE_VALE],
+        &[LIFE, DOMINATE_WILL, LIFE],
+        &[LIFE, BLINDSCORCH, ZENRUI],
+    ];
+    std::thread::scope(|scope| {
+        for hand in held {
+            scope.spawn(move || same_if_cheap(&near(small2((5, 2, 20), hand, &board)), SECOND, &cheap));
+        }
+    });
+}
+/// One of ours that was silenced provokes again, and one with no attack left has it back. What is stunned isn't any more.
+#[test]
+fn a_silenced_unit_that_is_renewed_is_the_same() {
+    const PROVOKER: u32 = 11193;
+    const PLAIN_ONE: u32 = 61;
+    const CHROMATIC_COLD: u32 = 20494;
+    let hand = [CHROMATIC_COLD, FOUNTAIN_OF_YOUTH, CHROMATIC_COLD];
+    let board = [(PROVOKER, 2, 3, 2), (PROVOKER, 1, 2, 3), (PLAIN_ONE, 1, 2, 1)];
+    same_as_the_engine(&small2((5, 2, 20), &hand, &board), SECOND);
+}
+/// Whoever Vindicator has made ready stays so when it is renewed, and can hurt Generals again.
+#[test]
+fn a_hasty_unit_that_is_renewed_is_the_same() {
+    const VINDICATOR: u32 = 475;
+    const SQUIRE: u32 = 61;
+    let hand = [SQUIRE, FOUNTAIN_OF_YOUTH, FOUNTAIN_OF_YOUTH];
+    let boards = [[(VINDICATOR, 1, 3, 2), (SQUIRE, 1, 3, 3)], [(VINDICATOR, 1, 4, 3), (SQUIRE, 2, 4, 1)]];
+    all_the_same(boards.iter().map(|board| (small2((5, 2, 20), &hand, board), SECOND)).collect());
+}
+/// Nothing is said of what comes after a unit is renewed that hears of new minions, as it then does so after all others.
+#[test]
+fn the_model_stops_at_a_renewed_unit_that_it_doesnt_know() {
+    const PORTAL_GUARDIAN: u32 = 278; // grows when a minion is summoned
+    let board = [(PORTAL_GUARDIAN, 1, 2, 2), (PORTAL_GUARDIAN, 2, 4, 2)];
+    same_until_unknown(&small2((5, 2, 20), &[FOUNTAIN_OF_YOUTH, TIGER2], &board), SECOND);
+}
+/// What the enemy's artifact gives to its minions for a later turn makes no difference to what a renewed one is, also once it breaks.
+#[test]
+fn a_unit_renewed_under_an_artifact_is_the_same() {
+    const GODHAMMER: u32 = 30127;
+    let mut puzzle = small2((2, 2, 20), &[FOUNTAIN_OF_YOUTH, FOUNTAIN_OF_YOUTH], &[(11193, 2, 3, 3), (61, 1, 1, 3)]);
+    puzzle.position.players[1].artifacts = serde_json::from_value(json!([{"id": GODHAMMER, "durability": 1}])).unwrap();
+    same_as_the_engine(&puzzle, SECOND);
+    let (engine, start) = set_up(&puzzle, SECOND);
+    assert!(!Position::read(&engine, &start).unwrap().loses_track());
+}
+/// Where the model can't tell what a renewed unit does it says so, and it refuses what silence would do to one that had other stats.
+#[test]
+fn what_isnt_known_of_a_renewed_unit() {
+    if is_missing() {
+        return;
+    }
+    const CHROMATIC_COLD: u32 = 20494;
+    const PORTAL_GUARDIAN: u32 = 278; // grows when a minion is summoned
+    let loses_track = |id: u32| {
+        let (engine, start) = set_up(&small2((8, 4, 20), &[FOUNTAIN_OF_YOUTH], &[(id, 1, 2, 2)]), SECOND);
+        Position::read(&engine, &start).unwrap().loses_track()
+    };
+    assert_eq!([TIGER2, MAKANTOR, PORTAL_GUARDIAN].map(loses_track), [false, false, true]);
+    let hand = [FOUNTAIN_OF_YOUTH, CHROMATIC_COLD];
+    assert!(is_untried(&small2((8, 4, 20), &hand, &[(MAKANTOR, 1, 2, 2)]), SECOND));
+    assert!(is_untried(&small2((8, 4, 20), &[FOUNTAIN_OF_YOUTH, CHROMATIC_COLD, KEEPER_OF_THE_VALE], &[(11193, 1, 2, 2)]), SECOND));
+    assert!(!is_untried(&small2((8, 4, 20), &hand, &[(11193, 1, 2, 2)]), SECOND));
+}
 /// Where ours can also go over to the enemy neither is known.
 #[test]
 fn an_exchange_with_other_changes_is_refused() {
