@@ -539,6 +539,8 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     let mut retrievals = 0;
     // Whoever of ours can go back to the hand, and how many cards can do that. A card that the model can't play isn't among them.
     let (mut bodies, mut returners) = (BTreeSet::new(), 0);
+    // The card that gives a copy of one of ours, if it can be played. Once, as a copy of that card itself would give the next one.
+    let mut keeper = None;
     let theirs: Vec<u32> = units.iter().filter(|unit| !unit.mine && !unit.general).map(|unit| unit.id).collect();
     let mut fresh_bodies: Vec<u32> = units.iter().filter(|unit| unit.mine && !unit.general).map(|unit| unit.id).collect();
     // A unit on the board can leave another that isn't printed on its card.
@@ -554,7 +556,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     let mut too_dear = Vec::new();
     for card in state.hand_of(me) {
         let card = state.card(card);
-        let kind = place_of(&mut kinds, card.id)?;
+        let kind = place_of(&mut kinds, held_id(card))?;
         let rule = &kinds[kind].rule;
         let flash = if units.iter().any(|unit| unit.mine && unit.traits.flash) { FLASH } else { 0 };
         let less = match () {
@@ -603,7 +605,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         drawn += 1;
     }
     // Ours that give a card for each spell that does damage, also those that are played or taken by then.
-    let each = |copies: &Copies| std::iter::repeat_n(copies.rule.id, copies.in_hand.max(1) as usize);
+    let each = |copies: &Copies| std::iter::repeat_n(copies.rule.printed(), copies.in_hand.max(1) as usize);
     let of_hand = kinds.iter().filter(|copies| copies.rule.is_unit).flat_map(each).map(|id| ctx.definition(id));
     let of_hand: Vec<u32> = of_hand.filter_map(|card| traits_of(card).ok()?.collects).collect();
     // Also with a spell that only comes back.
@@ -628,9 +630,9 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     while played < coming.len() {
         let kind = coming[played];
         let rule = kinds[kind].rule.clone();
-        if rule.is_unit && kinds[kind].most == 0 && traits_of(ctx.definition(rule.id))?.returns.is_some() {
+        if rule.is_unit && kinds[kind].most == 0 && traits_of(ctx.definition(rule.printed()))?.returns.is_some() {
             // Each time it is played costs mana, so there is an end to it.
-            if rule.cost == 0 || traits_of(ctx.definition(rule.id))?.returns != Some(rule.id) {
+            if rule.cost == 0 || traits_of(ctx.definition(rule.printed()))?.returns != Some(rule.printed()) {
                 return Err(format!("{}: a card for a death, without an end", rule.name));
             }
             coming.extend(std::iter::repeat_n(kind, (mana / rule.cost - 1).max(0) as usize));
@@ -643,7 +645,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
             }
         }
         if rule.is_unit {
-            fresh_bodies.push(rule.id);
+            fresh_bodies.push(rule.printed());
         }
         fresh_bodies.extend(rule.artifact.as_ref().and_then(|gives| gives.spawns));
         let returns =
@@ -653,6 +655,13 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
             returners += 1;
             back.extend(&bodies);
         }
+        if rule.does().any(|does| *does == Does::CopyToHand) {
+            if keeper.is_some() || units.iter().any(|unit| unit.id == rule.printed()) {
+                return Err(format!("{}: more than one", rule.name));
+            }
+            keeper = Some(rule.id);
+            back.extend(bodies.iter().map(|&id| kept(id)).filter(|&id| can_be_kept(ctx, id)));
+        }
         if returners > 0 || rule.is_unit || !fresh_bodies.is_empty() {
             while let Some(id) = fresh_bodies.pop() {
                 let is_known = rule_of(ctx, id).is_ok() && traits_of(ctx.definition(id)).is_ok();
@@ -661,9 +670,12 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
                 }
                 fresh_bodies.extend(traits_of(ctx.definition(id))?.leaves.filter(|&left| ctx.definition(left).kind == Kind::Unit));
                 back.extend(std::iter::repeat_n(id, returners));
+                if keeper.is_some_and(|keeper| keeper != id) && can_be_kept(ctx, id) {
+                    back.push(kept(id));
+                }
             }
         }
-        cheap |= rule.is_unit && traits_of(ctx.definition(rule.id))?.makes_cheaper()
+        cheap |= rule.is_unit && traits_of(ctx.definition(rule.printed()))?.makes_cheaper()
             || rule.does().any(|does| matches!(does, Does::Flash | Does::Discount(_)));
         for id in back {
             let kind = place_of(&mut kinds, id)?;
@@ -698,7 +710,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         if played > 40 {
             return Err(format!("{}: no end of cards", rule.name));
         }
-        let wills = if rule.is_unit { traits_of(ctx.definition(rule.id))?.wills } else { 0 };
+        let wills = if rule.is_unit { traits_of(ctx.definition(rule.printed()))?.wills } else { 0 };
         draws += rule.draws() + wills;
         blows |= rule.does().any(|does| *does == Does::Scholar);
         // Some can come from anywhere in the deck.
@@ -726,7 +738,9 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
             coming.extend(cards.clone());
             stolen = Some(cards.count() as i64);
         }
-        let mut added = i64::from(returns) + rule.draws() + fetched + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
+        let copies = rule.does().any(|does| *does == Does::CopyToHand);
+        let mut added =
+            i64::from(returns) + i64::from(copies) + rule.draws() + fetched + wills + i64::from(rule.gambit == Some(Gambit::RetrieveSpell));
         if rule.is_spell() && rule.does().any(Does::hurts) {
             // What is given is such a spell too, and gives the next one. So its mana is the limit, or if that isn't one then this is, and the
             // model doesn't know what comes after that.
@@ -753,7 +767,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         // Every card but the Bloodbound Spell leaves a free place.
         let freed = i64::from(bloodbound != Some(kind));
         gained += (added - freed).max(0);
-        let returns = i64::from(rule.is_unit && traits_of(ctx.definition(rule.id))?.returns.is_some());
+        let returns = i64::from(rule.is_unit && traits_of(ctx.definition(rule.printed()))?.returns.is_some());
         later += (added - wills - freed).max(0) + wills + returns - (added - freed).max(0);
         while drawn < if all_drawn { deck.len() } else { deck.len().min(draws as usize) } {
             coming.push(deck[drawn]);
@@ -769,11 +783,17 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     }
     // Found only after those were counted.
     let is_cheaper = |rule: &Rule| {
-        let by_unit = rule.is_unit && traits_of(ctx.definition(rule.id)).is_ok_and(|traits| makes_cheaper_cards(&traits));
+        let by_unit = rule.is_unit && traits_of(ctx.definition(rule.printed())).is_ok_and(|traits| makes_cheaper_cards(&traits));
         by_unit || rule.does().any(|does| matches!(does, Does::Thrift { .. }))
     };
     endless |= given_by_gifts > 0 && kinds.iter().any(|copies| is_cheaper(&copies.rule));
     Ok(ToCome { kinds, deck: deck[..drawn].to_vec(), bloodbound, built, their_hand, collectors: gifts.len(), endless })
+}
+
+/// Whether the model knows the card that `Does::CopyToHand` gives for this unit. An egg would still have something in it.
+fn can_be_kept(ctx: &duelyst_kernel::queries::Context, id: u32) -> bool {
+    let id = printed_id(id);
+    !is_egg(id) && rule_of(ctx, id).is_ok() && traits_of(ctx.definition(id)).is_ok_and(|traits| traits.returns.is_none())
 }
 
 /// The units that the cards can bring, and their artifacts.
@@ -799,7 +819,12 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
         if rule.is_unit {
             for copy in 0..copies.most as usize {
                 copies.units.push(units.len());
-                units.push(newcomer(ctx.definition(rule.id), Arrives::Played { kind, copy })?);
+                let mut new = newcomer(ctx.definition(rule.printed()), Arrives::Played { kind, copy })?;
+                if rule.is_kept() {
+                    (new.base, new.atk, new.max_hp) = (KEPT_STATS, KEPT_STATS.atk, KEPT_STATS.hp);
+                    new.traits.rearmed = true;
+                }
+                units.push(new);
             }
         }
         if let Some((id, times)) = rule.summons() {
@@ -1119,7 +1144,7 @@ impl Position {
         let creeps = creeps.collect::<Known<Vec<Creep>>>()?;
         let kind_of = |id: u32| creeps.iter().position(|creep| creep.id == id).expect("a kind for each tile");
         let creep = creep.into_iter().map(|(tile, id)| (tile, kind_of(id))).collect();
-        let ids = units.iter().map(|unit| unit.id).chain(kinds.iter().map(|copies| copies.rule.id));
+        let ids = units.iter().map(|unit| unit.id).chain(kinds.iter().map(|copies| copies.rule.printed()));
         let more_replaces = ids.into_iter().any(|id| lets_replace(ctx.definition(id)));
         let theirs_too = more_replaces || replaces_from(state, me) != me;
         // Cards can also come to their deck: from an artifact that breaks, or a minion of ours that dies.
@@ -1267,6 +1292,14 @@ impl Position {
             || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.holds_several_back())
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
+            || self.can_copy_unknown()
+    }
+    /// Whether one of ours can be copied to the hand as a card that the model doesn't know. Who does that can't choose itself, and there is
+    /// no other like it: see `cards_to_come()`.
+    fn can_copy_unknown(&self) -> bool {
+        let Some((keeper, _)) = self.does().find(|(_, does)| **does == Does::CopyToHand) else { return false };
+        let can_be_ours = |unit: &Unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general;
+        self.any_unit(|unit| can_be_ours(unit) && unit.id != keeper.rule.id && self.kind_of(kept(unit.id)).is_none())
     }
     /// Whether something can hatch that the model doesn't follow. Only an egg that is there already needs no second card.
     fn can_hatch_unknown(&self) -> bool {
@@ -1563,7 +1596,11 @@ impl Position {
             true => (copies.rule.cost - cheapening - forges(&copies.rule)).max(0),
             false => (copies.rule.cost - forges(&copies.rule)).max(0),
         };
-        let mut costs: Vec<i64> = self.kinds.iter().flat_map(|copies| std::iter::repeat_n(cost(copies), copies.most as usize)).collect();
+        // Only one of those that can be given comes, whichever it is.
+        let given = self.kinds.iter().filter(|copies| copies.rule.is_kept() && copies.most > copies.in_hand).map(cost).min();
+        let most = |copies: &Copies| if copies.rule.is_kept() { copies.in_hand } else { copies.most };
+        let costs = self.kinds.iter().flat_map(|copies| std::iter::repeat_n(cost(copies), most(copies) as usize));
+        let mut costs: Vec<i64> = costs.chain(given).collect();
         costs.sort_unstable();
         let once: i64 = self.units.iter().filter(|unit| unit.mine || takes).map(|unit| unit.fresh).sum();
         let flashes: i64 = self.does().filter(|(_, does)| **does == Does::Flash).map(|(copies, _)| copies.most).sum();
@@ -1580,14 +1617,22 @@ impl Position {
     /// How many moves and attacks there can be.
     pub fn most_actions(&self) -> usize {
         let rounds = if self.any_unit(|unit| unit.traits.celerity || unit.traits.infiltrates_twice) { 2 } else { 1 };
+        // Only one of those that can be given to our hand comes, whichever it is.
+        let is_given = |unit: &Unit| match unit.arrives {
+            Arrives::Played { kind, copy } => self.kinds[kind].rule.is_kept() && copy as i64 >= self.kinds[kind].in_hand,
+            _ => false,
+        };
+        let ours = self.units.iter().filter(|unit| unit.mine && !is_given(unit)).count();
+        let ours = ours + usize::from(self.units.iter().any(is_given));
         // For one unit, or for all of ours.
-        let readied =
-            |stage: &Stage| if stage.group.is_some_and(|group| group.minions) { self.units.iter().filter(|unit| unit.mine).count() } else { 1 };
-        let readies = self.kinds.iter().flat_map(|copies| {
+        let readied = |stage: &Stage| if stage.group.is_some_and(|group| group.minions) { ours } else { 1 };
+        let readies = |copies: &Copies| {
             let stages = copies.rule.stages.iter().filter(|stage| stage.does.contains(&Does::Ready));
-            stages.map(move |stage| 2 * rounds * copies.most as usize * readied(stage))
-        });
-        let readies = readies.sum::<usize>();
+            stages.map(|stage| 2 * rounds * readied(stage)).sum::<usize>()
+        };
+        let most = |copies: &Copies| if copies.rule.is_kept() { copies.in_hand } else { copies.most };
+        let by_given = self.kinds.iter().filter(|copies| copies.most > most(copies)).map(readies).max().unwrap_or(0);
+        let readies = self.kinds.iter().map(|copies| most(copies) as usize * readies(copies)).sum::<usize>() + by_given;
         // Whoever has Rush is ready as soon as it changes sides.
         let rushing = self.units.iter().filter(|unit| unit.traits.rush && !unit.general).count();
         let exchanges = self.does().filter(|(_, does)| does.changes_sides()).map(|(copies, _)| copies.most as usize).sum::<usize>();
@@ -1598,16 +1643,14 @@ impl Position {
             .filter(|(_, does)| matches!(does, Does::Transform(_) | Does::Egg { .. }))
             .map(|(copies, _)| copies.most as usize)
             .sum::<usize>();
-        readies
-            + 2 * transforms
-            + 2 * rounds * self.units.iter().filter(|unit| unit.mine && unit.traits.spurs).count()
-            + self
-                .units
-                .iter()
-                .filter(|unit| !matches!(unit.arrives, Arrives::Becomes))
-                .map(|unit| {
-                    usize::from(!unit.moved && !unit.traits.stays()) + usize::from(!unit.attacked) + if unit.again && !unit.attacked { 2 } else { 0 }
-                })
-                .sum::<usize>()
+        let actions = |unit: &Unit| {
+            usize::from(!unit.moved && !unit.traits.stays())
+                + usize::from(!unit.attacked)
+                + if unit.again && !unit.attacked { 2 } else { 0 }
+                + if unit.mine && unit.traits.spurs { 2 * rounds } else { 0 }
+        };
+        let (given, others): (Vec<&Unit>, Vec<&Unit>) =
+            self.units.iter().filter(|unit| !matches!(unit.arrives, Arrives::Becomes)).partition(|unit| is_given(unit));
+        readies + 2 * transforms + others.into_iter().map(actions).sum::<usize>() + given.into_iter().map(actions).max().unwrap_or(0)
     }
 }

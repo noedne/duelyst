@@ -2265,6 +2265,60 @@ fn going_back_to_the_hand_is_the_same() {
     let first = small((6, 2, 20), &[ICE_CAGE, ICE_CAGE, TIGER], &[(TIGER, 1, 2, 2), (TIGER, 2, 4, 2)]);
     all_the_same(vec![(foxes, SECOND), (small2((6, 2, 20), &[HAILSTONE, HAILSTONE], &board[1..]), SECOND), (first, FIRST)]);
 }
+const KEEPER_OF_THE_VALE: u32 = 11274;
+const TUSK_BOAR2: u32 = 175; // Rush
+/// Keeper of the Vale puts one of ours into the hand again: for 1 mana, with 1 attack and 1 health for good. What was given to the unit
+/// or taken from it isn't on the card, but what is printed on it is.
+#[test]
+fn a_copy_in_the_hand_is_the_same() {
+    const FENRIR: u32 = 569; // leaves a wolf
+    const CHROMATIC_COLD: u32 = 20494; // silences
+    let board = [(FENRIR, 1, 2, 2), (TIGER2, 2, 4, 2), (TUSK_BOAR2, 1, 2, 3)];
+    let silenced = small2((3, 1, 20), &[KEEPER_OF_THE_VALE, CHROMATIC_COLD], &board);
+    let mut stronger = small2((3, 1, 20), &[KEEPER_OF_THE_VALE], &board[1..]);
+    let boar = stronger.position.board.iter_mut().find(|unit| unit.id == TUSK_BOAR2).unwrap();
+    boar.buffs = serde_json::from_value(json!({"atk": 2, "health": 3})).unwrap();
+    // One that is played first, and another of the same card that isn't a copy.
+    let played = small2((3, 1, 20), &[KEEPER_OF_THE_VALE, TUSK_BOAR2, TUSK_BOAR2], &[]);
+    all_the_same([silenced, stronger, played].map(|puzzle| (puzzle, SECOND)).to_vec());
+}
+/// The copy costs 1, comes only once, and has 1 attack.
+#[test]
+fn a_copy_in_the_hand_can_win() {
+    if is_missing() {
+        return;
+    }
+    let mut puzzle = small2((8, 2, 1), &[KEEPER_OF_THE_VALE], &[(TUSK_BOAR2, 1, 5, 2)]);
+    let boar = puzzle.position.board.iter_mut().find(|unit| unit.id == TUSK_BOAR2).unwrap();
+    boar.exhausted = Some(true);
+    // Our General and Keeper are too far away or too tired: the copy has to come next to one of ours, and move.
+    puzzle.position.players[0].mana = 5;
+    assert_eq!(answer(&puzzle, SECOND, 0, Luck::None), (Status::Solved, true));
+    assert_eq!(answer(&puzzle, SECOND, 1, Luck::None).0, Status::Impossible);
+    puzzle.position.players[0].mana = 4;
+    assert_eq!(answer(&puzzle, SECOND, 0, Luck::None).0, Status::Impossible);
+}
+/// Only one copy can come, whoever is chosen. What a copy of an egg would be isn't known, and Keeper could give another Keeper.
+#[test]
+fn what_keeper_of_the_vale_can_bring() {
+    const SPIRIT_OF_THE_WILD: u32 = 20506;
+    const ORB_WEAVER: u32 = 269; // isn't known in the hand
+    if is_missing() {
+        return;
+    }
+    let read = |puzzle: &Puzzle| {
+        let (engine, start) = set_up(puzzle, SECOND);
+        Position::read(&engine, &start).map(|position| (position.most_cards(), position.most_actions(), position.loses_track()))
+    };
+    let board = [(TIGER2, 1, 2, 2), (TUSK_BOAR2, 1, 2, 3), (KEEPER_OF_THE_VALE, 1, 0, 0)];
+    assert_eq!(read(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE], &board[..2])), Ok((2, 8, false)));
+    // All of ours can act once more, and the copy is only one of them.
+    assert_eq!(read(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE, SPIRIT_OF_THE_WILD], &board[..2])).map(|read| read.1), Ok(18));
+    assert_eq!(read(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE], &[(ORB_WEAVER, 1, 2, 2)])).map(|read| read.2), Ok(true));
+    assert!(read(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE], &board)).is_err());
+    assert!(read(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE; 2], &board[..2])).is_err());
+    assert!(read(&small2((8, 4, 20), &[KEEPER_OF_THE_VALE, HAILSTONE], &board[..2])).is_err());
+}
 /// A card can come back more often than there is mana for at its full price, where something makes it cheaper.
 #[test]
 fn a_cheaper_minion_comes_back_more_often() {

@@ -532,6 +532,8 @@ pub enum Does {
     },
     /// It goes back to its owner's hand. That isn't a death.
     ReturnToHand,
+    /// A card of it comes to our hand, with `KEPT_STATS` for good and for `KEPT_COST`. See `kept()`.
+    CopyToHand,
     /// It dies, and another of the same card comes there on our side, with this attack and health for good.
     Take(Buff),
     /// It changes sides, with the weaker enemy minions next to it.
@@ -625,9 +627,14 @@ impl Does {
             | Does::Silence
             | Does::Dispel(_) => none,
             Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
-            Does::Transform(_) | Does::Egg { .. } | Does::ReturnToHand | Does::SourceBecomesCopy | Does::Ready | Does::Grow(_) | Does::Curse(_) => {
-                none
-            }
+            Does::Transform(_)
+            | Does::Egg { .. }
+            | Does::ReturnToHand
+            | Does::CopyToHand
+            | Does::SourceBecomesCopy
+            | Does::Ready
+            | Does::Grow(_)
+            | Does::Curse(_) => none,
             Does::Summon(_) | Does::SummonInFrontOfEnemies(_) | Does::SummonAgain | Does::Clone | Does::Spread(_) | Does::Scatter(..) => none,
             Does::PutInHand(_) | Does::Draw(_) | Does::Fetch(..) | Does::Flash | Does::Discount(_) | Does::StealHand | Does::Thrift { .. } => none,
         }
@@ -659,6 +666,24 @@ pub struct Nature {
     pub changes_sides: bool,
 }
 pub const FLASH: i64 = 2;
+pub const KEPT_STATS: Buff = Buff { atk: 1, hp: 1 };
+const KEPT_COST: i64 = 1;
+const KEPT: u32 = 1 << 24;
+/// What stands for a card that `Does::CopyToHand` gives, as it isn't the same as one that is only printed like it.
+pub fn kept(id: u32) -> u32 {
+    id | KEPT
+}
+/// The card itself, also of one that was given like that.
+pub fn printed_id(id: u32) -> u32 {
+    id & !KEPT
+}
+/// What a card in the hand is in the model.
+pub fn held_id(card: &duelyst_kernel::types::Card) -> u32 {
+    let is =
+        |m: &duelyst_kernel::types::Modifier, stat: Stat, value: i64| m.absolute.contains(&stat) && m.buff_of(stat).map(i64::from) == Some(value);
+    let is_kept = card.modifiers.iter().any(|m| is(m, Stat::Atk, KEPT_STATS.atk) && is(m, Stat::MaxHp, KEPT_STATS.hp));
+    if is_kept { kept(card.id) } else { card.id }
+}
 const MANA_TILE: u32 = 40001;
 
 /// All of the units that something happens to, without a choice.
@@ -755,6 +780,13 @@ pub struct Rule {
     pub raids: bool,
 }
 impl Rule {
+    /// The card that it is, also if `Does::CopyToHand` gave it.
+    pub fn printed(&self) -> u32 {
+        printed_id(self.id)
+    }
+    pub fn is_kept(&self) -> bool {
+        self.id != self.printed()
+    }
     /// Whether those that it kills can die tile by tile, not all together.
     pub fn goes_by_tile(&self) -> bool {
         self.stages
@@ -2024,6 +2056,19 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                 Does::Egg { mana: if let Effects::EggOrHatch { mana } = effect.does { mana.into() } else { 0 } }
             }
             Effects::ReturnToHand { with } if is_unit && with.is_empty() && group.is_none() && effects.len() == 1 => Does::ReturnToHand,
+            Effects::CopyToHand { with } if matches!(pick, Pick::Unit { side: Side::Ally, generals: false, .. }) && effects.len() == 1 => {
+                let [stats, cost] = &with[..] else { return Err(format!("a copy in hand with {with:?}")) };
+                let gives = |spec: &duelyst_kernel::types::ModifierSpec, stat: Stat| spec.buff_of(stat).map(i64::from);
+                let has_stats = stats.ty == T::Modifier
+                    && stats.absolute == [Stat::Atk, Stat::MaxHp]
+                    && (gives(stats, Stat::Atk), gives(stats, Stat::MaxHp)) == (Some(KEPT_STATS.atk), Some(KEPT_STATS.hp));
+                let has_cost =
+                    cost.ty == T::ModifierManaCostChange && cost.absolute == [Stat::ManaCost] && gives(cost, Stat::ManaCost) == Some(KEPT_COST);
+                if !has_stats || !has_cost || [stats, cost].iter().any(|spec| spec.removable != Some(false)) {
+                    return Err("a copy in hand with other stats or another cost".into());
+                }
+                Does::CopyToHand
+            }
             Effects::ComeBackAsMine { with } if matches!(pick, Pick::Unit { side: Side::Enemy, generals: false, .. }) && effects.len() == 1 => {
                 match &with[..] {
                     [one] if one.ty == T::Modifier && one.absolute == [Stat::Atk, Stat::MaxHp] && one.heals && one.removable == Some(false) => {
@@ -2092,8 +2137,9 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
 
 /// The rule of a card in the hand or the deck.
 pub fn rule_of(ctx: &Context, id: u32) -> Known<Rule> {
-    let card = ctx.definition(id);
-    read_rule(ctx, card).map_err(|why| format!("{}: {why}", card.name))
+    let card = ctx.definition(printed_id(id));
+    let rule = read_rule(ctx, card).map_err(|why| format!("{}: {why}", card.name))?;
+    Ok(if id == card.id { rule } else { Rule { id, cost: KEPT_COST, ..rule } })
 }
 fn read_rule(ctx: &Context, card: &Definition) -> Known<Rule> {
     let is_unit = match card.kind {

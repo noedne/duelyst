@@ -489,7 +489,7 @@ pub fn orders_by(engine: &Engine, state: &GameState, commands: Vec<Command>, wit
                 let us = state.player(state.current);
                 let card = if let Command::Play { hand, .. } = command { us.hand[hand] } else { us.spell };
                 let card = card.expect("a card to play");
-                let rule = rule_of(&engine.context, state.card(card).id)?;
+                let rule = rule_of(&engine.context, held_id(state.card(card)))?;
                 let is_free = is_free(&rule);
                 let tiles = first_tile(&rule, on(at));
                 let mut order = Order::Play(rule.id, in_order(&rule, tiles.clone()));
@@ -532,7 +532,7 @@ pub fn commands(engine: &Engine, state: &GameState, order: &Order) -> Option<Vec
         Order::Attack(from, to) => vec![Command::Attack { from: at(*from), to: at(*to) }],
         Order::Play(id, tiles) => {
             let held = &state.player(state.current).hand;
-            let hand = held.iter().position(|card| card.is_some_and(|card| state.card(card).id == *id));
+            let hand = held.iter().position(|card| card.is_some_and(|card| held_id(state.card(card)) == *id));
             if hand.is_none() {
                 state.player(state.current).spell.filter(|&spell| state.card(spell).id == *id)?;
             }
@@ -567,7 +567,7 @@ pub fn orders_of(engine: &Engine, start: &GameState, line: &[Command]) -> Known<
             Command::Attack { from, to } => all.push(Order::Attack(on(*from), on(*to))),
             Command::Play { at, .. } | Command::Spell { at } => {
                 let card = if let Command::Play { hand, .. } = command { us.hand[*hand] } else { us.spell };
-                let rule = rule_of(&engine.context, state.card(card.ok_or("no card to play")?).id)?;
+                let rule = rule_of(&engine.context, held_id(state.card(card.ok_or("no card to play")?)))?;
                 all.push(Order::Play(rule.id, first_tile(&rule, on(*at))));
             }
             Command::Followup { at } => match all.last_mut() {
@@ -663,7 +663,7 @@ pub fn describe(engine: &Engine, position: &Position, game: &Game, values: &[i64
         Order::Move(from, to) => format!("move {} {} to {}", who(from), at(from), at(to)),
         Order::Attack(from, to) => format!("attack with {} {} on {} {}", who(from), at(from), who(to), at(to)),
         Order::Play(id, tiles) => {
-            format!("play {} {}", engine.context.definition(*id).name, tiles.iter().map(at).collect::<Vec<_>>().join(" then "))
+            format!("play {} {}", engine.context.definition(printed_id(*id)).name, tiles.iter().map(at).collect::<Vec<_>>().join(" then "))
         }
     }
 }

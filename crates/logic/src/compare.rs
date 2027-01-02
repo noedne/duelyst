@@ -2,6 +2,7 @@
 //! come of it. The model has to allow the same commands, and say the same of each. It is asked twice: from the position as
 //! it is, and at the end of a model that goes through the whole line, which is how the solver uses it.
 
+use crate::cards::printed_id;
 use crate::coverage::{Coverage, Measure, Results};
 use crate::cpsat::{Preparation, Settings, Status, solve};
 use crate::play::*;
@@ -133,7 +134,7 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
                 Order::Move(..) => "move".to_string(),
                 Order::Attack(..) => "attack".to_string(),
                 Order::End => "end".to_string(),
-                Order::Play(id, _) => engine.context.definition(*id).name.clone(),
+                Order::Play(id, _) => engine.context.definition(printed_id(*id)).name.clone(),
             };
             let mut kinds: Vec<String> = theirs.keys().map(kind).collect();
             kinds.dedup();

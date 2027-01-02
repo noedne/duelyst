@@ -1004,6 +1004,14 @@ impl Game<'_> {
                     }
                 }
             }
+            Does::CopyToHand => {
+                for (u, is) in targets {
+                    match position.kind_of(kept(position.units[u].id)) {
+                        Some(kind) => c.given[kind] += is,
+                        None => c.unknown.push(is),
+                    }
+                }
+            }
             Does::HealthBecomesAttack => targets.iter().for_each(|&(u, is)| c.equal[u].push(is)),
             Does::DamageAround(amount) => {
                 let mut joined = seen.joined.clone();
