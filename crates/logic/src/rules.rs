@@ -284,6 +284,8 @@ struct Changes {
     maybe: [Lit; TILES],
     sides: Vec<Vec<Lit>>,
     arrives: Vec<Lit>,
+    /// For who arrives as a copy, of whom, and whether it is.
+    like: Vec<Vec<(usize, Lit)>>,
     given: Vec<Sum>,
     draws: Sum,
     /// How often our General is hurt matters to an artifact.
@@ -453,6 +455,7 @@ impl<'a> Game<'a> {
             takes_place: Vec::new(),
             swaps: Vec::new(),
             stillborn: vec![FALSE; units],
+            like: vec![Vec::new(); units],
             turns: FALSE,
             room: TRUE,
             blast: vec![Vec::new(); units],
@@ -850,11 +853,7 @@ fn start(position: &Position) -> State {
     let units = &position.units;
     // A copy has it if the other one does at that time.
     let printed = |has: fn(&Traits) -> bool| -> Vec<Lit> {
-        units.iter().map(|unit| (has(&unit.traits) && !unit.egg && unit.arrives.like().is_none()).into()).collect()
-    };
-    // Whoever is a copy of an enemy has this from the start. An enemy that has lost it is refused: see Position::check_mixtures().
-    let known = |has: fn(&Traits) -> bool| -> Vec<Lit> {
-        units.iter().map(|unit| (has(&unit.traits) && !unit.egg && !matches!(unit.arrives, Arrives::CloneOf { .. })).into()).collect()
+        units.iter().map(|unit| (has(&unit.traits) && !unit.egg && !unit.arrives.is_copy()).into()).collect()
     };
     State {
         on: units.iter().map(|unit| std::array::from_fn(|p| (unit.at == Some(p)).into())).collect(),
@@ -866,14 +865,14 @@ fn start(position: &Position) -> State {
         atk: units.iter().map(|unit| unit.atk.into()).collect(),
         moved: units.iter().map(|unit| unit.moved.into()).collect(),
         attacked: units.iter().map(|unit| unit.attacked.into()).collect(),
-        blast: known(|t| t.blast),
-        flying: known(|t| t.flying),
+        blast: printed(|t| t.blast),
+        flying: printed(|t| t.flying),
         provokes: printed(|t| t.provoke),
         frenzy: printed(|t| t.frenzy),
         deadly: printed(|t| t.deadly),
-        bonded: known(|t| t.bonded),
-        unafraid: known(|t| t.unafraid),
-        immune: known(|t| t.immune),
+        bonded: printed(|t| t.bonded),
+        unafraid: printed(|t| t.unafraid),
+        immune: printed(|t| t.immune),
         lost: FALSE,
         risk: FALSE,
         maybe: [FALSE; TILES],
@@ -890,7 +889,7 @@ fn start(position: &Position) -> State {
         harmless: units.iter().map(|unit| unit.traits.harmless.into()).collect(),
         again: units.iter().map(|unit| unit.again.into()).collect(),
         fresh: units.iter().map(|unit| unit.fresh.into()).collect(),
-        warded: known(|t| t.warded),
+        warded: printed(|t| t.warded),
         spurs: units.iter().map(|unit| unit.traits.spurs.into()).collect(),
         hasty: units.iter().map(|_| FALSE).collect(),
         parts: position.parts.into(),
