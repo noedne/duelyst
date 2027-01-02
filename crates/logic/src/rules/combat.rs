@@ -122,7 +122,11 @@ impl Game<'_> {
             let mut plain = m.when(!s.eggs[v], &position.units[v].base.atk.into()) + seen.rally[v].clone() + seen.led[v].clone();
             if v == position.enemy {
                 for (worn, left) in position.theirs.iter().zip(&s.theirs) {
-                    plain += Sum::from(m.is_at_least(left, 1)) * worn.gives.atk;
+                    let works = m.is_at_least(left, 1);
+                    plain += Sum::from(works) * worn.gives.atk;
+                    if worn.gives.reaps > 0 {
+                        plain += m.when(works, &s.reaped[1]);
+                    }
                 }
             }
             if plain != seen.atk[v] {

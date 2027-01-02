@@ -2637,6 +2637,7 @@ fn damage_by_an_ability_that_could_kill_is_refused() {
 #[test]
 fn deaths_that_heal_and_hurt_are_the_same() {
     const AYMARA_HEALER: u32 = 277;
+    const CREEP: u32 = 40011;
     const DECIMATE: u32 = 20420;
     const RITUAL_BANISHING: u32 = 20466;
     const EPHEMERAL_SHROUD: u32 = 11169;
@@ -2649,9 +2650,13 @@ fn deaths_that_heal_and_hurt_are_the_same() {
         puzzle(4, 20, &[DECIMATE, RITUAL_BANISHING]),
         puzzle(20, 5, &[DECIMATE, RITUAL_BANISHING]),
     ]);
-    // One of theirs could die as the turn ends, which hasn't been compared.
-    let (engine, start) = set_up(&puzzle(20, 20, &[]).0, SECOND);
-    assert!(!Position::read(&engine, &start).unwrap().knows_end);
+    // Nobody dies as the turn ends, unless there is Shadow Creep. That hasn't been compared.
+    let knows_end = |creep: &[(u32, u8, i32, i32)]| {
+        let (engine, start) = set_up(&small2((8, 4, 1), &[], &[&both[..], creep].concat()), SECOND);
+        Position::read(&engine, &start).unwrap().knows_end
+    };
+    assert!(knows_end(&[]));
+    assert!(!knows_end(&[(CREEP, 1, 4, 2)]));
 }
 /// Whoever stands next to either General is spared.
 #[test]
@@ -4815,4 +4820,83 @@ fn a_general_can_die_between_two_deaths() {
     let with = |siren: u8| small2((8, 2, 3), &[FROSTBONE_NAGA], &[(SHADOWDANCER, 1, 2, 2), (BLOOD_SIREN, siren, 5, 1), (TIGER2, 2, 5, 2)]);
     assert!(is_untried(&with(2), SECOND));
     same_as_the_engine(&with(1), SECOND);
+}
+
+const SOUL_GRIMWAR: u32 = 30002; // 2 attack for its General whenever a minion dies
+const SHARIAN_SHADOWDANCER: u32 = 318;
+const TRUE_STRIKE: u32 = 20066; // 2 damage to a minion
+const ENSLAVE: u32 = 20028;
+const STARS_FURY: u32 = 20105;
+const OLD_MANAFORGER: u32 = 10302;
+
+/// Gives a General Soul Grimwar that has seen some deaths.
+fn with_grimwar(mut puzzle: Puzzle, player: usize, durability: i32, deaths: i32) -> Puzzle {
+    let worn = json!([{"id": SOUL_GRIMWAR, "durability": durability, "triggered": deaths}]);
+    puzzle.position.players[player].artifacts = serde_json::from_value(worn).unwrap();
+    puzzle
+}
+/// What it has given goes when it breaks, and not before. Silence leaves it, also if it comes just before the blow.
+#[test]
+fn attack_for_deaths_from_an_artifact_is_the_same() {
+    const SUNSTONE_TEMPLAR: u32 = 10; // silences whomever it attacks
+    const MAELSTROM: u32 = 20078; // our General is ready again
+    const BRIGHTMOSS_GOLEM: u32 = 10204; // enough health to live through some blows
+    let board = [(TIGER, 1, 2, 1), (TIGER, 2, 2, 2), (BRIGHTMOSS_GOLEM, 1, 4, 2), (TIGER, 2, 4, 3)];
+    let theirs = |durability| with_grimwar(small((3, 2, 12), &[TRUE_STRIKE, TRUE_STRIKE], &board), 1, durability, 1);
+    let ours = |durability| with_grimwar(small((3, 2, 12), &[TRUE_STRIKE, TRUE_STRIKE], &board), 0, durability, 1);
+    let played = small((3, 2, 12), &[TRUE_STRIKE, SOUL_GRIMWAR], &board);
+    // Our General attacks, which breaks it, and then once more.
+    let broken = with_grimwar(small((2, 2, 20), &[MAELSTROM], &[(TIGER, 2, 1, 3)]), 0, 1, 2);
+    let silenced = with_grimwar(small((3, 2, 12), &[], &[(SUNSTONE_TEMPLAR, 1, 2, 2), (BRIGHTMOSS_GOLEM, 1, 4, 2)]), 1, 3, 2);
+    all_the_same([theirs(1), theirs(2), theirs(3), ours(1), ours(3), played, broken, silenced].map(|puzzle| (puzzle, FIRST)).into());
+
+    // What two of them have given would have to be kept apart.
+    let two = with_grimwar(small((3, 2, 12), &[SOUL_GRIMWAR], &[]), 0, 3, 0);
+    assert!(is_untried(&two, FIRST));
+}
+/// Each death hurts the enemy General once more for each Shadowdancer of ours, and each time its artifact wears down.
+#[test]
+fn damage_for_deaths_wears_an_artifact_down_each_time() {
+    const TEMPEST: u32 = 20044; // can kill several at once
+    let tigers = [(TIGER, 2, 4, 2), (TIGER, 2, 5, 2), (TIGER, 1, 4, 3)];
+    let board = [&tigers[..], &[(SHARIAN_SHADOWDANCER, 1, 2, 1)]].concat();
+    let two = [&board[..], &[(SHARIAN_SHADOWDANCER, 1, 2, 3)]].concat();
+    let with = |board: &[(u32, u8, i32, i32)], durability| (with_grimwar(small((3, 2, 15), &[TEMPEST, TRUE_STRIKE], board), 1, durability, 1), FIRST);
+    all_the_same(vec![with(&board, 1), with(&board, 2), with(&board, 3), with(&two, 2), with(&two, 3)]);
+}
+/// An enemy that Enslave has taken gets no Dervish in front of it, and the wishes work on it as on any of ours.
+#[test]
+fn whoever_enslave_takes_is_one_of_ours() {
+    const SCIONS_SECOND_WISH: u32 = 20096; // no damage from Generals
+    const SCIONS_THIRD_WISH: u32 = 20097; // Flying, for a Dervish
+    const WIND_DERVISH: u32 = 217;
+    let forgers = [(OLD_MANAFORGER, 1, 0, 0), (OLD_MANAFORGER, 1, 0, 1), (OLD_MANAFORGER, 1, 0, 3)];
+    let fury = [&forgers[..], &[(TIGER, 2, 2, 2), (TIGER, 2, 5, 3)]].concat();
+    let wishes = [&forgers[..], &[(WIND_DERVISH, 2, 2, 2), (WIND_DERVISH, 2, 2, 3)]].concat();
+    let fury = small((7, 2, 9), &[ENSLAVE, STARS_FURY], &fury);
+    let wishes = small((3, 2, 9), &[ENSLAVE, SCIONS_SECOND_WISH, SCIONS_THIRD_WISH], &wishes);
+    all_the_same(vec![(fury, FIRST), (wishes, FIRST)]);
+}
+/// Lady Locke gives the Dervishes of Stars' Fury something as well. She may come before or after them.
+#[test]
+fn dervishes_in_front_of_enemies_are_blessed() {
+    const LADY_LOCKE: u32 = 10987;
+    let board = [(TIGER, 2, 4, 2), (TIGER, 2, 6, 3), (OLD_MANAFORGER, 1, 0, 1)];
+    same_as_the_engine(&small((7, 2, 9), &[LADY_LOCKE, STARS_FURY], &board), FIRST);
+}
+/// Dervishes are taken away as the turn ends, which is no death. With Shadow Creep someone can die then, and that isn't known.
+#[test]
+fn a_dervish_that_goes_as_the_turn_ends_is_no_death() {
+    const WIND_DERVISH: u32 = 217;
+    let board = [(WIND_DERVISH, 1, 4, 2), (WIND_DERVISH, 1, 4, 3), (SHARIAN_SHADOWDANCER, 1, 2, 1), (SHARIAN_SHADOWDANCER, 2, 6, 3)];
+    let puzzle = small((7, 2, 1), &[], &board);
+    let (engine, start) = set_up(&small((7, 2, 1), &[], &[&board[..], &[(SHADOW_CREEP, 1, 6, 3)]].concat()), FIRST);
+    assert!(!Position::read(&engine, &start).unwrap().knows_end);
+    if !is_missing() {
+        let (engine, start) = set_up(&puzzle, FIRST);
+        let position = Position::read(&engine, &start).unwrap();
+        assert!(position.knows_end);
+        assert_eq!(along(&engine, &[], &[start], true), Ok(None));
+    }
+    same_as_the_engine(&puzzle, FIRST);
 }

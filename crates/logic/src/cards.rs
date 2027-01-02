@@ -363,6 +363,8 @@ pub struct Traits {
     pub builds: Option<u32>,
     /// It does something as the turn ends, which isn't known. That only matters to a win that comes then.
     pub later: bool,
+    /// It is taken away as the turn ends, which is no death.
+    pub vanishes: bool,
     /// It can't move, and goes away when silenced, which isn't a death.
     pub wall: bool,
     /// It stuns a minion next to it that attacks it, or that hurts it in any way.
@@ -709,6 +711,8 @@ pub struct Artifact {
     pub blast: bool,
     /// Healing for its General whenever that kills an enemy minion.
     pub heals: i64,
+    /// Attack for its General whenever a minion dies, until it breaks.
+    pub reaps: i64,
     /// It doesn't wear down in our own turn.
     pub safe: bool,
     /// A unit comes next to its General, by chance where, whenever that does damage.
@@ -1675,7 +1679,7 @@ impl Traits {
             // How much creep there is, for show, and a unit that comes back as the turn ends.
             T::ModifierCounterShadowCreep | T::ModifierCounterShadowCreepDescriptionProgressDescription => {}
             T::PlayerModifierEndTurnRespawnEntityWithBuff => {}
-            T::ModifierEphemeral => self.later = true,
+            T::ModifierEphemeral => self.vanishes = true,
             ty if waits_for_a_turn(ty) => self.later = true,
             // They work when it is played, or at the end of a turn.
             T::ModifierAirdrop
@@ -2283,6 +2287,10 @@ pub fn learn_artifact(artifact: &mut Artifact, spec: &ModifierSpec, is_first: bo
             }
             artifact.atk += buff.atk;
         }
+        T::ModifierDeathWatchBuffSelf if artifact.reaps == 0 => match buffs_given(spec)? {
+            Buff { atk, hp: 0 } if atk > 0 => artifact.reaps = atk,
+            _ => return Err("an artifact that gives something else than attack for deaths".into()),
+        },
         T::ModifierKillWatchHealSelf => artifact.heals += i64::from(spec.amt()),
         T::ModifierDealDamageWatchSpawnEntity if artifact.spawns.is_none() && spec.count.unwrap_or(1) == 1 => artifact.spawns = Some(spec.summons()),
         T::ModifierDealDamageWatchModifyTarget => match &spec.gives[..] {

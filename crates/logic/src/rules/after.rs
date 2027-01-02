@@ -14,7 +14,9 @@ struct Deaths {
     damage: Vec<Sum>,
     /// How often our General is hurt by deaths, each time by itself.
     hits: Sum,
-    /// All that these take.
+    /// How often the enemy General is hurt, also by the command itself. Only if it can have an artifact.
+    their_hits: Sum,
+    /// All the damage that deaths do to ours.
     grief: Sum,
     creep: Vec<[Lit; TILES]>,
     /// How often anyone is hurt. Only if that matters.
@@ -27,6 +29,7 @@ struct Numbers {
     hp: Vec<Sum>,
     max_hp: Vec<Sum>,
     atk: Vec<Sum>,
+    reaped: [Sum; 2],
 }
 
 /// Whether it does no damage to Generals, not even by an ability.
@@ -65,7 +68,7 @@ impl Game<'_> {
         let jumps = |unit: &Unit| can_jump && unit.traits.jumps;
         let adrift: Vec<Lit> = position.units.iter().map(|unit| if jumps(unit) { self.model.lit() } else { FALSE }).collect();
         let on = self.places(s, seen, step, &live, &adrift, &c);
-        let (deaths, Numbers { hp, max_hp, atk }) = self.deaths(s, seen, step, &live, bursts, &dispelled, &mut c);
+        let (deaths, Numbers { hp, max_hp, atk, reaped }) = self.deaths(s, seen, step, &live, bursts, &dispelled, &mut c);
         for u in (0..units).filter(|&u| adrift[u] != FALSE) {
             let m = &mut self.model;
             let hurt = m.is_at_least(&deaths.damage[u], 1);
@@ -217,6 +220,7 @@ impl Game<'_> {
             lost,
             risk,
             theirs,
+            reaped,
             shield,
             flash,
             thrift,
@@ -791,6 +795,14 @@ impl Game<'_> {
             for (worn, left) in worn.iter().zip(left).filter(|(worn, _)| worn.gives.heals > 0) {
                 has(When::Kills, vec![What::HealItsGeneral(worn.gives.heals)], m.is_at_least(left, 1));
             }
+            for (worn, left) in worn.iter().zip(left).filter(|(worn, _)| worn.gives.reaps > 0) {
+                // If it breaks in this step, whatever it gave is gone.
+                let works = m.is_at_least(left, 1);
+                if works != FALSE {
+                    let what = vec![What::Grow { atk: worn.gives.reaps, hp: 0 }];
+                    abilities[u].push(Ability { when: When::AnotherDies, what, works, fixed: true }); // silence leaves artifacts alone
+                }
+            }
         }
         let mut kills = Vec::new();
         if abilities.iter().flatten().any(|ability| ability.when == When::Kills) {
@@ -925,7 +937,7 @@ impl Game<'_> {
                             + s.blessed.clone() * BLESSING.hp
                             + c.fed[u].clone()
                     }
-                    Arrives::Summoned { .. } => Sum::from(unit.base.hp) + s.blessed.clone() * BLESSING.hp,
+                    Arrives::Summoned { .. } | Arrives::InFrontOf { .. } => Sum::from(unit.base.hp) + s.blessed.clone() * BLESSING.hp,
                     _ => unit.base.hp.into(),
                 };
                 if touched[u] {
@@ -1054,13 +1066,24 @@ impl Game<'_> {
             laters[u][1] += more;
         }
         let (mut hp, mut max_hp, mut atk) = (Vec::new(), Vec::new(), Vec::new());
+        let mut reaped = s.reaped.clone();
         for (u, unit) in position.units.iter().enumerate() {
             let is = end.alive[u];
             m.any([!is, live[u]]);
             // Whoever is left by another comes too late if the game is over by then, which makes no difference any more.
             let late = if is_left(u) { end.over } else { FALSE };
             m.any([is, !live[u], late]);
-            let [more_atk, more_hp] = end.grown[u].clone();
+            let [mut more_atk, more_hp] = end.grown[u].clone();
+            if let Some(side) = [position.general, position.enemy].iter().position(|&general| general == u) {
+                // A General grows only by an artifact then: see Position::check_mixtures().
+                let worn = [&position.worn, &position.theirs][side];
+                if let Some(worn) = worn.iter().find(|worn| worn.gives.reaps > 0) {
+                    let most = worn.reaped + position.units.len() as i64 * worn.gives.reaps;
+                    let now = m.int(0, most);
+                    m.equal(now.clone(), s.reaped[side].clone() + std::mem::take(&mut more_atk), &[]);
+                    reaped[side] = now;
+                }
+            }
             let [later_atk, later_hp] = laters[u].clone();
             let last = end.hp[u].clone() + later_hp.clone();
             hp.push(if last == s.hp[u] && live[u] == s.live[u] && direct[u].is_none() {
@@ -1105,6 +1128,12 @@ impl Game<'_> {
                 c.given[kind] += m.and([died[u], seen.deep[u], !silenced[u]]);
             }
         }
+        // The command itself hurts the enemy General once at most: see Position::check_mixtures(). Each death can do so again.
+        let their_hits = if position.theirs.is_empty() {
+            Sum::default()
+        } else {
+            Sum::from(m.is_at_least(&damage[position.enemy], 1)) + end.hits[position.enemy].clone()
+        };
         for u in [position.general, position.enemy] {
             damage[u] += end.damage[u].clone();
         }
@@ -1112,8 +1141,8 @@ impl Game<'_> {
         if position.counts_hits() {
             wounds += sum(end.hits.iter().cloned());
         }
-        let deaths = Deaths { wounds, died, late, hits_shield, damage, hits, grief, creep, silenced };
-        (deaths, Numbers { hp, max_hp, atk })
+        let deaths = Deaths { wounds, died, late, hits_shield, damage, hits, their_hits, grief, creep, silenced };
+        (deaths, Numbers { hp, max_hp, atk, reaped })
     }
 
     /// Who is ours, after those that change sides.
@@ -1217,12 +1246,13 @@ impl Game<'_> {
         each.collect()
     }
 
-    /// How much wear those of the enemy General can still take. It is never hurt twice at once: see Position::check_mixtures().
+    /// How much wear those of the enemy General can still take. Each hit costs one.
     /// One that a death brings comes after all damage.
     fn wear(&mut self, s: &State, deaths: &Deaths, strips: Lit) -> Vec<Sum> {
         let position = self.position;
         let m = &mut self.model;
-        let hurt = m.is_at_least(&deaths.damage[position.enemy], 1);
+        let (_, most) = m.range(&deaths.their_hits);
+        let hurt = m.is_at_least(&deaths.their_hits, 1);
         s.theirs
             .iter()
             .zip(&position.theirs)
@@ -1232,6 +1262,9 @@ impl Game<'_> {
                 let comes = artifact.left_by.map_or(FALSE, |u| m.and([deaths.died[u], !deaths.silenced[u]]));
                 let left = if worn == FALSE && comes == FALSE {
                     left.clone()
+                } else if most > 1 {
+                    // None comes by a death then: see Position::check_mixtures().
+                    m.max(&[left.clone() - deaths.their_hits.clone(), 0.into()])
                 } else {
                     m.named(left.clone() - worn + Sum::from(comes) * position.full_durability)
                 };

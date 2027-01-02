@@ -1121,7 +1121,7 @@ impl Game<'_> {
                             Some(q) => {
                                 let taken = m.or([seen.own_at[q], seen.foe_at[q]]);
                                 m.any([!arrives, !s.on[v][p], !taken]);
-                                m.implies(&[play, s.on[v][p]], [arrives, taken]);
+                                m.implies(&[play, seen.foe[v], s.on[v][p]], [arrives, taken]); // it can be ours by now
                             }
                         }
                     }

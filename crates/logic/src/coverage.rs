@@ -85,7 +85,7 @@ fn without(position: &Position, what: Measure) -> Vec<(String, Position)> {
             }
         )*};
     }
-    artifacts!(atk backstab backed leads banner blast heals spawns weakens freezes absorbs safe);
+    artifacts!(atk backstab backed leads banner blast heals reaps spawns weakens freezes absorbs safe);
     if !position.creep.is_empty() && what.is_tiles() {
         all.insert(CREEP.into(), Position { creep: Vec::new(), ..position.clone() });
     }
