@@ -6,6 +6,9 @@
 //! refused now. A refusal only names the first thing in the way, so each card of a refused puzzle is also tried by itself, and
 //! then the puzzle without those that are refused, which shows a combination that is in the way as well.
 //!
+//! Later card changes broke some puzzles of the original. Where there is a changed version that can be won, the old one is outdated:
+//! it comes last, without what it lacks, and isn't counted with the others.
+//!
 //! That a puzzle is taken doesn't mean that the model can find its win: some units do something that it doesn't follow, and after that it
 //! says that it doesn't know. So look at `wins` before choosing what to add next. It needs OR-Tools: see main.rs.
 
@@ -133,8 +136,13 @@ fn show_lacks(engine: &Engine, setup: &PositionSetup) {
 fn show_puzzles(cards: &str, folder: &str) {
     let files = ["puzzles", "unsolved-puzzles", "changed-puzzles"].map(|name| read(&format!("packages/{folder}/{name}.json")));
     let puzzles: Vec<Puzzle> = read_puzzles(&files.each_ref().map(String::as_str)).unwrap();
+    let is_outdated = |puzzle: &Puzzle| {
+        let changed = format!("{}Changed", puzzle.name);
+        puzzle.solution.is_empty() && puzzles.iter().any(|other| other.name == changed)
+    };
+    let (outdated, current): (Vec<&Puzzle>, Vec<&Puzzle>) = puzzles.iter().partition(|puzzle| is_outdated(puzzle));
     let mut taken = 0;
-    for puzzle in &puzzles {
+    for puzzle in &current {
         let engine = challenge_engine(cards, puzzle).unwrap();
         match read_position(&engine, &puzzle.position) {
             Ok(position) => {
@@ -148,7 +156,17 @@ fn show_puzzles(cards: &str, folder: &str) {
             }
         }
     }
-    println!("RESULT {taken} of {} puzzles are taken", puzzles.len());
+    if !outdated.is_empty() {
+        println!("Outdated, as there is a changed version:");
+        let mut taken = 0;
+        for puzzle in &outdated {
+            let answer = read_position(&challenge_engine(cards, puzzle).unwrap(), &puzzle.position);
+            taken += usize::from(answer.is_ok());
+            println!("  {}: {}", puzzle.name, answer.map_or_else(|why| format!("REFUSED, {why}"), |_| "taken".into()));
+        }
+        println!("  {taken} of these {} are taken", outdated.len());
+    }
+    println!("RESULT {taken} of {} puzzles are taken", current.len());
 }
 
 /// Whoever does something in this position that the model doesn't follow.
