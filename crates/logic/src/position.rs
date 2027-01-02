@@ -149,6 +149,8 @@ pub struct Worn {
     pub left_by: Option<usize>,
     /// Whether it has absorbed damage in this turn.
     pub used: bool,
+    /// The attack that it has given for deaths so far. All of it goes when it breaks.
+    pub reaped: i64,
     /// The card that it is. Only for the engine's own artifacts is there none.
     pub id: Option<u32>,
 }
@@ -301,6 +303,8 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
     }
     let banded: i32 = card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierBanded).filter_map(|m| m.buff_of(Stat::Atk)).sum();
     let worn: i32 = card.modifiers.iter().filter(|m| m.active && m.durability.is_some()).filter_map(|m| m.buff_of(Stat::Atk)).sum();
+    let reaping = card.modifiers.iter().filter(|m| m.active && m.durability.is_some() && m.ty == T::ModifierDeathWatchBuffSelf);
+    let worn = worn + reaping.map(|m| attack_from(card, m.index)).sum::<i32>();
     let has_backing = state.board_cards().any(|(_, other)| other.kind == Kind::Unit && is_behind(other.at, card));
     let backed = card.modifiers.iter().filter(|m| m.active && m.ty == T::ModifierSituationalBuffSelfIfUnitBehind && has_backing);
     let backed: i32 = backed.flat_map(|m| &m.gives).filter_map(|spec| spec.buff_of(Stat::Atk)).sum();
@@ -463,15 +467,23 @@ fn is_creep(definition: &Definition) -> bool {
     creep_of(definition).is_some()
 }
 
+/// The attack that a card has from one of its own modifiers.
+fn attack_from(card: &Card, index: u32) -> i32 {
+    card.modifiers.iter().filter(|m| m.active && m.parent == Some(index)).filter_map(|m| m.buff_of(Stat::Atk)).sum()
+}
+
 fn worn_by(state: &GameState, player: Player) -> Known<Vec<Worn>> {
     let general = state.general(player);
     let each = worn_artifacts(state, general).into_iter().map(|(card, parts)| {
         let id = card.map(|card| state.card(card).id);
-        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None, left_by: None, used: false, id };
+        let mut one = Worn { gives: Artifact::default(), durability: i64::MAX, kind: None, left_by: None, used: false, reaped: 0, id };
         for (place, m) in general.modifiers.iter().filter(|m| parts.contains(&m.index)).enumerate() {
             one.durability = one.durability.min(m.durability.expect("durability").into());
             learn_artifact(&mut one.gives, m, place == 0)?;
             one.used |= m.ty == T::ModifierAbsorbDamage && m.used;
+            if m.ty == T::ModifierDeathWatchBuffSelf {
+                one.reaped += i64::from(attack_from(general, m.index));
+            }
         }
         Ok(one)
     });
@@ -780,6 +792,7 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
                 kind: Some(kind),
                 left_by: None,
                 used: false,
+                reaped: 0,
                 id: Some(rule.id),
             }));
         }
@@ -995,7 +1008,7 @@ fn equip_those_left(engine: &Engine, units: &mut [Unit], theirs: &mut Vec<Worn>)
         for (place, spec) in engine.context.definition(id).gives.iter().enumerate() {
             learn_artifact(&mut gives, spec, place == 0)?;
         }
-        theirs.push(Worn { gives, durability: 0, kind: None, left_by: Some(u), used: false, id: Some(id) });
+        theirs.push(Worn { gives, durability: 0, kind: None, left_by: Some(u), used: false, reaped: 0, id: Some(id) });
     }
     Ok(())
 }
@@ -1073,6 +1086,7 @@ impl Position {
                 atk: worn.gives.atk,
                 absorbs: worn.gives.absorbs,
                 heals: worn.gives.heals,
+                reaps: worn.gives.reaps,
                 later: worn.gives.later,
                 backstab: worn.gives.backstab,
                 banner: worn.gives.banner,
@@ -1169,7 +1183,7 @@ impl Position {
         let growth = position.does().find_map(|(_, does)| if let Does::Grow(buff) = does { Some(*buff) } else { None });
         let already = position.units.iter().map(|unit| unit.traits.growth).find(|growth| *growth != Buff::default());
         position.growth = already.or(growth).unwrap_or_default();
-        let watches = |t: &Traits| t.later || t.mourns > 0 || t.laments > 0;
+        let watches = |t: &Traits| t.later || t.vanishes || t.mourns > 0 || t.laments > 0;
         // Whoever Consuming Rebirth brings back as the turn ends can do something then too. It doesn't matter if it has an
         // ability that is only known on the board: it was there.
         let pending = [me, 1 - me].into_iter().flat_map(|player| &state.general(player).modifiers);
@@ -1177,6 +1191,7 @@ impl Position {
         let pending: Vec<u32> = pending.collect();
         // It is a new minion as well, for which others can hurt a General.
         let stung = (!pending.is_empty() || position.has(|does| *does == Does::Consume)) && position.any_unit(|unit| unit.traits.stings > 0);
+        let brings_back = !pending.is_empty();
         let comes_back = pending.into_iter().any(|id| {
             let mut traits = Traits::default();
             ctx.definition(id).abilities.iter().any(|spec| traits.learn(spec).is_ok() && watches(&traits))
@@ -1193,11 +1208,14 @@ impl Position {
         // and none of them is brought back by then.
         let consumes = position.has(|does| *does == Does::Consume);
         let is_simple = |unit: &Unit| unit.mine && !changes && !consumes && position.curse == Curse::default();
+        // Then nobody dies, so that it makes no difference who watches for that or is taken away.
+        let is_quiet = position.creeps.is_empty() && !brings_back && !consumes;
+        let acts = |t: &Traits| t.vanishes || t.laments > 0;
         position.knows_end = !comes_back
             && !position.lays_eggs()
             && !grieves
             && !stung
-            && !position.any_unit(|unit| unit.traits.later || unit.traits.laments > 0 || unit.traits.mourns > 0 && !is_simple(unit))
+            && !position.any_unit(|unit| unit.traits.later || !is_quiet && (acts(&unit.traits) || unit.traits.mourns > 0 && !is_simple(unit)))
             && !position.worn.iter().chain(&position.theirs).any(|worn| worn.gives.later || worn.gives.absorbs > 0);
         position.set_limits();
         if let Err(why) = position.check_mixtures() {
@@ -1519,10 +1537,14 @@ impl Position {
     fn can_draw_by_blows(&self) -> bool {
         self.has(|does| *does == Does::Scholar) || self.any_unit(|unit| unit.traits.scholar > 0)
     }
+    /// Whether an artifact gives a General something for deaths.
+    fn can_reap(&self) -> bool {
+        self.worn.iter().chain(&self.theirs).any(|worn| worn.gives.reaps > 0)
+    }
     /// Whether a unit can get something for the death of others.
     fn can_grow_by_deaths(&self) -> bool {
         let grows = |t: &Traits| t.by_deaths != Buff::default() || t.growth != Buff::default();
-        self.has(|does| matches!(does, Does::Grow(_))) || self.any_unit(|unit| grows(&unit.traits))
+        self.has(|does| matches!(does, Does::Grow(_))) || self.any_unit(|unit| grows(&unit.traits)) || self.can_reap()
     }
 
     /// Enough steps for everything that can be done: each card that there is mana for, and a move and an attack for each unit.

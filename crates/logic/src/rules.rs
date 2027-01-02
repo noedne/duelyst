@@ -101,6 +101,8 @@ pub struct State {
     pub risk: Lit,
     /// The same of the enemy General's artifacts.
     pub theirs: Vec<Sum>,
+    /// Attack that an artifact has given our General for deaths, and one the enemy's. It counts as long as that isn't broken.
+    pub reaped: [Sum; 2],
     /// The enemy General's artifact hasn't absorbed any damage yet.
     pub shield: Lit,
     /// Our next minion costs less, and is hurt.
@@ -613,6 +615,9 @@ impl<'a> Game<'a> {
         for (worn, left) in self.position.theirs.iter().zip(&s.theirs) {
             let works = self.model.is_at_least(left, 1);
             seen.atk[self.position.enemy] += Sum::from(works) * worn.gives.atk;
+            if worn.gives.reaps > 0 {
+                seen.atk[self.position.enemy] += self.model.when(works, &s.reaped[1]);
+            }
             if worn.gives.banner != 0 {
                 for u in (0..units).filter(|&u| !self.position.units[u].general && seen.foe[u] != FALSE) {
                     let near = self.next_to(s, &mut seen.joined, u, self.position.enemy);
@@ -625,6 +630,9 @@ impl<'a> Game<'a> {
         for (worn, left) in self.position.worn.iter().zip(&s.durability) {
             let works = self.model.is_at_least(left, 1);
             seen.atk[self.position.general] += Sum::from(works) * worn.gives.atk;
+            if worn.gives.reaps > 0 {
+                seen.atk[self.position.general] += self.model.when(works, &s.reaped[0]);
+            }
             if worn.gives.banner != 0 {
                 for u in (0..units).filter(|&u| !self.position.units[u].general && seen.own[u] != FALSE) {
                     let near = self.next_to(s, &mut seen.joined, u, self.position.general);
@@ -890,6 +898,7 @@ fn start(position: &Position) -> State {
         creep: (0..position.creeps.len()).map(|kind| std::array::from_fn(|p| position.creep.contains(&(p, kind)).into())).collect(),
         durability: position.worn.iter().map(|worn| worn.durability.into()).collect(),
         theirs: position.theirs.iter().map(|worn| worn.durability.into()).collect(),
+        reaped: [&position.worn, &position.theirs].map(|worn| worn.iter().map(|worn| worn.reaped).sum::<i64>().into()),
         shield: position.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used).into(),
         flash: units[position.general].traits.flash.into(),
         thrift: units[position.general].traits.thrift.into(),

@@ -577,7 +577,8 @@ impl Mixtures<'_> {
         {
             return refuse("a copy of a unit with an ability that hasn't been tried on our side");
         }
-        if self.exchange && self.has(|does| matches!(does, Does::Martyr | Does::Fly | Does::Unafraid))
+        if self.exchange && self.has(|does| *does == Does::Martyr)
+            || self.both_ways && self.has(|does| matches!(does, Does::Fly | Does::Unafraid))
             || self.changes(|t| t.unafraid)
             || self.both_ways && self.all(|t| t.flying)
         {
@@ -744,7 +745,8 @@ impl Mixtures<'_> {
                 return refuse("attack that becomes 1, with something else that changes it");
             }
             // Which of the two counts would depend on what came first.
-            if self.worn.iter().any(|worn| worn.gives.weakens_generals) && self.theirs.iter().any(|worn| worn.gives.atk != 0) {
+            if self.worn.iter().any(|worn| worn.gives.weakens_generals) && self.theirs.iter().any(|worn| worn.gives.atk != 0 || worn.gives.reaps != 0)
+            {
                 return refuse("attack that becomes 1, for a General with an artifact that gives some");
             }
         }
@@ -853,8 +855,9 @@ impl Mixtures<'_> {
         if self.mine(|t| t.stings > 0) && self.theirs(|t| t.leaves_unit.is_some()) {
             return refuse("damage for each new enemy, with one that another leaves");
         }
-        if self.exchange && self.has(|does| matches!(does, Does::SummonInFrontOfEnemies(_))) {
-            return refuse("units in front of enemies, with units that change sides");
+        // Those of ours that become theirs have no place for one in front of them.
+        if self.both_ways && self.has(|does| matches!(does, Does::SummonInFrontOfEnemies(_))) {
+            return refuse("units in front of enemies, with units that change sides both ways");
         }
         // Only those that are there from the start have a place for one in front of them.
         let new_enemy = |unit: &Unit| !unit.mine && unit.arrives != Arrives::Already;
@@ -938,8 +941,10 @@ impl Mixtures<'_> {
         }
         if self.can_bless() {
             // A copy would get it once more. Whoever takes the place of another isn't new.
-            let is_usual =
-                |unit: &Unit| matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Summoned { .. } | Arrives::Becomes);
+            let is_usual = |unit: &Unit| {
+                let summoned = matches!(unit.arrives, Arrives::Summoned { .. } | Arrives::InFrontOf { .. });
+                summoned || matches!(unit.arrives, Arrives::Already | Arrives::Played { .. } | Arrives::Becomes)
+            };
             if self.copies || self.has(|does| *does == Does::SummonAgain) || self.units.iter().any(|unit| !is_usual(unit)) {
                 return refuse("something for each new minion, with one that comes in an unusual way");
             }
@@ -1062,8 +1067,13 @@ impl Mixtures<'_> {
                 return refuse("an artifact that a death brings, with something that hasn't been tried");
             }
         }
-        if self.counted && (self.several_hits || self.curses > 0 || self.mine(|t| t.mourns > 0 || t.laments > 0 || t.burns > 0 || t.joined)) {
+        if self.counted && (self.several_hits || self.curses > 0 || self.mine(|t| t.laments > 0 || t.burns > 0 || t.joined)) {
             return refuse("an artifact on the enemy General that can take several hits at once");
+        }
+        // Each hit for a death is counted, but what these do between two of them isn't known.
+        let between = |worn: &Worn| worn.gives.heals > 0 || worn.gives.absorbs > 0 || worn.left_by.is_some();
+        if self.counted && self.mine(|t| t.mourns > 0) && (self.theirs(|t| t.by_wounds > 0) || self.theirs.iter().any(between)) {
+            return refuse("something that counts hits on the enemy General, with damage for each death");
         }
         if self.worn.iter().any(|worn| worn.gives.leads) && (self.can_provoke_for_us() || self.exchange || !self.mana_tiles.is_empty()) {
             return refuse("a unit that follows our General, with something that hasn't been tried");
@@ -1078,6 +1088,15 @@ impl Mixtures<'_> {
             let by_damage = by_damage || self.can_draw_by_blows() || self.mine(|t| t.spills() || t.drains);
             if absorbing > 1 || by_damage || self.theirs(|t| t.immune) || self.has(|does| *does == Does::Immune) {
                 return refuse("damage that is absorbed, with something that hasn't been tried");
+            }
+        }
+        if self.can_reap() {
+            // What each of two has given would have to be kept apart, and what the General itself gets for deaths too.
+            let grows = |unit: &Unit| unit.general && (unit.traits.by_deaths != Buff::default() || unit.traits.growth != Buff::default());
+            let several = [&self.worn, &self.theirs].iter().any(|worn| worn.iter().filter(|worn| worn.gives.reaps > 0).count() > 1);
+            let by_death = self.theirs.iter().any(|worn| worn.left_by.is_some());
+            if several || by_death || self.any_unit(grows) || self.has(|does| matches!(does, Does::Grow(_))) {
+                return refuse("an artifact that gives attack for deaths, with another or with something else that does");
             }
         }
         if self.worn.len() > MOST_WORN {

@@ -1,7 +1,7 @@
 //! Between the model and the engine: what a solution says to do, what it says comes of it, and the same from the engine.
 
 use crate::cards::*;
-use crate::model::{FALSE, Lit};
+use crate::model::{FALSE, Lit, Sum};
 use crate::position::*;
 use crate::random::Random;
 use crate::rules::*;
@@ -36,8 +36,9 @@ pub struct Seen {
     pub mana: i64,
     pub tiles: Vec<Tile>,
     pub creep: Vec<(Tile, u32)>,
-    pub durability: Vec<i64>,
-    pub theirs: Vec<i64>,
+    /// Of each artifact of our General what it can still take, and the attack that it has given for deaths.
+    pub durability: Vec<(i64, i64)>,
+    pub theirs: Vec<(i64, i64)>,
     /// Whether an artifact can still absorb damage to the enemy General.
     pub shield: bool,
     /// Whether our next minion is cheaper.
@@ -280,6 +281,10 @@ impl Game<'_> {
         units.sort();
         let hand = self.position.kinds.iter().zip(&s.hand).map(|(copies, held)| (copies.rule.id, held.value(values)));
         let tiles = self.position.mana_tiles.iter().zip(&s.tiles).filter(|(_, lit)| is(**lit)).map(|(&tile, _)| tile);
+        let worn = |worn: &[Worn], left: &[Sum], reaped: &Sum| {
+            let each = worn.iter().zip(left).map(|(worn, left)| (left.value(values), if worn.gives.reaps > 0 { reaped.value(values) } else { 0 }));
+            sorted(each.filter(|&(left, _)| left > 0))
+        };
         Outcome::Goes(Seen {
             units,
             hand: sorted(hand.filter(|(_, held)| *held > 0)),
@@ -290,8 +295,8 @@ impl Game<'_> {
                     self.position.creeps.iter().zip(&s.creep).filter(move |(_, there)| is(there[p])).map(move |(creep, _)| (p, creep.id))
                 }),
             ),
-            durability: sorted(s.durability.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
-            theirs: sorted(s.theirs.iter().map(|left| left.value(values)).filter(|&left| left > 0)),
+            durability: worn(&self.position.worn, &s.durability, &s.reaped[0]),
+            theirs: worn(&self.position.theirs, &s.theirs, &s.reaped[1]),
             shield: is(s.shield) && self.position.theirs.iter().zip(&s.theirs).any(|(worn, left)| worn.gives.absorbs > 0 && left.value(values) > 0),
             flash: is(s.flash),
             thrift: is(s.thrift),
@@ -365,14 +370,15 @@ impl Position {
                 },
             })
         });
+        let worn = |worn: &[Worn]| sorted(worn.iter().map(|worn| (worn.durability, worn.reaped)).filter(|&(left, _)| left > 0));
         Seen {
             units: sorted(units),
             hand: sorted(self.kinds.iter().filter(|copies| copies.in_hand > 0).map(|copies| (copies.rule.id, copies.in_hand))),
             mana: self.mana,
             tiles: sorted(self.mana_tiles.iter().copied()),
             creep: sorted(self.creep.iter().map(|&(tile, kind)| (tile, self.creeps[kind].id))),
-            durability: sorted(self.worn.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
-            theirs: sorted(self.theirs.iter().map(|worn| worn.durability).filter(|&left| left > 0)),
+            durability: worn(&self.worn),
+            theirs: worn(&self.theirs),
             shield: self.theirs.iter().any(|worn| worn.gives.absorbs > 0 && !worn.used),
             flash: self.units[self.general].traits.flash,
             thrift: self.units[self.general].traits.thrift,
