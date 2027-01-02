@@ -17,7 +17,7 @@
   },
   {
    "name": "keeps what it was given",
-   "file": "crates/logic/src/rules/after.rs",
+   "file": "crates/logic/src/rules/deaths.rs",
    "from": "m.or([c.lays[u], c.hatches[u], c.renews[u]])",
    "to": "m.or([c.lays[u], c.hatches[u]])"
   },
