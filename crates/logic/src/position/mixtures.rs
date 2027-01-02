@@ -595,8 +595,9 @@ impl Mixtures<'_> {
             return refuse("a unit that lures others, with copies or units that change sides");
         }
         let grows = |does: &Does| matches!(does, Does::Grow(_));
+        // Only an enemy can be taken, and where nobody can go over to them those are the enemies from the start.
         if self.takes
-            && (self.exchange
+            && (self.both_ways
                 || self.copies
                 || self.leaves_to_chance()
                 || self.theirs(|t| t.leaves_unit.is_some() || t.teleports || t.baffled_later() || t.returns.is_some()))
@@ -752,7 +753,7 @@ impl Mixtures<'_> {
         }
         if self.has(|does| *does == Does::Blind) {
             let from_health = self.all(|t| t.bonded) || self.has(|does| matches!(does, Does::AttackFollowsHealth | Does::HealthBecomesAttack));
-            if from_health || self.exchange || self.copies || self.all(|t| t.infiltrates > 0 || t.infiltrates_twice) {
+            if from_health || self.both_ways || self.copies || self.all(|t| t.infiltrates > 0 || t.infiltrates_twice) {
                 return refuse("attack that becomes 0, with something else that changes it");
             }
         }

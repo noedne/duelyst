@@ -341,7 +341,7 @@ impl Game<'_> {
         let m = &mut self.model;
         let each = (0..units.len()).filter(|&u| u != new).flat_map(|u| lits[u].iter().map(move |&lit| (u, lit)));
         let each = each.map(|(u, lit)| match units[new].arrives {
-            // Nobody changes sides then: see Position::check_mixtures().
+            // None of ours goes over to them then: see Position::check_mixtures().
             Arrives::Taken => (u, if !units[u].mine && units[u].id == units[new].id { lit } else { FALSE }),
             _ => (u, m.and([lit, if units[new].mine { s.mine[u] } else { !s.mine[u] }])),
         });
