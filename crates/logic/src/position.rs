@@ -50,8 +50,8 @@ pub enum Arrives {
     Summoned { nth: usize },
     /// By a spell, in front of this unit.
     InFrontOf { kind: usize, unit: usize },
-    /// From the hand, as a copy of this unit.
-    CopyOf { kind: usize, unit: usize },
+    /// From the hand, as a copy of one of those in `Unit::like`.
+    CopyOf { kind: usize },
     /// Next to this unit of ours, by a card, as the first or the second that is like it.
     CloneOf { kind: usize, unit: usize, nth: usize },
     /// Where this unit dies.
@@ -67,12 +67,8 @@ pub enum Arrives {
 }
 
 impl Arrives {
-    /// The unit that it is a copy of.
-    pub fn like(self) -> Option<usize> {
-        match self {
-            Arrives::CopyOf { unit, .. } | Arrives::CloneOf { unit, .. } => Some(unit),
-            _ => None,
-        }
+    pub fn is_copy(self) -> bool {
+        matches!(self, Arrives::CopyOf { .. } | Arrives::CloneOf { .. })
     }
 }
 
@@ -87,6 +83,8 @@ pub struct Unit {
     pub base: Buff,
     pub printed: Buff,
     pub arrives: Arrives,
+    /// For `Arrives::CopyOf`, all those that it can be a copy of. They have the same card, and the same that the model never changes.
+    pub like: Vec<usize>,
     pub at: Option<Tile>,
     pub mine: bool,
     /// It came to the board on our side, so it hears of anything before the enemy's, even after it changes sides.
@@ -233,6 +231,7 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         base,
         printed: base,
         arrives,
+        like: Vec::new(),
         at: None,
         mine: true,
         hears_first: true,
@@ -369,6 +368,7 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         printed: Buff { atk: definition.atk.into(), hp: definition.hp.into() },
         base: Buff { atk: printed(Stat::Atk, definition.atk), hp: printed(Stat::MaxHp, card.base_hp.unwrap_or(definition.hp)) },
         arrives: Arrives::Already,
+        like: Vec::new(),
         at: Some(tile_at(card.at)),
         mine,
         hears_first: state.player(me).receivers.contains(&ix),
@@ -634,6 +634,9 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
     while played < coming.len() {
         let kind = coming[played];
         let rule = kinds[kind].rule.clone();
+        if rule.is_kept() && !can_be_kept(ctx, rule.id) {
+            return Err(format!("{}: a copy in the hand that does more than the model knows", rule.name));
+        }
         if rule.is_unit && kinds[kind].most == 0 && traits_of(ctx.definition(rule.printed()))?.returns.is_some() {
             // Each time it is played costs mana, so there is an end to it.
             if rule.cost == 0 || traits_of(ctx.definition(rule.printed()))?.returns != Some(rule.printed()) {
@@ -644,7 +647,7 @@ fn cards_to_come(engine: &Engine, state: &GameState, units: &[Unit]) -> Known<To
         for does in rule.does() {
             match does {
                 Does::Transform(id) | Does::Summon(id) | Does::SummonInFrontOfEnemies(id) | Does::Scatter(id, _) => fresh_bodies.push(*id),
-                Does::Take(_) | Does::Exchange | Does::Convert => fresh_bodies.extend(&theirs),
+                Does::Take(_) | Does::Exchange | Does::Convert | Does::SourceBecomesCopy => fresh_bodies.extend(&theirs),
                 _ => {}
             }
         }
@@ -844,29 +847,6 @@ fn add_newcomers(engine: &Engine, units: &mut Vec<Unit>, kinds: &mut [Copies], a
             }
         }
         for does in rule.does() {
-            if *does == Does::SourceBecomesCopy {
-                if copies.most > 1 {
-                    return Err(format!("{}: more than one", rule.name));
-                }
-                for unit in 0..already {
-                    if !units[unit].mine && !units[unit].general {
-                        let like = units[unit].clone();
-                        let ready = like.traits.rush;
-                        let arrives = Arrives::CopyOf { kind, unit };
-                        units.push(Unit {
-                            arrives,
-                            at: None,
-                            mine: true,
-                            hears_first: true,
-                            new: true,
-                            hp: 0,
-                            moved: !ready,
-                            attacked: !ready,
-                            ..like
-                        });
-                    }
-                }
-            }
             if let Does::SummonInFrontOfEnemies(id) = does {
                 if copies.most > 1 {
                     return Err(format!("{}: more than one", rule.name));
@@ -1046,6 +1026,81 @@ fn add_clones(units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
     Ok(())
 }
 
+/// Whom a card of this kind can become a copy of: only enemies, or any minion.
+fn side_to_copy(copies: &Copies) -> Option<Side> {
+    let stage = copies.rule.stages.iter().find(|stage| copies.most > 0 && stage.does.contains(&Does::SourceBecomesCopy))?;
+    if let Pick::Unit { side, .. } = stage.pick { Some(side) } else { None }
+}
+/// For each card that becomes a copy, one unit for all those that only differ in what the model follows, such as health. Those can be copies
+/// that another such card has become. What the model doesn't know of a copy of one of ours has none: see `Position::can_become_unknown()`.
+fn add_copies(units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
+    let first = units.len();
+    for (kind, copies) in kinds.iter().enumerate() {
+        let Some(side) = side_to_copy(copies) else { continue };
+        if copies.most > 1 {
+            return Err(format!("{}: more than one", copies.rule.name));
+        }
+        for unit in 0..first {
+            let other = &units[unit];
+            let is_enemy = !other.mine && other.arrives == Arrives::Already;
+            let is_itself = copies.units.contains(&unit);
+            if other.general || is_itself || !(is_enemy || side != Side::Enemy && is_usual_to_copy(&other.traits)) {
+                continue;
+            }
+            let arrives = Arrives::CopyOf { kind };
+            let (atk, max_hp, other) = (other.atk, other.max_hp, other.clone());
+            let place = (first..units.len()).find(|&new| units[new].arrives == arrives && has_same_card(&units[new], &other));
+            if let Some(place) = place {
+                let new = &mut units[place];
+                new.like.push(unit);
+                (new.atk, new.max_hp) = (new.atk.max(atk), new.max_hp.max(max_hp));
+                continue;
+            }
+            let ready = other.traits.rush;
+            units.push(Unit {
+                arrives,
+                like: vec![unit],
+                at: None,
+                mine: true,
+                hears_first: true,
+                new: true,
+                hp: 0,
+                moved: !ready,
+                attacked: !ready,
+                ..other
+            });
+        }
+    }
+    // What one of these cards has become, another can copy, if it isn't only for enemies.
+    for new in first..units.len() {
+        let Arrives::CopyOf { kind } = units[new].arrives else { continue };
+        if side_to_copy(&kinds[kind]) == Some(Side::Enemy) {
+            continue;
+        }
+        let is_other = |&other: &usize| units[other].arrives != units[new].arrives && has_same_card(&units[other], &units[new]);
+        let others: Vec<usize> = (first..units.len()).filter(is_other).collect();
+        units[new].like.extend(others);
+    }
+    // What a copy leaves is its own: see `add_those_left()`.
+    for new in &mut units[first..] {
+        if let Some(left) = new.traits.leaves_unit.take() {
+            new.traits.leaves = Some(left);
+        }
+    }
+    Ok(())
+}
+/// Whether one copy can stand for both: all else about them is part of the state.
+fn has_same_card(a: &Unit, b: &Unit) -> bool {
+    (a.id, a.traits, a.base, a.inside, a.full, a.egg) == (b.id, b.traits, b.base, b.inside, b.full, b.egg)
+}
+/// Whether all that a unit can do has been tried with a copy of one of ours.
+fn is_usual_to_copy(traits: &Traits) -> bool {
+    let Traits { provoke, frenzy, blast, flying, warded, ranged, hampers, waits, rush, slow, .. } = *traits;
+    let Traits { rearmed, lessened, silenced, stunned, later, .. } = *traits;
+    let known = Traits { provoke, frenzy, blast, flying, warded, ranged, hampers, waits, rush, slow, ..Traits::default() };
+    *traits == Traits { rearmed, lessened, silenced, stunned, later, ..known }
+}
+
 /// The artifacts that the enemy General gets when a minion dies. Of ours the model doesn't follow it.
 fn equip_those_left(engine: &Engine, units: &mut [Unit], theirs: &mut Vec<Worn>) -> Known<()> {
     for (u, unit) in units.iter_mut().enumerate() {
@@ -1128,6 +1183,8 @@ impl Position {
         add_transformed(engine, &mut units, &kinds)?;
         add_taken(engine, &mut units, &kinds)?;
         add_clones(&mut units, &kinds)?;
+        add_those_left(engine, &mut units)?;
+        add_copies(&mut units, &kinds)?;
         add_those_left(engine, &mut units)?;
         equip_those_left(engine, &mut units, &mut theirs)?;
         // Also those that a death brings.
@@ -1319,6 +1376,7 @@ impl Position {
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
             || self.can_copy_unknown()
+            || self.can_become_unknown()
             || self.renews() && self.any_unit(|unit| !unit.general && unit.renewed.is_none())
     }
     /// Whether one of ours can be copied to the hand as a card that the model doesn't know. Who does that can't choose itself, and there is
@@ -1327,6 +1385,23 @@ impl Position {
         let Some((keeper, _)) = self.does().find(|(_, does)| **does == Does::CopyToHand) else { return false };
         let can_be_ours = |unit: &Unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general;
         self.any_unit(|unit| can_be_ours(unit) && unit.id != keeper.rule.id && self.kind_of(kept(unit.id)).is_none())
+    }
+    /// Whether a card can become a copy of something that the model doesn't know as a copy.
+    pub fn can_become_unknown(&self) -> bool {
+        self.kinds.iter().enumerate().filter(|(_, copies)| side_to_copy(copies) == Some(Side::Any)).any(|(kind, copies)| {
+            let is_known = |unit: usize| self.any_unit(|new| new.arrives == Arrives::CopyOf { kind } && new.like.contains(&unit));
+            // Neither what this card brings is there when it is played, nor what has become a copy of that.
+            let of_this = |u: usize| {
+                let unit = &self.units[u];
+                let is_of_it = unit.arrives.is_copy() && !unit.like.is_empty() && unit.like.iter().all(|like| copies.units.contains(like));
+                copies.units.contains(&u) || unit.arrives == Arrives::CopyOf { kind } || is_of_it
+            };
+            (0..self.units.len()).any(|u| !self.units[u].general && !of_this(u) && !is_known(u))
+        })
+    }
+    /// Whether a card can become a copy of one of ours.
+    pub fn copies_ours(&self) -> bool {
+        self.kinds.iter().any(|copies| side_to_copy(copies) == Some(Side::Any))
     }
     /// Whether something can hatch that the model doesn't follow. Only an egg that is there already needs no second card.
     fn can_hatch_unknown(&self) -> bool {
@@ -1570,6 +1645,18 @@ impl Position {
                 self.units[u].most_hp += more.1;
             }
         }
+        // The same for these, which can also be copies of each other.
+        let times = self.kinds.iter().filter(|copies| side_to_copy(copies).is_some()).count() as i64;
+        for u in 0..self.units.len() {
+            if matches!(self.units[u].arrives, Arrives::CopyOf { .. }) {
+                let first = self.units[u].like.iter().map(|&v| &self.units[v]).filter(|unit| !unit.arrives.is_copy());
+                let most = first.fold((0, 0), |most, unit| (most.0.max(unit.most_atk), most.1.max(unit.most_hp)));
+                let unit = &self.units[u];
+                let most =
+                    (most.0.max(unit.atk) + times * (unit.most_atk - unit.atk), most.1.max(unit.max_hp) + times * (unit.most_hp - unit.max_hp));
+                (self.units[u].most_atk, self.units[u].most_hp) = most;
+            }
+        }
     }
 
     /// Whether one of our units can be cursed. A curse changes sides with its unit.
@@ -1653,7 +1740,9 @@ impl Position {
             Arrives::Played { kind, copy } => self.kinds[kind].rule.is_kept() && copy as i64 >= self.kinds[kind].in_hand,
             _ => false,
         };
-        let ours = self.units.iter().filter(|unit| unit.mine && !is_given(unit)).count();
+        // A card becomes only one of those that it can be a copy of, and isn't there itself then.
+        let copied = |unit: &Unit| if let Arrives::CopyOf { kind } = unit.arrives { Some(kind) } else { None };
+        let ours = self.units.iter().filter(|unit| unit.mine && !is_given(unit) && copied(unit).is_none()).count();
         let ours = ours + usize::from(self.units.iter().any(is_given));
         // For one unit, or for all of ours.
         let readied = |stage: &Stage| if stage.group.is_some_and(|group| group.minions) { ours } else { 1 };
@@ -1681,7 +1770,9 @@ impl Position {
                 + if unit.mine && unit.traits.spurs { 2 * rounds } else { 0 }
         };
         let (given, others): (Vec<&Unit>, Vec<&Unit>) =
-            self.units.iter().filter(|unit| !matches!(unit.arrives, Arrives::Becomes)).partition(|unit| is_given(unit));
-        readies + 2 * transforms + others.into_iter().map(actions).sum::<usize>() + given.into_iter().map(actions).max().unwrap_or(0)
+            self.units.iter().filter(|unit| !matches!(unit.arrives, Arrives::Becomes) && copied(unit).is_none()).partition(|unit| is_given(unit));
+        let of_copies = (0..self.kinds.len()).map(|kind| self.units.iter().filter(|unit| copied(unit) == Some(kind)).map(actions).max().unwrap_or(0));
+        let given = given.into_iter().map(actions).max().unwrap_or(0);
+        readies + 2 * transforms + others.into_iter().map(actions).sum::<usize>() + given + of_copies.sum::<usize>()
     }
 }

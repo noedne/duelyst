@@ -2439,9 +2439,9 @@ fn check_order(stages: &[Stage], is_unit: bool) -> Known<()> {
             other => return Err(format!("{other:?} as a later choice")),
         }
         if stage.does.contains(&Does::SourceBecomesCopy)
-            && !(is_unit && stages.len() == 1 && matches!(stage.pick, Pick::Unit { side: Side::Enemy, generals: false, .. }))
+            && !(is_unit && stages.len() == 1 && matches!(stage.pick, Pick::Unit { side: Side::Enemy | Side::Any, generals: false, .. }))
         {
-            return Err("becoming a copy of anything but an enemy minion".into());
+            return Err("becoming a copy of something other than a minion".into());
         }
         if stage.does.contains(&Does::Silence) && stage.does.len() > 1 {
             return Err(format!("{:?} at once", stage.does));

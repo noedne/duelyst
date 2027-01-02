@@ -2,6 +2,7 @@
 
 use super::after::harmless;
 use super::*;
+use std::collections::BTreeSet;
 
 impl Game<'_> {
     /// A card with its choices, all in one step. Gives what was picked for each choice of a unit.
@@ -630,6 +631,7 @@ impl Game<'_> {
         for (new, unit) in self.position.units.iter().enumerate() {
             if let Arrives::CloneOf { unit: like, nth, .. } = unit.arrives {
                 c.arrives[new] = m.and([picked[like], [first, second][nth]]);
+                c.like[new] = vec![(like, c.arrives[new])];
             }
         }
     }
@@ -970,11 +972,15 @@ impl Game<'_> {
                 let own = position.kinds.iter().find(|copies| copies.rule.id == rule.id).expect("its own kind").units[0];
                 let chosen = self.model.or(picked.iter().copied());
                 c.arrives[own] = self.model.and([play, !chosen]);
+                let mut known: BTreeSet<usize> = BTreeSet::new();
                 for (new, unit) in position.units.iter().enumerate() {
-                    if let Arrives::CopyOf { unit: like, .. } = unit.arrives {
-                        c.arrives[new] = picked[like];
+                    if matches!(unit.arrives, Arrives::CopyOf { kind } if position.kinds[kind].rule.id == rule.id) {
+                        c.like[new] = unit.like.iter().map(|&like| (like, picked[like])).filter(|&(_, is)| is != FALSE).collect();
+                        c.arrives[new] = self.model.or(c.like[new].iter().map(|&(_, is)| is));
+                        known.extend(&unit.like);
                     }
                 }
+                c.unknown.extend((0..picked.len()).filter(|u| picked[*u] != FALSE && !known.contains(u)).map(|u| picked[u]));
             }
             Does::SwapStats => targets.iter().for_each(|&(u, is)| c.swapped[u].push(is)),
             Does::Transform(_) => {

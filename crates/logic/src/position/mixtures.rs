@@ -546,7 +546,11 @@ impl Mixtures<'_> {
         if self.can_be_harmless() && (self.exchange || self.copies) {
             return refuse("no damage to Generals, with something that hasn't been tried");
         }
-        if self.copies && (self.has(|does| *does == Does::HealthBecomesAttack) || self.theirs(|t| t.resized)) {
+        let ours = self.copies_ours();
+        if ours && self.has(|does| matches!(does, Does::Double)) {
+            return refuse("double damage, with copies of our units");
+        }
+        if self.copies && (self.has(|does| *does == Does::HealthBecomesAttack) || self.theirs(|t| t.resized) || ours && self.all(|t| t.resized)) {
             return refuse("a copy of a unit with changed health");
         }
         if self.both_ways && self.all(|t| t.forges || t.forges_times > 0)
@@ -554,14 +558,7 @@ impl Mixtures<'_> {
         {
             return refuse("an ability that hasn't been tried on both sides");
         }
-        // One of ours takes over what the other has by then, and nothing else.
-        if self.copies_theirs
-            && self.silences()
-            && self.any_unit(|unit| !unit.mine && (unit.traits.ranged || unit.traits.frenzy || unit.traits.blast || unit.traits.flying))
-        {
-            return refuse("a copy of a silenced unit with a way to attack or move");
-        }
-        if self.copies && self.exchange
+        if self.copies && (self.both_ways || self.clones && self.exchange)
             || self.copied(|t| {
                 t.mourns > 0
                     || t.double_to_minions
@@ -598,7 +595,7 @@ impl Mixtures<'_> {
         // Only an enemy can be taken, and where nobody can go over to them those are the enemies from the start.
         if self.takes
             && (self.both_ways
-                || self.copies
+                || self.clones
                 || self.leaves_to_chance()
                 || self.theirs(|t| t.leaves_unit.is_some() || t.teleports || t.baffled_later() || t.returns.is_some()))
         {
@@ -682,7 +679,7 @@ impl Mixtures<'_> {
             // Silence leaves a unit that was renewed with the stats on its card, and takes its Rush as if it had just come.
             let hushes = self.has(|does| *does == Does::Silence) || self.dispels() || self.any_unit(|unit| unit.traits.hushes);
             let differs = |unit: &Unit| !unit.general && (unit.base != unit.printed || unit.traits.rush && !unit.new);
-            if self.copies
+            if self.clones
                 || hushes && (self.takes || self.any_unit(differs))
                 || self.curses > 0
                 || self.lays_eggs()
@@ -767,7 +764,7 @@ impl Mixtures<'_> {
         }
         if self.has(|does| *does == Does::Blind) {
             let from_health = self.all(|t| t.bonded) || self.has(|does| matches!(does, Does::AttackFollowsHealth | Does::HealthBecomesAttack));
-            if from_health || self.both_ways || self.copies || self.all(|t| t.infiltrates > 0 || t.infiltrates_twice) {
+            if from_health || self.both_ways || self.clones || self.all(|t| t.infiltrates > 0 || t.infiltrates_twice) {
                 return refuse("attack that becomes 0, with something else that changes it");
             }
         }

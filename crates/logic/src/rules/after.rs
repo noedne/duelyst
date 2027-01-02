@@ -38,8 +38,24 @@ pub(super) fn harmless(m: &mut Model, s: &State, c: &Changes, u: usize) -> Lit {
 }
 
 /// Whether it arrives in this step as a copy of a unit of which this is true.
-fn copied(m: &mut Model, position: &Position, c: &Changes, u: usize, of: &[Lit]) -> Lit {
-    position.units[u].arrives.like().map_or(FALSE, |like| m.and([c.arrives[u], of[like]]))
+fn copied(m: &mut Model, c: &Changes, u: usize, of: &[Lit]) -> Lit {
+    let each: Vec<Lit> = c.like[u].iter().map(|&(like, is)| m.and([is, of[like]])).collect();
+    m.or(each)
+}
+/// What is true of the one that it is a copy of. If it isn't one now, this means nothing.
+fn of_its_like(m: &mut Model, like: &[(usize, Lit)], all: &[Sum]) -> Sum {
+    if let [(only, _)] = like {
+        return all[*only].clone();
+    }
+    let ranges: Vec<(i64, i64)> = like.iter().map(|&(v, _)| m.range(&all[v])).collect();
+    let low = ranges.iter().map(|range| range.0).min().unwrap_or(0);
+    let now = m.int(low, ranges.iter().map(|range| range.1).max().unwrap_or(0));
+    for &(v, is) in like {
+        m.equal(now.clone(), all[v].clone(), &[is]);
+    }
+    let none: Vec<Lit> = like.iter().map(|&(_, is)| !is).collect();
+    m.equal(now.clone(), low, &none);
+    now
 }
 
 impl Game<'_> {
@@ -116,7 +132,7 @@ impl Game<'_> {
         let harmless = harmless.into_iter().enumerate().map(|(u, is)| self.model.and([is, !c.lays[u], !c.hatches[u], !c.renews[u]])).collect();
         let silenced = (0..units)
             .map(|u| {
-                let from = copied(&mut self.model, self.position, &c, u, &deaths.silenced);
+                let from = copied(&mut self.model, &c, u, &deaths.silenced);
                 let is = self.model.or([deaths.silenced[u], from]);
                 self.model.and([is, !c.hatches[u], !c.renews[u]])
             })
@@ -957,7 +973,7 @@ impl Game<'_> {
                 left
             } else {
                 let arriving = match unit.arrives {
-                    Arrives::CopyOf { unit: like, .. } | Arrives::CloneOf { unit: like, .. } => s.hp[like].clone(),
+                    Arrives::CopyOf { .. } | Arrives::CloneOf { .. } => of_its_like(m, &c.like[u], &s.hp),
                     Arrives::Played { kind, .. } => {
                         Sum::from(unit.base.hp) - tolls[kind].clone() - Sum::from(s.flash) * FLASH
                             + s.blessed.clone() * BLESSING.hp
@@ -979,11 +995,14 @@ impl Game<'_> {
             };
             // A copy is as the other one is.
             let mut as_copied = |now: Sum, all: &[Sum]| {
-                let Some(like) = unit.arrives.like() else { return now };
-                let ranges = [m.range(&now), m.range(&all[like])];
+                if c.like[u].is_empty() {
+                    return now;
+                }
+                let other = of_its_like(m, &c.like[u], all);
+                let ranges = [m.range(&now), m.range(&other)];
                 let either = m.int(ranges[0].0.min(ranges[1].0), ranges[0].1.max(ranges[1].1));
                 m.equal(either.clone(), now, &[!c.arrives[u]]);
-                m.equal(either.clone(), all[like].clone(), &[c.arrives[u]]);
+                m.equal(either.clone(), other, &[c.arrives[u]]);
                 either
             };
             let max_hp = as_copied(now.max_hp, &s.max_hp);
@@ -1207,7 +1226,7 @@ impl Game<'_> {
                         let tired = m.or(each);
                         m.and([c.arrives[u], tired])
                     }
-                    _ => copied(m, position, c, u, silenced),
+                    _ => copied(m, c, u, silenced),
                 };
                 // Rush is lost only once: whoever is made ready after that stays ready.
                 let hush = m.or(c.silenced[u].iter().copied());
@@ -1241,15 +1260,11 @@ impl Game<'_> {
 
     /// Who has an ability that can be given, and is lost when silenced.
     fn gained(&mut self, before: &[Lit], now: &[Vec<Lit>], c: &Changes) -> Vec<Lit> {
-        let (position, units) = (self.position, self.count());
+        let units = self.count();
         let m = &mut self.model;
         (0..units)
             .map(|u| {
-                let from = copied(m, position, c, u, before);
-                let printed = position.units[u].arrives != Arrives::Already && before[u] == TRUE;
-                if printed && matches!(position.units[u].arrives, Arrives::CopyOf { .. }) {
-                    return TRUE;
-                }
+                let from = copied(m, c, u, before);
                 let hush = m.or(c.silenced[u].iter().copied());
                 let kept = m.and([before[u], !hush]);
                 m.or(now[u].iter().copied().chain([kept, from]))

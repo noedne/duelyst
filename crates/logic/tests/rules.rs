@@ -4341,6 +4341,109 @@ fn what_isnt_known_of_a_renewed_unit() {
     assert!(is_untried(&small2((8, 4, 20), &[FOUNTAIN_OF_YOUTH, CHROMATIC_COLD, KEEPER_OF_THE_VALE], &[(11193, 1, 2, 2)]), SECOND));
     assert!(!is_untried(&small2((8, 4, 20), &hand, &[(11193, 1, 2, 2)]), SECOND));
 }
+const MIRAGE_MASTER: u32 = 276;
+/// Duelyst II's Mirage Master becomes a copy of any minion as that is by then: hurt, with what it was given, silenced, or on our side only
+/// since this turn. Whatever comes later is done to each by itself.
+#[test]
+fn a_copy_of_ours_is_the_same() {
+    const DOMINATE_WILL: u32 = 20439;
+    const BLINDSCORCH: u32 = 20442;
+    const CHROMATIC_COLD: u32 = 20494;
+    const ZENRUI: u32 = 11258;
+    const LIFE: u32 = FOUNTAIN_OF_YOUTH;
+    const PROVOKER: u32 = 11193;
+    let cheap = [DOMINATE_WILL, ZENRUI, KEEPER_OF_THE_VALE, MAKANTOR, MIRAGE_MASTER];
+    let hurt = |mut puzzle: Puzzle| {
+        puzzle.position.players[0].at.x = 3;
+        for unit in puzzle.position.board.iter_mut().filter(|unit| unit.id == MAKANTOR) {
+            unit.health = Some(2);
+            unit.buffs = serde_json::from_value(json!({"atk": 2, "health": 1})).unwrap();
+        }
+        puzzle
+    };
+    let fighters = [(MAKANTOR, 1, 3, 3), (TIGER2, 2, 4, 2), (MAKANTOR, 2, 4, 3)];
+    let plain = [(PROVOKER, 1, 3, 3), (61, 2, 4, 2)];
+    let cases: [(&[u32], &[_]); 8] = [
+        (&[MIRAGE_MASTER, LIFE, LIFE], &fighters),
+        (&[MIRAGE_MASTER, BLINDSCORCH, LIFE], &fighters),
+        (&[MIRAGE_MASTER, BLINDSCORCH, ZENRUI], &fighters),
+        (&[MIRAGE_MASTER, DOMINATE_WILL], &fighters),
+        (&[MIRAGE_MASTER, CHROMATIC_COLD], &fighters),
+        (&[MIRAGE_MASTER, CHROMATIC_COLD, LIFE], &plain),
+        (&[MIRAGE_MASTER, KEEPER_OF_THE_VALE], &fighters),
+        (&[MIRAGE_MASTER, MAKANTOR], &plain),
+    ];
+    std::thread::scope(|scope| {
+        for (hand, board) in cases {
+            scope.spawn(move || same_if_cheap(&hurt(small2((5, 2, 20), hand, board)), SECOND, &cheap));
+        }
+    });
+}
+/// With one on the board Keeper of the Vale gives us a second to play, and each can become what the other has become.
+#[test]
+fn a_copy_of_a_copy_is_the_same() {
+    let cheap = [KEEPER_OF_THE_VALE, MIRAGE_MASTER];
+    let hand = [MIRAGE_MASTER, KEEPER_OF_THE_VALE];
+    for board in [&[(MIRAGE_MASTER, 1, 2, 3)][..], &[(MIRAGE_MASTER, 1, 2, 3), (61, 2, 4, 2)]] {
+        let puzzle = small2((5, 2, 20), &hand, board);
+        same_if_cheap(&puzzle, SECOND, &cheap);
+        let (engine, start) = set_up(&puzzle, SECOND);
+        assert!(!Position::read(&engine, &start).unwrap().loses_track());
+    }
+}
+/// A copy of a unit that can't shoot any more can't either, also once it is ready.
+#[test]
+fn a_copy_of_one_that_cant_shoot_is_the_same() {
+    const CHROMATIC_COLD: u32 = 20494;
+    const INNER_FOCUS: u32 = 20553; // ready again
+    const ENVY: u32 = 11234; // shoots
+    if is_missing() {
+        return;
+    }
+    let silenced = small2((6, 2, 20), &[CHROMATIC_COLD, MIRAGE_MASTER, INNER_FOCUS], &[(ENVY, 1, 2, 2)]);
+    let (engine, start) = set_up(&silenced, SECOND);
+    let line = [Order::Play(CHROMATIC_COLD, vec![12]), Order::Play(MIRAGE_MASTER, vec![11, 12]), Order::Play(INNER_FOCUS, vec![11])];
+    let states = states_of(&engine, start, &line).expect("a line that can be played");
+    assert_eq!(along(&engine, &line, &states, true), Ok(None));
+}
+/// A copy in the hand of a unit that comes back when it dies isn't known: its card gives the usual one.
+#[test]
+fn a_copy_in_the_hand_that_comes_back_stops_the_model() {
+    const SNOWCHASER: u32 = 576;
+    let puzzle = small2((5, 2, 20), &[KEEPER_OF_THE_VALE], &[(SNOWCHASER, 1, 4, 2)]);
+    same_until_unknown(&puzzle, SECOND);
+    // Also once the usual one is gone.
+    let (engine, start) = set_up(&puzzle, SECOND);
+    let states = states_of(&engine, start, &[Order::Play(KEEPER_OF_THE_VALE, vec![17, 22])]).expect("a line that can be played");
+    assert!(Position::read(&engine, states.last().unwrap()).is_err());
+}
+/// A copy of a unit that was silenced has lost the same, in the original too.
+#[test]
+fn a_copy_of_a_silenced_fighter_is_the_same() {
+    const MIRROR_MASTER: u32 = 219;
+    const CHROMATIC_COLD: u32 = 20134;
+    const PIERCING_MANTIS: u32 = 19040; // Frenzy
+    const WHISTLING_BLADE: u32 = 19036;
+    for id in [PIERCING_MANTIS, WHISTLING_BLADE] {
+        let hand = [CHROMATIC_COLD, MIRROR_MASTER];
+        same_as_the_engine(&small((8, 4, 20), &hand, &[(id, 2, 2, 2), (10012, 2, 3, 2)]), FIRST);
+    }
+}
+/// A copy of ours that does something else than fight isn't known, and the model says so.
+#[test]
+fn what_isnt_known_of_a_copy_of_ours() {
+    if is_missing() {
+        return;
+    }
+    const LIGHTCHASER: u32 = 68; // grows when someone is healed
+    let puzzle = |id: u32| small2((8, 4, 20), &[MIRAGE_MASTER], &[(id, 1, 2, 2)]);
+    let loses_track = |id: u32| {
+        let (engine, start) = set_up(&puzzle(id), SECOND);
+        Position::read(&engine, &start).unwrap().loses_track()
+    };
+    assert_eq!([TIGER2, MAKANTOR, LIGHTCHASER].map(loses_track), [false, false, true]);
+    same_until_unknown(&puzzle(LIGHTCHASER), SECOND);
+}
 /// Where ours can also go over to the enemy neither is known.
 #[test]
 fn an_exchange_with_other_changes_is_refused() {

@@ -163,10 +163,11 @@ pub fn random_lines(engine: &Engine, start: &GameState, seed: u64, time: Duratio
 }
 
 /// Whether the model stops following a line on the way, while one made later on can go on: see `Position::gives_up`. Where a
-/// unit jumps it can also be for a card in our hand that is played by then: see `Position::is_plain()`.
+/// unit jumps it can also be for a card in our hand that is played by then: see `Position::is_plain()`. And a unit that
+/// couldn't be copied before can be once it is silenced.
 fn gives_up(position: &Position, line: &[Order], passed: &[Outcome]) -> bool {
     let by_chance = !position.is_plain() && position.any_unit(|unit| unit.traits.jumps || unit.traits.stabs > 0);
-    (position.gives_up || by_chance)
+    (position.gives_up || by_chance || position.can_become_unknown())
         && (0..line.len()).any(|step| {
             let known = after_line(position, &line[..step], &passed[..step]);
             match known {
