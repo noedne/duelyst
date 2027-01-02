@@ -140,7 +140,7 @@ pub fn parts_of(engine: &Engine, start: &GameState, line: &[Command]) -> Known<(
             Command::Attack { from, to } => add(Part::Attack(sort(*from).ok_or("an attack by nobody")?, sort(*to).ok_or("an attack on nobody")?)),
             Command::Play { hand, at } => {
                 let card = state.player(state.current).hand.get(*hand).copied().flatten().ok_or("a card that isn't in hand")?;
-                let id = state.card(card).id;
+                let id = held_id(state.card(card));
                 let first = choose(id, 0, None, *at)?;
                 playing = Some((id, 1, first));
                 add(Part::Play(id));
@@ -268,7 +268,10 @@ pub fn check(
 
 /// For people to read.
 pub fn name_of(engine: &Engine, part: &Part, count: i64) -> String {
-    let card = |id: u32| engine.context.definition(id).name.clone();
+    let card = |id: u32| {
+        let name = &engine.context.definition(printed_id(id)).name;
+        if id == printed_id(id) { name.clone() } else { format!("the copy of {name}") }
+    };
     let unit = |sort: &Sort| {
         let whose = match sort.from {
             Origin::Us => "our",

@@ -21,6 +21,7 @@
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, GameState, Kind, Status};
+use duelyst_logic::cards::held_id;
 use duelyst_logic::compare::along;
 use duelyst_logic::play::{Order, Outcome, on, orders, orders_by, outcome_of};
 use duelyst_logic::position::{Position, TILES, Tile, xy};
@@ -349,7 +350,7 @@ fn card_of(state: &GameState, command: &Command) -> Option<u32> {
         Command::Spell { .. } => us.spell,
         _ => None,
     };
-    card.map(|card| state.card(card).id)
+    card.map(|card| held_id(state.card(card)))
 }
 /// What comes of one order, without working out the others.
 fn only(engine: &Engine, state: &GameState, order: &Order) -> Option<Vec<GameState>> {
