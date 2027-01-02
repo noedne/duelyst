@@ -17,6 +17,7 @@ use std::collections::HashMap;
 
 mod after;
 mod combat;
+mod deaths;
 mod playing;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
