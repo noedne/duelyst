@@ -3,6 +3,7 @@
 
 use duelyst_kernel::Engine;
 use duelyst_kernel::types::{Command, GameState, Kind};
+use duelyst_logic::answers::solve_or_remember;
 use duelyst_logic::check::{End, Part, Verdict, check, parts_of, read_line, write_line};
 use duelyst_logic::compare::{along, random_lines, states_of};
 use duelyst_logic::coverage::{Measure, abilities_of};
@@ -142,9 +143,11 @@ fn answer(puzzle: &Puzzle, cards: &str, health: i32, luck: Luck) -> (Status, boo
         game.must_win();
     }
     // It stops as soon as it knows. The most is for GitHub's machine, where a puzzle can take ten times as long as alone on a fast one.
-    let answer =
-        solve(&game.model.bytes(), Settings { seconds: 400.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual })
-            .unwrap();
+    let answer = solve_or_remember(
+        &game.model.bytes(),
+        Settings { seconds: 400.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual },
+    )
+    .unwrap();
     let is_won = answer.solutions.first().is_some_and(|values| {
         let line = game.line(values);
         match wins(&engine, &start, &line) {
@@ -1453,7 +1456,7 @@ fn a_unit_that_comes_by_chance_can_be_the_only_choice() {
         game.must_do(1, &Order::Move(2, 4));
         game.must_do(2, &Order::Play(SONGWEAVER, tiles.to_vec()));
         let settings = Settings { seconds: 100.0, threads: 8, seed: 1, log: false, all: false, preparation: Preparation::Usual };
-        solve(&game.model.bytes(), settings).unwrap().status
+        solve_or_remember(&game.model.bytes(), settings).unwrap().status
     };
     assert_eq!(can_play(&[], &[2]), Status::Impossible);
     assert_eq!(can_play(&[(TIGER, 1, 0, 1)], &[2, 1]), Status::Solved);
@@ -2390,7 +2393,7 @@ fn a_known_win_in_sixteen_commands_is_a_win() {
         line[..steps].iter().enumerate().for_each(|(step, order)| game.must_do(step, order));
         game.must_win();
         let settings = Settings { seconds: 60.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
-        solve(&game.model.bytes(), settings).unwrap().status
+        solve_or_remember(&game.model.bytes(), settings).unwrap().status
     };
     assert_eq!(is_won(line.len()), Status::Solved);
     assert_eq!(is_won(line.len() - 1), Status::Impossible);
@@ -4148,7 +4151,7 @@ fn whoever_jumps_can_still_be_hit() {
         game.must_do(0, &Order::Attack(at(1, 2), at(2, 3)));
         game.must_do(1, &order);
         let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: false, preparation: Preparation::Usual };
-        solve(&game.model.bytes(), settings).unwrap().status
+        solve_or_remember(&game.model.bytes(), settings).unwrap().status
     };
     let hit = || Order::Attack(at(3, 1), at(4, 1));
     assert_eq!(then(FIRE_SPITTER, hit()), Status::Solved);
@@ -4623,7 +4626,7 @@ fn the_known_win_of_advanced_abyssian_one_is_a_win() {
     line.iter().enumerate().for_each(|(step, order)| game.must_do(step, order));
     game.must_win_by_the_end();
     let settings = Settings { seconds: 100.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
-    assert_eq!(solve(&game.model.bytes(), settings).unwrap().status, Status::Solved);
+    assert_eq!(solve_or_remember(&game.model.bytes(), settings).unwrap().status, Status::Solved);
 }
 /// Creep hurts as the turn ends, when an enemy that is immune for this turn still is.
 #[test]
@@ -4731,7 +4734,7 @@ fn the_known_win_of_medium_magmar_one_is_a_win() {
     line.iter().enumerate().for_each(|(step, order)| game.must_do(step, order));
     game.must_win();
     let settings = Settings { seconds: 100.0, threads: 4, seed: 1, log: false, all: false, preparation: Preparation::Usual };
-    assert_eq!(solve(&game.model.bytes(), settings).unwrap().status, Status::Solved);
+    assert_eq!(solve_or_remember(&game.model.bytes(), settings).unwrap().status, Status::Solved);
 }
 /// A card that comes back to the hand and costs more than there can be isn't among those that the model looks at. That it wouldn't be
 /// tried with another in hand is no mistake then. With enough mana the start is refused.
