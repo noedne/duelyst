@@ -101,6 +101,8 @@ how long puzzles take, and for random positions with a new seed, which it doesn'
 10. `cargo run --release -p duelyst-logic --example taken cards <1|2>` before and after, with `diff`: a wider refusal may shut out a card
    that was taken. `taken puzzles <1|2>` lists all that each refused puzzle still lacks, and `taken wins <1|2>`
    where the model can't follow a known win, also of a puzzle that is taken. Look at both to choose the next cards.
+   `taken sizes <1|2>` before and after shows each puzzle whose model has changed, which those without the card shouldn't. If one has
+   grown, `taken times <1|2> <puzzle>` on both versions shows what that costs. After tidying up, nothing in `sizes` may differ.
 
 ## Where things are
 
