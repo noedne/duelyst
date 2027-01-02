@@ -1,0 +1,68 @@
+{
+ "tests": [
+  "copy_in_the_hand",
+  "keeper_of"
+ ],
+ "mutations": [
+  {
+   "name": "printed stats",
+   "file": "crates/logic/src/position.rs",
+   "from": "(new.base, new.atk, new.max_hp) = (KEPT_STATS, KEPT_STATS.atk, KEPT_STATS.hp);",
+   "to": ""
+  },
+  {
+   "name": "silence gives the printed stats",
+   "file": "crates/logic/src/position.rs",
+   "from": "(new.base, new.atk, new.max_hp) = (KEPT_STATS, KEPT_STATS.atk, KEPT_STATS.hp);",
+   "to": "(new.atk, new.max_hp) = (KEPT_STATS.atk, KEPT_STATS.hp);"
+  },
+  {
+   "name": "printed cost",
+   "file": "crates/logic/src/cards.rs",
+   "from": "Rule { id, cost: KEPT_COST, ..rule }",
+   "to": "Rule { id, ..rule }"
+  },
+  {
+   "name": "an ordinary card comes",
+   "file": "crates/logic/src/rules/playing.rs",
+   "from": "position.kind_of(kept(position.units[u].id))",
+   "to": "position.kind_of(position.units[u].id)"
+  },
+  {
+   "name": "a copy in hand read as ordinary",
+   "file": "crates/logic/src/cards.rs",
+   "from": "if is_kept { kept(card.id) } else { card.id }",
+   "to": "if is_kept { card.id } else { card.id }"
+  },
+  {
+   "name": "unknown copies not said",
+   "file": "crates/logic/src/position.rs",
+   "from": "            || self.can_copy_unknown()\n",
+   "to": ""
+  },
+  {
+   "name": "no room for the card",
+   "file": "crates/logic/src/position.rs",
+   "from": "costs.chain(given).collect()",
+   "to": "{ let _ = given; costs.collect() }"
+  },
+  {
+   "name": "no room for its actions",
+   "file": "crates/logic/src/position.rs",
+   "from": "given.into_iter().map(actions).max().unwrap_or(0)",
+   "to": "0 * given.len()"
+  },
+  {
+   "name": "no room for its readying",
+   "file": "crates/logic/src/position.rs",
+   "from": "ours + usize::from(self.units.iter().any(is_given))",
+   "to": "ours"
+  },
+  {
+   "name": "a Keeper on the board",
+   "file": "crates/logic/src/position.rs",
+   "from": "keeper.is_some() || units.iter().any(|unit| unit.id == rule.printed())",
+   "to": "keeper.is_some()"
+  }
+ ]
+}

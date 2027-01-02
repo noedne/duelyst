@@ -1,0 +1,80 @@
+{
+ "tests": [
+  "copy"
+ ],
+ "mutations": [
+  {
+   "name": "health of the first only",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "        m.equal(now.clone(), all[v].clone(), &[is]);",
+   "to": "        m.equal(now.clone(), all[like[0].0].clone(), &[is]);"
+  },
+  {
+   "name": "not silenced too",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "let from = copied(&mut self.model, &c, u, &deaths.silenced);",
+   "to": "let from = FALSE;"
+  },
+  {
+   "name": "nothing given is copied",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "                let from = copied(m, c, u, before);\n",
+   "to": "                let from = FALSE;\n"
+  },
+  {
+   "name": "ready though silenced",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "_ => copied(m, c, u, silenced),",
+   "to": "_ => FALSE,"
+  },
+  {
+   "name": "both cards bring it",
+   "file": "crates/logic/src/rules/playing.rs",
+   "from": "if position.kinds[kind].rule.id == rule.id)",
+   "to": "if kind < 999)"
+  },
+  {
+   "name": "unknown not stopped",
+   "file": "crates/logic/src/rules/playing.rs",
+   "from": "c.unknown.extend((0..picked.len()).filter(|u| picked[*u] != FALSE && !known.contains(u)).map(|u| picked[u]));",
+   "to": "let _ = known;"
+  },
+  {
+   "name": "unknown not said",
+   "file": "crates/logic/src/position.rs",
+   "from": "            || self.can_become_unknown()\n",
+   "to": ""
+  },
+  {
+   "name": "no copies of copies",
+   "file": "crates/logic/src/position.rs",
+   "from": "        units[new].like.extend(others);",
+   "to": "        let _ = others;"
+  },
+  {
+   "name": "ours not known",
+   "file": "crates/logic/src/position.rs",
+   "from": "Side::Enemy && is_usual_to_copy(&other.traits))",
+   "to": "Side::Enemy && !is_usual_to_copy(&other.traits))"
+  },
+  {
+   "name": "the minion itself stays",
+   "file": "crates/logic/src/rules/playing.rs",
+   "from": "c.arrives[own] = self.model.and([play, !chosen]);",
+   "to": "{ let _ = chosen; c.arrives[own] = play };"
+  },
+  {
+   "name": "too few limits",
+   "file": "crates/logic/src/position.rs",
+   "from": "let most = first.fold((0, 0), |most, unit| (most.0.max(unit.most_atk), most.1.max(unit.most_hp)));",
+   "to": "let most = first.fold((0, 0), |most, _| most);",
+   "known": "no card that is taken grows as it arrives, so that a copy of it could be larger than this"
+  },
+  {
+   "name": "crash again",
+   "file": "crates/logic/src/position.rs",
+   "from": "if rule.is_kept() && !can_be_kept(ctx, rule.id) {",
+   "to": "if false {"
+  }
+ ]
+}

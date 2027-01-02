@@ -22,6 +22,7 @@
     "record:rust": "node packages/parity/src/record-rust.ts",
     "replay": "node packages/parity/src/replay.ts",
     "mutate": "node scripts/mutate.ts",
+    "mutate:logic": "node scripts/mutate-logic.ts",
     "missing": "node packages/cards/scripts/missing.cjs",
     "mutate:random": "node scripts/mutate-random.ts",
     "bench": "node scripts/bench.ts",
