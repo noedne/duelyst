@@ -47,11 +47,14 @@ unsafe extern "C" {
     fn free(memory: *mut c_void);
 }
 
+pub(crate) fn library_path() -> String {
+    let here = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/ortools/ortools/.libs/libortools_core.so.10");
+    std::env::var("ORTOOLS").unwrap_or_else(|_| here.to_string())
+}
 fn library() -> Result<Library, String> {
     static LOADED: OnceLock<Result<Library, String>> = OnceLock::new();
     let load = || {
-        let here = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/ortools/ortools/.libs/libortools_core.so.10");
-        let path = std::env::var("ORTOOLS").unwrap_or_else(|_| here.to_string());
+        let path = library_path();
         let name = CString::new(path.as_str()).map_err(|why| why.to_string())?;
         const NOW: c_int = 2;
         // SAFETY: all names end in a zero, and the functions have these types in OR-Tools' cp_solver_c.h.
@@ -316,12 +319,8 @@ fn read_answer(bytes: &[u8], all: bool) -> Answer {
 #[derive(Default)]
 pub struct Message(pub Vec<u8>);
 impl Message {
-    fn varint(&mut self, mut n: u64) {
-        while n >= 128 {
-            self.0.push(n as u8 | 128);
-            n >>= 7;
-        }
-        self.0.push(n as u8);
+    fn varint(&mut self, n: u64) {
+        write_varint(&mut self.0, n);
     }
     pub fn number(&mut self, field: u64, n: i64) {
         self.varint(field << 3);
@@ -347,7 +346,14 @@ impl Message {
     }
 }
 
-fn varint(bytes: &[u8], at: &mut usize) -> u64 {
+pub(crate) fn write_varint(bytes: &mut Vec<u8>, mut n: u64) {
+    while n >= 128 {
+        bytes.push(n as u8 | 128);
+        n >>= 7;
+    }
+    bytes.push(n as u8);
+}
+pub(crate) fn varint(bytes: &[u8], at: &mut usize) -> u64 {
     let (mut n, mut shift) = (0, 0);
     loop {
         let byte = bytes[*at];

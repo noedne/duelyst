@@ -2,7 +2,8 @@
 //! tried on random positions: lines that go on for as long as they can, and wins that the usual solver finds. The model isn't asked to
 //! find them. It is told each step, and only has to allow it, which is quick and never ends without an answer.
 
-use crate::cpsat::{Preparation, Settings, Status, solve};
+use crate::answers::solve_or_remember;
+use crate::cpsat::{Preparation, Settings, Status};
 use crate::play::{Order, orders, orders_of, outcome_of, wins};
 use crate::position::{Position, TILES};
 use crate::random::{Accepted, Random, at, puzzle_start};
@@ -233,7 +234,7 @@ fn allows(position: &Position, line: &[Order], must_win: bool) -> Result<bool, S
         game.must_win();
     }
     let settings = Settings { seconds: 60.0, threads: 1, seed: 1, log: false, all: false, preparation: Preparation::Usual };
-    match solve(&game.model.bytes(), settings)?.status {
+    match solve_or_remember(&game.model.bytes(), settings)?.status {
         Status::Solved => Ok(true),
         Status::Impossible => Ok(false),
         other => Err(format!("{other:?} for a line that is given")),

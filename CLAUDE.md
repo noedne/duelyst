@@ -67,6 +67,10 @@ seeds that haven't been used, on the exact code being committed.
 `crates/logic` has the rules a second time, as constraints. The Rust engine is the specification there: a wrong rule makes a false proof
 that there is no win. README.md, under "Solving with logic", says how to get OR-Tools and build `logic`.
 
+With `ANSWERS=$PWD/target/answers` the tests and comparisons remember what CP-SAT said of each model, so a second run only solves the models that
+a change has made different: the full tests then take half a minute in place of two. What the engine says is always worked out again. Leave it out to see
+how long puzzles take, and for random positions with a new seed, which it doesn't help. GitHub runs without it.
+
 1. `cargo run --release -p duelyst-logic --example card <1|2> <id> --look` shows the card and what the engine lets it be played on.
    Read what the engine does with it in `crates/kernel`. Read the card's data in `cards.rs`, and refuse by name what isn't known.
 2. Write the rule in `rules/`. `position.rs` must bring every unit and card that it can lead to, and `most_steps()` must allow enough steps.
