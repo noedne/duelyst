@@ -4236,6 +4236,61 @@ fn medium_vetruvian_two_is_won() {
     assert_eq!(answer(&puzzle, FIRST, 0, Luck::None), (Status::Solved, true));
 }
 
+/// The same with some cards for 1 mana, for those that there is never enough mana for in one turn.
+fn same_if_cheap(puzzle: &Puzzle, cards: &str, cheap: &[u32]) {
+    if is_missing() {
+        return;
+    }
+    let mut game: serde_json::Value = serde_json::from_str(&read(cards)).unwrap();
+    for card in game["cards"].as_array_mut().unwrap() {
+        if cheap.iter().any(|&id| card["id"] == id) {
+            card["cost"] = json!(1);
+        }
+    }
+    let engine = challenge_engine(&game.to_string(), puzzle).unwrap();
+    let start = engine.create_position(&puzzle.position, None).unwrap();
+    let tally = random_lines(&engine, &start, 1, Duration::from_secs(120), 150, Measure::Nothing).unwrap();
+    assert!(tally.wrong.is_empty() && tally.refused.is_empty() && tally.positions == 150, "{} {:?}", tally.wrong.join("\n"), tally.refused);
+}
+/// Where ours can also go over to the enemy neither is known.
+#[test]
+fn an_exchange_with_other_changes_is_refused() {
+    const SYNAPTIC_ARBITRAGE: u32 = 20544;
+    const THOUGHT_EXCHANGE: u32 = 20381;
+    let board = [(TIGER2, 2, 4, 2), (TIGER2, 1, 2, 2)];
+    for other in [11258, 20442] {
+        assert!(is_untried(&small2((5, 2, 20), &[SYNAPTIC_ARBITRAGE, other], &board), SECOND));
+    }
+    assert!(is_untried(&small((5, 2, 20), &[THOUGHT_EXCHANGE, 20075], &[(TIGER, 2, 4, 2), (TIGER, 1, 2, 2)]), FIRST));
+}
+/// A card that takes control of an enemy, with attack that becomes 0 and with Zen'Rui. Zen'Rui can't take who is ours by then, but
+/// can take an enemy that only now has little enough attack.
+#[test]
+fn control_with_other_changes_is_the_same() {
+    const DOMINATE_WILL: u32 = 20439;
+    const BLINDSCORCH: (u32, u32) = (20075, 20442);
+    const ZENRUI: u32 = 11258;
+    const CHROMATIC_COLD: u32 = 20494; // silences
+    let cheap = [DOMINATE_WILL, ENSLAVE, ZENRUI, CHROMATIC_COLD];
+    let near = |mut puzzle: Puzzle| {
+        puzzle.position.players[0].at.x = 3;
+        puzzle
+    };
+    let board = [(TIGER2, 2, 4, 2), (TUSK_BOAR2, 2, 4, 3), (TIGER2, 1, 2, 2)];
+    let held: [&[u32]; 4] = [
+        &[DOMINATE_WILL, BLINDSCORCH.1, BLINDSCORCH.1],
+        &[DOMINATE_WILL, ZENRUI, DOMINATE_WILL],
+        &[DOMINATE_WILL, ZENRUI, BLINDSCORCH.1, CHROMATIC_COLD],
+        &[DOMINATE_WILL, ZENRUI, KEEPER_OF_THE_VALE],
+    ];
+    std::thread::scope(|scope| {
+        for hand in held {
+            scope.spawn(move || same_if_cheap(&near(small2((5, 2, 20), hand, &board)), SECOND, &cheap));
+        }
+        let first = near(small((5, 2, 20), &[ENSLAVE, BLINDSCORCH.0, BLINDSCORCH.0], &[(TIGER, 2, 4, 2), (TIGER, 2, 4, 3)]));
+        scope.spawn(move || same_if_cheap(&first, FIRST, &cheap));
+    });
+}
 /// Blindscorch makes attack 0, on either side. What others give still counts, but not what the unit got for this very spell.
 #[test]
 fn blindscorch_is_the_same() {
