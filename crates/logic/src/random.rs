@@ -75,6 +75,7 @@ fn is_busy(engine: &Engine, id: u32) -> bool {
             does,
             Does::Ready
                 | Does::ReturnToHand
+                | Does::CopyToHand
                 | Does::Flash
                 | Does::Thrift { .. }
                 | Does::Discount(_)
