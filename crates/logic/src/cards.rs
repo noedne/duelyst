@@ -525,6 +525,8 @@ pub enum Does {
     SwapStats,
     /// This card takes its place, on the same side and as tired. That isn't a death.
     Transform(u32),
+    /// Another of its own card takes its place, as its card says, on the same side and as tired. That isn't a death.
+    Renew,
     /// An egg takes its place, or what is in it if it is one.
     /// Puts a minion in an egg, or hatches what is in one. Then it gives this much mana.
     Egg {
@@ -628,6 +630,7 @@ impl Does {
             | Does::Dispel(_) => none,
             Does::Blast | Does::Provoke | Does::Frenzy | Does::Deadly | Does::Fly | Does::Unafraid | Does::Immune | Does::Scholar => none,
             Does::Transform(_)
+            | Does::Renew
             | Does::Egg { .. }
             | Does::ReturnToHand
             | Does::CopyToHand
@@ -2078,6 +2081,7 @@ fn stage(targets: &Targets, area: Option<&Area>, effects: &[Effect]) -> Known<St
                     other => return Err(format!("coming back with {other:?}")),
                 }
             }
+            Effects::Renew {} if matches!(pick, Pick::Unit { generals: false, .. }) && effects.len() == 1 && group.is_none() => Does::Renew,
             Effects::Kill {} if is_unit => Does::Kill,
             Effects::Dispel {} if matches!(pick, Pick::Spot { .. }) => Does::Dispel(Tiles::Chosen),
             Effects::Dispel {} if pick == Pick::Square => Does::Dispel(Tiles::Square),

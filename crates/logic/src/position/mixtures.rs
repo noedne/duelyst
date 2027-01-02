@@ -678,6 +678,20 @@ impl Mixtures<'_> {
                 return refuse("an egg, with something that hasn't been tried");
             }
         }
+        if self.renews() {
+            // Silence leaves a unit that was renewed with the stats on its card, and takes its Rush as if it had just come.
+            let hushes = self.has(|does| *does == Does::Silence) || self.dispels() || self.any_unit(|unit| unit.traits.hushes);
+            let differs = |unit: &Unit| !unit.general && (unit.base != unit.printed || unit.traits.rush && !unit.new);
+            if self.copies
+                || hushes && (self.takes || self.any_unit(differs))
+                || self.curses > 0
+                || self.lays_eggs()
+                || self.all(|t| t.wall || t.still)
+                || self.any_unit(|unit| !unit.general && unit.traits.doubles)
+            {
+                return refuse("a unit as its card says, with something that hasn't been tried");
+            }
+        }
         let forges = self.copies_theirs && self.all(|t| t.forges_times > 0);
         let celerity = |t: &Traits| t.celerity;
         if (self.exchange || self.copies) && self.can_draw_by_blows() || self.copied(celerity) || forges || self.changes(celerity) {

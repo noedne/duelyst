@@ -111,6 +111,8 @@ pub struct Unit {
     pub egg: bool,
     /// The model knows all that it can do once it has hatched.
     pub hatches: bool,
+    /// What it is given when `Does::Renew` makes it as its card says. Nothing here if the model can't tell.
+    pub renewed: Option<Renewed>,
     /// The most that these can become.
     pub most_atk: i64,
     pub most_hp: i64,
@@ -246,6 +248,7 @@ fn newcomer(card: &Definition, arrives: Arrives) -> Known<Unit> {
         full: false,
         egg: false,
         hatches: false,
+        renewed: None,
         most_atk: 0,
         most_hp: 0,
     })
@@ -394,6 +397,7 @@ fn on_board(engine: &Engine, state: &GameState, ix: Ix, me: Player) -> Known<Uni
         full: card.modifiers.iter().any(|m| m.active && is_egg_with_something(m.ty)),
         egg: false,
         hatches: false,
+        renewed: None,
         most_atk: 0,
         most_hp: 0,
     })
@@ -953,6 +957,27 @@ fn can_hatch(engine: &Engine, unit: &Unit) -> bool {
     printed == known && Traits { later, ..unit.traits } == printed && (unit.base == unit.printed || unit.egg || unit.arrives == Arrives::Taken)
 }
 
+/// What a card says of those abilities that a unit can also be given, or lose.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Renewed {
+    pub provoke: bool,
+    pub frenzy: bool,
+    pub blast: bool,
+    pub flying: bool,
+    pub warded: bool,
+}
+/// What a unit has once it is renewed, if the model knows that. It comes to the board then, after all others, so as in `can_hatch()` what
+/// depends on the order is left out. All else that it can do has to be what its card says already, as the model never adds that.
+fn renewed(engine: &Engine, unit: &Unit) -> Option<Renewed> {
+    let printed = traits_of(engine.context.definition(unit.id)).ok().filter(|_| !is_egg(unit.id) && !unit.egg && !unit.full)?;
+    let Traits { provoke, frenzy, blast, flying, warded, ranged, backstab, hampers, waits, collects, rush, slow, .. } = printed;
+    let known = Traits { provoke, frenzy, blast, flying, warded, ranged, backstab, hampers, waits, collects, rush, slow, ..Traits::default() };
+    // An artifact can make it do something as a later turn starts. It isn't known to end if that breaks, which only makes the model careful.
+    let Traits { rearmed, resized, lessened, silenced, later, .. } = printed;
+    let now = Traits { provoke, frenzy, blast, flying, warded, rearmed, resized, lessened, silenced, later, ..unit.traits };
+    (printed == known && now == printed).then_some(Renewed { provoke, frenzy, blast, flying, warded })
+}
+
 /// The units that cards bring in the place of others: for each copy of a card one on each side, where any can be chosen.
 fn add_transformed(engine: &Engine, units: &mut Vec<Unit>, kinds: &[Copies]) -> Known<()> {
     let does = kinds.iter().filter(|copies| copies.most > 0).flat_map(|copies| copies.rule.stages.iter().map(move |stage| (copies.most, stage)));
@@ -1129,6 +1154,7 @@ impl Position {
         }
         for unit in units.iter_mut().filter(|unit| !unit.general) {
             unit.hatches = can_hatch(engine, unit);
+            unit.renewed = renewed(engine, unit);
         }
         // Whatever else one makes as the turn ends isn't known.
         for unit in &mut units {
@@ -1293,6 +1319,7 @@ impl Position {
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
             || self.can_copy_unknown()
+            || self.renews() && self.any_unit(|unit| !unit.general && unit.renewed.is_none())
     }
     /// Whether one of ours can be copied to the hand as a card that the model doesn't know. Who does that can't choose itself, and there is
     /// no other like it: see `cards_to_come()`.
@@ -1404,13 +1431,17 @@ impl Position {
     pub fn lays_eggs(&self) -> bool {
         self.has(|does| matches!(does, Does::Egg { .. }))
     }
+    /// Whether a unit can be made as its card says.
+    pub fn renews(&self) -> bool {
+        self.has(|does| *does == Does::Renew)
+    }
     /// Whether the last spell can come back to the hand.
     pub fn retrieves(&self) -> bool {
         self.kinds.iter().any(|copies| copies.most > 0 && copies.rule.gambit == Some(Gambit::RetrieveSpell))
     }
     /// Whether a unit can be silenced.
     fn silences(&self) -> bool {
-        self.has(|does| matches!(does, Does::Silence | Does::Egg { .. })) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
+        self.has(|does| matches!(does, Does::Silence | Does::Egg { .. } | Does::Renew)) || self.dispels() || self.any_unit(|unit| unit.traits.hushes)
     }
     /// Whether all that is on some tiles can be, whoever it belongs to.
     /// Whether a unit can have less attack than its card says.
@@ -1485,7 +1516,7 @@ impl Position {
         }
         // Whoever changes sides hears of the other spells from then on.
         let takes = self.has(Does::changes_sides);
-        let lays = self.lays_eggs();
+        let lays = self.lays_eggs() || self.renews();
         for unit in &mut self.units {
             let t = &unit.traits;
             let grows = |part: fn(&Buff) -> i64| {

@@ -219,6 +219,9 @@ struct Changes {
     eggs: Vec<Vec<Lit>>,
     lays: Vec<Lit>,
     hatches: Vec<Lit>,
+    /// Who is as its card says from now on, by which choices and then whether.
+    renewed: Vec<Vec<Lit>>,
+    renews: Vec<Lit>,
     /// Which egg is silenced.
     hushes_eggs: Vec<Lit>,
     /// Who comes on our side as an egg, because it was in one before.
@@ -471,6 +474,8 @@ impl<'a> Game<'a> {
             eggs: vec![Vec::new(); units],
             lays: vec![FALSE; units],
             hatches: vec![FALSE; units],
+            renewed: vec![Vec::new(); units],
+            renews: vec![FALSE; units],
             hushes_eggs: vec![FALSE; units],
             comes_in_egg: vec![FALSE; units],
             spell_hits: Vec::new(),
