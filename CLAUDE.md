@@ -30,6 +30,7 @@ oddities included. README.md explains the engine, `docs/oddities.md` lists the o
 | `npm run parity -- themes 200` | compare themed games. Finds what scripts don't. Also `-- 200` for ordinary ones, `-- "odd curses" 50` for one theme |
 | `npm run replay -- out/123.json` | show where a saved game differs, both engines side by side |
 | `npm run mutate -- corespells` | plant the bugs in `scripts/mutations/corespells.json` and see that each is noticed |
+| `npm run mutate:logic -- copies` | the same for the logic solver, with the bugs in `scripts/mutations/logic/copies.json`. Needs OR-Tools |
 | `npm run mutate:random` | make up small bugs on the lines changed since main, plant them, and list those that nothing notices. `-- 50` for 50 from anywhere, `-- spells.ts:120` for one line |
 | `npm run bench` | time the kernel by itself. Its fingerprint must not change when only speed should |
 | `npm run missing -- Shimzar` | cards of a set not ported yet, with how the original defines them |
@@ -85,7 +86,9 @@ how long puzzles take, and for random positions with a new seed, which it doesn'
    of deaths) side by side. Do this again on the exact code being committed, with another `--seed`. Entropic Decay kills tile by tile, which
    only `phases` had noticed, and that was the one that had been forgotten.
 5. Add a test to `tests/rules.rs` with a small position for each case. Random positions seldom show rare ones.
-6. Plant mistakes in the new rule, one at a time, and see that a test fails for each. Take them out again.
+6. Plant mistakes in the new rule: list them in `scripts/mutations/logic/<name>.json` and run `npm run mutate:logic -- <name>`, which plants each in a
+   copy and says whether a test fails. Write a test for each that goes unnoticed, or say in `known` why none can. Keep the list: the quick tests check
+   that each bug can still be planted, so update it when the code it changes does.
 7. `logic random <cards>` for both `out/cards.json` and `out/duelyst2.json`, with `--with=<card>` and without, and with several values of `--seed`.
    One seed isn't enough: another has found older mistakes several times. A difference is printed as a puzzle for `logic compare`, with a `--line` for it if random lines would hardly find it again.
 8. `logic lines <cards>` for both, in the same way, above all if the card lets a player do more in a turn. Those comparisons don't show whether

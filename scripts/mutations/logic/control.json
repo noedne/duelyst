@@ -1,0 +1,14 @@
+{
+ "tests": [
+  "control_with",
+  "an_exchange_with"
+ ],
+ "mutations": [
+  {
+   "name": "who is ours can be taken",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "if !units[u].mine && units[u].id == units[new].id { lit }",
+   "to": "if units[u].mine && units[u].id == units[new].id { lit }"
+  }
+ ]
+}

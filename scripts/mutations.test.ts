@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { lists, occurrences, plant, ROOT } from './plant.ts';
+import { lists, logicLists, occurrences, plant, ROOT } from './plant.ts';
 
 for (const [list, { mutations }] of Object.entries(lists())) {
   test(`every bug in ${list}.json can be planted`, () => {
@@ -17,6 +17,20 @@ for (const [list, { mutations }] of Object.entries(lists())) {
       // mutate.ts works on a copy of packages, but links the oracle rather than copying it.
       assert.ok(bug.file.startsWith('packages/') && !bug.file.startsWith('packages/oracle/'), `${where}: ${bug.file} can't be changed`);
       assert.ok(existsSync(join(ROOT, bug.file)), `${where}: no file ${bug.file}`);
+      const text = readFileSync(join(ROOT, bug.file), 'utf8');
+      assert.equal(occurrences(text, bug.from), 1, `${where}: its text should occur exactly once in ${bug.file}`);
+      assert.notEqual(plant(text, bug), text, `${where}: changes nothing`);
+    }
+  });
+}
+
+for (const [list, { tests, mutations }] of Object.entries(logicLists())) {
+  test(`every bug in logic/${list}.json can be planted`, () => {
+    assert.ok(tests.length > 0, `${list}: no tests`);
+    assert.equal(new Set(mutations.map(({ name }) => name)).size, mutations.length, `${list}: two bugs with the same name`);
+    for (const bug of mutations) {
+      const where = `${list} / ${bug.name}`;
+      assert.ok(bug.file.startsWith('crates/logic/src/') && existsSync(join(ROOT, bug.file)), `${where}: no file ${bug.file}`);
       const text = readFileSync(join(ROOT, bug.file), 'utf8');
       assert.equal(occurrences(text, bug.from), 1, `${where}: its text should occur exactly once in ${bug.file}`);
       assert.notEqual(plant(text, bug), text, `${where}: changes nothing`);

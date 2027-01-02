@@ -1,0 +1,79 @@
+{
+ "tests": [
+  "renewed"
+ ],
+ "mutations": [
+  {
+   "name": "still silenced",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "self.model.and([is, !c.hatches[u], !c.renews[u]])",
+   "to": "self.model.and([is, !c.hatches[u]])"
+  },
+  {
+   "name": "still harmless",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "!c.lays[u], !c.hatches[u], !c.renews[u]]",
+   "to": "!c.lays[u], !c.hatches[u]]"
+  },
+  {
+   "name": "keeps what it was given",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "m.or([c.lays[u], c.hatches[u], c.renews[u]])",
+   "to": "m.or([c.lays[u], c.hatches[u]])"
+  },
+  {
+   "name": "no Frenzy again",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "(frenzy, &mut c.frenzy[u]),",
+   "to": "(frenzy && false, &mut c.frenzy[u]),"
+  },
+  {
+   "name": "no Provoke again",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "(provoke, &mut c.provokes[u]),",
+   "to": "(provoke && false, &mut c.provokes[u]),"
+  },
+  {
+   "name": "a new Rush unit is tired by it",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "m.and([hush, !s.silenced[u], !c.renews[u]])",
+   "to": "m.and([hush, !s.silenced[u]])"
+  },
+  {
+   "name": "a hasty unit is tired by it",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "m.and([hush, s.hasty[u], !c.renews[u]])",
+   "to": "m.and([hush, s.hasty[u]])"
+  },
+  {
+   "name": "ready again",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "!renewed, !c.hatches[u]]",
+   "to": "!renewed, !c.hatches[u], !c.renews[u]]"
+  },
+  {
+   "name": "unknown not stopped",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "                c.unknown.push(is);\n                continue;",
+   "to": "                continue;"
+  },
+  {
+   "name": "unknown not said",
+   "file": "crates/logic/src/position.rs",
+   "from": "            || self.renews() && self.any_unit(|unit| !unit.general && unit.renewed.is_none())\n",
+   "to": ""
+  },
+  {
+   "name": "limits too low",
+   "file": "crates/logic/src/position.rs",
+   "from": "self.lays_eggs() || self.renews();",
+   "to": "self.lays_eggs();"
+  },
+  {
+   "name": "silence allowed",
+   "file": "crates/logic/src/position/mixtures.rs",
+   "from": "|| hushes && (self.takes || self.any_unit(differs))\n",
+   "to": "|| hushes && { let _ = differs; false }\n"
+  }
+ ]
+}

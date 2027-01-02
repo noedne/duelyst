@@ -29,6 +29,20 @@ export function lists(): Record<string, List> {
   ]));
 }
 
+/** Bugs in the constraints of the logic solver, for mutate-logic.ts. */
+export interface LogicList {
+  /** Parts of the names of the rule tests that should notice. */
+  tests: string[];
+  /** `known` says why one can't be noticed. */
+  mutations: (Omit<Mutation, 'known'> & { known?: string })[];
+}
+export function logicLists(): Record<string, LogicList> {
+  const folder = join(LISTS, 'logic');
+  return Object.fromEntries(readdirSync(folder).filter((file) => file.endsWith('.json')).map((file) => [
+    file.replace('.json', ''), JSON.parse(readFileSync(join(folder, file), 'utf8')) as LogicList,
+  ]));
+}
+
 const indentOf = (line: string) => /^[ \t]*/.exec(line)![0];
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
