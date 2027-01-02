@@ -5225,3 +5225,53 @@ fn a_dervish_that_goes_as_the_turn_ends_is_no_death() {
     }
     same_as_the_engine(&puzzle, FIRST);
 }
+/// Whoever lives only by the health that it was given dies as Lightbender silences it, and that can be several at once. Those who watch
+/// for deaths hear of each.
+#[test]
+fn several_that_die_of_being_silenced_are_counted() {
+    const LIGHTBENDER: u32 = 11181;
+    const LIGHTBENDER_1: u32 = 10306;
+    const SOUL_GRIMOIRE: u32 = 30110; // 2 attack for its General whenever a minion dies
+    const SHADOW_WATCHER: u32 = 368;
+    const SHADOWDANCER: u32 = 375;
+    const SHADOW_WATCHER_1: u32 = 311;
+    const GOLEM: u32 = 11;
+    const FENRIR: u32 = 569; // leaves a wolf where it dies, which others can hear of in between
+    let board = [(PLAIN, 1, 4, 1), (PLAIN, 2, 5, 1), (PLAIN, 2, 5, 3), (PLAIN, 1, 3, 3)];
+    let weak = |mut puzzle: Puzzle| {
+        for unit in puzzle.position.board.iter_mut().filter(|unit| [PLAIN, GOLEM].contains(&unit.id)) {
+            unit.buffs = serde_json::from_value(json!({"atk": 0, "health": 3})).unwrap();
+            unit.health = Some(1);
+        }
+        puzzle
+    };
+    std::thread::scope(|scope| {
+        let mut beside = board.to_vec();
+        beside.push((FENRIR, 2, 3, 1));
+        let mut worn = weak(small2((7, 2, 20), &[LIGHTBENDER], &beside));
+        worn.position.players[1].artifacts = serde_json::from_value(json!([{"id": SOUL_GRIMOIRE, "durability": 3}])).unwrap();
+        scope.spawn(move || same_as_the_engine(&worn, SECOND));
+        for watcher in [SHADOW_WATCHER, SHADOWDANCER] {
+            for player in [1, 2] {
+                let mut watched = beside.clone();
+                watched.push((watcher, player, 7, 4));
+                let puzzle = weak(small2((7, 2, 20), &[LIGHTBENDER], &watched));
+                scope.spawn(move || same_as_the_engine(&puzzle, SECOND));
+            }
+        }
+        let mut watched = board.map(|(_, player, x, y)| (GOLEM, player, x, y)).to_vec();
+        watched.push((SHADOW_WATCHER_1, 2, 7, 4));
+        let first = weak(small((7, 2, 20), &[LIGHTBENDER_1], &watched));
+        scope.spawn(move || same_as_the_engine(&first, FIRST));
+    });
+}
+/// Chew-e that has eaten Kujata hurts each new minion of ours. One that dies of that is eaten as well, which the model doesn't follow.
+#[test]
+fn whoever_hurts_new_minions_can_kill_them() {
+    const CHEW_E: u32 = 11284;
+    const KUJATA: u32 = 467;
+    const ALCUIN: u32 = 10304; // 1 health
+    let mut puzzle = small2((8, 4, 20), &[ALCUIN, PLAIN], &[(CHEW_E, 1, 3, 2), (KUJATA, 2, 4, 2)]);
+    puzzle.position.board[1].health = Some(1);
+    same_after(&puzzle, SECOND, Order::Attack(17, 22));
+}

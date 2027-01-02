@@ -1372,7 +1372,7 @@ impl Position {
         self.any_unit(Unit::baffled_later)
             || self.can_hatch_unknown()
             || self.endless
-            || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.holds_several_back())
+            || self.any_unit(|unit| unit.mine && unit.traits.mourns > 0) && self.kinds.iter().any(|copies| copies.rule.holds_hearers_back())
             || self.returns_to_hand()
                 && self.any_unit(|unit| (unit.mine || self.has(Does::changes_sides)) && !unit.general && self.kind_of(unit.id).is_none())
             || self.can_copy_unknown()

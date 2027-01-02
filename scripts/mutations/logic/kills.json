@@ -1,0 +1,20 @@
+{
+ "tests": [
+  "several_that_die_of",
+  "whoever_hurts_new"
+ ],
+ "mutations": [
+  {
+   "name": "Lightbender kills one at most",
+   "file": "crates/logic/src/cards.rs",
+   "from": " | Gambit::Sacrifice(_) | Gambit::DispelNearby));",
+   "to": " | Gambit::Sacrifice(_)));"
+  },
+  {
+   "name": "kills only by striking",
+   "file": "crates/logic/src/rules/after.rs",
+   "from": "if baffles.kills && (traits.cheapens || traits.burns > 0 || traits.hurls > 0) {",
+   "to": "if false {"
+  }
+ ]
+}
